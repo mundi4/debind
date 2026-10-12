@@ -88,8 +88,9 @@ paths.
 
 **Whole-line comments only. Never one at the end of a line of code.**
 
-`StripSnippetComments` blanks a line only when the whole line is a comment (`^[ \t]*%-%-`).
-Everything else is carried through verbatim, which makes three things true:
+`StripSnippetComments` blanks a line only when the whole line is a comment and the line begins in
+code, not inside a long string or a string carried over from the line before. Everything else is
+carried through verbatim, which makes three things true:
 
 - **Never put a comment at the end of a line of code.** `local a = 1 -- note` survives, and if the
   next chunk is concatenated onto that same line it lands inside the comment and is gone. This is

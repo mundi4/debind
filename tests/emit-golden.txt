@@ -3046,8 +3046,7 @@ SetAttribute DebindBindingDriver JudgePass =
   | columns[11] = cell
   | end
   | do
-  | local asked = "[known:Regrowth]"
-  | if (SecureCmdOptionParse(asked)) then
+  | if (SecureCmdOptionParse("[known:Regrowth]")) then
   | cell = 1
   | else
   | cell = 2
@@ -3183,8 +3182,7 @@ SetAttribute DebindBindingDriver JudgeWatchCheck =
   | end
   | end
   | do
-  | local asked = "[known:Regrowth]"
-  | if (SecureCmdOptionParse(asked)) then
+  | if (SecureCmdOptionParse("[known:Regrowth]")) then
   | cell = 1
   | else
   | cell = 2
@@ -3582,8 +3580,7 @@ SetAttribute DebindBindingDriver JudgeBeatBody =
   | end
   | end
   | do
-  | local asked = "[known:Regrowth]"
-  | if (SecureCmdOptionParse(asked)) then
+  | if (SecureCmdOptionParse("[known:Regrowth]")) then
   | cell = 1
   | else
   | cell = 2
@@ -3722,8 +3719,7 @@ SetAttribute DebindBindingDriver JudgeBeatBody =
   | end
   | elseif (at == 6) then
   | do
-  | local asked = "[known:Regrowth]"
-  | if (SecureCmdOptionParse(asked)) then
+  | if (SecureCmdOptionParse("[known:Regrowth]")) then
   | cell = 1
   | else
   | cell = 2

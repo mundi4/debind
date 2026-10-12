@@ -2962,8 +2962,7 @@ SetAttribute <Frame#2> JudgePass =
   | columns[11] = cell
   | end
   | do
-  | local asked = "[known:Regrowth]"
-  | if (SecureCmdOptionParse(asked)) then
+  | if (SecureCmdOptionParse("[known:Regrowth]")) then
   | cell = 1
   | else
   | cell = 2
@@ -3409,8 +3408,7 @@ SetAttribute <Frame#2> _onattributechanged =
   | end
   | end
   | do
-  | local asked = "[known:Regrowth]"
-  | if (SecureCmdOptionParse(asked)) then
+  | if (SecureCmdOptionParse("[known:Regrowth]")) then
   | cell = 1
   | else
   | cell = 2
@@ -3549,8 +3547,7 @@ SetAttribute <Frame#2> _onattributechanged =
   | end
   | elseif (at == 6) then
   | do
-  | local asked = "[known:Regrowth]"
-  | if (SecureCmdOptionParse(asked)) then
+  | if (SecureCmdOptionParse("[known:Regrowth]")) then
   | cell = 1
   | else
   | cell = 2

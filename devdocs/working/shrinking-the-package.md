@@ -40,8 +40,9 @@
 - **원본은 지금의 Lua 파일 그대로다.** 폴더만 배포 밖으로 옮긴다. luacheck, `check:locales`, 에디터가
   원본에서 그대로 돈다. JSON이나 YAML로 가면 `|n` 같은 게임 이스케이프, `NOT_BOUND` 같은 전역 값,
   파일 머리의 `GetLocale()` 조건을 모두 따로 표현해야 한다.
-- **벗기는 것은 `DebindPrivate.StripSnippetComments`를 그대로 쓴다.** 스니펫을 구울 때 쓰는 함수이고,
-  `tools/lib/bake.lua`가 lua5.1로 부르는 길이 이미 있다(`check:snippet-golden`). 긴 문자열과 짧은
+- **벗기는 것은 `Snippets.lua`의 `StripSnippetComments`를 그대로 쓴다.** 스니펫을 구울 때 쓰는 함수다.
+  지금은 지역 함수라서(2026-10-13, `baking-only-the-code-in-a-snippet.md`), 이 작업을 시작할 때 비운 본문
+  하나만 돌려주는 꼴로 `DebindPrivate`에 드러내고 `tools/lib/bake.lua`에 모드를 하나 더한다. 긴 문자열과 짧은
   문자열 안의 `--`를 가려내므로 값을 해석해서 다시 쓰지 않아도 된다. JS로 두 번째 구현을 만들지 않는다.
   - 줄 머리의 `--[[` 긴 주석은 그 함수가 거절한다. **로캘에서도 거절한다. 주석은 줄마다 `--`로 쓴다**
     (소유자).
