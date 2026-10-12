@@ -178,6 +178,13 @@ since it branched, plus its uncommitted and untracked files. A PR number as the 
 From the main worktree it also takes in every uncommitted file there, other sessions' included; say
 so when handing it over.
 
+**A review that reports through `ReportFindings` also prints the same findings as text**, right
+after the call, in the same order: each with its file and line as a link, the defect, the failure
+scenario and the fix it asks for. This overrides the tool's own "do not also print the findings as
+text". The VS Code extension shows that call as raw JSON instead of rendering it. **Keep making the
+call** rather than replacing it with the text: the raw output staying on screen is how I see the day
+the extension starts rendering it, and that day this rule goes.
+
 ## Commits
 
 **Commit only when told to.** Finishing a change is not an instruction to commit it.
