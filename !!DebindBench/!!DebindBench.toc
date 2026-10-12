@@ -12,4 +12,8 @@
 # they load, and what puts this addon's global and saved variables in place before Debind's first
 # file runs. A dependency would move this behind whatever it names.
 Bridge.lua
+Jobs.lua
+Window.lua
+CopyBox.lua
+Commands.lua
 Rebuilds.lua

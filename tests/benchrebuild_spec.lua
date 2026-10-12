@@ -1,12 +1,13 @@
 -- The bench's rebuild timing (`building-the-dev-tool-base.md` step 2): what `UpdateBindings` reports,
 -- and what the bench keeps of it in `DebindBenchDB`.
 --
--- The bench's files are the real ones, loaded the way `benchbridge_spec` loads them, and attached
--- to the addon the runner handed in.
+-- The bench is the real one, every file its TOC lists (`benchaddon.lua`), attached to the addon the
+-- runner handed in.
 
 return function(DebindPrivate, _, ctx)
     local Constants = DebindPrivate.Constants;
     local shim = require("wow_shim");
+    local LoadBench = dofile(ctx.root .. "/benchaddon.lua");
 
     local T = { passed = 0, failures = {} };
 
@@ -61,10 +62,7 @@ return function(DebindPrivate, _, ctx)
     --- Runs `fn(record)` with the bench attached, then puts back everything a test may change even
     --- when `fn` raises, so one failure stays one failure.
     local function WithBench(fn)
-        local bench = shim.loadAddon(ctx.repoRoot .. "/!!DebindBench", { "Bridge.lua", "Rebuilds.lua" }, {},
-            { shipped = ctx.shipped, readFile = ctx.readFile });
-        _G.DebindBench = nil;
-        _G.DebindBenchDB = nil;
+        local bench = LoadBench(ctx);
         DebindPrivate.Bench = bench;
         bench.AttachDebind(DebindPrivate);
 

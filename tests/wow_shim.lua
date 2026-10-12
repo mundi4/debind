@@ -635,6 +635,9 @@ function M.install()
     -- spaces in (`CreateEntry`).
     _G.GetRealmName = function() return "Test Realm"; end
     _G.time = function() return 1770000000; end
+    -- The client's `date` is the C library's, as `os.date` is. What it prints depends on the time
+    -- zone, so a spec compares against `date` itself rather than a written-out time.
+    _G.date = os.date;
 
     --- The specializations of the classes below, by class id, as the client hands them out:
     --- the named ones at 1.. and the nameless initial one at `INITIAL_SPEC_INDEX`, whatever the
