@@ -3,6 +3,9 @@
 > 상태: 1단계(새 애드온과 다리)와 2단계(리빌드 시간 기록)를 했다. 다음은 3단계다. 조사와 결정은
 > `seeing-what-the-addon-built-in-development.md`에 있고, 이 문서는 그 5절에서 정한 것 위에 선다. 줄 번호는 `191d745` 기준이다.
 >
+> **작업 트리는 `.claude/worktrees/debind-bench`(브랜치 `worktree-debind-bench`) 하나다.** 이 문서가 끝날 때까지 모든 단계와
+> 세션이 여기서 잇는다. 3단계부터의 기준은 이 브랜치다(만들 때만 `worktree-seeing-what-a-rebuild-built`의 `d671985`에서 갈라졌다).
+>
 > 쓴 세션: `debind-8b` (`[a2fb1d]`, 세션 ID `06c810c6-7166-45fe-8523-7772054e44c7`).
 
 ## 0. 이 계획이 지키는 것
