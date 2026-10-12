@@ -310,53 +310,34 @@ return function(DebindPrivate)
         check(Released("F1"), "leaving the frame did not let F1 go");
     end);
 
+    -- **The beat rides `state-visibility`, put on and taken off by the rebuild.** Cases before this
+    -- one share the rebuild's memory of what it registered, so it starts from a profile with no
+    -- beat: the rebuild with a tail after it is then the one that puts the driver on.
+    test("the beat's state-visibility driver goes on with a tail and off without one", function()
+        local function Drivers()
+            return frames.attributeDrivers[interp and interp.driver] or {};
+        end
+        Bind({ action({ conditions = { ["$s1"] = true } }), action({ type = Constants.GIVEBACK }) });
+        check(Drivers()["state-visibility"] == nil,
+            "a profile the beat measures nothing for has the visibility driver");
+        Bind({ action({ conditions = { combat = true } }), action({ type = Constants.GIVEBACK }) });
+        check(Drivers()["state-visibility"] == "show",
+            "the visibility driver is " .. tostring(Drivers()["state-visibility"]));
+        interp.state.combat = true;
+        interp:beat();
+        check(IsOurs("F1"), "a beat in combat did not take F1");
+        interp.state.combat = false;
+        interp:beat();
+        check(Released("F1"), "a beat at peace did not let F1 go");
+        Bind({ action({ conditions = { ["$s1"] = true } }), action({ type = Constants.GIVEBACK }) });
+        check(Drivers()["state-visibility"] == nil,
+            "a profile the beat measures nothing for kept the visibility driver");
+    end);
+
     -- **A wake of ours never enters the handler.** It runs its own body (`RunAttribute`), since
     -- whoever wakes the loop already holds the driver; writing an attribute to get a body run would
     -- pay a handler entry on every frame boundary the cursor crossed
     -- (`trimming-the-tail-key-beat.md` 5-2).
-    -- **One beat driver at a time, the one the login check picked** (`BeatSignal.lua`). A rebuild
-    -- that moves the beat takes the old driver off before it puts the new one on, or both would
-    -- carry it.
-    test("the beat's driver follows the signal, one at a time", function()
-        local actions = {
-            action({ conditions = { combat = true } }),
-            action({ type = Constants.GIVEBACK }),
-        };
-        local function Drivers()
-            return frames.attributeDrivers[interp and interp.driver] or {};
-        end
-        -- Put back however the case ends, or every case after it rebuilds on the wrong signal.
-        local ok, err = pcall(function()
-            for _, case in ipairs({
-                { comes = nil, on = "judgebeat" },
-                { comes = true, on = "state-visibility" },
-                { comes = false, on = "judgebeat" },
-                { comes = true, on = "state-visibility" },
-            }) do
-                DebindPrivate.BeatSignal.comes = case.comes;
-                Bind(actions);
-                local what = tostring(case.comes) .. ": ";
-                check(Drivers().judgebeat == (case.on == "judgebeat" and "a" or nil),
-                    what .. "the attribute driver is " .. tostring(Drivers().judgebeat));
-                check(Drivers()["state-visibility"] == (case.on == "state-visibility" and "show" or nil),
-                    what .. "the visibility driver is " .. tostring(Drivers()["state-visibility"]));
-                interp.state.combat = true;
-                interp:beat();
-                check(IsOurs("F1"), what .. "a beat in combat did not take F1");
-                interp.state.combat = false;
-                interp:beat();
-                check(Released("F1"), what .. "a beat at peace did not let F1 go");
-            end
-            Bind({ action({ conditions = { ["$s1"] = true } }), action({ type = Constants.GIVEBACK }) });
-            check(Drivers().judgebeat == nil and Drivers()["state-visibility"] == nil,
-                "a profile the beat measures nothing for kept a beat driver");
-        end);
-        DebindPrivate.BeatSignal.comes = nil;
-        if (not ok) then
-            error(err, 0);
-        end
-    end);
-
     test("a wake of ours does not run the handler", function()
         Bind({
             action({ conditions = { units = { unitframe = { reaction = Constants.REACTION_HELP } } } }),

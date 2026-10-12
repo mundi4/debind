@@ -1094,24 +1094,14 @@ function Interp:clickFrame(frame, button, down)
 end
 
 --- **One tick of Blizzard's manager on the driver**, as `resolveDriver` in `SecureStateDriver.lua`
---- does it for whichever beat the rebuild registered: `state-visibility` is shown and written on
---- every tick without a compare, and an attribute driver is written only where its value differs,
---- which is why the handler puts the beat's attribute back to `0`. With neither registered there
---- is no beat, and nothing is written.
+--- does it for `state-visibility`: shown and written on every tick without a compare. With the
+--- driver not registered there is no beat, and nothing is written.
 function Interp:beat()
     local drivers = frames.attributeDrivers[self.driver];
-    if (not drivers) then
-        return;
-    end
-    local handle = self.driverHandle;
-    if (drivers["state-visibility"] == "show") then
+    if (drivers and drivers["state-visibility"] == "show") then
+        local handle = self.driverHandle;
         handle:Show();
         setAttribute(handle, "statehidden", nil, true);
-    end
-    local attribute = self.Private.JUDGE_BEAT_ATTRIBUTE;
-    -- The manager's own compare, which the bench prices as its tick and not as a body's read.
-    if (drivers[attribute] == "a" and self.driver:GetAttribute(attribute) ~= "a") then
-        setAttribute(handle, attribute, "a", true);
     end
 end
 

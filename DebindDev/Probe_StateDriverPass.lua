@@ -16,8 +16,8 @@
 --
 -- Our part is what `DebindPrivate.OnBeatTimed` reports, which a development build's beat calls with
 -- each beat's time (`DebindBeatStart`, `DebindBeatEnd` in `Debind.lua`). It holds one `RunAttribute`
--- a shipped build does not pay, and leaves out the manager parsing our driver's one-letter value,
--- which is counted as the rest.
+-- a shipped build does not pay, and leaves out the manager's own tick on our driver (parsing
+-- `show`, `Show()`, the write of `statehidden`), which is counted as the rest.
 
 local TAG = "|cff66ccff[SDP]|r ";
 local DEFAULT_RUNS = 10;
@@ -98,7 +98,6 @@ local function Record(key, extra)
         inRaid = IsInRaid(),
         groupSize = GetNumGroupMembers(),
         updatetime = SecureStateDriverManager:GetAttribute("updatetime"),
-        signal = _G.DebindPrivate.BeatSignal.comes and "visibility" or "attribute",
         addOns = LoadedAddOns(),
     };
     for k, v in pairs(extra) do
@@ -210,8 +209,7 @@ local function StartBeats(wanted)
     end
     beat.samples, beat.inCombat = {}, {};
     beat.wanted = wanted;
-    print(TAG .. format("waiting for %d beats (%s). /debbeat stop to finish early.", wanted,
-        private.BeatSignal.comes and "visibility" or "attribute"));
+    print(TAG .. format("waiting for %d beats. /debbeat stop to finish early.", wanted));
 end
 
 SLASH_DEBSDP1 = "/debsdp";

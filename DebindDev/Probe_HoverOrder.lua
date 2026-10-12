@@ -20,8 +20,8 @@
 -- GetTime() is the frame's start time and holds within a frame (Probe_FrameBoundary.lua), so
 -- tokens sharing a GetTime() share a frame, and the order they arrive in is the order within it.
 -- U is a post-hook, so a T the manager resolves in its OnUpdate arrives just before that frame's U.
--- T is BeatSignal.lua's control driver: a constant "a" the handler puts back to 0, so the manager
--- writes it, and T fires, on every resolve it does.
+-- T is a driver on a constant "a" the handler puts back to 0, so the manager writes it, and T
+-- fires, on every resolve it does.
 
 local VERSION = "v5"
 local CELL_W, CELL_H = 90, 45

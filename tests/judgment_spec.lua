@@ -38,23 +38,17 @@ return function(DebindPrivate, _, ctx)
         return T;
     end
 
-    --- **Every case under both beats** (`BeatSignal.lua`): the rebuild in the case registers the
-    --- driver the answer picks and writes the handler's branch for it, and `Interp:beat` writes what
-    --- the driver standing would.
-    ---
-    --- **And under a period of 0**, where the cursor's enter and leave only write the slot and the
-    --- beat judges the pointed frame (`zeroing-the-beat-period-where-it-is-needed.md` §5-1). On one
-    --- beat only: the period changes the beat's body, and both beats run the same one.
+    --- **Every case twice: as the profile sets the period, and under a period of 0**, where the
+    --- cursor's enter and leave only write the slot and the beat judges the pointed frame
+    --- (`zeroing-the-beat-period-where-it-is-needed.md` §5-1).
     local RUNS = {
-        { label = "attribute", signal = "attribute" },
-        { label = "visibility", signal = "visibility" },
-        { label = "attribute, period 0", signal = "attribute", period = 0 },
+        { label = "as set" },
+        { label = "period 0", period = 0 },
     };
     --- The run's period, which `Bind` writes into the options it is handed.
     local runPeriod;
     local function test(name, fn)
         for _, run in ipairs(RUNS) do
-            DebindPrivate.BeatSignal.comes = run.signal == "visibility" or nil;
             runPeriod = run.period;
             local ok, err = pcall(fn);
             if (ok) then
@@ -63,7 +57,6 @@ return function(DebindPrivate, _, ctx)
                 T.failures[#T.failures + 1] = name .. " (" .. run.label .. "): " .. tostring(err);
             end
         end
-        DebindPrivate.BeatSignal.comes = nil;
         runPeriod = nil;
     end
 
@@ -1980,9 +1973,8 @@ return function(DebindPrivate, _, ctx)
         for _, entry in ipairs(frames.since(mark)) do
             if (entry.kind == "SetAttribute" and entry.name == "_onattributechanged" and type(entry.body) == "string") then
                 seen = true;
-                -- The beat's branch is the handler's first, under either signal, and Keys Given
-                -- Back's comes after it.
-                local beat = entry.body:match("^if %(name == \"[%w_]+\"%)(.-)if %(name == \"state%-giveback\"%)");
+                -- The beat's branch is the handler's first, and Keys Given Back's comes after it.
+                local beat = entry.body:match("^if %(name == \"statehidden\"%)(.-)if %(name == \"state%-giveback\"%)");
                 check(beat, "no beat branch in the handler");
                 check(not beat:find("petbattle", 1, true), "the beat parses the pet battle");
             end

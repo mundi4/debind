@@ -5,7 +5,6 @@ local BindingDriver           = DebindPrivate.BindingDriver;
 local DEBUG                   = DebindPrivate.DEBUG;
 local SPECIAL_UNITS           = Constants.SPECIAL_UNITS;
 local SWITCH_MODES            = Constants.SWITCH_MODES;
-local JUDGE_BEAT_ATTRIBUTE    = DebindPrivate.JUDGE_BEAT_ATTRIBUTE;
 
 local dump                               = DebindPrivate.dump;
 local format, tostring                   = format, tostring;
@@ -479,13 +478,9 @@ end
 
 --- The state driver events a rebuild registered and no rebuild has taken back since.
 local _driverEventsOurs = {};
---- Which beat driver is registered on `BindingDriver`, `false` for none (`plan.beatSignal`).
---- Blizzard has no way to ask, so the rebuild that registers it keeps the answer.
+--- Whether the beat's driver is registered on `BindingDriver`. Blizzard has no way to ask, so the
+--- rebuild that registers it keeps the answer.
 local _beatRegistered = false;
-
-function DebindPrivate.BeatOnAttribute()
-    return _beatRegistered == "attribute";
-end
 --- The wake attributes the last rebuild filled, so the next can empty the ones it no longer has.
 local _judgeWakeAttributesSet = {};
 
@@ -602,19 +597,13 @@ local function ApplyBindingPlan(plan)
     --- **The beat is a driver that answers one constant, not a unit watch** (`trimming-the-tail-key-
     --- beat.md` 5-1): a watch reads the frame's unit attributes and an existence cache on every tick,
     --- and the driver only parses the one expression. **Only on a change**, since registering
-    --- resolves the driver on the spot, and **the old one comes off first**: two left standing would
-    --- both carry the beat.
-    local beat = plan.beats and plan.beatSignal or false;
+    --- resolves the driver on the spot.
+    local beat = plan.beats and true or false;
     if (beat ~= _beatRegistered) then
-        if (_beatRegistered == "attribute") then
-            UnregisterAttributeDriver(driver, JUDGE_BEAT_ATTRIBUTE);
-        elseif (_beatRegistered == "visibility") then
-            UnregisterAttributeDriver(driver, "state-visibility");
-        end
-        if (beat == "attribute") then
-            RegisterAttributeDriver(driver, JUDGE_BEAT_ATTRIBUTE, "a");
-        elseif (beat == "visibility") then
+        if (beat) then
             RegisterAttributeDriver(driver, "state-visibility", "show");
+        else
+            UnregisterAttributeDriver(driver, "state-visibility");
         end
         _beatRegistered = beat;
     end

@@ -29,11 +29,6 @@ local MEASURED_BY = Constants.MEASURED_BY;
 
 local _sortedB           = {};
 
---- The attribute Blizzard's driver writes `"a"` to, once per manager tick while a key holds a tail
---- (`trimming-the-tail-key-beat.md` 5-1). The handler puts it back to `0` so the next tick writes
---- again.
-local JUDGE_BEAT_ATTRIBUTE = "judgebeat";
-DebindPrivate.JUDGE_BEAT_ATTRIBUTE = JUDGE_BEAT_ATTRIBUTE;
 --- The loop's bodies the last rebuild generated besides the beat (`BuildJudgeSnippet`): the pass the
 --- rebuild runs itself, and one per wake as `{ attribute = , body = }`.
 local _judgePassBody;
@@ -49,11 +44,6 @@ local _judgeBeats = false;
 --- and nowhere else in a rebuild**, because the beat is baked for it and `ZeroedByUs`, which the
 --- hover bodies read, is written from it: one answer, or a beat baked for 0 under a period that is not.
 local _judgeUpdatetime;
---- What carries the beat in this rebuild: `"visibility"` where the login's check found the manager
---- writing `statehidden` on every tick (`BeatSignal.lua`), `"attribute"` otherwise. Decided once
---- per rebuild, since the handler's branch and the driver `ApplyBindingPlan` registers have to
---- agree.
-local _judgeBeatSignal = "attribute";
 
 --- **Each key some state lets go of or binds elsewhere, and each chord made from one, by its binding
 --- string -> its judgment item** (`Judgment.lua`). That is a key holding a tail, or with
@@ -1014,10 +1004,9 @@ DebindPrivate.JudgeWatchRounds = nil;
 --- `UnitAsksExists` answers it. A cell read any other way binds a key to an answer the press would
 --- not give; `judgment_spec.lua` holds the bound key to the item at every point.
 ---
----   the beat:          Blizzard's driver, `JUDGE_BEAT_ATTRIBUTE` or `statehidden` by the login's
----                      check (`_judgeBeatSignal`). Every column the world moves, the pointed
----                      frame's included: a raid frame laid out again or a unit dying under a cursor
----                      that never moved sends neither enter nor leave
+---   the beat:          Blizzard's `state-visibility` driver, as `statehidden`. Every column the
+---                      world moves, the pointed frame's included: a raid frame laid out again or
+---                      a unit dying under a cursor that never moved sends neither enter nor leave
 ---   `JudgePass`        the rebuild's own pass. Every column, a switch set by hand too
 ---   `judge-<name>`     one of our wakes, `unitframe`, a switch or an alias (`JudgeWakes`). Only what
 ---                      it names: whatever else moved has an event that already pulled the next beat
@@ -1649,11 +1638,20 @@ local function BuildJudgeSnippet()
     --- **The beat goes in the handler and nothing else does.** It is the one that comes as an
     --- attribute write, from Blizzard's driver; the other two are run.
     ---
-    --- On `"attribute"` its attribute goes back to `0` after every tick, or the driver never writes
-    --- it again: the manager writes only a value that differs from the attribute's
-    --- (`SecureStateDriver.lua`, `resolveDriver`). Putting it back enters the handler a second time,
-    --- and the first line turns that round. On `"visibility"` the manager writes `statehidden` on
-    --- every tick without comparing, so there is nothing to put back (`BeatSignal.lua`).
+    --- **It comes as `statehidden`, from a `state-visibility` driver**, because that is the one branch
+    --- of `resolveDriver` (`SecureStateDriver.lua`) that writes on every tick without comparing. Any
+    --- other attribute is written only where its value differs, so a beat on one has to put the
+    --- value back after every tick and enters the handler twice (8.65 µs a tick against 3.69,
+    --- `trimming-the-tail-key-beat.md` 7-1). A compare added to that branch would stop the beat with
+    --- no error; the kit's "Beat: the manager writes state-visibility on every tick" is what sees it.
+    --- **Nothing falls back to the attribute driver**: it rides the same tick of the same manager, so
+    --- a patch there is fixed by an update of ours either way (`implementing-the-cuts-inside-the-beat-
+    --- handler.md` Q1b).
+    ---
+    --- **`statehidden` is not ours alone.** A restricted `Show()`/`Hide()` on the driver, a unit watch
+    --- without `asState`, or a `hide` answer writes it too. None of ours does, but the driver is
+    --- `DebindPublic.header`, so another addon can. Each such write is one beat more than the tick
+    --- would have run, and a beat judges only what moved.
     ---
     --- **The columns the watch carries are measured only where the watch holds**, and never on an
     --- empty text, which `SecureCmdOptionParse` answers as holding. Everything else is measured on
@@ -1667,7 +1665,6 @@ local function BuildJudgeSnippet()
     --- **An expensive word is measured after the watch, behind its gate** (`MeasureGates`): the gate
     --- reads other columns' cells, which have to be this beat's, and a column that moves there is
     --- marked and judged in the same beat. One whose gate always holds is watched like the rest.
-    _judgeBeatSignal = DebindPrivate.BeatSignal.comes and "visibility" or "attribute";
     local unwatched, watched, gated = {}, {}, {};
     for _, i in ipairs(beat) do
         local gate = _judgmentColumnOrder[i].gate;
@@ -1833,28 +1830,12 @@ local function BuildJudgeSnippet()
     --- **A development build times the beat** (`DebindBeatStart`, `DebindBeatEnd` in `Debind.lua`).
     --- The body is run as an attribute there, because the judging half returns early on a beat
     --- where nothing moved and an end spliced after it would be skipped; the timing then holds one
-    --- `RunAttribute` that a shipped build does not pay. The start goes before the turn-back, so its
-    --- second entry is timed inside the first.
-    local opening;
-    if (_judgeBeatSignal == "visibility") then
-        opening = { [[if (name == "statehidden") then]] };
-    else
-        opening = {
-            format("if (name == %q) then", JUDGE_BEAT_ATTRIBUTE),
-            "if (value == 0) then",
-            "return",
-            "end",
-        };
-    end
-    if (Constants.DEBUG) then
-        opening[#opening + 1] = [[self:CallMethod("DebindBeatStart")]];
-    end
-    if (_judgeBeatSignal ~= "visibility") then
-        opening[#opening + 1] = format("self:SetAttribute(%q, 0)", JUDGE_BEAT_ATTRIBUTE);
-    end
+    --- `RunAttribute` that a shipped build does not pay.
+    local opening = { [[if (name == "statehidden") then]] };
     if (Constants.DEBUG) then
         _judgeBeatBody = DebindPrivate.BakeSnippet(beatBody);
         AssertSnippetCompiles(_judgeBeatBody, "JudgeBeatBody");
+        opening[#opening + 1] = [[self:CallMethod("DebindBeatStart")]];
         opening[#opening + 1] = [[self:RunAttribute("JudgeBeatBody")]];
         opening[#opening + 1] = [[self:CallMethod("DebindBeatEnd")]];
     else
@@ -1908,7 +1889,6 @@ local function FillJudgePlan(plan)
     --- on a wake of ours, so a profile reading nothing else needs no beat.
     plan.beats = plan.judges and _judgeBeats;
     plan.updatetime = _judgeUpdatetime;
-    plan.beatSignal = _judgeBeatSignal;
     plan.judgePass = _judgePassBody;
     plan.judgeWakes = _judgeWakeBodies;
     plan.judgeWatchCheck = _judgeWatchCheckBody;

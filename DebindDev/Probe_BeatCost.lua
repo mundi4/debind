@@ -580,7 +580,7 @@ end]==]);
         [[local t = self:GetFrameRef("tAttr")]]);
     r("SetAttribute into an empty _onstate-beat", [[t:SetAttribute("state-beat", i)]],
         [[local t = self:GetFrameRef("tState")]]);
-    r("the whole fixed beat: write \"a\", handler resets to 0, handler again", [[t:SetAttribute("state-beat", "a")]],
+    r("the whole fixed beat as it was: write \"a\", handler resets to 0, handler again", [[t:SetAttribute("state-beat", "a")]],
         [[local t = self:GetFrameRef("tBeat")]]);
     r("RegisterAttributeDriver, same expression (no change)",
         [[RegisterAttributeDriver(t, "state-x", "[combat] a; b")]], [[local t = self:GetFrameRef("tDrv")]]);
@@ -603,21 +603,21 @@ end]==]);
     i("GetAttribute on a plain frame", [[x = f:GetAttribute("state-x")]], "local f = BenchSimFrame");
     i("SetAttribute on a plain frame", [[f:SetAttribute("v", i)]], "local f = BenchSimFrame");
 
-    -- The beat carried by `state-visibility` instead of a driver that is put back to 0. A write of
-    -- the value already there either reaches the handler (about the 4.4 of a changing write) or
-    -- does not (about the 1.2 of a frame with no handler); the two insecure cases below copy the
-    -- manager's tick whole, handler included, for the beat as it is and as it would be. They need
-    -- the frames `MakeBenchFrames` made, so a run in combat leaves them blank.
+    -- The beat carried by `state-visibility`, against the driver put back to 0 that carried it
+    -- before. A write of the value already there either reaches the handler (about the 4.4 of a
+    -- changing write) or does not (about the 1.2 of a frame with no handler); the two insecure
+    -- cases below copy the manager's tick whole, handler included, for the beat as it is and as it
+    -- was. They need the frames `MakeBenchFrames` made, so a run in combat leaves them blank.
     r("SetAttribute, the same value, into an empty _onattributechanged", [[t:SetAttribute("v", 1)]],
         [[local t = self:GetFrameRef("tAttr")]]);
     r("SetAttribute, nil over nil, into an empty _onattributechanged", [[t:SetAttribute("statehidden", nil)]],
         [[local t = self:GetFrameRef("tAttr")]]);
     i("Show() on a frame already shown", "f:Show()", "local f = BenchSimFrame");
-    i("manager tick as the beat is now: parse \"a\", GetAttribute, write, handler resets to 0, handler again",
+    i("manager tick as the beat was: parse \"a\", GetAttribute, write, handler resets to 0, handler again",
         [[local v = SecureCmdOptionParse("a") v = tonumber(v) or v ]]
         .. [[if (v ~= f:GetAttribute("state-beat")) then f:SetAttribute("state-beat", v) end]],
         "local f = BenchBeatFrame");
-    i("manager tick through state-visibility: parse \"show\", Show, write statehidden nil, an empty handler",
+    i("manager tick as the beat is now: parse \"show\", Show, write statehidden nil, an empty handler",
         [[local v = SecureCmdOptionParse("show") if (v == "show") then f:Show() f:SetAttribute("statehidden", nil) end]],
         "local f = BenchAttrFrame");
     i("the same tick with no handler behind it",
