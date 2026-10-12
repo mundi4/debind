@@ -4,7 +4,7 @@
 ## Notes: Development-only tools for Debind. Not shipped.
 ## Author: mundi4
 ## Group: Debind
-## SavedVariables: DebindBenchDB
+## SavedVariables: DebindBench_rebuild, DebindBench_stateDriverPeriod
 
 # **No dependency, and `!!` in the folder name: together they put this ahead of every addon.** With
 # no dependency the client loads addons by folder name in ASCII order, and `!` sorts ahead of every

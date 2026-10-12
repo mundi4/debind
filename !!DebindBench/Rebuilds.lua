@@ -1,9 +1,11 @@
 local _, Bench = ...;
 
 --- How long each rebuild took, by stage (`UpdateBindings`), and the rebuilds Debind refused.
---- Kept in `DebindBenchDB.records.rebuild`: `last`, the last `KEEP` in `recent` oldest first, and
+--- Kept in `Records("rebuild")`: `last`, the last `KEEP` in `recent` oldest first, and
 --- `refused` with its count and last reason.
 local KEEP = 20;
+
+Bench.Saves("rebuild");
 
 Bench.OnReport("rebuild", function(t0, t1, t2, t3, t4, t5, updatetime)
     local record = Bench.Records("rebuild");

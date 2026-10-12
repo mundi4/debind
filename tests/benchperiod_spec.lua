@@ -55,7 +55,7 @@ return function(DebindPrivate, _, ctx)
     --- before the bench loaded.
     local function WithBench(fn)
         local loadMark = frames.mark();
-        local bench = LoadBench(ctx);
+        local bench, _, Forget = LoadBench(ctx);
         DebindPrivate.Bench = bench;
         bench.AttachDebind(DebindPrivate);
 
@@ -68,7 +68,7 @@ return function(DebindPrivate, _, ctx)
 
         _G.print = realPrint;
         DebindPrivate.Bench = nil;
-        _G.DebindBenchDB = nil;
+        Forget();
         frames.drainTimers();
         -- What a test left on the manager goes back to the stored period, with the bench gone.
         DebindPrivate.UpdateBindings();

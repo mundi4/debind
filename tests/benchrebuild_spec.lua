@@ -1,5 +1,5 @@
 -- The bench's rebuild timing (`building-the-dev-tool-base.md` step 2): what `UpdateBindings` reports,
--- and what the bench keeps of it in `DebindBenchDB`.
+-- and what the bench keeps of it in its record.
 --
 -- The bench is the real one, every file its TOC lists (`benchaddon.lua`), attached to the addon the
 -- runner handed in.
@@ -62,22 +62,21 @@ return function(DebindPrivate, _, ctx)
     --- Runs `fn(record)` with the bench attached, then puts back everything a test may change even
     --- when `fn` raises, so one failure stays one failure.
     local function WithBench(fn)
-        local bench = LoadBench(ctx);
+        local bench, _, Forget = LoadBench(ctx);
         DebindPrivate.Bench = bench;
         bench.AttachDebind(DebindPrivate);
 
         local realClock = _G.debugprofilestop;
         local realSpec = C_SpecializationInfo.GetSpecialization;
         local ok, err = pcall(fn, bench, function()
-            local db = _G.DebindBenchDB;
-            return db and db.records and db.records.rebuild;
+            return bench.Records("rebuild");
         end);
 
         _G.debugprofilestop = realClock;
         C_SpecializationInfo.GetSpecialization = realSpec;
         shim.world.inCombat = false;
         DebindPrivate.Bench = nil;
-        _G.DebindBenchDB = nil;
+        Forget();
         if (not ok) then
             error(err, 0);
         end

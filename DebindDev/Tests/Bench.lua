@@ -176,6 +176,8 @@ RegisterTest("Bench: a section that raised draws cleanly once it recovers", {
         end)
 
         local raising = true
+        -- Drawing a section saves under its key, and the bench refuses a key nobody declared.
+        bench.Saves(KEY)
         bench.AddSection({ key = KEY, title = "kit", draw = function()
             if raising then
                 error("BENCH-KIT-DRAW")
@@ -184,10 +186,7 @@ RegisterTest("Bench: a section that raised draws cleanly once it recovers", {
         end })
         AddTeardown(function()
             bench.RemoveSection(KEY)
-            local db = _G.DebindBenchDB
-            if db and db.records then
-                db.records[KEY] = nil
-            end
+            bench.Forget(KEY)
         end)
 
         OpenBenchWindow(bench)
@@ -236,6 +235,8 @@ RegisterTest("Bench: a section added to the open window ticks, and stops once re
 
         OpenBenchWindow(bench)
         local draws = 0
+        -- Drawing a section saves under its key, and the bench refuses a key nobody declared.
+        bench.Saves(KEY)
         bench.AddSection({ key = KEY, title = "kit", every = 0.2, text = function()
             draws = draws + 1
             return "kit"
@@ -245,10 +246,7 @@ RegisterTest("Bench: a section added to the open window ticks, and stops once re
             if not removed then
                 bench.RemoveSection(KEY)
             end
-            local db = _G.DebindBenchDB
-            if db and db.records then
-                db.records[KEY] = nil
-            end
+            bench.Forget(KEY)
         end)
 
         if draws ~= 1 then

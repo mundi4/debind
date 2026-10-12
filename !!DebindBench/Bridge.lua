@@ -58,33 +58,62 @@ function Bench.OnAsk(kind, answerer)
     answerers[kind] = answerer;
 end
 
---- `DebindBenchDB[field][name]`, made where it is missing. **Not before this addon's
+--- **Each feature saves in a global of its own, `DebindBench_<name>`**, which the TOC's
+--- `## SavedVariables:` has to name; the client saves nothing it does not name. Apart, so a developer
+--- puts one feature back to its first state by setting its global to nil and reloading, and leaves
+--- the others alone. A feature's records and settings share its global for the same reason: going
+--- back to the first state takes its choices with its observations.
+---
+--- **A feature declares the name it saves under as it loads** (`Saves`), and an undeclared name is
+--- refused. The declarations are what lets `benchsaved_spec` hold every feature against the TOC by
+--- loading the bench alone; a feature that saved without declaring would be one it cannot see.
+---
+--- `rawget`, because a global not there yet is an ordinary answer. **Not before this addon's
 --- `ADDON_LOADED`**: the saved table arrives after its files run, and one made here earlier would
 --- be thrown away.
-local function Slot(field, name)
-    local db = _G.DebindBenchDB;
-    if (type(db) ~= "table") then
-        db = {};
-        _G.DebindBenchDB = db;
-    end
-    db[field] = db[field] or {};
-    local slot = db[field][name];
-    if (not slot) then
-        slot = {};
-        db[field][name] = slot;
-    end
-    return slot;
+local saves = {};
+
+function Bench.Saves(name)
+    saves[name] = true;
 end
 
---- A feature's own table under `DebindBenchDB.records`, which is what a session reads after a
---- `/reload`.
+function Bench.SavedNames()
+    local names = {};
+    for name in pairs(saves) do
+        names[#names + 1] = name;
+    end
+    table.sort(names);
+    return names;
+end
+
+local function Slot(name, field)
+    if (not saves[name]) then
+        error("the bench saves nothing under " .. tostring(name) .. ": no Bench.Saves for it", 3);
+    end
+    local global = "DebindBench_" .. name;
+    local saved = rawget(_G, global);
+    if (type(saved) ~= "table") then
+        saved = {};
+        _G[global] = saved;
+    end
+    saved[field] = saved[field] or {};
+    return saved[field];
+end
+
+--- A feature's record, which is what a session reads from the saved variables after a `/reload`.
 function Bench.Records(name)
-    return Slot("records", name);
+    return Slot(name, "records");
 end
 
---- A feature's own table under `DebindBenchDB.settings`: what the developer chose, kept across a
---- `/reload`. **Apart from `records`**, which is what happened: the copy button hands out a
---- record, and a choice is not an observation.
+--- A feature's settings: what the developer chose, kept across a `/reload`. **Apart from its
+--- record**, which is what happened: the copy button hands out the record, and a choice is not an
+--- observation.
 function Bench.Settings(name)
-    return Slot("settings", name);
+    return Slot(name, "settings");
+end
+
+--- A feature back to its first state, records and settings both: what setting its global to nil
+--- and reloading does, without the reload.
+function Bench.Forget(name)
+    _G["DebindBench_" .. name] = nil;
 end

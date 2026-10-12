@@ -63,7 +63,7 @@ return function(DebindPrivate, _, ctx)
     --- Runs `fn(bench, Record, printed)` with the bench attached and `print` caught, then puts back
     --- everything a test may change even when `fn` raises.
     local function WithBench(fn)
-        local bench = LoadBench(ctx);
+        local bench, _, Forget = LoadBench(ctx);
         DebindPrivate.Bench = bench;
         bench.AttachDebind(DebindPrivate);
 
@@ -75,15 +75,14 @@ return function(DebindPrivate, _, ctx)
         end
         local suspended = DebindPrivate.updateBindingsSuspended;
         local ok, err = pcall(fn, bench, function()
-            local db = _G.DebindBenchDB;
-            return db and db.records and db.records.rebuild;
+            return bench.Records("rebuild");
         end, printed);
 
         _G.print, _G.debugprofilestop = realPrint, realClock;
         DebindPrivate.updateBindingsSuspended = suspended;
         shim.world.inCombat = false;
         DebindPrivate.Bench = nil;
-        _G.DebindBenchDB = nil;
+        Forget();
         if (not ok) then
             error(err, 0);
         end

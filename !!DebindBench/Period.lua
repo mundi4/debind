@@ -9,6 +9,8 @@ local _, Bench = ...;
 --- alone (`StateDriverPeriod.lua`'s header), so setting one queues a rebuild.
 local KEY = "stateDriverPeriod";
 
+Bench.Saves(KEY);
+
 local function Override()
     return Bench.Settings(KEY).override;
 end

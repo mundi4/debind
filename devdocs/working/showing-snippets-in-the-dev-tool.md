@@ -269,8 +269,9 @@ Execute로 넘긴다. 속성에 넣고 `RunAttribute`로 부르는 길도 있었
 ## 8. 열린 것
 
 세션도 읽을 수 있게 할지는 닫혔다. `seeing-what-the-addon-built-in-development.md` 5절이 정했다. 데이터는 하나이고,
-`DebindBenchDB`에 두어 세션은 `/reload` 뒤 파일로 읽고, 화면은 같은 표를 그린다. 기록 칸은 `DebindBenchDB.records` 아래에 있으므로
-스니펫 표도 그대로 그 길을 탄다.
+벤치의 SavedVariables에 두어 세션은 `/reload` 뒤 파일로 읽고, 화면은 같은 표를 그린다. 기록 칸은 `Records(name)`으로 얻고
+기능마다의 전역(`DebindBench_<기능>`)에 있으므로(`building-the-dev-tool-base.md` 1절), 스니펫 표도 그대로 그 길을 탄다. 그 전역
+이름은 벤치 TOC의 `## SavedVariables:`에 더한다.
 
 - **창의 모양.** 드롭다운과 본문 칸이라는 것 말고는 정하지 않았다. 리빌드 결과 창과 한 창으로 합치자는 안은 소유자가 이르다고 했다
   (2026-10-13).

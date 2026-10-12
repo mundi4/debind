@@ -2,8 +2,7 @@
 
 > 상태: 1단계(새 애드온과 다리), 2단계(리빌드 시간 기록), 3단계(창, 명령, 복사 상자, 나눠 도는 작업), 4단계(state driver 주기
 > 덮어쓰기와 지금 값)를 했다. **5단계는 요구를 잘못 읽고 만든 것이라 걷어 냈다**(5단계 절). **벤치의 UI 글은 영어로 바꿨다**(0절).
-> **SavedVariables를 `DebindBenchDB` 하나에서 기능마다의 전역으로 나눈다**(1절). 이것이 6단계보다 먼저다.
-> 그다음이 6단계다. 조사와 결정은 `seeing-what-the-addon-built-in-development.md`에 있고, 이 문서는 그 5절에서 정한 것 위에
+> **SavedVariables를 `DebindBenchDB` 하나에서 기능마다의 전역으로 나눴다**(1절). 다음은 6단계다. 조사와 결정은 `seeing-what-the-addon-built-in-development.md`에 있고, 이 문서는 그 5절에서 정한 것 위에
 > 선다. 줄 번호는 `191d745` 기준이다.
 >
 > **작업 트리는 `.claude/worktrees/debind-bench`(브랜치 `worktree-debind-bench`) 하나다.** 이 문서가 끝날 때까지 모든 단계와
@@ -39,21 +38,36 @@
   앞선다. 의존성은 두지 않는다. 의존성이 있으면 그 대상 뒤로 밀린다.
 - **이름은 `!!DebindBench`다**(내가 제안하고 소유자가 받음, 2026-10-13). 측정(benchmark)과 작업대(workbench) 둘 다 맞고, 킷과 `DevSeed`가 옮겨 와도 어색하지 않다.
   `!!DebindDev`는 DebindDev와 같이 있는 동안 둘을 가르기 어려워서 뺐다. Lua 이름에는 `!`를 쓸 수 없으므로 SavedVariables는
-  `DebindBenchDB`, 다리 전역은 `DebindBench`다. 슬래시 명령은 `/debbench`.
+  기능마다의 `DebindBench_<기능>`(아래), 다리 전역은 `DebindBench`다. 슬래시 명령은 `/debbench`.
 - **Debind보다 먼저 로드되는 것도 이것으로 된다.** `Debind.toc`의 `OptionalDeps`에 적지 않아도 된다. 배포되는 TOC에 로컬
   애드온의 이름이 남지 않는다.
 - **배포에서 빠진다.** `.pkgmeta`의 `ignore`에 같은 변경으로 넣는다(거기 주석이 그렇게 하라고 한다).
 - **SavedVariables는 새 이름으로 둔다.** 세션이 읽는 파일이 이것이다.
-- **SavedVariables는 전역 하나에 모으지 않고 기능(모듈)마다 나눈다**(소유자, 2026-10-13). 지금은 `DebindBenchDB` 하나 아래
-  `records`와 `settings`에 모든 기능의 칸이 들어 있다. 이것을 `Rebuilds.lua`, `Period.lua`처럼 기능마다 자기 전역을 갖게 한다.
+- **SavedVariables는 전역 하나에 모으지 않고 기능(모듈)마다 나눈다**(소유자, 2026-10-13. 했다). 처음에는 `DebindBenchDB` 하나
+  아래 `records`와 `settings`에 모든 기능의 칸이 들어 있었다.
   - **까닭: 한 기능만 비울 수 있어야 한다.** 파일은 어차피 하나지만 전역은 따로 둘 수 있다. 전역이 나뉘어 있으면 그 전역 하나를
-    nil로 하고 `/reload`하는 것으로 그 기능만 처음 상태로 돌아간다. 지금은 한 기능을 비우려면 표 안을 찾아 들어가거나 전부를
-    지워야 한다.
-  - 기능의 전역은 TOC의 `## SavedVariables:`에 하나씩 적는다. 기능을 하나 붙이면 그 줄에 이름이 하나 는다.
-  - 기능 쪽에서 부르는 길(`Records`, `Settings`)은 그대로 두고, 그 안에서 기능의 전역을 찾게 한다. 그러면 기능 코드는 바뀌지
-    않는다. 기록(일어난 것)과 설정(고른 것)을 같은 전역 안에서 나눌지, 그것도 전역을 따로 둘지는 구현하는 쪽이 정하고 여기 적는다.
-  - 같이 바뀌는 것: 하네스의 `ALLOWED_ABSENT`(`tests/wow_shim.lua`)에 있는 `DebindBenchDB`, 이 문서와 spec이 `DebindBenchDB.records`
-    로 적은 자리.
+    nil로 하고 `/reload`하는 것으로 그 기능만 처음 상태로 돌아간다. 한 전역 안에 모여 있으면 한 기능을 비우려면 표 안을 찾아
+    들어가거나 전부를 지워야 한다.
+  - **기능의 전역 이름은 `DebindBench_<기능 이름>`이다**(`DebindBench_rebuild`, `DebindBench_stateDriverPeriod`). 기능이 부르는
+    `Records(name)`, `Settings(name)`의 `name`에서 정해진다.
+  - **기능은 저장할 이름을 로드 때 선언한다**(`Bench.Saves(name)`). 선언하지 않은 이름으로 `Records`/`Settings`를 부르면 오류다.
+    처음에는 선언을 두지 않았다. TOC에 이름을 적는 일이 따로 있으니 등록이 하나 더 늘 뿐이라고 봤다. 리뷰가 짚었다. 선언이 없으면
+    TOC 검사는 기능을 하나하나 돌려 봐야 하고, 손으로 고른 기능만 보게 된다. 그러면 다음 기능이 TOC에 이름을 빠뜨려도 잡지 못한다.
+    선언이 있으면 벤치를 로드하는 것만으로 모든 기능을 볼 수 있다.
+  - `Bench.Forget(name)`은 그 기능의 전역을 지운다. 전역을 nil로 두고 `/reload`하는 것과 같은 일을 리로드 없이 한다. 킷이 제
+    시험용 구획의 기록을 치울 때 쓴다.
+  - **한 기능의 기록과 설정은 그 기능의 전역 하나에 같이 둔다**(`records`, `settings` 두 칸). 처음 상태로 돌린다는 것은 고른 것과
+    본 것을 함께 돌리는 것이다. 따로 두면 기능마다 TOC에 이름이 둘씩 들고, 하나만 지워 반쯤 돌아간 기능이 생긴다.
+  - 기능의 전역은 TOC의 `## SavedVariables:`에 하나씩 적는다. 기능을 하나 붙이면 그 줄에 이름이 하나 는다. 클라이언트는 그 줄에
+    없는 전역을 저장하지 않으므로, 빠뜨리면 그 기능은 로그아웃 때 말없이 모두 잃는다. `tests/benchsaved_spec.lua`가 선언된 이름이
+    모두 그 줄에 있는지, 그 줄에 선언되지 않은 이름은 없는지 본다.
+  - 다리는 전역을 `rawget`으로 묻는다. 아직 없는 전역은 평범한 답이다. 그래서 하네스의 `ALLOWED_ABSENT`에서 `DebindBenchDB`를
+    뺐고, 기능이 늘어도 그 표에 이름을 더하지 않는다.
+  - spec은 `DebindBench_`로 시작하는 전역을 모두 비우는 `Forget`(`tests/benchaddon.lua`)으로 뒤를 정리한다. TOC가 적은 것만
+    비우면, spec이 세운 시험용 구획의 전역이 다음 spec까지 남는다(리뷰).
+  - `DebindBenchDB`는 TOC에서 빠졌으므로 클라이언트가 다음 로그아웃에 저장하지 않는다. **그 안의 기록과 설정은 옮기지 않았다.**
+    주기 덮어쓰기를 걸어 두었다면 그것도 사라지고, 로그인 알림도 나오지 않는다(리뷰). 그것을 가진 것은 소유자의 SavedVariables
+    뿐이라, 한 번 옮기고 나면 할 일이 없는 코드를 두지 않았다. 덮어쓰기가 필요하면 `/debbench period`로 다시 건다.
 - `npm run link`는 `.toc`가 있는 최상위 폴더를 알아서 잡는다.
 
 ## 2. 모양
@@ -131,8 +145,8 @@ TOC가 실제로 다리를 Debind의 첫 파일보다 먼저 세우는지는 클
 ### 2단계. 리빌드 시간 (첫 기능, 했다)
 
 - 다리에 둘을 더했다. `Report(kind, ...)`는 Debind가 벤치에 알리는 길이다(묻는 길 `Ask`는 4단계). 기능은 `OnReport(kind, fn)`로 자기 `kind`를 맡는다.
-  Debind는 이름과 평범한 값만 넘기므로, 기능이 늘어도 `Bridge.lua`는 바뀌지 않는다. `Records(name)`은 `DebindBenchDB.records`
-  아래 기능마다의 칸이다.
+  Debind는 이름과 평범한 값만 넘기므로, 기능이 늘어도 `Bridge.lua`는 바뀌지 않는다. `Records(name)`은 기능마다의 칸이다
+  (지금은 그 기능의 전역 `DebindBench_<name>`, 1절).
 - **기능의 오류는 Debind로 돌아가지 않는다.** `Report`가 기능을 `pcall`로 부르고 오류는 `geterrorhandler()`로 넘긴다. 처음에는
   그냥 불러서, 기능 하나가 터지면 리빌드가 멈추고 전투 뒤의 처리(`PLAYER_REGEN_ENABLED`)도 그 자리에서 끊겼다(리뷰). `securecall`이
   아니라 `pcall`인 것은 하네스의 `securecall`이 오류를 잡지 않아서, 그쪽으로는 헤드리스에서 이것을 확인할 수 없기 때문이다.
@@ -140,7 +154,7 @@ TOC가 실제로 다리를 Debind의 첫 파일보다 먼저 세우는지는 클
   `ApplyBindingPlan`, `FinishBindingUpdate`) 사이마다 `debugprofilestop()`를 받는다. `Bench`가 nil이면 시계를 읽지 않는다. 다
   끝난 뒤에 `Report("rebuild", ...)`로 넘기므로 보고에 드는 시간은 잰 구간 밖이다. 거절된 리빌드는 `Report("rebuildRefused", why)`.
   스펙 거절은 이것 말고는 흔적이 없다(조사 문서 3-5).
-- 새 애드온 쪽: `Rebuilds.lua`. `DebindBenchDB.records.rebuild`에 `last`, 최근 20번(`recent`, 오래된 것부터), `refused`(횟수와
+- 새 애드온 쪽: `Rebuilds.lua`. `Records("rebuild")`에 `last`, 최근 20번(`recent`, 오래된 것부터), `refused`(횟수와
   마지막 사유)를 둔다. 리빌드가 원한 주기(`plan.updatetime`)도 같이 둔다. 4단계가 쓴다.
 - 기록 지점은 `BuildKeyMap`이나 솔버 안까지 들어가지 않는다. 첫 기능에는 단계 다섯이면 충분하다. 더 잘게 나누는 것은 필요가
   생기면 붙인다.
@@ -247,7 +261,7 @@ TOC가 실제로 다리를 Debind의 첫 파일보다 먼저 세우는지는 클
   - `Ask(kind, ...)`/`OnAsk(kind, fn)`: Debind가 벤치에 값을 묻는 길이다. `Report`의 반대 방향이다. nil은 "할 말 없음"이고,
     Debind는 벤치가 없을 때처럼 돈다. 아무도 맡지 않은 `kind`, 답이 없는 기능, 오류를 낸 기능이 모두 nil이다. 오류는 `Report`처럼
     오류 처리기로 간다.
-  - `Settings(name)`: `DebindBenchDB.settings` 아래 기능마다의 칸이다. 개발자가 고른 것이라 `/reload` 뒤에도 남는다.
+  - `Settings(name)`: 기능마다의 설정 칸이다(지금은 그 기능의 전역 안, 1절). 개발자가 고른 것이라 `/reload` 뒤에도 남는다.
     `records`(일어난 것)와 나눈 것은, [Copy]가 내주는 것이 기록이고 고른 것은 관찰이 아니기 때문이다. 처음에는 `Records`를
     고치지 않으려고 본문을 복사했다. 리뷰가 짚었다. 로드 순서에 묶인 같은 초기화가 두 벌이 되므로, 둘 다 지역 함수 하나를
     부르게 했다. `Records`의 동작은 그대로다.
