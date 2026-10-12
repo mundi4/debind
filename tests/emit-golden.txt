@@ -3944,12 +3944,8 @@ SetAttribute DebindBindingDriver JudgeBeatBody =
   | 	end
   | 
 SetAttribute DebindBindingDriver _onattributechanged =
-  | if (name == "judgebeat") then
-  | if (value == 0) then
-  | return
-  | end
+  | if (name == "statehidden") then
   | self:CallMethod("DebindBeatStart")
-  | self:SetAttribute("judgebeat", 0)
   | self:RunAttribute("JudgeBeatBody")
   | self:CallMethod("DebindBeatEnd")
   | return
@@ -4132,7 +4128,7 @@ Execute DebindBindingDriver
   |     
 Execute DebindBindingDriver
   | self:RunAttribute("JudgePass")
-RegisterAttributeDriver DebindBindingDriver judgebeat "a"
+RegisterAttributeDriver DebindBindingDriver state-visibility "show"
 Execute DebindBindingDriver
   | GiveBack.replacedBar=false GiveBack.petBattle=true
 RegisterAttributeDriver DebindBindingDriver state-giveback "[petbattle] b; 0"

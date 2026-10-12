@@ -97,6 +97,28 @@ local function BeatWitness()
     return beatWitness
 end
 
+--- A frame of the kit's own that counts its `statehidden` writes in `seen`. **One for the session**,
+--- since a frame cannot be destroyed; the case that uses it puts its `show` driver on and takes it
+--- off.
+local visibilityWitness
+local function VisibilityWitness()
+    if not visibilityWitness then
+        visibilityWitness = CreateFrame("Frame", nil, nil, "SecureHandlerAttributeTemplate")
+        visibilityWitness:SetAttribute("_onattributechanged", [[
+            if (name == "statehidden") then
+                self:SetAttribute("seen", (self:GetAttribute("seen") or 0) + 1)
+            end
+        ]])
+    end
+    return visibilityWitness
+end
+
+--- How long `n` of the manager's ticks can take, at the period it runs on now and one second over.
+local function TicksWithin(n)
+    local period = tonumber(SecureStateDriverManager:GetAttribute("updatetime")) or 0.2
+    return n * period + 1
+end
+
 --- How many rebuilds have run since the first ask. A hook on `DebindPrivate.UpdateBindings`, which a
 --- queued rebuild reaches through the table as well (`Debind.lua`'s `UpdateBindingsTimerCallback`);
 --- put on once, since `hooksecurefunc` cannot be taken off.
@@ -122,18 +144,17 @@ local function WaitOnBeat(pred)
 end
 
 -- **With `giveBackWhenNoActionRuns` off, the beat runs only while a key holds a tail.** It is a
--- Blizzard attribute driver that always answers `"a"` on the driver's beat attribute
--- (`trimming-the-tail-key-beat.md` 5-1), and the unit watch that used to carry it is never
--- registered. A profile with a computed switch and a measured condition but no tail is the case
--- worth asking about: it would have brought the 0.2s pass back under an older rule. On, the default,
--- each of these keys is let go where its condition fails and so is on the beat with no tail
--- ("Key given back: ..." below), so this case holds the keys (`HoldUnmatchedKeys`).
+-- Blizzard `state-visibility` driver that always answers `show`, and the unit watch that used to
+-- carry it is never registered. A profile with a computed switch and a measured condition but no
+-- tail is the case worth asking about: it would have brought the 0.2s pass back under an older
+-- rule. On, the default, each of these keys is let go where its condition fails and so is on the
+-- beat with no tail ("Key given back: ..." below), so this case holds the keys
+-- (`HoldUnmatchedKeys`).
 --
 -- **Headless cannot see this.** It is Blizzard's manager writing the attribute, and nothing a spec
--- runs stands in for the manager. Whether the beat is running is asked of the attribute itself: put
--- to a value the manager would not write, it stays so through two manager ticks without a tail,
--- and is written again with one. On `"a"` that attribute is the beat's own, put to nil; through
--- `state-visibility` it is `statehidden`, put to true (`BeatSignal.lua`).
+-- runs stands in for the manager. Whether the beat is running is asked of `statehidden` itself:
+-- put to true, which the manager would not write, it stays so through two manager ticks without a
+-- tail, and is written again with one.
 --
 -- **It asks whether the key is still bound, in the same breath**, or a rebuild that quietly stopped
 -- binding anything would read as the quietest possible pass.
@@ -143,7 +164,6 @@ RegisterTest("The driver is off Blizzard's beat", {
         local NAME = "Beat registration"
         local KEY = "CTRL-SHIFT-F11"
         local SWITCH = "$pollbeat"
-        local BEAT = DebindPrivate.JUDGE_BEAT_ATTRIBUTE
 
         if InCombatLockdown() then
             return Fail(NAME, "rebuilds are deferred in combat, so nothing can be judged")
@@ -177,10 +197,14 @@ RegisterTest("The driver is off Blizzard's beat", {
             return Fail(NAME, format("the key did not bind (%q)", bound))
         end
 
-        local attribute, unwritten = BEAT, nil
-        if DebindPrivate.BeatSignal.comes then
-            attribute, unwritten = "statehidden", true
-        end
+        local attribute, unwritten = "statehidden", true
+        -- A case that ends before the manager writes it again, a failed one or one whose teardown
+        -- leaves no beat, would leave the driver with a value the manager never wrote.
+        AddTeardown(function()
+            if not InCombatLockdown() then
+                driver:SetAttribute(attribute, nil)
+            end
+        end)
 
         -- Two ticks: the first may be the one already under way when the attribute was cleared.
         local witness = BeatWitness()
@@ -208,38 +232,43 @@ RegisterTest("The driver is off Blizzard's beat", {
     end,
 })
 
--- **Whether this client's manager writes `statehidden` on every tick** (`BeatSignal.lua`), which
--- is what the beat through `state-visibility` stands on. Headless runs a stand-in for the manager
--- of each kind (`beatsignal_spec.lua`); which kind this client is, only the client answers. Then
--- the session's own check, and a rebuild with a tail putting the beat on that signal and the
--- manager carrying it to the driver.
+-- **Whether this client's manager writes `statehidden` on every tick**, which is all the beat stands
+-- on (`BuildJudgeSnippet`): a compare added to `resolveDriver`'s `state-visibility` branch stops it
+-- with no error, and nothing falls back. A frame of the kit's own on a `show` driver counts its
+-- writes against `BeatWitness`'s ticks, since the manager runs on its period and not every frame.
+-- Then a rebuild with a tail, and the manager carrying the beat to the driver.
 RegisterTest("Beat: the manager writes state-visibility on every tick", {
-    description = "A check of the kit's own answers that it comes, the login's check agreed, and the beat moves to state-visibility and arrives",
+    description = "A state-visibility driver of the kit's own is written on every manager tick, and the beat arrives on the driver",
     run = function()
         local NAME = "Beat signal"
         local KEY = "CTRL-SHIFT-F11"
+        local TICKS = 3
         if InCombatLockdown() then
             return Fail(NAME, "a driver cannot be registered in combat")
         end
 
-        local answer
-        local probe = DebindPrivate.BeatSignal.Check(function(comes) answer = comes end)
-        -- A check with no answer keeps its drivers and its OnUpdate for the rest of the session.
+        local shown = VisibilityWitness()
+        RegisterAttributeDriver(shown, "state-visibility", "show")
         AddTeardown(function()
-            probe.frame:SetScript("OnUpdate", nil)
-            probe.Release()
+            if not InCombatLockdown() then
+                UnregisterAttributeDriver(shown, "state-visibility")
+            end
         end)
-        if not WaitUntil(function() return answer ~= nil end, 3) then
-            return Fail(NAME, "the check had no answer in 3 seconds")
+        -- Both counts are read between two of the manager's passes, so each pass either counted on
+        -- both sides or on neither. The first wait lands on such a boundary.
+        local witness = BeatWitness()
+        local function Ticks() return witness:GetAttribute("ticks") or 0 end
+        local first = Ticks()
+        if not WaitUntil(function() return Ticks() > first end, TicksWithin(1)) then
+            return Fail(NAME, "the manager did not tick for the witness")
         end
-        if answer ~= true then
-            return Fail(NAME, "this client's manager does not write statehidden on every tick")
+        local fromTicks, fromSeen = Ticks(), shown:GetAttribute("seen") or 0
+        if not WaitUntil(function() return Ticks() >= fromTicks + TICKS end, TicksWithin(TICKS)) then
+            return Fail(NAME, "the manager did not tick for the witness")
         end
-        if not WaitUntil(function() return DebindPrivate.BeatSignal.comes ~= nil end, 3) then
-            return Fail(NAME, "the login's check had no answer")
-        end
-        if DebindPrivate.BeatSignal.comes ~= true then
-            return Fail(NAME, "the login's check answered no where the kit's answered yes")
+        local ticks, seen = Ticks() - fromTicks, (shown:GetAttribute("seen") or 0) - fromSeen
+        if seen < ticks then
+            return Fail(NAME, format("statehidden was written %d times in %d manager ticks", seen, ticks))
         end
 
         local driver = DebindPrivate.BindingDriver
