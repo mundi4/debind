@@ -534,45 +534,45 @@ self:RunAttribute("SetPetBattle", true)self:RunAttribute("SetPetBattle", false)
 	elseif (not unitframe) then
 		debind_driver:RunAttribute("setup_onleave")
 	else
+		local unit = self:GetEffectiveAttribute("unit")
+		local reaction
+		local role
+		if (unit and UnitExists(unit)) then
+			if (PlayerCanAssist(unit)) then
+				reaction = CONSTANTS.REACTION_HELP
+			elseif (PlayerCanAttack(unit)) then
+				reaction = CONSTANTS.REACTION_HARM
+			else
+				reaction = CONSTANTS.REACTION_OTHER
+			end
 
-	local unit = self:GetEffectiveAttribute("unit")
-	local reaction
-	local role
-	if (unit and UnitExists(unit)) then
-		if (PlayerCanAssist(unit)) then
-			reaction = CONSTANTS.REACTION_HELP
-		elseif (PlayerCanAttack(unit)) then
-			reaction = CONSTANTS.REACTION_HARM
+
+
+
+
+
+
+
+			if (UnitRoles and unitframe.frameType == CONSTANTS.FRAMETYPE_GROUP) then
+				role = UnitRoles[unit] or "norole"
+			end
 		else
-			reaction = CONSTANTS.REACTION_OTHER
+			unit = nil
 		end
 
-
-
-
-
-
-		if (UnitRoles and unitframe.frameType == CONSTANTS.FRAMETYPE_GROUP) then
-			role = UnitRoles[unit] or "norole"
+		local unitChanged = unitframe.unit ~= unit or unitframe.reaction ~= reaction
+				or unitframe.role ~= role
+		if (States.unitframe ~= unitframe or unitChanged) then
+			unitframe.unit = unit
+			unitframe.reaction = reaction
+			unitframe.role = role
+			States.unitframe = unitframe
+			debind_driver:RunAttribute("SetUnit", "unitframe", unit)
+			local wake = JudgeWakes.unitframe
+			if (wake) then
+				debind_driver:RunAttribute(wake)
+			end
 		end
-	else
-		unit = nil
-	end
-
-	local unitChanged = unitframe.unit ~= unit or unitframe.reaction ~= reaction
-			or unitframe.role ~= role
-	if (States.unitframe ~= unitframe or unitChanged) then
-		unitframe.unit = unit
-		unitframe.reaction = reaction
-		unitframe.role = role
-		States.unitframe = unitframe
-		debind_driver:RunAttribute("SetUnit", "unitframe", unit)
-		local wake = JudgeWakes.unitframe
-		if (wake) then
-			debind_driver:RunAttribute(wake)
-		end
-	end
-
 	end
 
 
