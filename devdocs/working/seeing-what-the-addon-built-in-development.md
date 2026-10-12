@@ -303,17 +303,8 @@ DebindDev 설정이 정하는 것이다. 그러면 개발 환경도 기본은 �
 
 ### 스니펫 창과의 관계
 
-스니펫 창은 `debind-18`(`[1d0a88]`)이 따로 맡고 있다(`showing-snippets-in-the-dev-tool.md`). 2026-10-13에 소유자가 정한 것은
-다음과 같다.
+스니펫 창은 `debind-18`(`[1d0a88]`)이 따로 맡았고, 정한 것은 그 문서에 있다(`showing-snippets-in-the-dev-tool.md` 6절). 이 문서와
+만나는 것은 둘이고, 둘 다 `building-the-dev-tool-base.md`의 다리로 풀렸다.
 
-- 설치하는 자리마다 `DebindPrivate.RecordSnippet(name, body)`로 손으로 기록한다. 받은 본문 하나만 돌려준다. 기록하는 것은
-  설치 API에 넘기는 최종 문자열이다. `RecordSnippet(name, nil)`은 항목을 지운다.
-- **기록은 깃발이 켜졌을 때만 한다.** 지금 깃발은 `Constants.DEBUG`이고, 바꾸려면 함수 안의 검사 한 줄만 바꾸면 된다(소유자).
-- **저장은 DebindDev에 있다.** DebindDev가 `name -> body` 표를 전역으로 내놓고, Debind는 그 전역을 찾아 거기에 적는다. 전역이
-  없으면(배포판, 또는 DebindDev 없는 DEBUG) 본문을 그대로 돌려준다.
-
-여기서 이 문서와 만나는 것:
-
-- **그 검사 한 줄이 2번 요구의 설정이 들어갈 자리다.** 4-3에서 잰 대로 `DebindDevDB`는 Debind보다 먼저 있으니, 같은 설정을
-  읽게 하거나 DebindDev 전역이 있는지만 볼 수 있다. `debind-18`도 같이 정하는 데 이견이 없다.
-- 리빌드 결과 기록이 같은 꼴(부르는 자리는 Debind, 저장은 DebindDev)을 따를지는 위의 "정할 것" 1~2가 정해진 뒤의 일이다.
+- **표를 둘 곳.** 처음에는 DebindDev였다. 새 애드온 `!!DebindBench`가 DebindDev를 대체하기로 하면서, 표는 그 다리의 기록 칸이 된다.
+- **기록을 켜는 깃발.** 처음에는 `Constants.DEBUG`였다. 표가 bench에 있으니 깃발은 `DebindPrivate.Bench`가 있는가가 된다.
