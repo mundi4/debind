@@ -190,19 +190,19 @@ return function(DebindPrivate, _, ctx)
 
             section.sample(record);
             local text = section.text(record);
-            check(text:match("^덮어쓰지 않음\n"), "no override:\n" .. text);
-            check(text:find("\n리빌드가 원한 값: 기록된 리빌드가 없다\n", 1, true), "before any rebuild:\n" .. text);
+            check(text:match("^Not overriding\n"), "no override:\n" .. text);
+            check(text:find("\nWanted by the last rebuild: no rebuild recorded\n", 1, true), "before any rebuild:\n" .. text);
 
             SlashCmdList.DEBBENCH("period 0.05");
             RunQueued();
             section.sample(record);
             text = section.text(record);
             local wanted = table.concat({
-                "|cffffd200덮어쓰는 중: 0.05|r",
-                "고른 값: 0.05 (저장된 값 0.1)",
-                "리빌드가 원한 값: 0.05",
-                "매니저의 updatetime: 0.05",
-                "본 때: " .. date("%H:%M:%S", record.at),
+                "|cffffd200Overriding: 0.05|r",
+                "Chosen: 0.05 (stored 0.1)",
+                "Wanted by the last rebuild: 0.05",
+                "Manager updatetime: 0.05",
+                "Sampled: " .. date("%H:%M:%S", record.at),
             }, "\n");
             check(text == wanted, "with an override:\n" .. text);
 
@@ -210,13 +210,13 @@ return function(DebindPrivate, _, ctx)
             manager.__attributes.updatetime = 0.12;
             section.sample(record);
             text = section.text(record);
-            check(text:find("\n매니저의 updatetime: 0.12\n", 1, true), "a foreign period:\n" .. text);
+            check(text:find("\nManager updatetime: 0.12\n", 1, true), "a foreign period:\n" .. text);
 
             SlashCmdList.DEBBENCH("period 0");
             RunQueued();
             section.sample(record);
             text = section.text(record);
-            check(text:find("\n매니저의 updatetime: 0 (0은 Debind가 세웠다)\n", 1, true), "a 0 of ours:\n" .. text);
+            check(text:find("\nManager updatetime: 0 (0 put there by Debind)\n", 1, true), "a 0 of ours:\n" .. text);
         end);
     end);
 

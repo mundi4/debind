@@ -118,18 +118,18 @@ return function(DebindPrivate, _, ctx)
                 DebindPrivate.UpdateBindings();
             end
             local text = section.text(Record());
-            check(HasLine(text, "최근 3번의 중앙값: 3.00 ms"), "odd count:\n" .. text);
+            check(HasLine(text, "Median of the last 3: 3.00 ms"), "odd count:\n" .. text);
             -- A clock time and not an age: the window redraws only when it opens or a rebuild
             -- reports, and an age would stand still in between.
-            check(HasLine(text, "마지막: 3.00 ms (" .. date("%H:%M:%S", Record().last.at) .. ")"), "the last rebuild:\n" .. text);
+            check(HasLine(text, "Last: 3.00 ms (" .. date("%H:%M:%S", Record().last.at) .. ")"), "the last rebuild:\n" .. text);
             -- This profile measures nothing per beat, so the rebuild wants no period.
             check(Record().last.updatetime == nil, "the profile made the rebuild want a period");
-            check(HasLine(text, "    원한 주기: 없음"), "no period wanted:\n" .. text);
+            check(HasLine(text, "    Period wanted: none"), "no period wanted:\n" .. text);
 
             _G.debugprofilestop = RebuildClock({ 2 });
             DebindPrivate.UpdateBindings();
             text = section.text(Record());
-            check(HasLine(text, "최근 4번의 중앙값: 2.50 ms"), "even count:\n" .. text);
+            check(HasLine(text, "Median of the last 4: 2.50 ms"), "even count:\n" .. text);
         end);
     end);
 
@@ -139,8 +139,8 @@ return function(DebindPrivate, _, ctx)
             DebindPrivate.UpdateBindings();
             DebindPrivate.UpdateBindings();
             local text = bench.Section("rebuild").text(Record());
-            check(HasLine(text, "기록된 리빌드가 없다"), "a refused rebuild was shown as one that ran:\n" .. text);
-            check(HasLine(text, "거절: 2번, 마지막은 combat (" .. date("%H:%M:%S", Record().refused.last.at) .. ")"),
+            check(HasLine(text, "No rebuild recorded"), "a refused rebuild was shown as one that ran:\n" .. text);
+            check(HasLine(text, "Refused: 2, last for combat (" .. date("%H:%M:%S", Record().refused.last.at) .. ")"),
                 "the refusal:\n" .. text);
         end);
     end);
@@ -152,7 +152,7 @@ return function(DebindPrivate, _, ctx)
             _G.debugprofilestop = RebuildClock({ 7 });
             SlashCmdList.DEBBENCH("rebuild");
             check(Record() and Record().last and Record().last.total == 7, "no rebuild was recorded by the time it returned");
-            check(printed[1] == "리빌드: 7.00 ms", "printed " .. tostring(printed[1]));
+            check(printed[1] == "Rebuild: 7.00 ms", "printed " .. tostring(printed[1]));
         end);
     end);
 
@@ -160,7 +160,7 @@ return function(DebindPrivate, _, ctx)
         WithBench(function(_, Record, printed)
             shim.world.inCombat = true;
             SlashCmdList.DEBBENCH("rebuild");
-            check(printed[1] == "리빌드 거절: combat", "printed " .. tostring(printed[1]));
+            check(printed[1] == "Rebuild refused: combat", "printed " .. tostring(printed[1]));
             check(not (Record() and Record().last), "a rebuild ran in combat");
             check(DebindPrivate.updateBindingsSuspended == true, "Debind does not owe itself the rebuild after combat");
         end);

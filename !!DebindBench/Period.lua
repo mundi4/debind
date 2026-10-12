@@ -22,7 +22,7 @@ local function SetOverride(value)
 end
 
 local function Show(value)
-    return value == nil and "없음" or tostring(value);
+    return value == nil and "none" or tostring(value);
 end
 
 --- **The values that move without a report**: the manager's attribute is anyone's to write, and
@@ -44,21 +44,21 @@ end
 local function Text(record)
     local lines = {};
     if (record.override ~= nil) then
-        lines[#lines + 1] = "|cffffd200덮어쓰는 중: " .. Show(record.override) .. "|r";
+        lines[#lines + 1] = "|cffffd200Overriding: " .. Show(record.override) .. "|r";
     else
-        lines[#lines + 1] = "덮어쓰지 않음";
+        lines[#lines + 1] = "Not overriding";
     end
-    lines[#lines + 1] = format("고른 값: %s (저장된 값 %s)", Show(record.chosen), Show(record.stored));
-    lines[#lines + 1] = "리빌드가 원한 값: " .. (record.rebuilt and Show(record.wanted) or "기록된 리빌드가 없다");
-    lines[#lines + 1] = "매니저의 updatetime: " .. Show(record.manager)
-        .. (record.zeroedByUs and " (0은 Debind가 세웠다)" or "");
-    lines[#lines + 1] = "본 때: " .. Bench.Clock(record.at);
+    lines[#lines + 1] = format("Chosen: %s (stored %s)", Show(record.chosen), Show(record.stored));
+    lines[#lines + 1] = "Wanted by the last rebuild: " .. (record.rebuilt and Show(record.wanted) or "no rebuild recorded");
+    lines[#lines + 1] = "Manager updatetime: " .. Show(record.manager)
+        .. (record.zeroedByUs and " (0 put there by Debind)" or "");
+    lines[#lines + 1] = "Sampled: " .. Bench.Clock(record.at);
     return table.concat(lines, "\n");
 end
 
 local function DebindLoaded()
     if (not Bench.debind) then
-        Bench.Print("Debind가 로드되지 않았다");
+        Bench.Print("Debind is not loaded");
         return false;
     end
     return true;
@@ -74,7 +74,7 @@ end
 
 Bench.AddSection({
     key = KEY,
-    title = "State driver 주기",
+    title = "State driver period",
     text = Text,
     sample = Sample,
     every = 0.5,
@@ -83,17 +83,19 @@ Bench.AddSection({
         { label = "0.05", run = Choose(0.05) },
         { label = "0.1", run = Choose(0.1) },
         { label = "0.2", run = Choose(0.2) },
-        { label = "끄기", run = Choose(nil) },
+        { label = "Off", run = Choose(nil) },
     },
 });
 
-Bench.AddCommand("period", "state driver 주기를 덮어쓴다. 0부터 0.2까지, off는 끈다", function(rest)
+-- No number in the help: it is written as the bench loads, before Debind's default can be read. The
+-- usage line below prints the range from that default.
+Bench.AddCommand("period", "override the state driver period, 0 up to the default, or off", function(rest)
     if (not DebindLoaded()) then
         return;
     end
     if (rest == "off") then
         SetOverride(nil);
-        Bench.Print("주기를 덮어쓰지 않는다");
+        Bench.Print("No longer overriding the period");
         return;
     end
     local value = tonumber(rest);
@@ -101,11 +103,11 @@ Bench.AddCommand("period", "state driver 주기를 덮어쓴다. 0부터 0.2까�
     -- `value ~= value` is NaN, which the client's `tonumber` is believed to make of "nan" (its
     -- `strtod` reads it) and no comparison refuses.
     if (not value or value ~= value or value < 0 or value > default) then
-        Bench.Print(format("/debbench period <0부터 %s까지> | off", tostring(default)));
+        Bench.Print(format("/debbench period <0 to %s> | off", tostring(default)));
         return;
     end
     SetOverride(value);
-    Bench.Print("주기를 " .. tostring(value) .. "(으)로 덮어쓴다. 다음 리빌드부터 걸린다");
+    Bench.Print("Overriding the period with " .. tostring(value) .. " from the next rebuild");
 end);
 
 --- **Said at every login while it stands.** An override left in place from an earlier session
@@ -114,6 +116,6 @@ local loginFrame = CreateFrame("Frame");
 loginFrame:RegisterEvent("PLAYER_LOGIN");
 loginFrame:SetScript("OnEvent", function()
     if (Override() ~= nil) then
-        Bench.Print("state driver 주기를 " .. tostring(Override()) .. "(으)로 덮어쓰는 중이다 (/debbench period off)");
+        Bench.Print("Overriding the state driver period with " .. tostring(Override()) .. " (/debbench period off)");
     end
 end);

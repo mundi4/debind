@@ -56,21 +56,21 @@ local function Text(record)
     local lines = {};
     local last = record.last;
     if (last) then
-        lines[#lines + 1] = format("마지막: %.2f ms (%s)", last.total, Bench.Clock(last.at));
+        lines[#lines + 1] = format("Last: %.2f ms (%s)", last.total, Bench.Clock(last.at));
         local stages = {};
         for i = 1, #STAGES do
             stages[i] = format("%s %.2f", STAGES[i], last.stages[STAGES[i]]);
         end
         lines[#lines + 1] = "    " .. table.concat(stages, " · ");
         -- Nil where nothing is measured per beat, or the default period is wanted.
-        lines[#lines + 1] = "    원한 주기: " .. (last.updatetime and tostring(last.updatetime) or "없음");
-        lines[#lines + 1] = format("최근 %d번의 중앙값: %.2f ms", #record.recent, Median(record.recent));
+        lines[#lines + 1] = "    Period wanted: " .. (last.updatetime and tostring(last.updatetime) or "none");
+        lines[#lines + 1] = format("Median of the last %d: %.2f ms", #record.recent, Median(record.recent));
     else
-        lines[#lines + 1] = "기록된 리빌드가 없다";
+        lines[#lines + 1] = "No rebuild recorded";
     end
     local refused = record.refused;
     if (refused) then
-        lines[#lines + 1] = format("거절: %d번, 마지막은 %s (%s)", refused.count, tostring(refused.last.why),
+        lines[#lines + 1] = format("Refused: %d, last for %s (%s)", refused.count, tostring(refused.last.why),
             Bench.Clock(refused.last.at));
     end
     return table.concat(lines, "\n");
@@ -82,22 +82,22 @@ end
 local function ForceRebuild()
     local debind = Bench.debind;
     if (not debind) then
-        Bench.Print("Debind가 로드되지 않았다");
+        Bench.Print("Debind is not loaded");
         return;
     end
     local record = Bench.Records("rebuild");
     if (debind.UpdateBindings()) then
-        Bench.Print(format("리빌드: %.2f ms", record.last.total));
+        Bench.Print(format("Rebuild: %.2f ms", record.last.total));
     else
-        Bench.Print("리빌드 거절: " .. tostring(record.refused and record.refused.last.why));
+        Bench.Print("Rebuild refused: " .. tostring(record.refused and record.refused.last.why));
     end
 end
 
 Bench.AddSection({
     key = "rebuild",
-    title = "리빌드",
+    title = "Rebuild",
     text = Text,
-    actions = { { label = "리빌드", run = ForceRebuild } },
+    actions = { { label = "Rebuild", run = ForceRebuild } },
 });
 
-Bench.AddCommand("rebuild", "리빌드를 바로 돌리고 걸린 시간을 보인다", ForceRebuild);
+Bench.AddCommand("rebuild", "run a rebuild now and print how long it took", ForceRebuild);

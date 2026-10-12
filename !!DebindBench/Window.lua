@@ -98,7 +98,7 @@ local function BuildHeading(holder, section)
     title:SetText(section.title);
 
     local right = -2;
-    local buttons = { { label = "복사", run = function()
+    local buttons = { { label = "Copy", run = function()
         Bench.ShowCopyBox(section.title, Bench.Serialize(Bench.Records(section.key)));
     end } };
     for i = 1, #(section.actions or {}) do

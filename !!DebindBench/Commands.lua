@@ -18,7 +18,7 @@ function Bench.Print(text)
 end
 
 local function PrintUsage()
-    Bench.Print("/debbench: 창을 열고 닫는다");
+    Bench.Print("/debbench: open or close the window");
     for i = 1, #names do
         Bench.Print("/debbench " .. names[i] .. ": " .. commands[names[i]].help);
     end
