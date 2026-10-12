@@ -123,6 +123,7 @@ function M.reset()
     M.__clearTimers();
     M.__clearListeners();
     M.__resetAnon();
+    M.__restoreMethods();
 end
 
 function M.all()
@@ -295,6 +296,11 @@ function frameMethods:UnregisterEvent(event)
     record("UnregisterEvent", label(self), event);
 end
 
+function frameMethods:RegisterAllEvents()
+    M.__listen(self);
+    record("RegisterAllEvents", label(self), nil, nil, self);
+end
+
 function frameMethods:UnregisterAllEvents()
     for k in pairs(self.__events) do self.__events[k] = nil; end
 end
@@ -337,6 +343,24 @@ for _, name in ipairs({
     "SetVertexColor", "SetDrawLayer", "SetBlendMode", "SetDesaturated", "RegisterForDrag",
 }) do
     frameMethods[name] = noop;
+end
+
+--- The methods as this file defines them, taken once every method is in (end of file).
+---
+--- **Every frame shares one method table, as the client's frames of a type share theirs**, so a
+--- hook put on it -- the bench watches who registers what that way -- reaches every frame in every
+--- later spec. `reset` puts the table back as it was.
+local pristineMethods;
+
+function M.__restoreMethods()
+    for name in pairs(frameMethods) do
+        if (pristineMethods[name] == nil) then
+            frameMethods[name] = nil;
+        end
+    end
+    for name, method in pairs(pristineMethods) do
+        frameMethods[name] = method;
+    end
 end
 
 function frameMethods:GetFrameLevel() return 1; end
@@ -564,6 +588,11 @@ function M.install()
         end
         return #pending;
     end
+end
+
+pristineMethods = {};
+for name, method in pairs(frameMethods) do
+    pristineMethods[name] = method;
 end
 
 return M;

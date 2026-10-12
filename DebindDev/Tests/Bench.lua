@@ -8,6 +8,7 @@ local AddTeardown = Dev.AddTeardown
 local OVERVIEW_PANEL_ID = Dev.OVERVIEW_PANEL_ID
 local SETTINGS_PANEL_ID = Dev.SETTINGS_PANEL_ID
 local PeriodKit = Dev.PeriodKit
+local ApplyBindings = Dev.ApplyBindings
 
 local DebindPrivate
 Dev.OnDebindLoaded(function(private)
@@ -436,5 +437,112 @@ RegisterTest("Bench: the period section is drawn again while the window is open,
         end
 
         return Pass(NAME, "drawn again while open, and not after closing")
+    end,
+})
+
+-----------------------------------------------------------
+-- Watching other addons
+-----------------------------------------------------------
+
+--- **The records are the tester's.** What a case registers is not something the tester's session did,
+--- so both records go back as they were, and the setting with them.
+local function WatchForTest(bench)
+    local was = bench.Settings("watch").on == true
+    local saved = {
+        addonEvents = CopyTable(bench.Records("addonEvents")),
+        stateDriverManager = CopyTable(bench.Records("stateDriverManager")),
+    }
+    local records = _G.DebindBenchDB.records
+    bench.Watch(true)
+    AddTeardown(function()
+        bench.Watch(was)
+        for key, record in pairs(saved) do
+            records[key] = record
+        end
+    end)
+end
+
+--- Who the record puts `event` down to, for a failure message.
+local function WhoHas(addons, event)
+    local who = {}
+    for addon, events in pairs(addons or {}) do
+        if events[event] then
+            who[#who + 1] = addon
+        end
+    end
+    return #who > 0 and table.concat(who, ", ") or "nobody"
+end
+
+-- **In the kit because the stack is the client's.** `benchwatch_spec` hands the hook stacks of its
+-- own writing; which addon a real `debugstack` names, and whether the hook is on the method table a
+-- `Button` uses as well as a `Frame`'s, only the client answers.
+RegisterTest("Bench: an event the kit registers is put down to DebindDev", {
+    description = "벤치가 보는 동안 킷이 Frame과 Button에 등록하고 푼 이벤트가 DebindDev 몫으로 남는다",
+    applies = BenchLoaded,
+    run = function()
+        local NAME = "the caller of a registration"
+        local bench = _G.DebindBench
+        local EVENT = "BAG_UPDATE_DELAYED"
+        WatchForTest(bench)
+
+        local record = bench.Records("addonEvents")
+        record.addons = record.addons or {}
+        local function Counts()
+            local entry = record.addons.DebindDev and record.addons.DebindDev[EVENT]
+            return entry and entry.registered or 0, entry and entry.unregistered or 0
+        end
+        local registered, unregistered = Counts()
+
+        local frame = CreateFrame("Frame")
+        local button = CreateFrame("Button")
+        frame:RegisterEvent(EVENT)
+        button:RegisterEvent(EVENT)
+        frame:UnregisterEvent(EVENT)
+        button:UnregisterEvent(EVENT)
+
+        local nowRegistered, nowUnregistered = Counts()
+        if nowRegistered - registered ~= 2 then
+            return Fail(NAME, format("%d of 2 registrations put down to DebindDev; %s has %s",
+                nowRegistered - registered, WhoHas(record.addons, EVENT), EVENT))
+        end
+        if nowUnregistered - unregistered ~= 2 then
+            return Fail(NAME, format("%d of 2 unregistrations put down to DebindDev", nowUnregistered - unregistered))
+        end
+        return Pass(NAME, "a Frame's and a Button's, both ways")
+    end,
+})
+
+-- **In the kit because the helper is Blizzard's.** A rebuild hands its drivers to the manager through
+-- `RegisterAttributeDriver`, whose `SetAttribute` call sits in Blizzard's folder; the record has to
+-- pass over it to Debind, and only a real stack can say whether it does.
+RegisterTest("Bench: a driver a rebuild hands the manager is put down to Debind", {
+    description = "벤치가 보는 동안 리빌드가 매니저에 넘긴 드라이버가 Blizzard 몫이 아니라 Debind 몫으로 남는다",
+    applies = BenchLoaded,
+    run = function()
+        local NAME = "the caller of a manager write"
+        local bench = _G.DebindBench
+        WatchForTest(bench)
+
+        -- Read at each count: turning watching on starts the record afresh.
+        local function Count()
+            local attributes = bench.Records("stateDriverManager").attributes or {}
+            local count, key = 0, nil
+            for addon, names in pairs(attributes) do
+                if (addon == "Debind" or addon:match("^Debind via Blizzard_")) and names.setframe then
+                    count, key = count + names.setframe.count, addon
+                end
+            end
+            return count, key
+        end
+        local before = Count()
+
+        ApplyBindings()
+
+        local after, key = Count()
+        if after <= before then
+            return Fail(NAME, format("no setframe put down to Debind; setframe is with %s",
+                WhoHas(bench.Records("stateDriverManager").attributes, "setframe")))
+        end
+        return Pass(NAME, format("%d setframe writes put down to %s", after - before, key))
     end,
 })

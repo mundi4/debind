@@ -18,3 +18,4 @@ CopyBox.lua
 Commands.lua
 Rebuilds.lua
 Period.lua
+Watch.lua
