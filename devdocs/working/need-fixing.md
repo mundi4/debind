@@ -1,6 +1,6 @@
 # 고칠 것
 
-> 상태: 열린 항목은 20~24다. 다음 결함이 올 자리라 비어도 `working/`에 둔다.
+> 상태: 열린 항목은 20~25다. 다음 결함이 올 자리라 비어도 `working/`에 둔다.
 > 18(손으로 넣은 값에 사다리 단계가 터짐)은 2026-10-10에 고쳐서 뺐다(`debind-ad`). 프로필과 받은 문자열이 타는 모든
 > 단계가 이제 그런 값에서 터지지 않는다. 규칙은 `Migration.lua` 머리주석에 있고, 사례는 `migration_spec`이 든다.
 > 19(불러올 때 계정 표 맨 위 값의 타입을 안 물음)는 같은 날 다루지 않기로 하고 `0-IDEAS.md`로 옮겼다(소유자).
@@ -120,3 +120,15 @@
     `LastEvalUnit`이 없다.
 
 **고치는 길:** 코드에 맞춰 고친다.
+
+## 25. 킷을 돌릴 때마다 메인 창의 톱니바퀴 아이콘이 1픽셀씩 밀린다
+
+찾은 곳: 소유자(2026-10-13). 원인은 `debind-8b`가 코드에서 찾았다.
+
+**지금:** 킷 케이스 "Settings: the gear opens the settings tab"(`DebindDev/Tests/Settings.lua`)이 손으로 누르는 것을 흉내 내려고
+버튼의 `OnMouseUp` 스크립트만 부른다. 버튼은 블리자드 `UIPanelIconDropdownButtonTemplate`이다. 그 mixin은 `OnMouseDown`에서
+`Icon:AdjustPointsOffset(1, -1)`(눌린 모양), `OnMouseUp`에서 `Icon:AdjustPointsOffset(-1, 1)`(되돌림)을 한다
+(`SharedUIPanelTemplates.lua:2334-2344`). 내려가는 것 없이 되돌리기만 하니, 킷을 돌릴 때마다 아이콘이 왼쪽 위로 1픽셀씩 밀리고
+`/reload` 전까지 쌓인다.
+
+**고치는 길:** 그 케이스를 지운다. UI가 뜨는지만 보는 케이스라 `building-the-dev-tool-base.md` 6단계의 기준으로도 지울 것이다.

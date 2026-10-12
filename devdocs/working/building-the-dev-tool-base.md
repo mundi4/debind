@@ -2,8 +2,9 @@
 
 > 상태: 1단계(새 애드온과 다리), 2단계(리빌드 시간 기록), 3단계(창, 명령, 복사 상자, 나눠 도는 작업), 4단계(state driver 주기
 > 덮어쓰기와 지금 값)를 했다. **5단계는 요구를 잘못 읽고 만든 것이라 걷어 냈다**(5단계 절). **벤치의 UI 글은 영어로 바꿨다**(0절).
-> **SavedVariables를 `DebindBenchDB` 하나에서 기능마다의 전역으로 나눴다**(1절). 다음은 6단계다. 조사와 결정은 `seeing-what-the-addon-built-in-development.md`에 있고, 이 문서는 그 5절에서 정한 것 위에
-> 선다. 줄 번호는 `191d745` 기준이다.
+> **SavedVariables를 `DebindBenchDB` 하나에서 기능마다의 전역으로 나눴다**(1절). 다음은 6단계다. 6단계는 2026-10-13에 다시
+> 정했다(킷은 케이스마다 골라서 옮기고, 프로브는 옮기지 않는다). 화면은 나중에 다듬고, 그때 따를 것만 "화면" 절에 적었다. 조사와
+> 결정은 `seeing-what-the-addon-built-in-development.md`에 있고, 이 문서는 그 5절에서 정한 것 위에 선다. 줄 번호는 `191d745` 기준이다.
 >
 > **작업 트리는 `.claude/worktrees/debind-bench`(브랜치 `worktree-debind-bench`) 하나다.** 이 문서가 끝날 때까지 모든 단계와
 > 세션이 여기서 잇는다. 3단계부터의 기준은 이 브랜치다(만들 때만 `worktree-seeing-what-a-rebuild-built`의 `d671985`에서 갈라졌다).
@@ -346,12 +347,71 @@ TOC가 실제로 다리를 Debind의 첫 파일보다 먼저 세우는지는 클
 
 ### 6단계. DebindDev를 대체한다
 
-- 킷과 `DevSeed`를 새 애드온으로 옮긴다. 킷은 `_G.DebindPrivate` 대신 다리로 Debind에 닿게 한다. 그러면 킷이 DEBUG에 묶인 것도
-  풀린다.
-- 프로브 머리주석에 적힌 측정 결과(예: `Probe_UpdateOrder.lua`의 "Measured 2026-10-10")가 `devdocs/`에 있는지 확인하고, 없으면
-  옮긴다.
-- DebindDev를 지운다. `Debind.toc`의 `OptionalDeps`와 `.pkgmeta`의 `ignore`에서도 뺀다. `check:kit`(`tools/check-kit-files.js`)이
-  DebindDev 경로를 보고 있으면 같이 고친다.
+소유자와 다시 정했다(2026-10-13). 처음 이 절은 "킷과 `DevSeed`를 옮기고, 프로브의 측정 결과를 문서로 옮기고, DebindDev를 지운다"
+세 줄이었다.
+
+**테스트 킷은 그대로 옮기지 않는다.** 킷은 `TestHarness.lua`, `TestRunner.lua`, `Tests/` 아래 케이스 30개다. 케이스마다 무엇을
+확인하는지 보고, 남길 것만 새로 옮긴다.
+- **회귀할 수 있는 것만 남긴다.** 누가 코드를 고쳤을 때 말없이 깨질 수 있는 것이다. 클라이언트의 동작에 기대는 것, 여러 곳이
+  맞물려야 성립하는 것, 한 번 실제로 깨졌던 것이 그렇다.
+- **더는 필요 없는 케이스는 지운다.**
+- **UI가 뜨는지만 보는 케이스는 지운다.** 창이 열리는가, 드롭다운이 열리는가 같은 것이다. 깨지면 쓰는 순간 보인다.
+- **눈으로 보기에 괜찮은지는 테스트하지 않는다.** 볼만한지는 테스트할 거리가 아니다.
+- **뻔한 것은 테스트하지 않는다.** 코드에 "a 다음에 b"라고 적혀 있는데 b가 도는지 보는 것은 Lua가 적힌 순서대로 돈다는 것을
+  확인하는 것일 뿐이다.
+- 예: "Settings: the gear opens the settings tab"은 지운다. 톱니바퀴를 누르면 설정 탭이 열리는지 보는 UI 케이스다. 이 케이스는
+  `need-fixing.md` 25(테스트마다 톱니바퀴 아이콘이 1픽셀씩 밀림)의 원인이기도 하다.
+
+**킷이 DEBUG에서 풀린다는 처음 문장은 반만 맞았다.** 다리로 바꾸면 `_G.DebindPrivate` 하나는 필요 없어진다. 하지만 킷은 DEBUG
+빌드에만 있는 것들(`EvalClickTimeKey`, `EvalClickCastFrame`, `JudgeWatchCheck`, `EmittedRecords`)을 직접 쓴다. 남는 케이스가
+그것들을 쓰는 한 킷은 DEBUG 빌드에서만 돈다.
+
+**킷이 로드되는 자리가 바뀐다.** DebindDev는 `OptionalDeps`로 Debind 바로 앞에 서고, `!!DebindBench`는 모든 애드온 앞에 선다.
+남의 애드온을 다루는 케이스(`ForeignWrappers`, `Packs`)가 그 순서에 기대는지는 옮길 때 본다.
+
+**킷의 저장 상태**(리로드를 건너는 실행, 지난 결과)와 **`DevSeed`의 시드 요청**은 지금 `DebindDevDB`에 있다. 옮기면 1절의 규칙대로
+각자 `DebindBench_<이름>` 전역을 갖는다.
+
+**프로브는 하나도 옮기지 않는다.** DebindDev와 같이 지운다. 머리주석에 적힌 측정 결과도 문서로 옮기지 않는다. 결과를 옮겨 두면
+다시 쓸 측정이 그 결과의 형식에 맞춰진다. 처음부터 다시 쓴다는 것은 무엇을 잴지도 그때의 질문이 정한다는 뜻이다(소유자). 지운
+파일은 git에 남는다.
+
+**맨 위에 다 늘어놓지 않는다.** 지금 DebindDev는 애드온 폴더 맨 위에 파일 서른 개 남짓을 늘어놓았다. `!!DebindBench`는 하위
+폴더로 나눈다(예: 바탕, 기능, 킷, 시드). 지금 맨 위에 있는 bench 파일 일곱 개도 같이 정리할지는 정하지 않았다.
+
+**새로 쓰는 것에 한글을 넣지 않는다.** md 문서 말고는 없다(소유자). 코드, 주석, 테스트 케이스와 그 `description`, UI 글, 명령
+출력 모두 영어다. 지금 킷 케이스들의 한글 `description`도 옮기면서 영어로 바꾼다.
+
+**마지막에 DebindDev를 지운다.** `Debind.toc`의 `OptionalDeps`와 `.pkgmeta`의 `ignore`에서도 뺀다. DebindDev를 이름으로 가리키는
+곳(`check:kit`, `.luacheckrc`의 킷 제외, `tests/run.lua`의 주석, CLAUDE.md, `testing-a-change.md`, `dev-setup.md`)도 같이 고친다.
+
+### 화면 (나중에 한다)
+
+소유자(2026-10-13): 지금 bench 창은 프로토타입 수준도 아니다. 다듬는 것은 나중이지만, 그때 따를 것은 정했다. 지금은 손대지 않는다.
+
+**지금 무엇이 문제인가.** 구획마다 `text(record)`가 문자열을 줄줄이 이어 붙여 FontString 하나에 넣는다. 그래서 값이 한 줄에 하나씩
+글로만 늘어선다. 머리줄에는 Copy, 0, 0.05, 0.1… 같은 버튼이 한 줄로 서 있다. 창 틀은 어두운 `BasicFrameTemplateWithInset`이다. 킷의
+`/debtest` 창도 같은 수준이다.
+
+**따를 것**:
+- **값마다 자기 자리를 갖는다.** 문자열을 이어 붙여 한 번에 넣지 않는다. 클라이언트의 화폐 탭(`Blizzard_TokenUI`)이 본보기다.
+  `ScrollBox` 리스트 뷰(`ScrollUtil.InitScrollBoxListWithScrollBar`)에 접는 머리줄과 키·값 줄을 섞어 그린다. 머리줄은 공용
+  `ListHeaderThreeSliceTemplate`을 쓰고, 키·값 줄은 `TokenEntryTemplate`의 배치(이름 왼쪽, 값 오른쪽)를 베낀다. 그 템플릿은
+  화폐 API를 부르므로 이어받지 않는다.
+- **옛 스크롤바를 쓰지 않는다**(소유자). 지금 창은 `UIPanelScrollFrameTemplate`이라 위아래 화살표가 붙은 옛 스크롤바가 나온다.
+  화폐 탭처럼 `WowScrollBoxList`와 `MinimalScrollBar`를 쓴다(`Blizzard_TokenUI.xml:136`, `:143`).
+- **창 틀은 Debind의 도움말 창과 같다.** `DebindMessageFrame`이 쓰는 블리자드 `DefaultPanelTemplate`이다.
+- **컨트롤은 설정 탭의 것을 복사해서 쓴다.** 머리줄, 라벨과 컨트롤이 놓이는 줄, ◀ 값 ▶ 드롭다운, 체크박스(`SettingsTab.xml`의
+  `DebindSettings*Template`)를 bench 안으로 복사한다. 이어받지 않는다.
+- **bench는 Debind의 UI 코드에 기대지 않는다.** 템플릿, mixin, 함수 모두다. bench가 Debind에 닿는 것은 다리뿐이다. Debind의 UI를
+  고쳐도 bench가 흔들리지 않게 하려는 것이다.
+- **값을 고르는 것을 버튼 줄로 만들지 않는다.** 지금 주기 구획은 머리줄에 Copy, 0, 0.05, 0.1, 0.2, Off를 한 줄로 세웠다. 값을
+  고르는 것은 그 값의 줄에서 알맞은 컨트롤로 한다(주기는 드롭다운이나 슬라이더).
+- **버튼은 적을수록 좋다.** 화면에 버튼이 늘수록, 특히 지금의 빨간 `UIPanelButtonTemplate`이 늘수록 조잡해진다(소유자). 동작을
+  둘 자리가 그룹 머리줄(만든다면)이 맞으면 거기 두어도 된다. 다만 빨간 글자 버튼이 아니라 제대로 고른, 눈에 덜 띄는 아이콘으로
+  둔다.
+- **기능이 늘 때마다 한 화면에 쌓아 내리지 않는다.** 기능을 골라 그것만 본다. 고르는 방법(아래 탭인가 왼쪽 목록인가)은 정하지
+  않았다(소유자가 더 생각한다).
 
 ## 4. 이 계획이 하지 않는 것
 
