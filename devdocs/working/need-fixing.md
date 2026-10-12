@@ -1,6 +1,6 @@
 # 고칠 것
 
-> 상태: 열린 항목은 20 하나다. 다음 결함이 올 자리라 비어도 `working/`에 둔다.
+> 상태: 열린 항목은 20~24다. 다음 결함이 올 자리라 비어도 `working/`에 둔다.
 > 18(손으로 넣은 값에 사다리 단계가 터짐)은 2026-10-10에 고쳐서 뺐다(`debind-ad`). 프로필과 받은 문자열이 타는 모든
 > 단계가 이제 그런 값에서 터지지 않는다. 규칙은 `Migration.lua` 머리주석에 있고, 사례는 `migration_spec`이 든다.
 > 19(불러올 때 계정 표 맨 위 값의 타입을 안 물음)는 같은 날 다루지 않기로 하고 `0-IDEAS.md`로 옮겼다(소유자).
@@ -43,7 +43,8 @@
 > (세션 ID `606704f4-0b90-4e5a-93e4-cdefc063f074`). 16·17은 `debind-6c`(세션 ID `21c5d56d-a7ef-49e7-b1df-24fc109c27b2`). 17은 `debind-af`
 > (세션 ID `d9fbd825-1a2a-44c4-98fa-a5173c039ed5`)가 고쳐 썼고, 18도 썼다. 18을 고치고 19를 쓴 것은
 > `debind-ad`(세션 ID `4dd4a7d4-8e9a-47fe-908a-4d6527a8df8f`). 20은 `debind-04`
-> (세션 ID `c195d036-99e0-4d57-8c7f-d9e7b8854a90`).
+> (세션 ID `c195d036-99e0-4d57-8c7f-d9e7b8854a90`). 21~24는 `debind-8b`
+> (세션 ID `06c810c6-7166-45fe-8523-7772054e44c7`).
 
 다른 일을 하다 찾은 결함이다. 그 일의 범위가 아니라 여기 따로 둔다.
 
@@ -62,3 +63,60 @@
 
 **고치는 길:** 같은 픽스처를 끔으로 한 번 더 지어 골든을 둘 더 둔다(작업 트리용과 `--shipped`용). 켬 골든은 판정
 루프를 고정하므로 그대로 둔다.
+
+## 21. 리로드를 건너는 킷 실행이 테스터의 `hoverCastMode`를 기본값으로 저장한다
+
+찾은 곳: 개발 중 볼 것 조사(`seeing-what-the-addon-built-in-development.md`, 2026-10-13, `debind-8b`).
+
+**지금:** `SetIsolated(true)`가 `DebindPrivate.Options.hoverCastMode = nil`을 쓴다(`TestHarness.lua:460`). `DebindPrivate.Options`는
+`db.options` 그 자체다(`Profile.lua:2097`). 즉 저장되는 표에 쓴다. 되돌리는 것은 `SetIsolated(false)`(`TestHarness.lua:523`)인데,
+리로드를 건너는 실행은 그것을 일부러 건너뛴다(`TestRunner.lua:255-256`. 레이어 바꿔치기는 메모리에만 있어 세션과 같이 죽는다는
+이유다). 그래서 `"mouseover"`로 쓰던 테스터는 그 실행 뒤에 nil, 곧 기본값이 저장된다. 리로드 뒤 세션의 `SetIsolated`는 그 nil을
+"원래 값"으로 잡으므로, 실행이 끝나도 돌아오지 않는다.
+
+바로 아래 주석(`TestHarness.lua:461-466`)이 "`Options`는 저장되는 표라서 쓰지 않고 바꿔치기한다"고 적고 있다. 그 주석은
+`GiveBackWhenNoActionRuns`에 대한 것이고, `hoverCastMode`는 그 규칙을 어긴다.
+
+**고치는 길:** `hoverCastMode`도 `GiveBackWhenNoActionRuns`처럼 읽는 쪽을 바꿔치기한다. 읽는 곳은 `ActionBindings.lua:543`이다.
+
+## 22. restricted 쪽에 읽는 곳이 없는 표가 셋 있다
+
+찾은 곳: 21과 같다.
+
+- `MacroMap`(`SecureBindings.lua:62`): 선언만 있다. 쓰는 곳도 읽는 곳도 없다.
+- `OldStates`(`SecureBindings.lua:272`): `ClearPreviousBindings`가 리빌드마다 `States`를 통째로 복사해 넣는다
+  (`UpdateBindings.lua:137-140`). 읽는 곳이 없다.
+- `DelegateFrameNames`(`Debind.lua:20`): delegate 프레임을 만들 때마다 쓴다(`Debind.lua:128`). 읽는 곳이 없다.
+
+`Debind/`, `DebindDev/`, `tests/` 전체에서 찾았다. emit 골든 둘에는 쓰는 줄이 그대로 찍혀 있으므로, 지우면 골든도 같이 움직인다.
+
+**고치는 길:** 셋 다 지운다. `OldStates`는 리빌드마다 드는 복사 비용도 같이 사라진다.
+
+## 23. 예약된 리빌드가 있는데 직접 리빌드하면 예약분이 한 번 더 돈다
+
+찾은 곳: 21과 같다.
+
+**지금:** `QueueUpdateBindings`는 `updateBindingsQueued`를 세우고 다음 프레임에 `UpdateBindings`를 부른다(`Debind.lua:450-455`).
+`UpdateBindings`를 직접 부르는 곳(`Profile.lua:2595`의 `ActionsChanged`, `SwitchesUI.lua`, `Events.lua:289`, `:345` 등)은 그 플래그를
+지우지 않는다(`UpdateBindings.lua:706-725`). 그래서 같은 프레임에 예약과 직접 호출이 겹치면, 직접 호출이 이미 지은 것을 다음
+프레임에 한 번 더 짓는다. 결과는 같고 리빌드 한 번의 비용이 더 든다.
+
+**고치는 길:** `UpdateBindings`가 끝까지 지었을 때 예약을 무르게 한다. 예약을 무르는 길이 지금은 없다. `C_Timer.After`는 취소가
+안 되므로, 콜백이 플래그를 보고 그냥 돌아가게 하는 꼴이 된다.
+
+## 24. 문서와 주석이 코드와 어긋난다
+
+찾은 곳: 21과 같다.
+
+- `DevSeed.lua:26`, `162`, `265`, `269`, `303`, `523`, `698`이 `/deb seed`라고 적는다. 실제 명령은 `/debseed`다(`DevSeed.lua:772`).
+  `/deb`에는 seed 갈래가 없다. `:698`은 "이 호출이 명령을 처리했는지 돌려준다"고 적지만 아무것도 돌려주지 않는다.
+- `TestHarness.lua:1238`이 `MOCK_STATE_LINE`을 가리키는데, 그런 이름은 어디에도 없다.
+- `testing-a-change.md`:
+  - 254행은 `ReadKeyMembership`이 `stateDriven`도 돌려준다고 적는다. 실제로는 `clickTime`과 `clickCast`뿐이다
+    (`TestHarness.lua:1171-1172`).
+  - 170-171행의 버튼 이름 `[실행]`, `[리로드 포함]`이 실제 버튼("Run", "With reload")과 다르다. "Reload, then run"과 "Copy
+    failures" 버튼, `/debtest copy`와 `/debtest ui`는 적혀 있지 않다(`TestRunner.lua:783-857`, `1003-1027`).
+  - 킷 헬퍼 표(243-256행)에 `ReadRoleMap`, `SetMockModifiedClick`, `UseOffSpecLayer`, `HoldUnmatchedKeys`, `PeriodKit`,
+    `LastEvalUnit`이 없다.
+
+**고치는 길:** 코드에 맞춰 고친다.
