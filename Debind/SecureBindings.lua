@@ -1074,8 +1074,8 @@ BindingDriver:SetAttribute("DeinitFrame", [==[
 --- attributes, no drift.
 ---
 --- **Neither fragment may end in a `return` that leaves the body.** What follows it is what answers
---- Blizzard, so an early exit here would skip it. That is why the "no row" case below is an
---- `if/else` rather than a return.
+--- Blizzard, so an early exit here would skip it. That is why each case below is a branch of one
+--- `if/elseif/else` rather than a return.
 ---
 --- **While a 0 of ours stands, both only write the slot** (`zeroing-the-beat-period-where-it-is-needed.md`
 --- §5-1). The manager then runs the loop's beat on every frame, and the beat baked for 0 reads the
@@ -1100,45 +1100,45 @@ local SETUP_ONENTER_SNIPPET = [==[
 	elseif (not unitframe) then
 		debind_driver:RunAttribute("setup_onleave")
 	else
-
-	local unit = self:GetEffectiveAttribute("unit")
-	local reaction
-	local role
-	if (unit and UnitExists(unit)) then
-		if (PlayerCanAssist(unit)) then
-			reaction = CONSTANTS.REACTION_HELP
-		elseif (PlayerCanAttack(unit)) then
-			reaction = CONSTANTS.REACTION_HARM
+		local unit = self:GetEffectiveAttribute("unit")
+		local reaction
+		local role
+		if (unit and UnitExists(unit)) then
+			if (PlayerCanAssist(unit)) then
+				reaction = CONSTANTS.REACTION_HELP
+			elseif (PlayerCanAttack(unit)) then
+				reaction = CONSTANTS.REACTION_HARM
+			else
+				reaction = CONSTANTS.REACTION_OTHER
+			end
+			-- **A nil `role` is "cannot answer"**, the same shape as a nil `reaction` saying
+			-- "not hovering". The judging side passes over a nil either way, so the two cases
+			-- need not be told apart.
+			--
+			-- No `UnitRoles` means the three role headers are not all up, so not even `"norole"`
+			-- can be given. And a frame that is not a party/raid frame does not look its token
+			-- up: the map is keyed by group unit tokens, so the player frame's `player` is in it
+			-- in a party and not in a raid.
+			if (UnitRoles and unitframe.frameType == CONSTANTS.FRAMETYPE_GROUP) then
+				role = UnitRoles[unit] or "norole"
+			end
 		else
-			reaction = CONSTANTS.REACTION_OTHER
+			unit = nil
 		end
-		-- **nil이 "답할 수 없다"다**, `reaction`이 nil로 "호버 아님"을 말하는 것과 같은 모양.
-		-- 판정하는 쪽은 nil이면 그냥 지나가므로 두 경우를 가릴 필요가 없다.
-		--
-		-- 표가 없으면 세 헤더가 다 서 있지 않다는 뜻이라 `"norole"`조차 낼 수 없다. 그리고
-		-- 파티/공대 개체창이 아니면 토큰을 안 본다. 맵의 키가 그룹 유닛 토큰이라, 플레이어
-		-- 프레임의 `player`는 파티에서는 맵에 있고 공대에서는 없다.
-		if (UnitRoles and unitframe.frameType == CONSTANTS.FRAMETYPE_GROUP) then
-			role = UnitRoles[unit] or "norole"
-		end
-	else
-		unit = nil
-	end
 
-	local unitChanged = unitframe.unit ~= unit or unitframe.reaction ~= reaction
-			or unitframe.role ~= role
-	if (States.unitframe ~= unitframe or unitChanged) then
-		unitframe.unit = unit
-		unitframe.reaction = reaction
-		unitframe.role = role
-		States.unitframe = unitframe
-		debind_driver:RunAttribute("SetUnit", "unitframe", unit)
-		local wake = JudgeWakes.unitframe
-		if (wake) then
-			debind_driver:RunAttribute(wake)
+		local unitChanged = unitframe.unit ~= unit or unitframe.reaction ~= reaction
+				or unitframe.role ~= role
+		if (States.unitframe ~= unitframe or unitChanged) then
+			unitframe.unit = unit
+			unitframe.reaction = reaction
+			unitframe.role = role
+			States.unitframe = unitframe
+			debind_driver:RunAttribute("SetUnit", "unitframe", unit)
+			local wake = JudgeWakes.unitframe
+			if (wake) then
+				debind_driver:RunAttribute(wake)
+			end
 		end
-	end
-
 	end
 ]==];
 
