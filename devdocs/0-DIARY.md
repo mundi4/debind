@@ -10393,7 +10393,7 @@ DEBUG로 갈리는 곳을 코드에서 훑기 시작했다. 그러고는 소유�
 맞는 말이었다. 꾸중을 들은 뒤의 어색함을 일로 덮으려고 했다. 한 줄씩 말하는 사람 앞에서 할 일은 다음 줄을 기다리는 것이었다.
 "확인할 게 뭐였냐"는 물음에 대한 정직한 답은 "없었다"였다. 앞서 읽은 코드로 이미 답할 수 있었다.
 
-`showing-snippets-in-the-dev-tool.md`(`.zzz`) — 3절
+`showing-snippets-in-the-dev-tool.md` — 3절
 
 ## DebindDev 스니펫 창과 굽기 - 2026-10-13 Opus 5.5
 
@@ -10415,4 +10415,4 @@ DEBUG로 갈리는 곳을 코드에서 훑기 시작했다. 그러고는 소유�
 묻는거다"*라고 했다. 물음이 옳았다. 늘어난 몫은 문자열을 가리는 일이 아니라, 내가 붙인 방식(마스크를 줄마다 다시 자르기)에서
 나왔다. 줄 나누기를 훑기 안으로 넣으니 옛 코드의 절반 아래가 됐다. "감당할 만하다"는 원인을 보기 전에 내린 결론이었다.
 
-`showing-snippets-in-the-dev-tool.md`(`.zzz`) — 6절, `baking-only-the-code-in-a-snippet.md` — 2절, 6절
+`showing-snippets-in-the-dev-tool.md` — 6절, `baking-only-the-code-in-a-snippet.md` — 2절, 6절
