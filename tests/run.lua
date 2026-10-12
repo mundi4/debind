@@ -358,6 +358,7 @@ local specs = {
     { name = "renumber", path = root .. "/renumber_spec.lua" },
     { name = "switch", path = root .. "/switch_spec.lua" },
     { name = "clickswitch", path = root .. "/clickswitch_spec.lua" },
+    { name = "bake", path = root .. "/bake_spec.lua" },
     { name = "emit", path = root .. "/emit_spec.lua" },
     { name = "plan", path = root .. "/plan_spec.lua" },
     { name = "period", path = root .. "/period_spec.lua" },

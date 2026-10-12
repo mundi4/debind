@@ -956,6 +956,11 @@ local lastEvalUnit
 ---
 --- `~= nil` and an `if`, not `and`/`or`: most of these axes are booleans, and a false held value
 --- would fall straight through an `and`/`or` to the measured one.
+---
+--- **A form that writes its argument twice (`%1$s`) runs it twice**, and copies any newline in it
+--- twice. The bake accepts a call as an argument, so the argument to `MockState` and
+--- `IsModifiedClick` has to stay a plain name or literal on one line, or the probed body differs
+--- from the shipped one in more than the probe.
 local PROBE_DEV = {
     Winner = [[debind_driver:CallMethod("DebindTestWinner", %s)]],
     Unit = [[debind_driver:CallMethod("DebindTestUnit", %s)]],

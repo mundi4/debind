@@ -78,8 +78,7 @@ end
 if (mode == "live") then
     local private = loadSnippetsOnly();
     local body = readFile(requestPath);
-    writeFile(responsePath,
-        private.applyProbesForTools(private.StripSnippetComments(body), private.SNIPPET_PROBES_LIVE));
+    writeFile(responsePath, private.BakeSnippetForTools(body, private.SNIPPET_PROBES_LIVE));
 
 elseif (mode == "shipped") then
     local private = loadWithConstants();

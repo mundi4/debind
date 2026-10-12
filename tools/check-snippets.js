@@ -148,8 +148,8 @@ forEachSnippet(srcDir, ({ file, line, call, label, body }) => {
         try {
             source = fillPlaceholders(prepare(body));
         } catch (e) {
-            // `applyProbes`/`StripSnippetComments`의 `assert`가 여기로 온다. 게임에서는 이게
-            // 애드온 로드를 끊는다.
+            // The bake's asserts (`StripSnippetComments`, `substitute`) land here. In the game
+            // one stops the addon from loading.
             console.log(`${where}\n    굽지 못했다: ${e.message}`);
             failed++;
             return;

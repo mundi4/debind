@@ -1359,14 +1359,12 @@ local function BuildJudgeSnippet()
         elseif (text) then
             add("cell = PROBE.SecureCmdOptionParse(%q) and %d or %d", text, TRUE, FALSE);
         elseif (kind == "known") then
-            -- Through the probes the press asks through. The question goes in a local first, since
-            -- a probe's arguments end at the first `)` and a spell name can hold one.
-            add("local asked = %q", column.arg);
+            -- Through the probes the press asks through.
             if (column.knownID) then
-                add("if (PROBE.SecureCmdOptionParse(asked) or PROBE.FindSpellBookSlotBySpellID(%d)) then",
-                    column.knownID);
+                add("if (PROBE.SecureCmdOptionParse(%q) or PROBE.FindSpellBookSlotBySpellID(%d)) then",
+                    column.arg, column.knownID);
             else
-                add("if (PROBE.SecureCmdOptionParse(asked)) then");
+                add("if (PROBE.SecureCmdOptionParse(%q)) then", column.arg);
             end
             add("cell = %d", TRUE);
             add("else");
