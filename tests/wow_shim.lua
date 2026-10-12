@@ -1479,6 +1479,9 @@ local ALLOWED_ABSENT = {
     -- Asked as "is that addon installed". No is the answer these specs want.
     Clique = true, Grid2 = true, Grid2Options = true, ClickCastFrames = true,
     DevTool = true, ViragDevTool_AddData = true, LibStub = true,
+    -- The development bench and its saved variables. The bench specs stand it up themselves; every
+    -- other spec runs Debind the way it runs without the bench installed.
+    DebindBench = true, DebindBenchDB = true,
 
     -- The same question in HealBot's shape. It offers no table to hold, so what
     -- `AttachPackHooks` asks for is the function it hooks, and the spec that exercises that door

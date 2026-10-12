@@ -70,7 +70,7 @@ function runLuacheck(args) {
 // It cost a red CI on the v3.3 tag: two files had carried a mark since the rename, and nothing
 // noticed until the harness started loading them (`tests/run.lua`). An editor writing one back is
 // a keystroke, so the answer is a check rather than a fixed file.
-const BOM_DIRS = ["Debind", "DebindStorage", "DebindDev", "DebindCamelotProbe", "DebindCliqueFake", "tests", "tools"];
+const BOM_DIRS = ["Debind", "DebindStorage", "!!DebindBench", "DebindDev", "DebindCamelotProbe", "DebindCliqueFake", "tests", "tools"];
 
 function luaFiles(dir, out) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

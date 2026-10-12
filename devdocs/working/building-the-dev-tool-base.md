@@ -1,7 +1,7 @@
 # 개발 도구의 바탕 만들기
 
-> 상태: 계획이다. 구현은 없다. 조사와 결정은 `seeing-what-the-addon-built-in-development.md`에 있고, 이 문서는 그 5절에서
-> 정한 것 위에 선다. 남은 확인은 없다. 다음은 1단계다. 줄 번호는 `191d745` 기준이다.
+> 상태: 1단계(새 애드온과 다리)와 2단계(리빌드 시간 기록)를 했다. 다음은 3단계다. 조사와 결정은
+> `seeing-what-the-addon-built-in-development.md`에 있고, 이 문서는 그 5절에서 정한 것 위에 선다. 줄 번호는 `191d745` 기준이다.
 >
 > 쓴 세션: `debind-8b` (`[a2fb1d]`, 세션 ID `06c810c6-7166-45fe-8523-7772054e44c7`).
 
@@ -42,15 +42,19 @@
 새 애드온이 **전역 표 하나**를 세우고, Debind가 로드될 때 그것을 찾는다.
 
 - **새 애드온 쪽**: 파일이 로드될 때 전역 표를 세운다. 설정 읽기, 기록 받기, 기능 등록이 이 표의 일이다.
-- **Debind 쪽**: `Debind.xml`의 맨 앞에 새 파일 하나를 둔다. 그 파일이 전역을 찾아 `DebindPrivate.Dev`에 두고, 다리에
-  `DebindPrivate`를 건넨다. 전역이 없으면 `DebindPrivate.Dev`는 nil이고, 그 뒤로 Debind의 모든 기록 지점은 `if (Dev) then`
-  하나로 끝난다.
+- **Debind 쪽**: `Debind.xml`의 맨 앞에 `DebindBench.lua`를 둔다. 그 파일이 전역 `DebindBench`를 찾아 `DebindPrivate.Bench`에
+  두고, 다리에 `DebindPrivate`를 건넨다(`AttachDebind`). 전역이 없으면 `DebindPrivate.Bench`는 nil이고, 그 뒤로 Debind의 모든
+  기록 지점은 `if (Bench) then` 하나로 끝난다.
+- **작업 트리에서만 찾는다.** `DebindBench.lua`의 본문은 `--@debug@` 안에 있어서 패키저가 지운다. 이름만 맞으면 어느 애드온이든
+  전역을 세울 수 있고, 배포판이 그런 전역에 private 표를 건넬 까닭은 없다. DEBUG(`Constants.DEBUG`)에 묶는 것이 아니라 패키징에
+  묶는 것이다. 작업 트리에서는 늘 켜져 있고, 실제로 갈리는 것은 새 애드온이 있느냐다.
 
 **왜 `_G.DebindPrivate`를 쓰지 않는가.** 그것은 DEBUG에 묶여 있다(`Debind.lua:457`). 다리는 새 애드온이 있느냐에만 묶인다. 그래서
 새 도구는 DEBUG를 건드리지 않고 선다.
 
-**왜 Debind 쪽 파일이 맨 앞인가.** `Constants.lua`부터 로드 때 값을 정하는 곳이 있다(조사 문서 4-3). 다리가 그보다 늦으면 그
-자리들은 설정을 읽을 수 없다.
+**왜 `Debind.xml`의 맨 앞인가.** `Constants.lua`부터 로드 때 값을 정하는 곳이 있다(조사 문서 4-3). 다리가 그보다 늦으면 그
+자리들은 설정을 읽을 수 없다. Debind의 TOC에는 `Debind.xml`보다 앞선 파일(라이브러리, 로캘, 게임 종류별 파일, `DevStamp.lua`)이
+있지만, 그것들은 설정을 읽지 않는다.
 
 **스니펫 창과 한 다리다.** `debind-18`의 `RecordSnippet`은 저장을 DebindDev의 전역에 두기로 했다(조사 문서 5절 끝). 같은 일을 하는
 전역이 둘이 되면 안 되므로, 그 저장도 이 다리의 기록 칸 하나가 된다(3절 맨 앞).
@@ -72,7 +76,7 @@
 
 ### 2-3. Debind 쪽의 기록 지점
 
-- 비보안 쪽은 `if (Dev) then ... end`. 꺼져 있을 때 드는 것은 nil 검사 하나다.
+- 비보안 쪽은 `if (Bench) then ... end`. 꺼져 있을 때 드는 것은 nil 검사 하나다.
 - 스니펫 안은 PROBE다(조사 문서 4-2). 이 계획에서는 5단계에서만 쓴다.
 - **기록에 드는 시간이 측정에 섞이지 않는다.** 시각은 지역 변수에 받아 두고, 재는 구간이 끝난 뒤에 다리로 넘긴다.
 
@@ -84,31 +88,58 @@
 구현할 때 처음부터 `DebindBench`의 기록 칸 하나에 적는다. 그쪽이 정한 나머지(설치하는 자리에서 손으로 기록, nil이면 지움, 전역이
 없으면 본문을 그대로 돌려줌)는 그대로다.
 
-### 1단계. 새 애드온과 다리
+### 1단계. 새 애드온과 다리 (했다)
 
-- 새 애드온: TOC, 다리 파일. `.pkgmeta`의 `ignore`에 이름을 넣는다.
-- Debind: 다리를 찾는 파일, `Debind.xml`의 맨 앞.
-- 기능은 아직 없다.
+- 새 애드온 `!!DebindBench`: TOC와 `Bridge.lua`. 다리는 전역 `DebindBench`와 Debind를 받는 `AttachDebind`로 시작했다. 기록
+  칸은 2단계에, 설정은 4단계에 그것을 쓰는 기능과 같이 들어온다. `.pkgmeta`의 `ignore`와 lint의 BOM 검사 목록에 넣었다.
+- **"Debind가 다 로드되면 불러 달라"는 처리기는 두지 않았다.** 처음에는 `OnDebindLoaded`를 두고 Debind의 `ADDON_LOADED`에서
+  불렀는데, 리뷰가 짚었다. 이 애드온이 먼저 등록하므로 그 처리기는 Debind의 `ADDON_LOADED`(`InitDB`)보다 **먼저** 돌고, 그때
+  `Options`와 프로필은 비어 있다. 쓰는 기능도 없어서 뺐다. 그런 처리기가 필요한 기능은 모든 `ADDON_LOADED`가 끝난 뒤에 부르는
+  자리로 들인다.
+- Debind: `DebindBench.lua`를 `Debind.xml`의 맨 앞에. 하네스의 읽기 목록(`tests/run.lua`)도 같이.
+- `tests/wow_shim.lua`가 아무도 정의하지 않은 전역을 읽으면 실패로 치므로, `DebindBench`를 "설치되어 있나"를 묻는 이름으로 허용했다.
 
-**확인**: 헤드리스 spec 하나. 가짜 전역을 세우고 Debind를 읽으면 `DebindPrivate.Dev`가 그것이고 다리가 `DebindPrivate`를 받는다.
-전역 없이 읽으면 nil이다. `--shipped` 패스에서도 같다. emit 골든과 스니펫 골든은 한 바이트도 안 움직인다.
+**확인**: `tests/benchbridge_spec.lua`. 두 쪽 다 실제 파일을 읽는다. 다리가 전역을 세우는가, 개발판 Debind가 다리를 받고 private
+표를 건네는가, 배포판 Debind는 다리를 무시하는가. 테스트마다 고치기 전 코드에서
+그 이유로 실패하는 것을 봤다. emit 골든과 스니펫 골든은 움직이지 않았다.
 
-### 2단계. 리빌드 시간 (첫 기능)
+킷의 "Bench: Debind takes the bench as it loads"는 spec이 못 보는 것을 본다. spec은 두 쪽을 자기가 고른 순서로 읽으므로, 폴더 이름과
+TOC가 실제로 다리를 Debind의 첫 파일보다 먼저 세우는지는 클라이언트만 답한다. `!!DebindBench`가 로드되지 않았으면 건너뛴다.
 
-- Debind 쪽: `UpdateBindings`(`UpdateBindings.lua:706-725`)의 다섯 단계(`CollectBindingContext`, `ClearPreviousBindings`,
-  `BuildBindingPlan`, `ApplyBindingPlan`, `FinishBindingUpdate`) 앞뒤에 `debugprofilestop()`를 받는다. `Dev`가 nil이면 받지 않는다.
-  끝난 뒤에 다리로 넘긴다. 거절된 리빌드(전투, 스펙)도 사유와 함께 넘긴다. 지금은 스펙 거절이 흔적을 안 남긴다(조사 문서 3-5).
-- 새 애드온 쪽: 마지막 리빌드와 최근 N번(예: 20)을 기록 칸에 둔다. 화면 구획은 마지막 값과 최근 값들의 중앙값을 보여 준다.
-- 명령: 리빌드 강제 실행. `DebindPrivate.UpdateBindings`를 바로 부른다. 전투 중이면 거절된다는 것을 그대로 보여 준다.
+### 2단계. 리빌드 시간 (첫 기능, 했다)
+
+- 다리에 둘을 더했다. `Report(kind, ...)`는 Debind가 부르는 유일한 함수다. 기능은 `OnReport(kind, fn)`로 자기 `kind`를 맡는다.
+  Debind는 이름과 평범한 값만 넘기므로, 기능이 늘어도 `Bridge.lua`는 바뀌지 않는다. `Records(name)`은 `DebindBenchDB.records`
+  아래 기능마다의 칸이다.
+- **기능의 오류는 Debind로 돌아가지 않는다.** `Report`가 기능을 `pcall`로 부르고 오류는 `geterrorhandler()`로 넘긴다. 처음에는
+  그냥 불러서, 기능 하나가 터지면 리빌드가 멈추고 전투 뒤의 처리(`PLAYER_REGEN_ENABLED`)도 그 자리에서 끊겼다(리뷰). `securecall`이
+  아니라 `pcall`인 것은 하네스의 `securecall`이 오류를 잡지 않아서, 그쪽으로는 헤드리스에서 이것을 확인할 수 없기 때문이다.
+- Debind 쪽: `DebindPrivate.UpdateBindings`가 다섯 단계(`CollectBindingContext`, `ClearPreviousBindings`, `BuildBindingPlan`,
+  `ApplyBindingPlan`, `FinishBindingUpdate`) 사이마다 `debugprofilestop()`를 받는다. `Bench`가 nil이면 시계를 읽지 않는다. 다
+  끝난 뒤에 `Report("rebuild", ...)`로 넘기므로 보고에 드는 시간은 잰 구간 밖이다. 거절된 리빌드는 `Report("rebuildRefused", why)`.
+  스펙 거절은 이것 말고는 흔적이 없다(조사 문서 3-5).
+- 새 애드온 쪽: `Rebuilds.lua`. `DebindBenchDB.records.rebuild`에 `last`, 최근 20번(`recent`, 오래된 것부터), `refused`(횟수와
+  마지막 사유)를 둔다. 리빌드가 원한 주기(`plan.updatetime`)도 같이 둔다. 4단계가 쓴다.
 - 기록 지점은 `BuildKeyMap`이나 솔버 안까지 들어가지 않는다. 첫 기능에는 단계 다섯이면 충분하다. 더 잘게 나누는 것은 필요가
   생기면 붙인다.
+- 화면 구획과 리빌드 강제 실행 명령은 3단계로 옮겼다. 그것들이 걸릴 화면과 명령이 3단계에서 생긴다. 지금 따로 슬래시 명령을
+  하나 세우면 3단계에서 뜯어낼 덧댐이 된다. 그때까지 기록은 `/reload` 뒤 SavedVariables 파일로 읽는다.
 
-**확인**: 헤드리스 spec. 가짜 다리를 세우고 리빌드를 돌리면 단계 다섯의 시간과 합이 넘어온다. 거절된 리빌드는 사유가 넘어온다.
-다리가 없으면 아무것도 넘어오지 않는다.
+**확인**: `tests/benchrebuild_spec.lua`. 실제 `Bridge.lua`와 `Rebuilds.lua`를 읽어 붙인다.
+- 읽을 때마다 0, 1, 3, 7, 15, 31로 가는 시계로, 단계마다 1, 2, 4, 8, 16이 제 이름에 남고 합이 31인가. 리빌드가 원한 주기가
+  남는가(beat가 있는 프로필에 주기 0.1). 단계마다 같은 값을 내는 시계로는 이름을 바꿔 붙여도 통과했다(리뷰). 일부러 두 단계의
+  이름을 바꾸고, 주기를 빼 보고, 둘 다 잡히는 것을 봤다.
+- 최근 20번만 남는가, 전투 거절과 스펙 거절이 사유와 함께 남는가, 기능이 오류를 내도 리빌드가 끝나고 오류는 오류 처리기로
+  가는가, 다리가 없으면 시계를 한 번도 안 읽는가.
+- 테스트가 바꾼 것(`Bench`, 전투 상태, `GetSpecialization`, 시계)은 테스트가 실패해도 되돌린다.
+
+테스트마다 고치기 전 코드에서 그 이유로 실패하는 것을 봤다.
 
 ### 3단계. 화면, 명령, 나눠 도는 작업
 
-2단계의 기능이 실제로 걸릴 자리를 만든다. 창 하나, 구획 등록, 슬래시 명령, 복사 상자, 나눠 도는 작업.
+2단계의 기능이 실제로 걸릴 자리를 만든다. 창 하나, 구획 등록, 슬래시 명령, 복사 상자, 나눠 도는 작업. 2단계에서 옮겨 온 것:
+리빌드 시간 구획(마지막 값과 최근 값들의 중앙값)과 리빌드 강제 실행 명령(`DebindPrivate.UpdateBindings`를 바로 부르고, 전투
+중이면 거절된다는 것을 그대로 보여 준다).
 
 나눠 도는 작업은 이 단계에서 쓰는 기능이 아직 없다. 그래도 같이 만드는 것은, 첫 측정 기능이 붙을 때 그 기능이 프레임을
 붙잡는 길로 새지 않게 하려는 것이다. 만들어 두지 않으면 다음 기능이 자기 몫으로 한 번에 도는 루프를 짠다. 프로브들이 그랬다.

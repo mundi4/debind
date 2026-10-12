@@ -712,14 +712,28 @@ function DebindPrivate.UpdateBindings()
             DebindPrivate.updateBindingsSuspended = true;
             DebindPrivate.callbacks:Fire("OnBindingsSuspended");
         end
+        -- The bench is told either way: a refusal for the specialization leaves no other trace.
+        local Bench = DebindPrivate.Bench;
+        if (Bench) then
+            Bench.Report("rebuildRefused", why);
+        end
         return;
     end
 
+    local Bench = DebindPrivate.Bench;
+    local t0 = Bench and debugprofilestop();
     local ctx = CollectBindingContext();
+    local t1 = Bench and debugprofilestop();
     ClearPreviousBindings();
+    local t2 = Bench and debugprofilestop();
     local plan = BuildBindingPlan(ctx);
+    local t3 = Bench and debugprofilestop();
     ApplyBindingPlan(plan);
+    local t4 = Bench and debugprofilestop();
     FinishBindingUpdate();
+    if (Bench) then
+        Bench.Report("rebuild", t0, t1, t2, t3, t4, debugprofilestop(), plan.updatetime);
+    end
 
     return true;
 end

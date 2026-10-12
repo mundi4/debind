@@ -47,6 +47,7 @@ Tests/Reload.lua
 Tests/RoleMap.lua
 Tests/GameTypeFiles.lua
 Tests/Settings.lua
+Tests/Bench.lua
 TestRunner.lua
 # Probe_BindingContext.lua
 # Probe_BindingList.lua

@@ -107,6 +107,7 @@ shim.loadLibs(repoRoot .. "/Debind/Libs", {
 ---   `DevSeed.lua` is not Debind's at all any more - it is `DebindDev/`, a separate addon that
 ---     loads ahead of Debind in the game and is on no list here
 local DEBIND_FILES = {
+    "DebindBench.lua",
     "Constants.lua",
     "Client/Classes.lua",
     "Client/SpellBook.lua",
@@ -362,6 +363,8 @@ local specs = {
     { name = "emit", path = root .. "/emit_spec.lua" },
     { name = "plan", path = root .. "/plan_spec.lua" },
     { name = "period", path = root .. "/period_spec.lua" },
+    { name = "benchbridge", path = root .. "/benchbridge_spec.lua" },
+    { name = "benchrebuild", path = root .. "/benchrebuild_spec.lua" },
     { name = "describe", path = root .. "/describe_spec.lua" },
     { name = "castname", path = root .. "/castname_spec.lua" },
     { name = "spellname", path = root .. "/spellname_spec.lua" },
