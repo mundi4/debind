@@ -121,7 +121,7 @@ return function(DebindPrivate, _, ctx)
             check(HasLine(text, "최근 3번의 중앙값: 3.00 ms"), "odd count:\n" .. text);
             -- A clock time and not an age: the window redraws only when it opens or a rebuild
             -- reports, and an age would stand still in between.
-            check(HasLine(text, "마지막: 3.00 ms (" .. date("%H:%M:%S", time()) .. ")"), "the last rebuild:\n" .. text);
+            check(HasLine(text, "마지막: 3.00 ms (" .. date("%H:%M:%S", Record().last.at) .. ")"), "the last rebuild:\n" .. text);
             -- This profile measures nothing per beat, so the rebuild wants no period.
             check(Record().last.updatetime == nil, "the profile made the rebuild want a period");
             check(HasLine(text, "    원한 주기: 없음"), "no period wanted:\n" .. text);
@@ -140,7 +140,8 @@ return function(DebindPrivate, _, ctx)
             DebindPrivate.UpdateBindings();
             local text = bench.Section("rebuild").text(Record());
             check(HasLine(text, "기록된 리빌드가 없다"), "a refused rebuild was shown as one that ran:\n" .. text);
-            check(HasLine(text, "거절: 2번, 마지막은 combat (" .. date("%H:%M:%S", time()) .. ")"), "the refusal:\n" .. text);
+            check(HasLine(text, "거절: 2번, 마지막은 combat (" .. date("%H:%M:%S", Record().refused.last.at) .. ")"),
+                "the refusal:\n" .. text);
         end);
     end);
 

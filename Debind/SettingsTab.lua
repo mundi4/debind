@@ -468,7 +468,7 @@ local function Build()
     refreshers[#refreshers + 1] = function()
         -- A window closed under a held button sends no mouse up.
         pressed = false;
-        period.Slider:Init(DebindPrivate.StateDriverPeriod.Chosen(), 0, defaultPeriod,
+        period.Slider:Init(DebindPrivate.StateDriverPeriod.Stored(), 0, defaultPeriod,
             floor(defaultPeriod / 0.01 + 0.5), formatters);
     end;
 

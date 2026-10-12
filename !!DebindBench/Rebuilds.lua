@@ -52,17 +52,11 @@ local function Median(entries)
     return (totals[n / 2] + totals[n / 2 + 1]) / 2;
 end
 
---- A clock time and not an age: the window redraws only when it opens or a rebuild reports, and
---- an age would stand still in between.
-local function Clock(at)
-    return date("%H:%M:%S", at);
-end
-
 local function Text(record)
     local lines = {};
     local last = record.last;
     if (last) then
-        lines[#lines + 1] = format("마지막: %.2f ms (%s)", last.total, Clock(last.at));
+        lines[#lines + 1] = format("마지막: %.2f ms (%s)", last.total, Bench.Clock(last.at));
         local stages = {};
         for i = 1, #STAGES do
             stages[i] = format("%s %.2f", STAGES[i], last.stages[STAGES[i]]);
@@ -77,7 +71,7 @@ local function Text(record)
     local refused = record.refused;
     if (refused) then
         lines[#lines + 1] = format("거절: %d번, 마지막은 %s (%s)", refused.count, tostring(refused.last.why),
-            Clock(refused.last.at));
+            Bench.Clock(refused.last.at));
     end
     return table.concat(lines, "\n");
 end

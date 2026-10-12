@@ -11,6 +11,10 @@ local _, Bench = ...;
 ---   draw      `draw(body, record)` for a section that builds its own widgets on `body`. Returns
 ---             the height it used. A section gives `text` or `draw`, not both
 ---   actions   optional `{ { label = , run = }, ... }`, a button each in the heading
+---   sample    optional `sample(record)`, run before each draw, for a section showing values that
+---             change without anything reporting them. It copies them into the record, so what
+---             is drawn is still the record, and the record holds what was last seen
+---   every     optional seconds: the section is drawn again that often while the window is open
 ---
 --- **Nothing is built or drawn while the window is closed.** The frames are made the first time
 --- it opens, and `Refresh` from a feature costs a lookup until then.
@@ -25,8 +29,37 @@ local BODY_WIDTH = WIDTH - 2 * PAD - 30;
 
 local window;
 
+--- Each `every` section's ticker, by key. **They stand only while the window is open**, so a
+--- closed window costs nothing; a section added or removed while it is open gets or loses its own
+--- on the spot.
+local tickers = {};
+
+local function StartTicker(section)
+    if (section.every and not tickers[section.key]) then
+        tickers[section.key] = C_Timer.NewTicker(section.every, function()
+            Bench.Refresh(section.key);
+        end);
+    end
+end
+
+local function StopTicker(key)
+    if (tickers[key]) then
+        tickers[key]:Cancel();
+        tickers[key] = nil;
+    end
+end
+
+--- The error each section last handed to the error handler. **A section drawn on a ticker that
+--- raises would otherwise hand the same error on twice a second** for as long as the window stays
+--- open, burying every other error under copies of it.
+local reported = {};
+
 function Bench.AddSection(section)
     sections[#sections + 1] = section;
+    if (Bench.IsWindowShown()) then
+        Bench.Refresh(section.key);
+        StartTicker(section);
+    end
 end
 
 function Bench.Section(key)
@@ -35,6 +68,13 @@ function Bench.Section(key)
             return sections[i];
         end
     end
+end
+
+--- How a section writes the time something happened. **A clock time and not an age**: a section is
+--- drawn again only when the window opens, a report comes or its `every` ticks, and an age would
+--- stand still in between.
+function Bench.Clock(at)
+    return date("%H:%M:%S", at);
 end
 
 --- The helper behind a `text` section, and there for a `draw` section with words in it too.
@@ -100,6 +140,8 @@ function Bench.RemoveSection(key)
             tremove(sections, i);
         end
     end
+    StopTicker(key);
+    reported[key] = nil;
     local holder = window and window.holders[key];
     if (holder) then
         holder:Hide();
@@ -125,6 +167,9 @@ local function DrawSection(section)
         holder.body.benchText:SetText("");
     end
     local record = Bench.Records(section.key);
+    if (section.sample) then
+        section.sample(record);
+    end
     local height;
     if (section.draw) then
         height = section.draw(holder.body, record);
@@ -136,11 +181,16 @@ local function DrawSection(section)
 end
 
 --- A section that raises is shown as its error, so one broken feature leaves the rest of the
---- window standing.
+--- window standing. The error handler hears it once, until the section draws or raises another.
 local function DrawSectionSafely(section)
     local ok, err = pcall(DrawSection, section);
-    if (not ok) then
-        geterrorhandler()(err);
+    if (ok) then
+        reported[section.key] = nil;
+    else
+        if (reported[section.key] ~= err) then
+            reported[section.key] = err;
+            geterrorhandler()(err);
+        end
         local holder = window.holders[section.key];
         if (holder) then
             holder.bodyHeight = Bench.DrawText(holder.body, "|cffff4040" .. tostring(err) .. "|r");
@@ -154,6 +204,18 @@ local function DrawAll()
         DrawSectionSafely(sections[i]);
     end
     Layout();
+end
+
+local function StartTickers()
+    for i = 1, #sections do
+        StartTicker(sections[i]);
+    end
+end
+
+local function StopTickers()
+    for key in pairs(tickers) do
+        StopTicker(key);
+    end
 end
 
 local function Build()
@@ -180,7 +242,11 @@ local function Build()
     scroll:SetScrollChild(window.content);
 
     window.holders = {};
-    window:SetScript("OnShow", DrawAll);
+    window:SetScript("OnShow", function()
+        DrawAll();
+        StartTickers();
+    end);
+    window:SetScript("OnHide", StopTickers);
 end
 
 function Bench.ToggleWindow()

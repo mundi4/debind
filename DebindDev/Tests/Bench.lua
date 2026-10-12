@@ -5,6 +5,9 @@ local Pass = Dev.Pass
 local Fail = Dev.Fail
 local WaitUntil = Dev.WaitUntil
 local AddTeardown = Dev.AddTeardown
+local OVERVIEW_PANEL_ID = Dev.OVERVIEW_PANEL_ID
+local SETTINGS_PANEL_ID = Dev.SETTINGS_PANEL_ID
+local PeriodKit = Dev.PeriodKit
 
 local DebindPrivate
 Dev.OnDebindLoaded(function(private)
@@ -152,7 +155,7 @@ RegisterTest("Bench: the copy button hands out the section's record", {
 -- **In the kit because the error text is a client widget.** A `draw` section never writes the
 -- string an error is written to, so once it draws again, that string has to be cleared for it.
 RegisterTest("Bench: a section that raised draws cleanly once it recovers", {
-    description = "draw 구획이 오류를 내면 그 자리에 오류를 적고, 다시 그려지면 오류 글이 남지 않는다",
+    description = "draw 구획이 오류를 내면 그 자리에 적고 오류 처리기에는 한 번만 넘기며, 다시 그려지면 오류 글이 남지 않는다",
     applies = BenchLoaded,
     run = function()
         local NAME = "a section's error"
@@ -200,6 +203,11 @@ RegisterTest("Bench: a section that raised draws cleanly once it recovers", {
         if not (handed[1] and handed[1]:find("BENCH-KIT-DRAW", 1, true)) then
             return Fail(NAME, "the error never reached the error handler")
         end
+        -- The same error drawn again, as a ticker would draw it, is not handed on again.
+        bench.Refresh(KEY)
+        if #handed ~= 1 then
+            return Fail(NAME, format("the same error was handed on %d times", #handed))
+        end
 
         raising = false
         bench.Refresh(KEY)
@@ -211,6 +219,56 @@ RegisterTest("Bench: a section that raised draws cleanly once it recovers", {
         end
 
         return Pass(NAME, "the error showed, then cleared when the section drew again")
+    end,
+})
+
+-- **In the kit because the ticker is the client's.** A section added while the window is open has
+-- no `OnShow` coming to start its ticker, and one removed while it is open has no `OnHide` coming to
+-- stop it; both are the section's own to start and stop.
+RegisterTest("Bench: a section added to the open window ticks, and stops once removed", {
+    description = "창이 열린 채로 붙인 every 구획은 바로 그려지고 저절로 다시 그려지며, 떼면 멈춘다",
+    applies = BenchLoaded,
+    timeout = 10,
+    run = function()
+        local NAME = "a section's own ticker"
+        local bench = _G.DebindBench
+        local KEY = "kitTickingSection"
+
+        OpenBenchWindow(bench)
+        local draws = 0
+        bench.AddSection({ key = KEY, title = "kit", every = 0.2, text = function()
+            draws = draws + 1
+            return "kit"
+        end })
+        local removed = false
+        AddTeardown(function()
+            if not removed then
+                bench.RemoveSection(KEY)
+            end
+            local db = _G.DebindBenchDB
+            if db and db.records then
+                db.records[KEY] = nil
+            end
+        end)
+
+        if draws ~= 1 then
+            return Fail(NAME, format("adding the section drew it %d times, not once", draws))
+        end
+        if not WaitUntil(function() return draws >= 3 end, 2) then
+            return Fail(NAME, format("drawn %d times in two seconds on a 0.2s ticker", draws))
+        end
+
+        bench.RemoveSection(KEY)
+        removed = true
+        local after = draws
+        -- Five ticks' worth.
+        local watchedUntil = GetTime() + 1
+        WaitUntil(function() return GetTime() >= watchedUntil end, 2)
+        if draws ~= after then
+            return Fail(NAME, format("drawn %d more times after it was removed", draws - after))
+        end
+
+        return Pass(NAME, format("drawn %d times while it stood", after))
     end,
 })
 
@@ -267,5 +325,116 @@ RegisterTest("Bench: a job runs over frames inside the budget", {
         end
 
         return Pass(NAME, format("%d steps over %d frames", STEPS, #frames))
+    end,
+})
+
+-----------------------------------------------------------
+-- The state driver period
+-----------------------------------------------------------
+
+-- **In the kit because the slider is the client's.** Setting the slider up commits the value it is
+-- given (`SettingsTab.lua`), so a slider shown the bench's period would write it into the reader's
+-- options. Headless, `benchperiod_spec` holds that the period reaches the manager and the stored
+-- option stays; only the client's slider can say what opening the settings tab does.
+RegisterTest("Bench: opening the settings tab under a period override writes nothing", {
+    description = "주기를 bench가 덮어쓰는 동안 설정 탭을 열어도 저장된 주기는 그대로다",
+    applies = BenchLoaded,
+    run = function()
+        local NAME = "the period slider"
+        local bench = _G.DebindBench
+        local Period = DebindPrivate.StateDriverPeriod
+
+        local stored = DebindPrivate.Options.stateDriverPeriod
+        local settings = bench.Settings("stateDriverPeriod")
+        local override = settings.override
+        AddTeardown(function()
+            settings.override = override
+            if DebindPrivate.Options.stateDriverPeriod ~= stored then
+                DebindPrivate.Options.stateDriverPeriod = stored
+            end
+            DebindPrivate.QueueUpdateBindings()
+        end)
+        -- **The real `Chosen` for this case.** A run swaps in `PeriodKit`'s, which never asks the
+        -- bench, and a slider set up from that would be shown the kit's period, not the override.
+        local isolatedChosen = Period.Chosen
+        if PeriodKit.real then
+            Period.Chosen = PeriodKit.real
+            AddTeardown(function()
+                Period.Chosen = isolatedChosen
+            end)
+        end
+        -- One the slider is not already showing, so setting it up would move it.
+        settings.override = Period.Stored() == 0.05 and 0.1 or 0.05
+        local chosen = Period.Chosen()
+        if chosen ~= settings.override then
+            return Fail(NAME, format("Debind does not go by the override: Chosen answers %s", tostring(chosen)))
+        end
+
+        local frameWasShown = DebindFrame:IsShown()
+        AddTeardown(function()
+            DebindFrame:SelectPanel(OVERVIEW_PANEL_ID)
+            if not frameWasShown and DebindFrame:IsShown() then
+                DebindFrame:CloseWindow()
+            end
+        end)
+        if not DebindFrame:IsShown() then
+            DebindFrame:Show()
+        end
+        -- Through another tab: selecting the tab already up returns early, and the slider is set
+        -- up only as the settings panel shows.
+        DebindFrame:SelectPanel(OVERVIEW_PANEL_ID)
+        DebindFrame:SelectPanel(SETTINGS_PANEL_ID)
+        if not DebindFrame.SettingsPanel:IsShown() then
+            return Fail(NAME, "the settings tab did not open")
+        end
+
+        if DebindPrivate.Options.stateDriverPeriod ~= stored then
+            return Fail(NAME, format("the stored period went from %s to %s",
+                tostring(stored), tostring(DebindPrivate.Options.stateDriverPeriod)))
+        end
+        return Pass(NAME, format("stored %s, overridden with %s", tostring(stored), tostring(settings.override)))
+    end,
+})
+
+-- **In the kit because the ticker is the client's.** A section with `every` is drawn again on a
+-- `C_Timer` ticker that stands only while the window is open; the harness's tickers never fire.
+RegisterTest("Bench: the period section is drawn again while the window is open, and not once it closes", {
+    description = "주기 구획은 창이 열려 있는 동안 저절로 다시 그려지고, 창을 닫으면 멈춘다",
+    applies = BenchLoaded,
+    timeout = 10,
+    run = function()
+        local NAME = "the period section's ticker"
+        local bench = _G.DebindBench
+        local record = bench.Records("stateDriverPeriod")
+
+        -- Opened by this test, so its tickers are the ones this test starts.
+        if bench.IsWindowShown() then
+            bench.ToggleWindow()
+            AddTeardown(function()
+                if not bench.IsWindowShown() then
+                    bench.ToggleWindow()
+                end
+            end)
+        end
+        -- The record outlives the session, so a time left in it would read as this opening's.
+        record.at = nil
+        OpenBenchWindow(bench)
+        local opened = record.at
+        if not opened then
+            return Fail(NAME, "opening the window did not draw the period section")
+        end
+        if not WaitUntil(function() return record.at > opened end, 3) then
+            return Fail(NAME, "the section was not drawn again while the window stood open")
+        end
+
+        bench.ToggleWindow()
+        local closed = record.at
+        -- Long enough for `time()` to move twice; the section would have been drawn four times.
+        WaitUntil(function() return time() >= closed + 2 end, 3)
+        if record.at ~= closed then
+            return Fail(NAME, "the section was drawn again after the window closed")
+        end
+
+        return Pass(NAME, "drawn again while open, and not after closing")
     end,
 })

@@ -367,6 +367,7 @@ local specs = {
     { name = "benchrebuild", path = root .. "/benchrebuild_spec.lua" },
     { name = "benchjobs", path = root .. "/benchjobs_spec.lua" },
     { name = "benchwindow", path = root .. "/benchwindow_spec.lua" },
+    { name = "benchperiod", path = root .. "/benchperiod_spec.lua" },
     { name = "describe", path = root .. "/describe_spec.lua" },
     { name = "castname", path = root .. "/castname_spec.lua" },
     { name = "spellname", path = root .. "/spellname_spec.lua" },

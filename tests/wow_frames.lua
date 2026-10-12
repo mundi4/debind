@@ -277,10 +277,12 @@ function frameMethods:SetScript(script, handler) self.__scripts[script] = handle
 function frameMethods:GetScript(script) return self.__scripts[script]; end
 function frameMethods:HookScript(script, handler) self.__scripts[script] = handler; end
 
+--- The frame goes in the frame slot, so a spec can find the one listening for an event and run
+--- its handler alone, where `fireEvent` would run every addon's.
 function frameMethods:RegisterEvent(event)
     M.__listen(self);
     self.__events[event] = true;
-    record("RegisterEvent", label(self), event);
+    record("RegisterEvent", label(self), event, nil, self);
 end
 
 function frameMethods:RegisterUnitEvent(event, unit)
