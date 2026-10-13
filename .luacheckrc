@@ -6,9 +6,8 @@ exclude_files = {
 	-- `reference/` moved out to `wow-reference`, but a worktree made before that still holds one,
 	-- and what is in it is Blizzard's Lua.
 	"reference/**",
-	-- Code that runs against a client or a shim handing it globals this config does not list, so a
-	-- full pass is nothing but "undefined variable". `tools/luacheck.js` still syntax-checks it.
-	"DebindCamelotProbe/**",
+	-- Code that runs against a shim handing it globals this config does not list, so a full pass is
+	-- nothing but "undefined variable". `tools/luacheck.js` still syntax-checks it.
 	"tests/**",
 	"node_modules/**",
 	-- A worktree of this same repo, checked out **inside** it. Without this line `luacheck .`
@@ -528,5 +527,29 @@ files["!!DebindBench/Kit"] = {
 		"MenuInputContext",
 		"StaticPopup_EscapePressed",
 		"StaticPopup_Visible",
+	},
+}
+
+-- The camelot probe's, for the same reason.
+files["!!DebindBench/Camelot"] = {
+	read_globals = {
+		"C_GameRules",
+		"C_MerchantFrame",
+		"C_Trainer",
+		"GetBonusBarOffset",
+		"GetBuildInfo",
+		"GetMerchantItemID",
+		"GetMerchantNumItems",
+		"GetNumShapeshiftForms",
+		"GetNumSpecGroups",
+		"GetNumTrainerServices",
+		"GetShapeshiftForm",
+		"GetTrainerServiceInfo",
+		"GetTrainerServiceTypeFilter",
+		"SetTrainerServiceTypeFilter",
+		"Spell",
+		"strjoin",
+		"tostringall",
+		"UnitFullName",
 	},
 }

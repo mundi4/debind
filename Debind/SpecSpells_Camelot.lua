@@ -4,7 +4,7 @@ local _, DebindPrivate = ...;
 --- `SpecSpells_Mainline.lua`. Loaded on that client only (`Debind.toc`). Every class has one
 --- specialization there and nobody picks it, so each id below is a class.
 ---
---- **The ids are rank 1, read off the class trainers** (`DebindCamelotProbe`, 70009). A spell is
+--- **The ids are rank 1, read off the class trainers** (the camelot probe, 70009). A spell is
 --- cast by name on a client with ranks (`Spells.lua`), so the highest rank the character has goes
 --- out whatever rank is written here.
 ---

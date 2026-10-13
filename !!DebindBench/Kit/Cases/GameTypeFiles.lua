@@ -126,6 +126,24 @@ RegisterTest("Unlearned spells: the generated table loads on camelot and nowhere
     end,
 })
 
+-- **The bench's own pair** (`Camelot/`). The headless specs read the TOC's conditions by the rule
+-- `Debind.toc` measured (`tests/gametype.lua`'s `Loads`), and only the client can say it reads them
+-- that way. On retail the probe would measure a client it was not written for and save its answers
+-- there.
+RegisterTest("Bench: the camelot probe and its spell list load on camelot and nowhere else", {
+    description = "The probe's saved name and its spell list are there on camelot and absent on retail",
+    run = function()
+        local camelot = select(4, GetBuildInfo()) < 100000
+        local probe, list = Bench.SavedName("camelotProbe") ~= nil,
+            Bench.Camelot ~= nil and Bench.Camelot.Spells ~= nil
+        if probe ~= camelot or list ~= camelot then
+            return Fail(format("camelot %s, probe loaded %s, list loaded %s", tostring(camelot),
+                tostring(probe), tostring(list)))
+        end
+        return Pass(tostring(probe))
+    end,
+})
+
 -- **The client answers a spell the character has not learned**, which no headless spec can say:
 -- the world there is whatever the spec stood up. A candidate the client cannot name is dropped from
 -- the list without a word (`AddUnlearnedSpellEntries`), so an id the generated table carries from

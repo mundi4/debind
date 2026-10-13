@@ -31,7 +31,6 @@ externals:
 # the first place. That is also why the `.luacheckrc` line below is not doing anything.
 ignore:
   - "!!DebindBench"
-  - DebindCamelotProbe
   - docs
   - devdocs
   - tests

@@ -4,7 +4,7 @@
 ## Notes: Development-only tools for Debind. Not shipped.
 ## Author: mundi4
 ## Group: Debind
-## SavedVariables: DebindBench_rebuild, DebindBench_stateDriverPeriod, DebindBench_devSeed, DebindBench_testRun
+## SavedVariables: DebindBench_rebuild, DebindBench_stateDriverPeriod, DebindBench_devSeed, DebindBench_testRun, DebindBench_camelotProbe
 
 # **No dependency, and `!!` in the folder name: together they put this ahead of every addon.** With
 # no dependency the client loads addons by folder name in ASCII order, and `!` sorts ahead of every
@@ -19,6 +19,12 @@ Core/Commands.lua
 Features/Rebuilds.lua
 Features/Period.lua
 Seed/DevSeed.lua
+
+# The camelot client only, under the conditions `Debind.toc` explains: `WOW_PROJECT_ID` answers 1
+# there just as on retail, so the code could not tell the two apart.
+Camelot/ClassSpells.lua [AllowLoadGameType camelot] [ExcludeLoadGameType standard]
+Camelot/Probe.lua [AllowLoadGameType camelot] [ExcludeLoadGameType standard]
+
 Kit/Harness.lua
 Kit/Runner.lua
 Kit/Cases/Beat.lua

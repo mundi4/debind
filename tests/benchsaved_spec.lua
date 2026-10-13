@@ -6,6 +6,8 @@
 -- declares the name it saves under as it loads (`Bench.Saves`), so loading the bench is enough to
 -- hold every feature against that line, without running any of them.
 
+local shim = require("wow_shim");
+
 return function(_, _, ctx)
     local LoadBench = dofile(ctx.root .. "/benchaddon.lua");
 
@@ -26,34 +28,54 @@ return function(_, _, ctx)
         end
     end
 
-    --- Runs `fn(bench, declared)` against a fresh bench, `declared` being the TOC's saved globals as a
-    --- set, and forgets what it saved even when `fn` raises.
+    local client = shim.world.client or "mainline";
+
+    --- Runs `fn(bench, declared, skipped)` against a fresh bench, `declared` being the TOC's saved
+    --- globals as a set and `skipped` the files it loads on another client only, and forgets what it
+    --- saved even when `fn` raises.
     local function WithBench(fn)
-        local bench, _, Forget, saved = LoadBench(ctx);
+        local bench, _, Forget, saved, skipped = LoadBench(ctx);
         local declared = {};
         for i = 1, #saved do
             declared[saved[i]] = true;
         end
-        local ok, err = pcall(fn, bench, declared);
+        local ok, err = pcall(fn, bench, declared, skipped);
         Forget();
         if (not ok) then
             error(err, 0);
         end
     end
 
+    -- **The TOC's line is one for every client, while a file it loads on one client only (the camelot
+    -- probe) declares its name on that client alone.** This spec runs once per client (`run.lua`), and
+    -- a name nothing declared here passes only when a file this client skips declares it. That file
+    -- is read rather than run: its client is the other run's.
     test("every feature's saved global is named in the TOC, and the TOC names no other", function()
-        WithBench(function(bench, declared)
+        WithBench(function(bench, declared, skipped)
             local names = bench.SavedNames();
-            check(#names > 0, "no feature declared what it saves, so this measured nothing");
+            check(#names > 0, "no feature declared what it saves on " .. client .. ", so this measured nothing");
             local wanted = {};
             for _, name in ipairs(names) do
                 wanted["DebindBench_" .. name] = true;
-                check(declared["DebindBench_" .. name],
-                    "DebindBench_" .. name .. " is saved by a feature but not named in ## SavedVariables");
+                check(declared["DebindBench_" .. name], "DebindBench_" .. name .. " is saved by a feature on "
+                    .. client .. " but not named in ## SavedVariables");
+            end
+            for _, path in ipairs(skipped) do
+                local text = assert(ctx.readFile(ctx.repoRoot .. "/!!DebindBench/" .. path));
+                for name in text:gmatch("Bench%.Saves%(%s*\"([%w_]+)\"%s*%)") do
+                    wanted["DebindBench_" .. name] = true;
+                end
             end
             for global in pairs(declared) do
                 check(wanted[global], global .. " is named in ## SavedVariables but no feature saves it");
             end
+        end);
+    end);
+
+    test("the camelot probe loads on camelot and nowhere else", function()
+        WithBench(function(bench)
+            local loaded = bench.SavedName("camelotProbe") ~= nil;
+            check(loaded == (client == "camelot"), "on " .. client .. " the probe loaded: " .. tostring(loaded));
         end);
     end);
 

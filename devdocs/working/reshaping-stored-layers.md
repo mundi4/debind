@@ -278,8 +278,8 @@ payload = {
   같이 있는 `1`과 `"1"`, 빈 표, 구멍 난 배열, 음수와 소수 키, 1절의 `layers` 모양이 들었다.
   **카멜롯 클라이언트도 같다** (2026-09-27, 1.60.1.70009). 같은 14가지가 모두 되돌아왔고 문자열
   길이도 정식 서비스와 같았다.
-  - 같은 14가지가 `DebindCamelotProbe`의 `cbor` 절에 있다. 빌드마다 로그인 때 한 번 재어
-    `DebindCamelotProbeDB.builds[<빌드>].cbor`에 남는다. 정식 서비스를 잰 `DebindDev`의 프로브는
+  - 같은 14가지가 카멜롯 프로브(`!!DebindBench/Camelot/Probe.lua`)의 `cbor` 절에 있다. 빌드마다 로그인 때
+    한 번 재어 `DebindBench_camelotProbe.records.builds[<빌드>].cbor`에 남는다. 정식 서비스를 잰 `DebindDev`의 프로브는
     카멜롯에서 로드되지 않아(`DebindDev.toc`의 `## Interface`에 그 번호가 없다) 이리로 옮겼다.
 
 ### 1-4. 보관함 행과 다른 애드온의 데이터 (2026-10-03)
