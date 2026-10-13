@@ -583,8 +583,8 @@ end
 ---
 --- **The copy is sanitized, never the stored action** (`sanitizing-actions-with-one-function.md`
 --- §2-2). Another character's cells are as they were stored until that character logs in or the
---- live row first reads them (`SanitizeUnloadedLayers`), and the switch walk below reads what is
---- copied.
+--- Storage tab first draws the live row (`SanitizeUnloadedLayers`), and the switch walk below reads
+--- what is copied.
 local function TakeAction(payload, exported, action, owner, class, spec)
     local copy = CopyFields(action, ACTION_FIELDS);
     if (not DebindPrivate.SanitizeAction(copy)) then
@@ -757,6 +757,29 @@ function DebindStorage.BuildLiveView()
     view.switches = BuildSwitchCells(held, AccountSwitchRows);
     view.characters = BuildCharacters(view, DebindPrivate.GetCharacterIdentity);
     return view;
+end
+
+--- Takes out of `selected`, a set of action tables, every one `view` no longer holds. **The live
+--- row's ticks follow the action table and nothing else** (owner, `showing-live-bindings-in-storage.md`
+--- 2-4): what is still there keeps its tick, what is new comes in unticked, and what went goes, or
+--- the next add or string would carry an action that is no longer in the profile.
+---
+--- Answers how many it took out, for a caller that has to drop what was made from the old set.
+function DebindStorage.PruneSelection(selected, view)
+    local held = {};
+    DebindStorage.ForEachPayloadLayer(view, function(list)
+        for _, action in ipairs(list) do
+            held[action] = true;
+        end
+    end);
+    local dropped = 0;
+    for action in pairs(selected) do
+        if (not held[action]) then
+            selected[action] = nil;
+            dropped = dropped + 1;
+        end
+    end
+    return dropped;
 end
 
 --- The same payload with only `selection`'s actions in it. `nil` selection hands the payload back

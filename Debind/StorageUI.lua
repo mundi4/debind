@@ -501,6 +501,65 @@ end
 
 
 --------------------------------------------------------------------------------
+-- The live row (`showing-live-bindings-in-storage.md`)
+--
+-- **The account's bindings as they are, not a copy of them.** Its preview holds the stored action
+-- tables (`BuildLiveView`), so nothing on it edits: no delete, no rename, no cutting actions out
+-- (1절). What leaves it is a copy: [Add to my bindings] (`CommitPayload`) and the string
+-- (`BuildAccountPayload`).
+--------------------------------------------------------------------------------
+
+--- What the panel holds as "the entry that is picked" while the live row is. **Not an entry**: it
+--- is in no store and has no id or payload, so everything that would read one asks `IsLive` first.
+local LIVE_ENTRY = {};
+
+--- The gap between the live row and the newest snapshot under it (2-3).
+local LIVE_ROW_GAP = 8;
+
+DebindStorageLiveRowMixin = {};
+
+function DebindStorageLiveRowMixin:Init()
+    self.Name:SetText(LLL["STORAGE_LIVE_TITLE"]);
+    local view = DebindStoragePanel:LiveView();
+    local entry = { payload = view };
+    self.Counts:SetText(format(LLL["IMPORT_ENTRY_LINE"], LLL["STORAGE_LIVE_LINE"],
+        EntryCounts(entry, Store().DescribePayload(view))));
+    self:UpdateSelectionDisplay();
+end
+
+function DebindStorageLiveRowMixin:UpdateSelectionDisplay()
+    self.SelectedHighlight:SetShown(DebindStoragePanel:IsLive());
+end
+
+--- Picks the row, or lets it go, as an entry row does. **No right-click menu**: the one item an
+--- entry row's menu has edits the entry.
+function DebindStorageLiveRowMixin:OnClick()
+    DebindStoragePanel:SelectEntry(not DebindStoragePanel:IsLive() and LIVE_ENTRY or nil);
+end
+
+--- **Said hard** (2-3), since the row it sits beside is the one "From This Account" makes and the
+--- two look alike from a distance: what this is, that nothing here edits, what the two verbs do,
+--- and where a copy that stays put comes from.
+function DebindStorageLiveRowMixin:OnEnter()
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
+    GameTooltip_SetTitle(GameTooltip, LLL["STORAGE_LIVE_TITLE"]);
+    GameTooltip_AddNormalLine(GameTooltip, LLL["STORAGE_LIVE_DESC_WHAT"], true);
+    GameTooltip_AddBlankLineToTooltip(GameTooltip);
+    GameTooltip_AddNormalLine(GameTooltip, LLL["STORAGE_LIVE_DESC_READONLY"], true);
+    GameTooltip_AddBlankLineToTooltip(GameTooltip);
+    GameTooltip_AddNormalLine(GameTooltip, format(LLL["STORAGE_LIVE_DESC_VERBS"], LLL["STORAGE_ADD"]), true);
+    GameTooltip_AddBlankLineToTooltip(GameTooltip);
+    GameTooltip_AddNormalLine(GameTooltip, format(LLL["STORAGE_LIVE_DESC_SNAPSHOT"],
+        LLL["STORAGE_CREATE"], LLL["STORAGE_CREATE_FROM_ACCOUNT"]), true);
+    GameTooltip:Show();
+end
+
+function DebindStorageLiveRowMixin:OnLeave()
+    GameTooltip:Hide();
+end
+
+
+--------------------------------------------------------------------------------
 -- The preview: one entry's payload, by layer
 --
 -- **The same three rungs the export list had** - everything, layer, action - over a payload
@@ -546,9 +605,20 @@ function DebindStoragePreviewRowMixin:UpdateSelectionDisplay()
     self.Check:SetChecked(DebindStoragePanel.selected[self.elementData.action] == true);
 end
 
---- The row's menu: taking things out of the entry, which is the only edit an entry has (12절).
+--- Whether a Custom Macro's text can be copied off this row (`showing-live-bindings-in-storage.md`
+--- 2-5): the body is the action's `value`, and a snapshot carries it as the profile does.
+local function HasMacroText(action)
+    return action.type == Constants.MACROTEXT and type(action.value) == "string";
+end
+
+--- The row's menu: copying a Custom Macro's text, and on a stored entry taking things out of it,
+--- which is the only edit an entry has (12절). **The live row has no delete** (1절 of
+--- `showing-live-bindings-in-storage.md`): its rows are the profile's own actions.
 ---
---- **Two items, because the tick set is not always what the reader means.** Ticking is what goes
+--- **Copying is on both rows** (owner, 2-5): taking a macro's text out of a snapshot is the same use,
+--- and one row having it and the other not is a difference the reader would have to learn.
+---
+--- **Two delete items, because the tick set is not always what the reader means.** Ticking is what goes
 --- out, and it starts as everything -- so the set is a poor stand-in for "this one", and an entry
 --- opened and right-clicked would offer to delete all of it under a count nobody chose.
 ---
@@ -560,6 +630,15 @@ end
 --- That is the line 4절 drew between [accept all] and [reject all], from the same reading: a label
 --- carrying a count is warning enough only while the count is small.
 local function SetupPreviewRowMenu(_, rootDescription, action)
+    if (HasMacroText(action)) then
+        rootDescription:CreateButton(LLL["STORAGE_COPY_MACRO_TEXT"], function()
+            DebindCopyFrame:ShowText(action.value, LLL["STORAGE_COPY_MACRO_TITLE"]);
+        end);
+    end
+    if (DebindStoragePanel:IsLive()) then
+        return;
+    end
+
     rootDescription:CreateButton(LLL["STORAGE_DELETE_ACTION"], function()
         DebindStoragePanel:DeleteActions({ [action] = true });
     end);
@@ -592,7 +671,11 @@ end
 
 function DebindStoragePreviewRowMixin:OnClick(button)
     if (button == "RightButton") then
-        MenuUtil.CreateContextMenu(self, SetupPreviewRowMenu, self.elementData.action);
+        -- A live row with no macro text has nothing to offer, and an empty menu reads as broken.
+        local action = self.elementData.action;
+        if (not DebindStoragePanel:IsLive() or HasMacroText(action)) then
+            MenuUtil.CreateContextMenu(self, SetupPreviewRowMenu, action);
+        end
         return;
     end
 
@@ -1250,12 +1333,25 @@ end
 
 function DebindStoragePanelMixin:InitializeScrollBoxes()
     local entryView = CreateScrollBoxListLinearView(2, 2, 2, 2, 3);
-    entryView:SetElementFactory(function(factory)
-        factory("DebindStorageEntryRowTemplate", function(frame, data) frame:Init(data); end);
+    entryView:SetElementFactory(function(factory, elementData)
+        if (elementData.isLive) then
+            factory("DebindStorageLiveRowTemplate", function(frame) frame:Init(); end);
+        elseif (elementData.isSpacer) then
+            factory("Frame");
+        else
+            factory("DebindStorageEntryRowTemplate", function(frame, data) frame:Init(data); end);
+        end
     end);
-    entryView:SetElementExtentCalculator(function() return ENTRY_ROW_HEIGHT; end);
+    entryView:SetElementExtentCalculator(function(_, elementData)
+        return elementData.isSpacer and LIVE_ROW_GAP or ENTRY_ROW_HEIGHT;
+    end);
     local listContent = self.List.ContentArea;
     ScrollUtil.InitScrollBoxListWithScrollBar(listContent.ScrollBox, listContent.ScrollBar, entryView);
+    -- **Under the live row**, which always stands at the top: the template's place for this line is
+    -- 40 down, inside that row.
+    local emptyText = listContent.ScrollBox.EmptyText;
+    emptyText:ClearAllPoints();
+    emptyText:SetPoint("TOP", 0, -(ENTRY_ROW_HEIGHT + LIVE_ROW_GAP + 40));
 
     local previewView = CreateScrollBoxListLinearView(2, 2, 2, 2, 3);
     previewView:SetElementFactory(function(factory, elementData)
@@ -1296,37 +1392,66 @@ end
 
 --- Newest first. The list is read from the top by someone who just made or pasted something, and
 --- what they are looking for is almost always that.
+---
+--- **The live row stands above all of them, outside the sort** (2-3 of
+--- `showing-live-bindings-in-storage.md`), with a gap under it that keeps it apart from the
+--- snapshots. It is a row of its own kind rather than an entry slipped into the list: everything
+--- below reads a stored entry's id, date and delete button.
 function DebindStoragePanelMixin:RefreshEntries()
-    local list = {};
+    local entries = {};
     for _, entry in ipairs(Store().GetEntries()) do
-        list[#list + 1] = { entry = entry };
+        entries[#entries + 1] = { entry = entry };
     end
-    sort(list, function(lhs, rhs) return lhs.entry.id > rhs.entry.id; end);
+    sort(entries, function(lhs, rhs) return lhs.entry.id > rhs.entry.id; end);
+
+    local list = { { isLive = true }, { isSpacer = true } };
+    for _, elementData in ipairs(entries) do
+        list[#list + 1] = elementData;
+    end
 
     -- **A selection can outlive its row.** Deleting the entry the right column is showing leaves
     -- this holding a table that is in nothing, so the check is here rather than at the delete: the
     -- overview's key group menu removes nothing, but it is the same list and one guard is enough
-    -- for whatever else ever writes to it.
-    if (self.selectedEntry and not Store().GetEntry(self.selectedEntry.id)) then
+    -- for whatever else ever writes to it. The live row is in no store and never goes.
+    if (self.selectedEntry and not self:IsLive() and not Store().GetEntry(self.selectedEntry.id)) then
         self:SelectEntry(nil);
     end
 
     local scrollBox = self.List.ContentArea.ScrollBox;
     scrollBox:SetDataProvider(CreateDataProvider(list), true);
+    -- Said while there is no snapshot, the live row above it notwithstanding: it says what fills
+    -- the list under that row.
     scrollBox.EmptyText:SetText(LLL["IMPORT_DRAWER_EMPTY"]);
-    scrollBox.EmptyText:SetShown(#list == 0);
+    scrollBox.EmptyText:SetShown(#entries == 0);
 
     self:UpdateEntrySelectionDisplay();
 end
 
 function DebindStoragePanelMixin:UpdateEntrySelectionDisplay()
     self.List.ContentArea.ScrollBox:ForEachFrame(function(frame)
-        frame:UpdateSelectionDisplay();
+        -- The gap under the live row is a bare frame.
+        if (frame.UpdateSelectionDisplay) then
+            frame:UpdateSelectionDisplay();
+        end
     end);
 end
 
 function DebindStoragePanelMixin:GetSelectedEntry()
     return self.selectedEntry;
+end
+
+--- Whether the live row is the one picked.
+function DebindStoragePanelMixin:IsLive()
+    return self.selectedEntry == LIVE_ENTRY;
+end
+
+--- The live row's view: the one the right column is showing while the row is picked, else a fresh
+--- one, which the row's counts are read off.
+function DebindStoragePanelMixin:LiveView()
+    if (self:IsLive() and self.liveView) then
+        return self.liveView;
+    end
+    return Store().BuildLiveView();
 end
 
 --- Reads the entry that is showing and builds the layers again.
@@ -1340,10 +1465,22 @@ function DebindStoragePanelMixin:RebuildPreviewLayers()
     self.previewCells = nil;
     self.previewKeys = nil;
     self.previewReason = nil;
+    self.liveView = nil;
 
     local entry = self.selectedEntry;
     if (not entry) then
         return;
+    end
+
+    -- **The live row is built again rather than opened**, and never through `GetEntryPayload`,
+    -- which rewrites a payload in place (2-2). A tick on what is no longer there goes, and nothing
+    -- new comes in ticked (2-4). How many went is the answer, for a caller to drop what was made
+    -- from the old set (`DropStaleDialogs`).
+    if (entry == LIVE_ENTRY) then
+        self.liveView = Store().BuildLiveView();
+        local dropped = Store().PruneSelection(self.selected, self.liveView);
+        self.previewLayers, self.previewOwners, self.previewCells = BuildPreviewLayers(self.liveView);
+        return dropped;
     end
 
     local payload, reason = Store().GetEntryPayload(entry);
@@ -1609,7 +1746,12 @@ function DebindStoragePanelMixin:RebuildSwitchItems(keepTicks)
     self.switchOwners = nil;
 
     local entry = self.selectedEntry;
-    local payload = entry and Store().GetEntryPayload(entry);
+    local payload;
+    if (entry == LIVE_ENTRY) then
+        payload = self.liveView;
+    elseif (entry) then
+        payload = Store().GetEntryPayload(entry);
+    end
     if (payload and not Store().IsForeignPayload(payload)) then
         local owners, picked = Store().SwitchImportOwners(payload);
         self.switchOwners = owners;
@@ -1655,6 +1797,9 @@ function DebindStoragePanelMixin:OwnerLabel(owner)
         return Constants.CLASS_NAMES[Constants.PLAYER_CLASS] or Constants.PLAYER_CLASS;
     end
     local entry = self.selectedEntry;
+    if (entry == LIVE_ENTRY) then
+        entry = { payload = self.liveView };
+    end
     return CharacterName(owner, entry and PayloadCharacters(entry)[owner]);
 end
 
@@ -1847,7 +1992,9 @@ end
 --- rows (`RemoveEntryActions`).
 function DebindStoragePanelMixin:DeleteActions(actions)
     local entry = self.selectedEntry;
-    if (not entry) then
+    -- The live row's actions are the profile's, and nothing on it edits (1절 of
+    -- `showing-live-bindings-in-storage.md`); its menu offers no delete, and this holds behind it.
+    if (not entry or entry == LIVE_ENTRY) then
         return;
     end
 
@@ -1953,7 +2100,7 @@ function DebindStoragePanelMixin:OnAddClicked()
         return;
     end
 
-    local payload = entry.payload;
+    local payload = entry == LIVE_ENTRY and self.liveView or entry.payload;
     local fromClique = payload and payload.fromAddon == Store().FROM_ADDON_CLIQUE;
     DebindAddFrame:Open({
         fromClique = fromClique,
@@ -1994,12 +2141,20 @@ end
 --- accepted where it stands and the actions are live; an occupied one puts a prompt up, and until
 --- it is answered the true thing to say is what the other button's line says.
 function DebindStoragePanelMixin:CommitSelected(entry, accept, layer, specs, parts)
-    local placed, skipped, actions = Store().CommitEntry(entry, {
+    local options = {
         selection = self.selected,
         layer = layer,
         specs = specs,
         parts = parts,
-    });
+    };
+    -- **The live row's view is placed from as it stands, past the entry's door** (`CommitPayload`,
+    -- 2-2 of `showing-live-bindings-in-storage.md`): its actions are the stored ones.
+    local placed, skipped, actions;
+    if (entry == LIVE_ENTRY) then
+        placed, skipped, actions = Store().CommitPayload(self.liveView, options);
+    else
+        placed, skipped, actions = Store().CommitEntry(entry, options);
+    end
 
     -- **The second return is a reason code while the first is nil, and a count once it is not.**
     -- `CommitEntry` answers a failure the way the rest of `Import.lua` does (`nil, reason`), so one
@@ -2050,7 +2205,14 @@ function DebindStoragePanelMixin:OnCopyClicked()
         return;
     end
 
-    local str, reason = Store().ExportEntry(entry, self.selected);
+    -- The live row's string is made from the profile at the moment of the press, with its ticks
+    -- (`BuildAccountPayload`), and the way a "From This Account" snapshot is.
+    local str, reason;
+    if (entry == LIVE_ENTRY) then
+        str, reason = Store().EncodeExportPayload(Store().BuildAccountPayload(self.selected));
+    else
+        str, reason = Store().ExportEntry(entry, self.selected);
+    end
     if (not str) then
         -- A missing library means a broken install rather than anything the reader did. It is not
         -- a string to copy, so it does not go in the dialog that exists for copying.
@@ -2081,8 +2243,17 @@ function DebindStoragePanelMixin:OnShow()
     -- Registering again on every show costs nothing: an owner holds one callback per event and a
     -- second registration replaces the first (`CallbackRegistry.lua`).
     DebindFrame:RegisterCallback(DebindFrame.Event.OnStoreChanged, self.RefreshEntries, self);
-
-    self:RefreshEntries();
+    -- **The live row follows the profile while it is on screen** (2-4 of
+    -- `showing-live-bindings-in-storage.md`). Every writer in the window ends in a rebuild, and a
+    -- rebuild held for combat announces itself as suspended: the actions are already written, so
+    -- the row is built again on either. What another tab changed is read by this `OnShow`.
+    --
+    -- **Neither fires on a roster or zone change.** A rebuild follows an edit, talents, a learned
+    -- spell, macros, the game's bindings, a specialization, a CVar, another addon's override on a
+    -- cast key (`Events.lua`) or a flyout's spells (`Flyout.lua`), so the build this costs (5ms for
+    -- 3,600 actions, measured headless) is paid about as often as something the reader set changes.
+    DebindPrivate.RegisterCallback(self, "OnBindingsUpdated", "RefreshLive");
+    DebindPrivate.RegisterCallback(self, "OnBindingsSuspended", "RefreshLive");
 
     -- **The entry that was showing is read again, and what the reader set up stays** (2026-08-23,
     -- 소유자). The layers are rebuilt because which layer an address belongs to is this character's
@@ -2093,11 +2264,34 @@ function DebindStoragePanelMixin:OnShow()
     -- replacing them (`MigrateLayer`) and the preview holds those same tables, so the set that is
     -- keyed by them still points at what is on screen. Going through `SelectEntry` instead threw
     -- both away, which made every tab change an undo of the reader's last few clicks.
-    self:RebuildPreviewLayers();
+    --
+    -- **The live row is the exception that can lose ticks here** (2-4 of
+    -- `showing-live-bindings-in-storage.md`): an action deleted on another tab takes its tick
+    -- with it, and a string or an add dialog made from the old set goes too.
+    if ((self:RebuildPreviewLayers() or 0) > 0) then
+        DropStaleDialogs();
+    end
     -- **Again, and the switch ticks survive it too.** The reader may have been on the Switches tab
     -- of the window meanwhile, so what is mine can have moved under the rows.
     self:RebuildSwitchItems(true);
+    -- **After the rebuild**, so the live row's counts are read off the view just built rather than
+    -- the one from before the tab was left (`LiveView`).
+    self:RefreshEntries();
     self:RefreshPreview();
+end
+
+--- The live row built again after the profile moved: its preview, with the ticks of what stayed
+--- (`RebuildPreviewLayers`), when it is the row picked, and its counts on the left either way.
+--- **Building the list again is not a rebuild of the bindings**, so it runs in combat too.
+function DebindStoragePanelMixin:RefreshLive()
+    if (self:IsLive()) then
+        if ((self:RebuildPreviewLayers() or 0) > 0) then
+            DropStaleDialogs();
+        end
+        self:RebuildSwitchItems(true);
+        self:RefreshPreview();
+    end
+    self:RefreshEntries();
 end
 
 function DebindStoragePanelMixin:OnHide()
@@ -2105,6 +2299,8 @@ function DebindStoragePanelMixin:OnHide()
     -- and `OnShow` reads the list again anyway - so nothing is missed by not listening. The pair of
     -- these two is what `CallbackRegistrantTemplate` is.
     DebindFrame:UnregisterCallback(DebindFrame.Event.OnStoreChanged, self);
+    DebindPrivate.UnregisterCallback(self, "OnBindingsUpdated");
+    DebindPrivate.UnregisterCallback(self, "OnBindingsSuspended");
 
     -- **Nothing the reader set up is thrown away here**, and `OnShow` no longer throws it away
     -- either: an entry is plain stored data whose whole purpose is to survive being closed, and
@@ -2536,7 +2732,12 @@ end
 
 --- Puts the string up, selected, with the cursor already in it: the whole dialog exists so that
 --- Ctrl-C is the only thing left to do.
-function DebindCopyFrameMixin:ShowText(text)
+---
+--- `title` names what is in it, a share code where nil. **A macro's text is not one** (2-5 of
+--- `showing-live-bindings-in-storage.md`), and under a share code's title it reads as one to paste
+--- back in as a snapshot.
+function DebindCopyFrameMixin:ShowText(text, title)
+    self.Title:SetText(title or LLL["EXPORT_COPY_TITLE"]);
     self.Output.EditBox:SetText(text);
     self:Show();
     self.Output.EditBox:SetFocus();

@@ -2566,8 +2566,8 @@ DebindPrivate.DropFieldsTheTypeCannotHold = DropFieldsTheTypeCannotHold;
 
 --- Every loaded layer through `SanitizeLayerActions`, the pending actions merged into them included
 --- (`MergePendingActions`): those are drawn too. **The rest of the account's cells wait for
---- `SanitizeUnloadedLayers`**, so a login that never opens the Storage tab's live row pays nothing
---- for them.
+--- `SanitizeUnloadedLayers`**, so a login that never opens the Storage tab pays nothing for them.
+--- The live row is drawn, and so built, as soon as that tab is.
 function DebindPrivate.SanitizeLoadedLayers()
     for _, layer in pairs(LayerArray) do
         DebindPrivate.SanitizeLayerActions(layer.actions);
@@ -2590,7 +2590,7 @@ end
 --- client, so whoever runs it gets the same answer. Two of the three kinds no login ever loads: the
 --- account cells of a class nobody plays, and this character's cells past `NUM_SPECS`. Those are
 --- cleaned here and nowhere else. What it costs: a build whose sanitize is wrong reaches every
---- character the moment the row is opened, not only the ones logged in on it.
+--- character the first time the Storage tab is opened, not only the ones logged in on it.
 ---
 --- **A cell that is no table is passed over**, as `BuildAccountPayload` passes over it: only a hand
 --- makes one, and raising here would leave the whole account unviewable over one alt's cell.

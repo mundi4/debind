@@ -2253,6 +2253,26 @@ L["STORAGE_CREATE_INSTRUCTION"] = "Click to choose where it comes from."
 -- The sources behind the [+] (`importing-clique-profiles.md` §1).
 L["STORAGE_CREATE_FROM_CHARACTER"] = "From This Character"
 L["STORAGE_CREATE_FROM_ACCOUNT"] = "From This Account"
+-- The live row above the snapshots (`showing-live-bindings-in-storage.md`). **The snapshot menu's
+-- own words** (owner, 2026-10-14, 6절 has the names turned down): a snapshot is taken from This
+-- Account, and this row is This Account itself.
+L["STORAGE_LIVE_TITLE"] = "This Account"
+-- Its second line, where a snapshot has its date: what the row is, then its counts.
+L["STORAGE_LIVE_LINE"] = "Every character, as it is now"
+-- **Its tooltip says four things, hard** (2-3), since a "From This Account" snapshot looks like it
+-- from across the list: what it is, that nothing here edits, what the two buttons make of it, and
+-- where a copy that stays put comes from. The first two have no button to name. **The first says
+-- "original, not a copy" outright** (owner, 2026-10-14): the name says which account and not when.
+L["STORAGE_LIVE_DESC_WHAT"] = "The original, not a copy: every character's actions on this account, as they are right now."
+L["STORAGE_LIVE_DESC_READONLY"] = "Nothing can be changed here. Change an action on the character it belongs to, and the change shows here the next time you look."
+-- `%s` is the add button's label (`STORAGE_ADD`).
+L["STORAGE_LIVE_DESC_VERBS"] = "%s copies what is ticked to this character. A share code made here holds them as they are at that moment."
+-- `%1$s` and `%2$s` are the [+] button (`STORAGE_CREATE`) and its menu item (`STORAGE_CREATE_FROM_ACCOUNT`).
+L["STORAGE_LIVE_DESC_SNAPSHOT"] = "For a copy that stays put, use %1$s, then %2$s. A snapshot stays as it was when it was made; this row always shows now."
+-- A preview row's menu item for a Custom Macro, live row and snapshot alike (2-5).
+L["STORAGE_COPY_MACRO_TEXT"] = "Copy macro text"
+-- The copy dialog's title for it, in `EXPORT_COPY_TITLE`'s shape: what to copy, then the keys.
+L["STORAGE_COPY_MACRO_TITLE"] = "Copy this macro text (Ctrl-C)"
 -- Says "Share Code" because `STORAGE_COPY` does, and the two are the same code going opposite ways.
 -- **No ellipsis**, though it opens a box rather than making the row: in a menu one reads as a
 -- submenu behind the item (소유자, 2026-09-24).

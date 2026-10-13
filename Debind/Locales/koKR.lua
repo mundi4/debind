@@ -561,6 +561,14 @@ L["STORAGE_TITLE"] = "창고"
 
 -- 근거는 enUS 쪽 주석에.
 L["IMPORT_DRAWER_EMPTY"] = "아직 아무것도 없습니다.|n|n만들거나 붙여넣은 것은 지울 때까지 여기 남아 있으니, 나중에 다시 와서 넣어도 됩니다."
+L["STORAGE_LIVE_TITLE"] = "현재 계정"
+L["STORAGE_LIVE_LINE"] = "모든 캐릭터, 지금 그대로"
+L["STORAGE_LIVE_DESC_WHAT"] = "사본이 아니라 원본입니다. 이 계정의 모든 캐릭터가 지금 가진 행동 그대로입니다."
+L["STORAGE_LIVE_DESC_READONLY"] = "여기서는 아무것도 바꿀 수 없습니다. 행동은 그 캐릭터에서 바꾸면 되고, 바꾼 것은 다음에 볼 때 여기에 나옵니다."
+L["STORAGE_LIVE_DESC_VERBS"] = "%s은(는) 체크한 것을 이 캐릭터로 복사합니다. 여기서 만드는 공유 코드에는 만드는 그 순간의 상태가 담깁니다."
+L["STORAGE_LIVE_DESC_SNAPSHOT"] = "바뀌지 않는 사본이 필요하면 %1$s에서 %2$s를 쓰세요. 스냅샷은 만든 순간 그대로 남고, 이 행은 언제나 지금을 보여 줍니다."
+L["STORAGE_COPY_MACRO_TEXT"] = "매크로 텍스트 복사"
+L["STORAGE_COPY_MACRO_TITLE"] = "이 매크로 텍스트를 복사하세요 (Ctrl-C)"
 -- "공유 코드" is the client's (`HOUSING_BLUEPRINT_COLLECTION_COPY`).
 L["IMPORT_PASTE_TITLE"] = "공유 코드 붙여넣기"
 L["IMPORT_PASTE_INPUT_LABEL"] = "가져올 텍스트"

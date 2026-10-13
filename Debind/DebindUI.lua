@@ -4940,7 +4940,9 @@ function DebindOrderLineMixin:OnEnter()
 		offWorld = row.offWorld,
 		-- The layer's own spec and not `specRank`, which is 0 for the layer of the spec a view was
 		-- asked about (`MakeRow`), so that spec's spells and talents are drawn
-		-- (`showing-live-bindings-in-storage.md` 4-3).
+		-- (`showing-live-bindings-in-storage.md` 4-3). **Not the view's spec**: a class-wide layer
+		-- lists every spec, as 4-3 has it for any class-wide cell, and nothing in the game asks
+		-- `CollectActionsForKey` for another spec's order anyway (only `specid_spec.lua` does).
 		spec = DebindUI.LayerSpec(row.layerID),
 		suppressInactive = true,
 		instructionKeys = ORDER_LINE_GOTO_INSTRUCTIONS,

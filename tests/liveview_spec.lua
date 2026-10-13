@@ -267,5 +267,26 @@ return function(DebindPrivate, DebindStorage, ctx)
         check(Contains(AllActions(view), broken), "the view does not hold the stored table");
     end);
 
+    -- **A tick follows its action table and nothing else** (`showing-live-bindings-in-storage.md`
+    -- 2-4): a rebuilt view drops the ticks of what left it, keeps the rest, and ticks nothing new.
+    -- Kept, a tick on a deleted action would go out with the next add or string.
+    test("a rebuilt view keeps the ticks of what stayed and drops the rest", function()
+        local db = ResetProfile();
+        local list = db.layers[MATE][CLASS][1];
+        local stays, goes = list[1], list[2];
+        local selected = { [stays] = true, [goes] = true };
+        DebindStorage.BuildLiveView();
+
+        table.remove(list, 2);
+        local arrived = { type = Constants.SPELL, value = 7, key = "Z", seq = 1 };
+        list[#list + 1] = arrived;
+        local dropped = DebindStorage.PruneSelection(selected, DebindStorage.BuildLiveView());
+
+        check(dropped == 1, "said it dropped " .. tostring(dropped));
+        check(selected[stays] == true, "the tick of what stayed was dropped");
+        check(selected[goes] == nil, "the tick of what left survived");
+        check(selected[arrived] == nil, "something new came in ticked");
+    end);
+
     return T;
 end

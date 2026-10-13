@@ -93,6 +93,36 @@
 		</Scripts>
 	</Button>
 
+	<!--
+		The live row (`showing-live-bindings-in-storage.md` 2-3): the account's actions as they are,
+		above every snapshot. No delete button: nothing here can be deleted. **How the row looks apart
+		from a snapshot is the owner's to set by eye in the game** (2-3), so it is drawn plain.
+	-->
+	<Button name="DebindStorageLiveRowTemplate" inherits="DebindListRowTemplate" mixin="DebindStorageLiveRowMixin" registerForClicks="LeftButtonUp" virtual="true">
+		<Size y="46"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Name" inherits="GameFontNormal" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" x="10" y="7"/>
+						<Anchor point="RIGHT" x="-10" y="7"/>
+					</Anchors>
+				</FontString>
+				<FontString parentKey="Counts" inherits="GameFontHighlightSmall" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" x="10" y="-8"/>
+						<Anchor point="RIGHT" x="-10" y="-8"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnClick method="OnClick"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+
 	<Button name="DebindStoragePreviewRowTemplate" inherits="DebindListRowTemplate" mixin="DebindStoragePreviewRowMixin" registerForClicks="LeftButtonUp RightButtonUp" virtual="true">
 		<Size y="28"/>
 		<Layers>
