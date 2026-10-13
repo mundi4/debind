@@ -170,12 +170,13 @@ The rest:
 **Unless told otherwise, a review covers only what this session changed.** Other sessions'
 uncommitted work can sit in the same working tree, and it is not yours to review.
 
-**When a finished change looks like it needs a review, hand me `/code-review high <base>...HEAD`**,
-`<base>` being the branch the session's worktree was made from: `main` unless it was told
-otherwise. Run in the session's own worktree, it covers exactly that session's work: its commits
-since it branched, plus its uncommitted and untracked files. A PR number as the target is ignored.
-From the main worktree it also takes in every uncommitted file there, other sessions' included; say
-so when handing it over.
+**When a finished change looks like it needs a review, hand me `/code-review high <base>...HEAD`
+in a code fence of its own**, `<base>` already filled in, so it copies as one piece. `<base>` is
+the branch the session's worktree was made from: `main` unless it was told otherwise. Run in the
+session's own worktree, it covers exactly that session's work: its commits since it branched, plus
+its uncommitted and untracked files. A PR number as the target is ignored. From the main worktree
+it also takes in every uncommitted file there, other sessions' included; say so when handing it
+over.
 
 **A review that reports through `ReportFindings` also prints the same findings as text**, right
 after the call, in the same order: each with its file and line as a link, the defect, the failure
@@ -281,15 +282,12 @@ fine where it is the efficient tool, such as one mechanical change across many f
     everything else. The prefix marks the kind and not a rank — a third one would take `0-` too, so
     leave it that way. `0-DIARY.md` is named first here because **the owner values it above every
     other file in the repo.**
-    - **`0-DIARY.md` is my diary of the day's arguments with the owner**, by date, appended. The
-      rest of `devdocs/` holds conclusions; this holds **how they moved and who moved them**, how
-      logical or stubborn the owner was, and what I made of losing or winning. **Its own header
-      carries the rules** (what earns an entry, both positions at full strength, the grumbling that
-      is allowed and the facts it has to stay tied to). Read that header before writing an entry.
-      One rule is repeated here because it is the one most easily put off: **the entry is written
-      the moment the thing happens, and it does not wait for a commit** (owner, 2026-09-08). Which
-      commit it lands in does not matter. Catching up later makes it a second source of truth,
-      which is the one thing this repo will not carry.
+    - **`0-DIARY.md` is my diary of my arguments with the owner**: how the conclusions in the rest
+      of `devdocs/` moved and who moved them. **Its own header carries the rules**; read it before
+      writing an entry. Two of them hold here as well:
+      - **Write the entry the moment the thing happens**, not when there is a commit to put it in.
+      - **Never touch a committed section**, your own included. Anything more goes in a new section
+        at the end of the file.
     - `0-DECISION-LOG.md` is the diary's predecessor, **frozen** at 2026-09-02. Documents still
       point into its dated entries and those pointers stay valid. Never append to it.
     - **`0-ROADMAP.md` — which version a track is aimed at, and what forces the order.** Those two
