@@ -46,10 +46,11 @@ function MenuKit.SetInstructionTooltip(description, text, lockReason)
     end);
 end
 
-function MenuKit.SetErrorTooltip(description, text)
+function MenuKit.SetBlocked(description, reason)
+    description:SetEnabled(false);
     description:SetTooltip(function(tooltip, elementDescription)
         GameTooltip_SetTitle(tooltip, MenuUtil.GetElementText(elementDescription));
-        GameTooltip_AddErrorLine(tooltip, text);
+        GameTooltip_AddErrorLine(tooltip, reason);
     end);
 end
 
@@ -524,8 +525,7 @@ function Registry:BuildNode(parentDescription, node, ctx)
     local blockedReason = node.blocked and node.blocked(ctx);
     if (blockedReason) then
         local blockedDescription = parentDescription:CreateButton(label);
-        blockedDescription:SetEnabled(false);
-        MenuKit.SetErrorTooltip(blockedDescription, blockedReason);
+        MenuKit.SetBlocked(blockedDescription, blockedReason);
         return blockedDescription;
     end
 

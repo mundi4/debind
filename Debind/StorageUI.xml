@@ -179,7 +179,7 @@
 					that ends up with one of its two horizontal points missing has no width and
 					draws nothing at all.
 				-->
-				<FontString parentKey="Key" inherits="GameFontDisableSmall" maxLines="1" justifyH="RIGHT">
+				<FontString parentKey="Key" inherits="GameFontHighlightSmall" maxLines="1" justifyH="RIGHT">
 					<Size x="120" y="0"/>
 					<Anchors>
 						<Anchor point="RIGHT" x="-6" y="0"/>
@@ -789,11 +789,6 @@
 		never looked at again, so a permanent panel spends height on something that is empty almost
 		all of the time - and that height is exactly what the list was short of.
 
-		**Same chrome as the other dialogs** - `DebindDialogTemplate`, which took its shape from the
-		game's own import dialog (`Blizzard_ClassTalentLoadoutImportDialog.xml`). This and the paste
-		dialog are the same gesture in opposite directions and a reader meets them a minute apart,
-		which is why none of the geometry is written out here any more.
-
 		**No caption over the box, unlike over there.** That dialog has two boxes and has to say
 		which is which; this one has a single box the title already names, and a caption repeating
 		the title is a line that says nothing.
@@ -818,9 +813,8 @@
 			</ScrollFrame>
 
 			<!--
-				Centred rather than paired, because there is only one thing to do here: the copy is
-				Ctrl-C and this button is just the way back out. `CLOSE` is the client's own, so it
-				is already in every language.
+				The only button: the copy is Ctrl-C, so this is just the way back out. `CLOSE` is the
+				client's own, so it is already in every language.
 			-->
 			<Button parentKey="CloseDialogButton" inherits="UIPanelButtonTemplate" text="CLOSE">
 				<Size x="120" y="22"/>
@@ -829,6 +823,16 @@
 				</Anchors>
 			</Button>
 		</Frames>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Note" inherits="GameFontDisable" justifyH="CENTER" maxLines="1" hidden="true">
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.Output" relativePoint="BOTTOMLEFT" x="0" y="-12"/>
+						<Anchor point="TOPRIGHT" relativeKey="$parent.Output" relativePoint="BOTTOMRIGHT" x="0" y="-12"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
 		<Scripts>
 			<OnLoad method="OnLoad"/>
 			<OnHide method="OnDialogHide"/>

@@ -631,27 +631,48 @@ local function DeleteActions(actions)
 	DebindLayerPanel:SetSelectedAction(DebindFrame:GetSelectedAction());
 end
 
+--- Takes down every generic confirmation standing under `referenceKey`.
+---
+--- **Collected first, hidden after.** A hide takes the dialog out of the list
+--- `StaticPopup_ForEachShownDialog` walks (`StaticPopup_CollapseTable`), so hiding inside the walk
+--- would skip the one after it.
+local function HideConfirmations(referenceKey)
+	local standing = {};
+	StaticPopup_ForEachShownDialog(function(dialog)
+		if (dialog.which == "GENERIC_CONFIRMATION" and dialog.data
+			and dialog.data.referenceKey == referenceKey) then
+			standing[#standing + 1] = dialog.data;
+		end
+	end);
+	for _, data in ipairs(standing) do
+		StaticPopup_Hide("GENERIC_CONFIRMATION", data);
+	end
+end
+
+--- A generic confirmation, with any standing under the same `referenceKey` taken down first: the
+--- dialog is `multiple`, so a new one stacks beside the old instead of replacing it.
+local function ShowConfirmation(data)
+	HideConfirmations(data.referenceKey);
+	StaticPopup_ShowCustomGenericConfirmation(data);
+end
+
 local ShowDeleteConfirmationPopup, HideDeleteConfirmationPopup;
 local ShowRemoveDuplicatesConfirmationPopup;
 local ShowRejectImportConfirmationPopup;
 do
-	local _deletePopupData;
-
 	--- Asking before a delete, over one action or several. **One is named, several are counted** -
 	--- a dozen names would cover the screen, and naming a few would ask while hiding the rest.
 	---
 	--- It asks because there is no undo. Move and copy go through at once (they can be undone, or
 	--- destroy nothing); this is the one that does not.
 	function ShowDeleteConfirmationPopup(actions)
-		HideDeleteConfirmationPopup();
-
 		local text, arg = LLL["DELETE_CONFIRM_MESSAGE_MULTIPLE"], CountText("actions", #actions);
 		if (#actions == 1) then
 			text = LLL["DELETE_CONFIRM_MESSAGE"];
 			arg = NameAndIconForAction(actions[1]) or LLL["UNNAMED_ACTION"];
 		end
 
-		_deletePopupData = {
+		ShowConfirmation({
 			text = text,
 			text_arg1 = arg,
 			callback = function()
@@ -661,9 +682,7 @@ do
 			cancelText = NO,
 			showAlert = true,
 			referenceKey = "DebindDeleteConfirmation",
-		};
-
-		StaticPopup_ShowCustomGenericConfirmation(_deletePopupData);
+		});
 		DebindFrame:UpdateButtons();
 	end
 
@@ -680,9 +699,7 @@ do
 	---
 	--- Counts rather than names, for the reason the bulk popup above counts.
 	function ShowRejectImportConfirmationPopup(actions)
-		HideDeleteConfirmationPopup();
-
-		_deletePopupData = {
+		ShowConfirmation({
 			text = LLL["REJECT_IMPORT_CONFIRM"],
 			text_arg1 = CountText("actions", #actions),
 			text_arg2 = LLL["STORAGE_TITLE"],
@@ -697,17 +714,12 @@ do
 			cancelText = NO,
 			showAlert = true,
 			referenceKey = "DebindDeleteConfirmation",
-		};
-
-		StaticPopup_ShowCustomGenericConfirmation(_deletePopupData);
+		});
 		DebindFrame:UpdateButtons();
 	end
 
 	function HideDeleteConfirmationPopup()
-		if (_deletePopupData) then
-			StaticPopup_Hide("GENERIC_CONFIRMATION", _deletePopupData);
-			_deletePopupData = nil;
-		end
+		HideConfirmations("DebindDeleteConfirmation");
 	end
 
 	--- Removing the duplicates the sweep found. **Its own popup rather than the bulk delete's**,
@@ -716,9 +728,7 @@ do
 	--- screen. What makes it pressable is that nothing is lost -- every one of these has a twin
 	--- staying behind -- and only its own wording can say that.
 	function ShowRemoveDuplicatesConfirmationPopup(actions)
-		HideDeleteConfirmationPopup();
-
-		_deletePopupData = {
+		ShowConfirmation({
 			text = LLL["REMOVE_DUPLICATES_CONFIRM"],
 			text_arg1 = CountText("actions", #actions),
 			callback = function()
@@ -728,9 +738,7 @@ do
 			cancelText = NO,
 			showAlert = true,
 			referenceKey = "DebindDeleteConfirmation",
-		};
-
-		StaticPopup_ShowCustomGenericConfirmation(_deletePopupData);
+		});
 		DebindFrame:UpdateButtons();
 	end
 end
@@ -6968,5 +6976,7 @@ DebindUI.MoveAction = MoveAction;
 DebindUI.MoveActions = MoveActions;
 DebindUI.AcceptArrivedActions = AcceptArrivedActions;
 DebindUI.ShowDeleteConfirmationPopup = ShowDeleteConfirmationPopup;
+DebindUI.ShowConfirmation = ShowConfirmation;
+DebindUI.HideConfirmations = HideConfirmations;
 DebindUI.ShowRejectImportConfirmationPopup = ShowRejectImportConfirmationPopup;
 DebindUI.ShowInputBox = ShowInputBox

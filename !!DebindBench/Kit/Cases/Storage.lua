@@ -491,6 +491,251 @@ RegisterTest("Storage: the live row stays picked and drops what left", {
     end,
 })
 
+--- The menu a right-click on `row` opens for `action`, as its item descriptions in order, or nil.
+local function OpenPreviewMenu(row, action)
+    Menu.GetManager():CloseMenus()
+    row.elementData = { action = action }
+    row:Click("RightButton")
+    local menu = Menu.GetManager():GetOpenMenu()
+    if not menu then
+        return nil
+    end
+    local items = {}
+    menu:EnumerateElementDescriptions(function(_, description)
+        items[#items + 1] = description
+    end)
+    return items
+end
+
+--- The lines under an item's title in the tooltip its hover draws, or nil for an item with none.
+local function ItemTooltipBody(item, owner)
+    local onEnter = item:GetOnEnter()
+    if not onEnter then
+        return nil
+    end
+    onEnter(owner)
+    local lines = {}
+    for i = 2, GameTooltip:NumLines() do
+        lines[#lines + 1] = _G["GameTooltipTextLeft" .. i]:GetText() or ""
+    end
+    GameTooltip:Hide()
+    return table.concat(lines, "\n")
+end
+
+--- **Every preview row gets every menu item, and a disabled one says why** (`SetupPreviewRowMenu`).
+--- An item that comes and goes with the row is one the reader never learns is there, so what the
+--- live row and a non-macro action cannot do stands disabled with its reason as the tooltip.
+---
+--- The copy dialog rides along: opened for a macro's text it carries the line saying edits are not
+--- saved and grows to fit it, and opened for a share code it carries neither.
+RegisterTest("Storage: a preview row's menu always opens and says why an item is off", {
+    description = "On the live row and on a snapshot, the preview row menu holds all three items; the ones that cannot run are disabled with their reason, the add and share code buttons say why they are off, and the macro text dialog shows its note only for a macro",
+    run = function()
+        local panel = DebindFrame:ResolvePanel(PanelID("StoragePanel"))
+        if not panel or not panel.SelectEntry or not panel.IsLive then
+            return Fail("could not get the storage panel, check the tab number or LoadAddOn")
+        end
+        local LLL = DebindPrivate.L
+
+        local spell = { type = Constants.SPELL, value = 585, key = "CTRL-ALT-F11", seq = 1 }
+        local macro = { type = Constants.MACROTEXT, value = "/say kit", key = "CTRL-ALT-F12", seq = 1 }
+        local list = { spell, macro }
+        -- One real build first, for the reason the live row case above gives.
+        DebindPrivate.Store.BuildLiveView()
+        local walk = DebindPrivate.ForEachAccountLayer
+        DebindPrivate.ForEachAccountLayer = function(fn) fn(list, "account", "GENERAL", 0) end
+
+        DebindFrame:Show()
+        local liveRow = CreateFrame("Button", nil, UIParent)
+        Mixin(liveRow, DebindStorageLiveRowMixin)
+        local row = CreateFrame("Button", nil, UIParent, "DebindStoragePreviewRowTemplate")
+        row:SetPoint("CENTER")
+        local entry
+        AddTeardown(function()
+            Menu.GetManager():CloseMenus()
+            GameTooltip:Hide()
+            DebindPrivate.DebindUI.HideConfirmations("DebindDeleteEntryActions")
+            DebindCopyFrame.Output.EditBox:ClearFocus()
+            DebindCopyFrame:CloseDialog()
+            DebindPrivate.ForEachAccountLayer = walk
+            panel:SelectEntry(nil)
+            if entry then
+                DebindPrivate.Store.DeleteEntry(entry.id)
+            end
+            panel:OnHide()
+            DebindFrame:CloseWindow()
+            row:Hide()
+            row:SetParent(nil)
+            liveRow:Hide()
+            liveRow:SetParent(nil)
+        end)
+
+        panel:OnShow()
+        -- The click toggles, and `OnShow` keeps whatever the tester left picked.
+        panel:SelectEntry(nil)
+        liveRow:OnClick()
+        if not panel:IsLive() then
+            return Fail("clicking the live row did not pick it")
+        end
+
+        local viewText = LLL["STORAGE_VIEW_MACRO_TEXT"]
+        local deleteText = LLL["STORAGE_DELETE_ACTION"]
+        local notMacro = format(LLL["STORAGE_MENU_NOT_MACRO"], LLL["TYPE_MACROTEXT"])
+        local notOnLive = format(LLL["STORAGE_MENU_NOT_ON_LIVE"],
+            BLUE_FONT_COLOR:WrapTextInColorCode(LLL["STORAGE_LIVE_TITLE"]))
+
+        --- Checks one opened menu against `expect`, three `{ text, enabled, reason }` in order.
+        local function Check(where, items, expect)
+            if not items then
+                return format("%s: the right-click brought up no menu", where)
+            end
+            if #items ~= #expect then
+                return format("%s: %d items, expected %d", where, #items, #expect)
+            end
+            for i, want in ipairs(expect) do
+                local item = items[i]
+                local text = MenuUtil.GetElementText(item)
+                if text ~= want[1] then
+                    return format("%s: item %d reads %q, expected %q", where, i, tostring(text), want[1])
+                end
+                if item:IsEnabled() ~= want[2] then
+                    return format("%s: [%s] enabled is %s", where, text, tostring(item:IsEnabled()))
+                end
+                if want[3] and ItemTooltipBody(item, row) ~= want[3] then
+                    return format("%s: [%s] says %q, expected %q", where, text,
+                        tostring(ItemTooltipBody(item, row)), want[3])
+                end
+            end
+            return nil
+        end
+
+        local selectedText = format(LLL["STORAGE_DELETE_SELECTED"], 2)
+        local failure = Check("live row, spell", OpenPreviewMenu(row, spell), {
+            { viewText, false, notMacro },
+            { deleteText, false, notOnLive },
+            { selectedText, false, notOnLive },
+        })
+        if failure then return Fail(failure) end
+
+        local items = OpenPreviewMenu(row, macro)
+        failure = Check("live row, macro", items, {
+            { viewText, true },
+            { deleteText, false, notOnLive },
+            { selectedText, false, notOnLive },
+        })
+        if failure then return Fail(failure) end
+
+        items[1]:Pick(MenuInputContext.MouseButton, "LeftButton")
+        if not DebindCopyFrame:IsShown() then
+            return Fail("picking the macro item opened no dialog")
+        end
+        if DebindCopyFrame.Output.EditBox:GetText() ~= macro.value then
+            return Fail(format("the dialog holds %q", DebindCopyFrame.Output.EditBox:GetText()))
+        end
+        if DebindCopyFrame.Title:GetText() ~= LLL["STORAGE_MACRO_TEXT_TITLE"]
+            or not DebindCopyFrame.Note:IsShown()
+            or DebindCopyFrame.Note:GetText() ~= LLL["STORAGE_MACRO_TEXT_NOT_SAVED"] then
+            return Fail("the macro text dialog lacks its title or its note")
+        end
+        -- A macro's text is not made from the ticks, so a tick change leaves it up; a share code is,
+        -- so a tick change takes it down (`DropStaleDialogs`).
+        panel:ToggleAction(macro)
+        panel:ToggleAction(macro)
+        if not DebindCopyFrame:IsShown() then
+            return Fail("a tick change closed the macro text dialog")
+        end
+        local macroHeight = DebindCopyFrame:GetHeight()
+        DebindCopyFrame:ShowShareCode("DEBIND-TEST")
+        if DebindCopyFrame.Note:IsShown() or DebindCopyFrame:GetHeight() >= macroHeight then
+            return Fail("opened for a share code, the dialog kept the macro note or its height")
+        end
+        panel:ToggleAction(macro)
+        panel:ToggleAction(macro)
+        if DebindCopyFrame:IsShown() then
+            return Fail("a tick change left a share code standing for a set that changed")
+        end
+        DebindCopyFrame.Output.EditBox:ClearFocus()
+
+        -- A snapshot with nothing ticked: deleting the one row stands, the ticked set has nothing.
+        InsertAction({ type = Constants.SPELL, value = 589, key = "CTRL-ALT-F9" })
+        InsertAction({ type = Constants.SPELL, value = 17, key = "CTRL-ALT-F8" })
+        entry = DebindPrivate.Store.CreateEntry()
+        panel:SelectEntry(entry)
+        local inserted, second
+        for _, listedAction in ipairs(panel:EnumerateListedActions()) do
+            if listedAction.type == Constants.SPELL and listedAction.value == 589 then
+                inserted = listedAction
+            elseif listedAction.type == Constants.SPELL and listedAction.value == 17 then
+                second = listedAction
+            end
+        end
+        if not inserted or not second then
+            return Fail("the premise is gone: the snapshot does not list both inserted spells")
+        end
+        wipe(panel.selected)
+        panel:UpdateSelectionState()
+        for _, button in ipairs({ panel.Preview.AddButton, panel.Preview.CopyButton }) do
+            if button:IsEnabled() or button:GetDisabledTooltip() ~= LLL["STORAGE_NOTHING_SELECTED"] then
+                return Fail(format("with nothing ticked, [%s] is enabled: %s, says: %s", button:GetText(),
+                    tostring(button:IsEnabled()), tostring(button:GetDisabledTooltip())))
+            end
+        end
+        failure = Check("snapshot, nothing ticked", OpenPreviewMenu(row, inserted), {
+            { viewText, false, notMacro },
+            { deleteText, true },
+            { format(LLL["STORAGE_DELETE_SELECTED"], 0), false, LLL["STORAGE_NOTHING_SELECTED"] },
+        })
+        if failure then return Fail(failure) end
+
+        -- The confirmation goes when another entry is picked, and its Yes deletes the set counted
+        -- when the menu opened, not the ticks as they are by then (`SetupPreviewRowMenu`).
+        local function Confirmation()
+            local found
+            StaticPopup_ForEachShownDialog(function(dialog)
+                if dialog.which == "GENERIC_CONFIRMATION" and dialog.data
+                    and dialog.data.referenceKey == "DebindDeleteEntryActions" then
+                    found = dialog
+                end
+            end)
+            return found
+        end
+        local function AskToDeleteBoth()
+            wipe(panel.selected)
+            panel.selected[inserted] = true
+            panel.selected[second] = true
+            panel:UpdateSelectionState()
+            local menu = OpenPreviewMenu(row, inserted)
+            if not menu or MenuUtil.GetElementText(menu[3]) ~= format(LLL["STORAGE_DELETE_SELECTED"], 2) then
+                return false
+            end
+            menu[3]:Pick(MenuInputContext.MouseButton, "LeftButton")
+            return Confirmation() ~= nil
+        end
+
+        if not AskToDeleteBoth() then
+            return Fail("ticking two and picking the delete item brought up no confirmation")
+        end
+        panel:SelectEntry(nil)
+        if Confirmation() then
+            return Fail("picking another entry left the delete confirmation standing")
+        end
+
+        panel:SelectEntry(entry)
+        if not AskToDeleteBoth() then
+            return Fail("the second ask brought up no confirmation")
+        end
+        panel:ToggleAction(second)
+        Confirmation():GetButton1():Click()
+        for _, listedAction in ipairs(panel:EnumerateListedActions()) do
+            if listedAction == inserted or listedAction == second then
+                return Fail("Yes left an action of the counted set in the snapshot")
+            end
+        end
+
+        return Pass("all three items on every row, each disabled one with its reason, the note only for a macro, and the delete confirmation keeps to its count and its entry")
+    end,
+})
+
 --- **Leaving the tab is not the same as picking a different entry** (2026-08-23, the owner). What is
 --- ticked and which layers are open are the reader's answers, and `OnShow` used to throw both away
 --- and start the entry over - so a glance at Overview undid however many clicks they had spent

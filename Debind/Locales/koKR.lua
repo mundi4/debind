@@ -562,8 +562,6 @@ L["STORAGE_TITLE"] = "창고"
 -- 근거는 enUS 쪽 주석에.
 L["IMPORT_DRAWER_EMPTY"] = "아직 아무것도 없습니다.|n|n만들거나 붙여넣은 것은 지울 때까지 여기 남아 있으니, 나중에 다시 와서 넣어도 됩니다."
 L["STORAGE_LIVE_TITLE"] = "현재 계정"
-L["STORAGE_COPY_MACRO_TEXT"] = "매크로 텍스트 복사"
-L["STORAGE_COPY_MACRO_TITLE"] = "이 매크로 텍스트를 복사하세요 (Ctrl-C)"
 -- "공유 코드" is the client's (`HOUSING_BLUEPRINT_COLLECTION_COPY`).
 L["IMPORT_PASTE_TITLE"] = "공유 코드 붙여넣기"
 L["IMPORT_PASTE_INPUT_LABEL"] = "가져올 텍스트"
