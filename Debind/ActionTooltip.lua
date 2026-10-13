@@ -60,29 +60,34 @@ local UNIT_FRAME_TYPES     = {
 
 local GetActionBarTypeLabel;
 do
-	local _bonusbarLabels;
-	function GetActionBarTypeLabel(index)
-		if (_bonusbarLabels == nil) then
-			_bonusbarLabels = {
+	--- By class, since a bar offset means a form on one class and nothing on another, and the
+	--- Storage tab draws every class's actions (`showing-live-bindings-in-storage.md` 4-2).
+	local _bonusbarLabels = {};
+	function GetActionBarTypeLabel(index, class)
+		class = class or Constants.PLAYER_CLASS;
+		local labels = _bonusbarLabels[class];
+		if (labels == nil) then
+			labels = {
 				[0] = LLL["DEFAULT"],
 				[5] = (DebindPrivate.Client.FlyoutInfo(229)),
 			};
-			if (Constants.PLAYER_CLASS == "DRUID") then
-				_bonusbarLabels[1] = GetSpellNameAndIconID(768);
-				_bonusbarLabels[3] = GetSpellNameAndIconID(5487);
-				_bonusbarLabels[4] = GetSpellNameAndIconID(24858);
-			elseif (Constants.PLAYER_CLASS == "ROGUE") then
-				_bonusbarLabels[1] = GetSpellNameAndIconID(1784);
+			if (class == "DRUID") then
+				labels[1] = GetSpellNameAndIconID(768);
+				labels[3] = GetSpellNameAndIconID(5487);
+				labels[4] = GetSpellNameAndIconID(24858);
+			elseif (class == "ROGUE") then
+				labels[1] = GetSpellNameAndIconID(1784);
 			end
 			for i = 0, Constants.MAX_BONUSBAR_OFFSET do
-				local text = _bonusbarLabels[i];
-				_bonusbarLabels[i] = format("[bonusbar:%d]", i);
+				local text = labels[i];
+				labels[i] = format("[bonusbar:%d]", i);
 				if (text) then
-					_bonusbarLabels[i] = format("%s (%s)", _bonusbarLabels[i], text);
+					labels[i] = format("%s (%s)", labels[i], text);
 				end
 			end
+			_bonusbarLabels[class] = labels;
 		end
-		return _bonusbarLabels[index];
+		return labels[index];
 	end
 	--- The condition menu's rows read the same labels (`ActionMenuNodes.lua`'s `BONUSBAR`).
 	DebindPrivate.BonusBarLabel = GetActionBarTypeLabel;
@@ -199,6 +204,35 @@ do
 	--- that one opens a block and this one is inside it.
 	local function LabelledValue(label, value)
 		return format("|cnWHITE_FONT_COLOR:%s:|r %s", label, value);
+	end
+
+	--- The specializations of `class` a cell at `spec` is about, as `EnumerateClassSpecs` rows: the
+	--- one at that index, or every one for a class-wide cell (spec 0). **Every one rather than one
+	--- line for all** (owner, `showing-live-bindings-in-storage.md` 4-3): a talent condition is
+	--- stored per specialization, and folding it hides what the reader came to look at.
+	---
+	--- **Empty for a class this client has no id for** (another game type's, or a hand-made name):
+	--- the client's spec calls take a class id and raise on nil.
+	local function CellSpecs(class, spec)
+		local classID = Constants.CLASS_IDS[class];
+		if (classID == nil) then
+			return {};
+		end
+		local all = DebindPrivate.EnumerateClassSpecs(classID);
+		if (spec == 0) then
+			return all;
+		end
+		for i = 1, #all do
+			if (all[i].index == spec) then
+				return { all[i] };
+			end
+		end
+		return {};
+	end
+
+	--- What a specialization row is called; the initial one has no name of its own.
+	local function SpecLabel(row)
+		return row.name or LLL["NO_SPECIALIZATION"];
 	end
 
 	--- The Casting block's Hover Cast line, or nil where the action has nothing off the default.
@@ -319,6 +353,11 @@ do
 	---                     and the export list, which does head its groups but scrolls a long one
 	---                     out of sight. The layer tab's list does not, because it draws one layer
 	---                     and the window title names it.
+	---   class, spec,      whose cell the action is stored in (`TooltipOptsForCell`): the class,
+	---   owner             this character's where nil; the spec index, 0 for a class-wide cell; the
+	---                     character, nil for an account cell. **Only with `offWorld` and a `spec`
+	---                     do the blocks that differ by specialization draw that cell's** rather
+	---                     than the one being played (`showing-live-bindings-in-storage.md` 4-3).
 	function AddActionToTooltip(tooltip, action, opts)
 		---@diagnostic disable-next-line: redundant-parameter
 		tooltip:SetMinimumWidth(140, true);
@@ -327,6 +366,14 @@ do
 		local suppressInactive = opts.suppressInactive;
 		local instructionKeys = opts.instructionKeys;
 		local layerLabel = opts.layerLabel;
+		local viewClass = opts.class or Constants.PLAYER_CLASS;
+		--- Whether the blocks that differ by specialization draw the cell's (`CellSpecs`) rather than
+		--- the one being played. The list itself is made by the two blocks that read it.
+		local cellView = opts.offWorld and opts.spec ~= nil;
+		--- Stored outside this character, where what the client says about macros is not about the
+		--- character the action runs on.
+		local foreign = (opts.owner ~= nil and opts.owner ~= DebindPrivate.playerGUID)
+			or viewClass ~= Constants.PLAYER_CLASS;
 
 		--- **Answered here on the same terms the row was answered on** (`Profile.lua`'s `MakeRow`).
 		--- It comes out of the key map built for the specialization in play, so it is not true of a
@@ -500,19 +547,48 @@ do
 		-- specialization with nothing to cast is told so, since the key still takes the press.
 		-- Every spell the action can cast here is named (`SpellsForType`), once each.
 		if (Constants.SPEC_RESOLVED_TYPES[action.type]) then
-			addLabelLine(tooltip, LLL["LINE_TOOLTIP_SPEC_SPELL"]);
-			local any = false;
-			local named = {};
-			for _, spellID in ipairs(DebindPrivate.SpecSpells.SpellsForType(action.type)) do
-				local name = DebindPrivate.GetSpellNameAndIconID(spellID);
-				if (name and not named[name]) then
-					named[name] = true;
-					addValueLine(tooltip, name);
-					any = true;
+			--- Each spell `specID` (nil: the one being played) casts for this type, once each by name.
+			local function SpellNames(specID)
+				local names, named = {}, {};
+				for _, spellID in ipairs(DebindPrivate.SpecSpells.SpellsForType(action.type, specID)) do
+					local name = DebindPrivate.GetSpellNameAndIconID(spellID);
+					if (name and not named[name]) then
+						named[name] = true;
+						names[#names + 1] = name;
+					end
 				end
+				return names;
 			end
-			if (not any) then
-				addValueLine(tooltip, DISABLED_FONT_COLOR:WrapTextInColorCode(LLL["LINE_TOOLTIP_SPEC_SPELL_NONE"]));
+			local NONE_TEXT = DISABLED_FONT_COLOR:WrapTextInColorCode(LLL["LINE_TOOLTIP_SPEC_SPELL_NONE"]);
+
+			if (cellView) then
+				-- **Headed by specialization, not by "this character"**: the cell is somewhere else,
+				-- and every line names whose spells it lists. The initial specialization of a
+				-- class-wide cell is left out where it has none: a line saying so for the level-1 state
+				-- of every class says nothing anybody came to read. A cell whose class or spec number
+				-- names no specialization here draws the none line rather than a bare label.
+				addLabelLine(tooltip, LLL["LINE_TOOLTIP_SPELLS_BY_SPEC"]);
+				local drawn = false;
+				for _, row in ipairs(CellSpecs(viewClass, opts.spec)) do
+					local names = SpellNames(row.id);
+					if (#names > 0 or row.index ~= Constants.INITIAL_SPEC_INDEX) then
+						addValueLine(tooltip, LabelledValue(SpecLabel(row),
+							#names > 0 and table.concat(names, ", ") or NONE_TEXT));
+						drawn = true;
+					end
+				end
+				if (not drawn) then
+					addValueLine(tooltip, NONE_TEXT);
+				end
+			else
+				addLabelLine(tooltip, LLL["LINE_TOOLTIP_SPEC_SPELL"]);
+				local names = SpellNames(nil);
+				for i = 1, #names do
+					addValueLine(tooltip, names[i]);
+				end
+				if (#names == 0) then
+					addValueLine(tooltip, NONE_TEXT);
+				end
 			end
 		end
 
@@ -667,7 +743,7 @@ do
 			if (DebindPrivate.SpecSetIsEmpty(conditions.specs)) then
 				addTooltipIssueLine(tooltip, Constants.BINDING_ISSUE_SPECS_NONE_SELECTED);
 			else
-				addValueLine(tooltip, DebindPrivate.DescribeSpecCondition(conditions.specs),
+				addValueLine(tooltip, DebindPrivate.DescribeSpecCondition(conditions.specs, viewClass),
 					hasIssues and GetIssue("specs"));
 				-- **Under the names, not on them.** The names are what the reader chose and
 				-- none of them is wrong; what this adds is that none is the one being played.
@@ -709,37 +785,60 @@ do
 		--- The second line is a sentence about the action rather than a value under the talent
 		--- above it. Written as a value it read as that talent being taken on the other
 		--- specialization (2026-09-19, owner).
+		---
+		--- **Somewhere else (`cellView`), the cell's specializations take the place of the one being
+		--- played**, each line under its specialization's name, so a class-wide cell lists every one it
+		--- holds rather than folding them into the sentence (`showing-live-bindings-in-storage.md` 4-3).
 		if (conditions.talents ~= nil) then
-			local mySpec = DebindPrivate.SpecIDForIndex(C_SpecializationInfo.GetSpecialization());
-			local entry = mySpec and conditions.talents[mySpec];
 			local Talents = DebindPrivate.Talents;
-			local taken = TalentNames(Talents.ListOf(entry, "taken"));
-			local notTaken = TalentNames(Talents.ListOf(entry, "notTaken"));
+			local shown = {};
+			if (cellView) then
+				for _, row in ipairs(CellSpecs(viewClass, opts.spec)) do
+					shown[#shown + 1] = { id = row.id, label = SpecLabel(row) };
+				end
+			else
+				shown[1] = { id = DebindPrivate.SpecIDForIndex(C_SpecializationInfo.GetSpecialization()) };
+			end
+
+			local lines, isShown = {}, {};
+			for _, spec in ipairs(shown) do
+				local entry = spec.id and conditions.talents[spec.id];
+				if (spec.id) then
+					isShown[spec.id] = true;
+				end
+				local taken = TalentNames(Talents.ListOf(entry, "taken"));
+				local notTaken = TalentNames(Talents.ListOf(entry, "notTaken"));
+				for _, text in ipairs({
+					taken and format(LLL["CONDITION_TALENT_VALUE_TAKEN"], taken) or false,
+					notTaken and format(LLL["CONDITION_TALENT_VALUE_NOT_TAKEN"], notTaken) or false,
+				}) do
+					if (text) then
+						lines[#lines + 1] = spec.label and LabelledValue(spec.label, text) or text;
+					end
+				end
+			end
 
 			local elsewhere = false;
 			for specID in pairs(conditions.talents) do
-				if (specID ~= mySpec) then
+				if (not isShown[specID]) then
 					elsewhere = true;
 				end
 			end
 
-			if (taken or notTaken or elsewhere) then
+			if (#lines > 0 or elsewhere) then
 				addLabelLine(tooltip, LLL["CONDITION_TALENT"]);
 			end
 			-- The issue rides on the lines the way every other condition's does: two hero trees on
 			-- one list is a contradiction the reader undoes here (`Issues.lua`'s `ACTION_CHECKS`).
 			local talentError = hasIssues and GetIssue("talents");
-			if (taken) then
-				addValueLine(tooltip, format(LLL["CONDITION_TALENT_VALUE_TAKEN"], taken),
-					talentError);
-			end
-			if (notTaken) then
-				addValueLine(tooltip, format(LLL["CONDITION_TALENT_VALUE_NOT_TAKEN"], notTaken),
-					talentError);
+			for i = 1, #lines do
+				addValueLine(tooltip, lines[i], talentError);
 			end
 			if (elsewhere) then
-				local key = (taken or notTaken) and "LINE_TOOLTIP_TALENT_ALSO_OTHERS"
-					or "LINE_TOOLTIP_TALENT_ONLY_OTHERS";
+				-- `ONLY_OTHERS` says "apply here", which is the world being played; a cell somewhere
+				-- else has its own sentence.
+				local key = #lines > 0 and "LINE_TOOLTIP_TALENT_ALSO_OTHERS"
+					or (cellView and "LINE_TOOLTIP_TALENT_ONLY_ELSEWHERE" or "LINE_TOOLTIP_TALENT_ONLY_OTHERS");
 				addValueLine(tooltip, DISABLED_FONT_COLOR:WrapTextInColorCode(LLL[key]));
 			end
 		end
@@ -800,7 +899,7 @@ do
 				for i = 0, Constants.MAX_BONUSBAR_OFFSET do
 					local flag = 2 ^ i;
 					if (bit.band(conditions.bonusbars, flag) ~= 0) then
-						local label = GetActionBarTypeLabel(i);
+						local label = GetActionBarTypeLabel(i, viewClass);
 						if (label) then
 							tinsert(_lines, label);
 						end
@@ -860,7 +959,10 @@ do
 			-- condition row above draws it, and the name on the row is the one
 			-- `NameAndIconForAction` hands back **unchanged** next to a question-mark icon -- it
 			-- cannot say on its own why the row is marked.
-			local missingMacro = DebindPrivate.GetMissingMacroName(action);
+			--
+			-- **Not judged off this character** (`foreign`): the client answers for this account's
+			-- macros and this character's, and another character's own are not among them.
+			local missingMacro = not foreign and DebindPrivate.GetMissingMacroName(action);
 			if (missingMacro) then
 				GameTooltip_AddBlankLineToTooltip(tooltip);
 				addTooltipIssueLine(tooltip, Constants.BINDING_ISSUE_MISSING_MACRO, missingMacro, true);
@@ -913,6 +1015,28 @@ do
 
 	DebindPrivate.AddActionToTooltip = AddActionToTooltip;
 	DebindPrivate.HideActionTooltip = HideActionTooltip;
+end
+
+--- `AddActionToTooltip`'s `opts` for an action stored at `owner, class, spec` (the storage address,
+--- `layers[owner][class][spec]`), written into `opts` or a new table: whose it is (`class`, `spec`,
+--- `owner`) and whether it is `offWorld`.
+---
+--- **On-world is decided by the address alone, the same way for the live row and for a snapshot**
+--- (`showing-live-bindings-in-storage.md` 4-2): a character cell of this character or an account cell
+--- of this class, `GENERAL` included, at spec 0 or the spec being played. Every other cell is
+--- offWorld, a this-class character cell under another GUID included. Calling every snapshot row
+--- offWorld instead would describe a snapshot of this character's own current cell as somebody
+--- else's, when its talents and spells are this world's and adding it lands it here.
+function DebindPrivate.TooltipOptsForCell(owner, class, spec, opts)
+	opts = opts or {};
+	local account = owner == DebindPrivate.ACCOUNT_OWNER;
+	opts.owner = not account and owner or nil;
+	opts.class = class ~= "GENERAL" and class or nil;
+	opts.spec = spec;
+	local mine = (account and (class == "GENERAL" or class == Constants.PLAYER_CLASS))
+		or (owner == DebindPrivate.playerGUID and class == Constants.PLAYER_CLASS);
+	opts.offWorld = not (mine and (spec == 0 or spec == C_SpecializationInfo.GetSpecialization()));
+	return opts;
 end
 
 --- **The issue mark's tooltip**, on a row and on a group heading.

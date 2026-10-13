@@ -262,6 +262,7 @@ local function BuildAction(source)
     local action = CopyTable(source);
     action.arrivalID = nil;
     DebindPrivate.SanitizeAction(action);
+    DebindStorage.FoldSpellRank(action);
     return action;
 end
 DebindStorage.BuildAction = BuildAction;
@@ -1082,18 +1083,6 @@ function DebindStorage.CommitPayload(payload, options)
     local placements, skipped = DebindStorage.PlanArrival(payload, options);
     if (#placements == 0) then
         return nil, "NOTHING_TO_PLACE";
-    end
-
-    -- **An add creates spell actions, and every place that does stores the first rank**
-    -- (`keeping-a-pinned-rank-apart-from-the-spell.md` §5). An entry's payload was folded at its
-    -- door already (`BringPayloadDataForward`); the live row's was not, and its actions are the
-    -- stored ones, which can hold a rank this release's table knows and the migration's did not.
-    -- **Only the copies are folded**: the profile's own fold ran once and is not retried (§7).
-    for i = 1, #placements do
-        local action = placements[i].action;
-        if (action.type == Constants.SPELL) then
-            action.value = DebindPrivate.CanonicalSpellID(action.value);
-        end
     end
 
     DebindPrivate.PlaceArrivedActions(placements);

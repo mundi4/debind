@@ -826,6 +826,10 @@ L["LINE_TOOLTIP_SPEC_INACTIVE"] = "You are on a different specialization, so it 
 -- it read as that talent being taken over there (2026-09-19, owner).
 L["LINE_TOOLTIP_TALENT_ALSO_OTHERS"] = "Other classes and specializations have talents of their own set."
 L["LINE_TOOLTIP_TALENT_ONLY_OTHERS"] = "Talents are set on other classes and specializations only, so none of them apply here."
+-- The same, for an action stored on another character or specialization (the Storage tab, and an
+-- Overview row of another specialization's layer), where "here" would be the one being played
+-- rather than the one the action is for.
+L["LINE_TOOLTIP_TALENT_ONLY_ELSEWHERE"] = "Talents are set on other classes and specializations only."
 -- Under the Cast Options lines, the way the line above sits under the specialization numbers. **Not
 -- an issue**: the reader asked for this, so it says why the action does not run and nothing asks
 -- them to change it.
@@ -1729,6 +1733,9 @@ L["POINTED_UNIT_CAST_MOUSEOVER_DESC"] = "The unit under your cursor, whether in 
 -- out, where a press casts one.
 L["LINE_TOOLTIP_SPEC_SPELL"] = "Spells for this character"
 L["LINE_TOOLTIP_SPEC_SPELL_NONE"] = "None. This specialization has no such spell"
+-- The same label over an action stored on another character or specialization, where each line
+-- names the specialization its spells are for.
+L["LINE_TOOLTIP_SPELLS_BY_SPEC"] = "Spells by specialization"
 -- **Not "Pass Through"**: in the middle of a key's list it reads as a row that hands the press to
 -- the next action, which is `CASTING_SKIP` and the opposite of this (owner, 2026-10-06). The same act
 -- is already `GIVE_BACK_KEYS`.

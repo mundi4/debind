@@ -1195,6 +1195,9 @@ function DebindLayerRowMixin:OnEnter()
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
 	AddActionToTooltip(GameTooltip, elementData.action, {
 		offWorld = IsLayerOffWorld(elementData.layer),
+		-- Another specialization's layer draws that specialization's spells and talents
+		-- (`showing-live-bindings-in-storage.md` 4-3).
+		spec = DebindUI.LayerSpec(elementData.layer),
 		instructionKeys = DebindFrame:IsCapturingKey() and BIND_MODE_INSTRUCTIONS or nil,
 	});
 	GameTooltip:Show();
@@ -4935,6 +4938,10 @@ function DebindOrderLineMixin:OnEnter()
 	GameTooltip:SetOwner(self, "ANCHOR_LEFT");
 	AddActionToTooltip(GameTooltip, row.action, {
 		offWorld = row.offWorld,
+		-- The layer's own spec and not `specRank`, which is 0 for the layer of the spec a view was
+		-- asked about (`MakeRow`), so that spec's spells and talents are drawn
+		-- (`showing-live-bindings-in-storage.md` 4-3).
+		spec = DebindUI.LayerSpec(row.layerID),
 		suppressInactive = true,
 		instructionKeys = ORDER_LINE_GOTO_INSTRUCTIONS,
 		layerLabel = GetLayerLabel(row.layerID),

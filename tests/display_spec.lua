@@ -840,5 +840,159 @@ return function(DebindPrivate)
             "the row that holds was marked: " .. tostring(held.noSpell));
     end);
 
+    ---------------------------------------------------------------------------
+    -- An action stored outside this character (`showing-live-bindings-in-storage.md` 4절)
+    --
+    -- The Storage tab draws every character's cells, and a tooltip that answered each line for
+    -- the character logged in described a mage's action as a druid's.
+    ---------------------------------------------------------------------------
+
+    local MAGE_ID = 8;
+
+    --- A tooltip for `action` as stored at `owner, class, spec`, with the opts the Storage tab
+    --- hands it (`TooltipOptsForCell`).
+    local function CellTooltip(action, owner, class, spec)
+        local tooltip = shim.newTooltip();
+        DebindPrivate.AddActionToTooltip(tooltip, action,
+            DebindPrivate.TooltipOptsForCell(owner, class, spec, { suppressInactive = true }));
+        return tooltip:text();
+    end
+
+    local OTHER = "Player-1-OTHER";
+
+    -- On-world is a cell this character loads for the spec being played: its own character cells
+    -- and this class's account cells, at spec 0 or that spec. Everything else is somewhere else.
+    test("which cells the tooltip answers for this character", function()
+        Bind({}, {});
+        shim.world.specIndex = 2;
+        local cases = {
+            { ME, Constants.PLAYER_CLASS, 0, false }, { ME, Constants.PLAYER_CLASS, 2, false },
+            { ME, Constants.PLAYER_CLASS, 3, true },
+            { "account", "GENERAL", 0, false }, { "account", Constants.PLAYER_CLASS, 0, false },
+            { "account", Constants.PLAYER_CLASS, 2, false }, { "account", Constants.PLAYER_CLASS, 1, true },
+            { "account", "MAGE", 0, true }, { OTHER, Constants.PLAYER_CLASS, 0, true },
+            { OTHER, "MAGE", 2, true },
+        };
+        for _, case in ipairs(cases) do
+            local opts = DebindPrivate.TooltipOptsForCell(case[1], case[2], case[3]);
+            check((opts.offWorld == true) == case[4], ("%s %s %d: offWorld %s"):format(
+                case[1], case[2], case[3], tostring(opts.offWorld)));
+        end
+        shim.world.specIndex = nil;
+    end);
+
+    -- 4-1: the Storage tab passed nothing, so a druid read a mage's condition as theirs.
+    test("another class's specialization condition is not called the one not being played", function()
+        Bind({}, {});
+        local action = { type = Constants.SPELL, value = 1,
+            conditions = { specs = { [MAGE_ID] = Constants.SpecIndexFlag(1) } } };
+        local text = CellTooltip(action, OTHER, "MAGE", 1);
+        check(not text:find(LLL["LINE_TOOLTIP_SPEC_INACTIVE"], 1, true), "the inactive line: " .. text);
+    end);
+
+    -- The class looked at is the one named by specialization; a mage's Arcane read as "Mage" while
+    -- the druid's own were named one by one.
+    test("a specialization condition names the specializations of the class looked at", function()
+        Bind({}, {});
+        local action = { type = Constants.SPELL, value = 1,
+            conditions = { specs = { [MAGE_ID] = Constants.SpecIndexFlag(1) } } };
+        local text = CellTooltip(action, OTHER, "MAGE", 1);
+        check(text:find("Arcane", 1, true), "not named by specialization: " .. text);
+    end);
+
+    -- bonusbar:1 is Cat Form on a druid and nothing on a mage.
+    test("a bar condition is labelled for the class looked at", function()
+        shim.world.spells[768] = { name = "Cat Form" };
+        Bind({}, {});
+        local action = { type = Constants.SPELL, value = 1, conditions = { bonusbars = 2 ^ 1 } };
+        local druid = CellTooltip(action, ME, Constants.PLAYER_CLASS, 0);
+        check(druid:find("Cat Form", 1, true), "the druid's own lost its label: " .. druid);
+        local mage = CellTooltip(action, OTHER, "MAGE", 0);
+        check(mage:find("[bonusbar:1]", 1, true) and not mage:find("Cat Form", 1, true),
+            "the mage's: " .. mage);
+    end);
+
+    -- A character's macros are that character's, and this client cannot read another's.
+    test("a macro nobody here has is not called missing on another character's action", function()
+        Bind({}, {});
+        local action = { type = Constants.MACRO, value = "DebindNoSuchMacro" };
+        local sentence = DebindPrivate.IssueSentence(Constants.BINDING_ISSUE_MISSING_MACRO, "DebindNoSuchMacro");
+        local mine = CellTooltip(action, ME, Constants.PLAYER_CLASS, 0);
+        check(mine:find(sentence, 1, true), "this character's is no longer judged: " .. mine);
+        local theirs = CellTooltip(action, OTHER, Constants.PLAYER_CLASS, 0);
+        check(not theirs:find(sentence, 1, true), "judged on another character: " .. theirs);
+    end);
+
+    --- The druid's two dispels, by name.
+    local function DruidDispels()
+        shim.world.spells[2782] = { name = "Remove Corruption" };
+        shim.world.spells[88423] = { name = "Nature's Cure" };
+    end
+
+    -- 4-3: a specialization cell somewhere else draws that specialization's spells. Playing
+    -- Restoration (Nature's Cure), Feral's layer of this character casts Remove Corruption.
+    test("a specialization cell names that specialization's spells", function()
+        DruidDispels();
+        shim.world.specIndex = 4;
+        Bind({}, {});
+        local text = CellTooltip({ type = Constants.DISPEL }, ME, Constants.PLAYER_CLASS, 2);
+        shim.world.specIndex = nil;
+        check(text:find("Feral:|r Remove Corruption", 1, true) and not text:find("Nature's Cure", 1, true),
+            "the played specialization's: " .. text);
+    end);
+
+    -- And a class-wide cell somewhere else names each specialization's, under its name.
+    test("a class-wide cell names every specialization's spells", function()
+        DruidDispels();
+        Bind({}, {});
+        local text = CellTooltip({ type = Constants.DISPEL }, OTHER, Constants.PLAYER_CLASS, 0);
+        for _, line in ipairs({ "Balance:|r Remove Corruption", "Restoration:|r Nature's Cure" }) do
+            check(text:find(line, 1, true), "missing " .. line .. ": " .. text);
+        end
+    end);
+
+    -- A cell whose spec number or class names no specialization here still says something under
+    -- the label, and asks the client nothing about a class it has no id for.
+    test("a cell with no specialization to name draws the none line", function()
+        Bind({}, {});
+        for _, cell in ipairs({ { "MAGE", 4 }, { "NOSUCHCLASS", 1 } }) do
+            local ok, text = pcall(CellTooltip, { type = Constants.DISPEL }, OTHER, cell[1], cell[2]);
+            check(ok, cell[1] .. " raised: " .. tostring(text));
+            check(text:find(LLL["LINE_TOOLTIP_SPEC_SPELL_NONE"], 1, true), cell[1] .. ": " .. text);
+        end
+    end);
+
+    --- A talent condition on two of the mage's specializations, Arcane (62) and Fire (63).
+    local function MageTalents()
+        shim.world.spells[5001] = { name = "Arcane Talent" };
+        shim.world.spells[5002] = { name = "Fire Talent" };
+        return { type = Constants.SPELL, value = 1, conditions = { talents = {
+            [62] = { taken = { 5001 } }, [63] = { notTaken = { 5002 } },
+        } } };
+    end
+
+    --- One specialization's talent line as the tooltip writes it under that specialization's name.
+    local function TalentLine(spec, key, name)
+        return "|cnWHITE_FONT_COLOR:" .. spec .. ":|r " .. format(LLL[key], name);
+    end
+
+    -- A druid used to draw only the line saying talents are set elsewhere.
+    test("a specialization cell names that specialization's talents", function()
+        Bind({}, {});
+        local text = CellTooltip(MageTalents(), OTHER, "MAGE", 2);
+        check(text:find(TalentLine("Fire", "CONDITION_TALENT_VALUE_NOT_TAKEN", "Fire Talent"), 1, true),
+            "Fire's talent: " .. text);
+        check(not text:find("Arcane:|r", 1, true), "another specialization's talent: " .. text);
+    end);
+
+    test("a class-wide cell names every specialization's talents", function()
+        Bind({}, {});
+        local text = CellTooltip(MageTalents(), OTHER, "MAGE", 0);
+        check(text:find(TalentLine("Arcane", "CONDITION_TALENT_VALUE_TAKEN", "Arcane Talent"), 1, true),
+            "Arcane's: " .. text);
+        check(text:find(TalentLine("Fire", "CONDITION_TALENT_VALUE_NOT_TAKEN", "Fire Talent"), 1, true),
+            "Fire's: " .. text);
+    end);
+
     return T;
 end

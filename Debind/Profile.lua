@@ -357,6 +357,7 @@ local MAX_STORED_SPEC    = 5;
 
 --- The owner key the account's own layers sit under in `layers`, beside one per character GUID.
 local ACCOUNT_OWNER      = "account";
+DebindPrivate.ACCOUNT_OWNER = ACCOUNT_OWNER;
 
 --- `db.layers[owner]`, made on the way down.
 local function OwnerLayers(db, owner)
@@ -565,12 +566,22 @@ end
 --- `ForEachStoredAction`'s walk a list at a time, with the list's address
 --- `fn(list, owner, class, spec)`. `charOwner` is the key `charLayers` goes by while it is not
 --- attached.
+---
+--- **A character or a class that is no table is passed over**, which only a hand makes: one alt's
+--- would otherwise raise out of every walk of the whole account, the Storage tab's live row and
+--- "From This Account" included. The migration reads a table that is not one the same way
+--- (`Migration.lua`'s header). A list that is no table is still handed to `fn`, whose own guard it is.
 local function ForEachStoredList(db, fn, charLayers, charOwner)
     local function walkOwner(owner, classes)
+        if (luatype(classes) ~= "table") then
+            return;
+        end
         for class, specTbl in pairs(classes) do
-            for spec = 0, MAX_STORED_SPEC do
-                if (specTbl[spec] ~= nil) then
-                    fn(specTbl[spec], owner, class, spec);
+            if (luatype(specTbl) == "table") then
+                for spec = 0, MAX_STORED_SPEC do
+                    if (specTbl[spec] ~= nil) then
+                        fn(specTbl[spec], owner, class, spec);
+                    end
                 end
             end
         end

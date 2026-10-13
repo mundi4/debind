@@ -605,20 +605,27 @@ end
 ---   * the scope line is on, because this list mixes layers in one scroll and a long group's
 ---     header scrolls out of sight.
 ---   * inactive is suppressed, because **this list does not use colour to say it**: nothing here
----     turns on whether an action runs right now, and none of it is in this profile at all.
----   * no instruction line: a left click here ticks rather than selects, and there is no
----     right-click menu.
+---     turns on whether an action runs right now.
+---   * no instruction line: a left click here ticks rather than selects.
+---   * **whose cell the action is in goes along** (`TooltipOptsForCell`), so the lines that answer
+---     by class or specialization answer for that cell, and an action outside this character is not
+---     told it is inactive or unreachable here (`showing-live-bindings-in-storage.md` 4-1).
 ---
 --- **The layer label takes the payload's class.** Every word in it would otherwise be built out of
 --- this character (`GetLayerLabel`), so a mage's entry would caption its own layers "Druid".
 function DebindStoragePreviewRowMixin:OnEnter()
     local elementData = self.elementData;
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
-    DebindPrivate.AddActionToTooltip(GameTooltip, elementData.action, {
+    local opts = {
         suppressInactive = true,
         instructionKeys = NO_INSTRUCTIONS,
         layerLabel = elementData.layerLabel,
-    });
+    };
+    local cell = DebindStoragePanel.previewCells and DebindStoragePanel.previewCells[elementData.action];
+    if (cell) then
+        DebindPrivate.TooltipOptsForCell(cell[1], cell[2], cell[3], opts);
+    end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
+    DebindPrivate.AddActionToTooltip(GameTooltip, elementData.action, opts);
     GameTooltip:Show();
 end
 
@@ -1035,11 +1042,18 @@ end
 ---
 --- **Grouped by whose cells they are**, account first and then each character, so one owner's
 --- layers stand together.
+---
+--- The third return is each action's cell, `{ owner, class, spec }`, for its row's tooltip
+--- (`TooltipOptsForCell`): a bucket can hold more than one cell, so the row cannot read it there.
 local function BuildPreviewLayers(payload)
-    local owners, ownerOrder = {}, {};
+    local owners, ownerOrder, cells = {}, {}, {};
     local identities = type(payload.characters) == "table" and payload.characters or {};
 
     Store().ForEachPayloadLayer(payload, function(list, owner, class, spec)
+        local cell = { owner, class, spec };
+        for _, action in ipairs(list) do
+            cells[action] = cell;
+        end
         local group = owners[owner];
         if (not group) then
             local account = owner == Store().ACCOUNT_OWNER;
@@ -1097,7 +1111,7 @@ local function BuildPreviewLayers(payload)
         end
     end
 
-    return flat, ownerOrder;
+    return flat, ownerOrder, cells;
 end
 
 --- The Clique profiles, one row each, with who uses it and how many actions it becomes.
@@ -1323,6 +1337,7 @@ end
 function DebindStoragePanelMixin:RebuildPreviewLayers()
     self.previewLayers = nil;
     self.previewOwners = nil;
+    self.previewCells = nil;
     self.previewKeys = nil;
     self.previewReason = nil;
 
@@ -1333,7 +1348,7 @@ function DebindStoragePanelMixin:RebuildPreviewLayers()
 
     local payload, reason = Store().GetEntryPayload(entry);
     if (payload) then
-        self.previewLayers, self.previewOwners = BuildPreviewLayers(payload);
+        self.previewLayers, self.previewOwners, self.previewCells = BuildPreviewLayers(payload);
         return;
     end
 

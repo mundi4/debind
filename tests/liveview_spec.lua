@@ -204,16 +204,22 @@ return function(DebindPrivate, DebindStorage, ctx)
         check(Dump(DebindStorage.BuildAccountPayload(ticks)) == Dump(snapshot), "the ticked export differs");
     end);
 
-    -- Only a hand makes a cell that is no table, and one alt's must not leave the row unviewable.
+    -- Only a hand makes a cell that is no table, and one alt's must not leave the row unviewable. The
+    -- same at each level above a cell: a class under a character, and a character.
     test("a cell that is no table leaves the view and the export standing", function()
-        local db = ResetProfile();
-        db.layers[ALT].PRIEST[1] = "junk";
-        db.layers[ALT].PRIEST[2] = 5;
-        local ok, view = pcall(DebindStorage.BuildLiveView);
-        check(ok, "the view raised: " .. tostring(view));
-        check(#AllActions(view) == 5, "holds " .. #AllActions(view));
-        local built, payload = pcall(DebindStorage.BuildAccountPayload);
-        check(built, "the export raised: " .. tostring(payload));
+        for _, plant in ipairs({
+            function(db) db.layers[ALT].PRIEST[1] = "junk"; db.layers[ALT].PRIEST[2] = 5; end,
+            function(db) db.layers[ALT].PRIEST = 5; end,
+            function(db) db.layers[ALT] = "junk"; end,
+        }) do
+            local db = ResetProfile();
+            plant(db);
+            local ok, view = pcall(DebindStorage.BuildLiveView);
+            check(ok, "the view raised: " .. tostring(view));
+            check(#AllActions(view) == 5, "holds " .. #AllActions(view));
+            local built, payload = pcall(DebindStorage.BuildAccountPayload);
+            check(built, "the export raised: " .. tostring(payload));
+        end
     end);
 
     -- The in-place sanitize is once a session, so a run of it that raised must not count as that once.

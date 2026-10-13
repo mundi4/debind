@@ -196,8 +196,9 @@ local OPTION_FIELDS      = {
 };
 DebindStorage.OPTION_FIELDS = OPTION_FIELDS;
 
---- The owner key of the account's cells, beside one per character.
-local ACCOUNT_OWNER      = "account";
+--- The owner key of the account's cells, beside one per character: the profile's, since a payload
+--- cell is addressed the way the profile stores it.
+local ACCOUNT_OWNER      = DebindPrivate.ACCOUNT_OWNER;
 DebindStorage.ACCOUNT_OWNER = ACCOUNT_OWNER;
 
 
@@ -1054,6 +1055,17 @@ local function RaiseV2(payload)
     payload.v = 3;
 end
 
+--- A spell action's id on its first rank, in place (`keeping-a-pinned-rank-apart-from-the-spell.md`
+--- §5: every place a spell action is created or arrives). **The two doors an arrival comes through
+--- both call it**: a stored payload as it is raised (`BringPayloadDataForward`), and every copy an
+--- add makes (`BuildAction`), which is the only one the live row's actions meet. The profile's own
+--- fold ran once in its migration and is not retried (§7); this never touches a stored action.
+function DebindStorage.FoldSpellRank(action)
+    if (luatype(action) == "table" and action.type == Constants.SPELL) then
+        action.value = DebindPrivate.CanonicalSpellID(action.value);
+    end
+end
+
 --- Raises a payload's **contents** to this build's `dbver`, action arrays and manifest alike.
 ---
 --- **The actions go up the profile's own ladder.** `MigrateLayer` walks an array of actions and
@@ -1089,15 +1101,11 @@ local function BringPayloadDataForward(payload)
 
     DebindStorage.ForEachPayloadLayer(payload, function(actions)
         DebindPrivate.MigrateLayer(actions, dbver);
-        -- **Its spells go on their first rank, every time one arrives**
-        -- (`keeping-a-pinned-rank-apart-from-the-spell.md` §5): a string an older version made would
-        -- otherwise bring every rank's id back in. The profile's own did this once, in its
-        -- migration; that step is not the shared ladder's because a payload does it here.
+        -- **Its spells go on their first rank, every time one arrives**: a string an older version
+        -- made would otherwise bring every rank's id back in. The profile's own did this once, in
+        -- its migration; that step is not the shared ladder's because a payload does it here.
         for i = 1, #actions do
-            local action = actions[i];
-            if (luatype(action) == "table" and action.type == Constants.SPELL) then
-                action.value = DebindPrivate.CanonicalSpellID(action.value);
-            end
+            DebindStorage.FoldSpellRank(actions[i]);
         end
     end);
 
