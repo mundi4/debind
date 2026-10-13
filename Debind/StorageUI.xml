@@ -48,7 +48,7 @@
 			-->
 			<Button parentKey="DeleteButton" inherits="DebindRowDeleteButtonTemplate">
 				<Anchors>
-					<Anchor point="RIGHT" x="-10" y="0"/>
+					<Anchor point="CENTER" relativePoint="RIGHT" x="-18" y="0"/>
 				</Anchors>
 			</Button>
 		</Frames>
@@ -95,23 +95,44 @@
 
 	<!--
 		The live row (`showing-live-bindings-in-storage.md` 2-3): the account's actions as they are,
-		above every snapshot. No delete button: nothing here can be deleted. **How the row looks apart
-		from a snapshot is the owner's to set by eye in the game** (2-3), so it is drawn plain.
+		above every snapshot. Nothing here can be deleted, so where a snapshot row has its delete button
+		this one has its mark.
 	-->
 	<Button name="DebindStorageLiveRowTemplate" inherits="DebindListRowTemplate" mixin="DebindStorageLiveRowMixin" registerForClicks="LeftButtonUp" virtual="true">
 		<Size y="46"/>
+		<Frames>
+			<Frame parentKey="LiveMark" enableMouse="true">
+				<Size x="28" y="28"/>
+				<Anchors>
+					<Anchor point="CENTER" relativePoint="RIGHT" x="-18" y="0"/>
+				</Anchors>
+				<Layers>
+					<Layer level="ARTWORK">
+						<Texture parentKey="Icon" atlas="UI-QuestPoiRecurring-QuestNumber" setAllPoints="true"/>
+					</Layer>
+					<Layer level="OVERLAY">
+						<Texture parentKey="Check" atlas="checkmark-minimal">
+							<Size x="14" y="14"/>
+							<Anchors>
+								<Anchor point="CENTER" x="-1"/>
+							</Anchors>
+						</Texture>
+					</Layer>
+				</Layers>
+			</Frame>
+		</Frames>
 		<Layers>
 			<Layer level="ARTWORK">
 				<FontString parentKey="Name" inherits="GameFontNormal" maxLines="1" justifyH="LEFT">
 					<Anchors>
 						<Anchor point="LEFT" x="10" y="7"/>
-						<Anchor point="RIGHT" x="-10" y="7"/>
+						<Anchor point="RIGHT" relativeKey="$parent.LiveMark" relativePoint="LEFT" x="-4" y="7"/>
 					</Anchors>
 				</FontString>
 				<FontString parentKey="Counts" inherits="GameFontHighlightSmall" maxLines="1" justifyH="LEFT">
 					<Anchors>
 						<Anchor point="LEFT" x="10" y="-8"/>
-						<Anchor point="RIGHT" x="-10" y="-8"/>
+						<Anchor point="RIGHT" relativeKey="$parent.LiveMark" relativePoint="LEFT" x="-4" y="-8"/>
 					</Anchors>
 				</FontString>
 			</Layer>
@@ -122,6 +143,20 @@
 			<OnLeave method="OnLeave"/>
 		</Scripts>
 	</Button>
+
+	<Frame name="DebindStorageSnapshotsHeaderTemplate" virtual="true">
+		<Size y="22"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Name" inherits="GameFontHighlightSmall" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" x="8" y="-1"/>
+						<Anchor point="RIGHT" x="-10" y="-1"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+	</Frame>
 
 	<Button name="DebindStoragePreviewRowTemplate" inherits="DebindListRowTemplate" mixin="DebindStoragePreviewRowMixin" registerForClicks="LeftButtonUp RightButtonUp" virtual="true">
 		<Size y="28"/>

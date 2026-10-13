@@ -392,6 +392,12 @@ function DebindStorageEntryRowMixin:Init(elementData)
             referenceKey = "DebindDeleteEntry",
         });
     end);
+    self.DeleteButton:SetScript("OnEnter", function(button)
+        GameTooltip:SetOwner(button, "ANCHOR_RIGHT");
+        GameTooltip_SetTitle(GameTooltip, LLL["STORAGE_DELETE_ENTRY"]);
+        GameTooltip:Show();
+    end);
+    self.DeleteButton:SetScript("OnLeave", GameTooltip_Hide);
 
     self:UpdateSelectionDisplay();
 end
@@ -513,17 +519,23 @@ end
 --- is in no store and has no id or payload, so everything that would read one asks `IsLive` first.
 local LIVE_ENTRY = {};
 
---- The gap between the live row and the newest snapshot under it (2-3).
-local LIVE_ROW_GAP = 8;
+--- The header over the snapshots, under the live row: the click binding UI's (`ClickBindingHeaderTemplate`).
+local SNAPSHOTS_HEADER_HEIGHT = 22;
 
 DebindStorageLiveRowMixin = {};
 
 function DebindStorageLiveRowMixin:Init()
-    self.Name:SetText(LLL["STORAGE_LIVE_TITLE"]);
+    self.Name:SetText(BLUE_FONT_COLOR:WrapTextInColorCode(LLL["STORAGE_LIVE_TITLE"]));
     local view = DebindStoragePanel:LiveView();
     local entry = { payload = view };
-    self.Counts:SetText(format(LLL["IMPORT_ENTRY_LINE"], LLL["STORAGE_LIVE_LINE"],
-        EntryCounts(entry, Store().DescribePayload(view))));
+    self.Counts:SetText(EntryCounts(entry, Store().DescribePayload(view)));
+    self.LiveMark:SetScript("OnEnter", function(mark)
+        GameTooltip:SetOwner(mark, "ANCHOR_RIGHT");
+        GameTooltip_SetTitle(GameTooltip, LLL["STORAGE_LIVE_TITLE"]);
+        GameTooltip_AddNormalLine(GameTooltip, LLL["STORAGE_LIVE_MARK_TOOLTIP"], true);
+        GameTooltip:Show();
+    end);
+    self.LiveMark:SetScript("OnLeave", GameTooltip_Hide);
     self:UpdateSelectionDisplay();
 end
 
@@ -1336,14 +1348,16 @@ function DebindStoragePanelMixin:InitializeScrollBoxes()
     entryView:SetElementFactory(function(factory, elementData)
         if (elementData.isLive) then
             factory("DebindStorageLiveRowTemplate", function(frame) frame:Init(); end);
-        elseif (elementData.isSpacer) then
-            factory("Frame");
+        elseif (elementData.isSnapshotsHeader) then
+            factory("DebindStorageSnapshotsHeaderTemplate", function(frame)
+                frame.Name:SetText(LLL["STORAGE_SNAPSHOTS_HEADER"]);
+            end);
         else
             factory("DebindStorageEntryRowTemplate", function(frame, data) frame:Init(data); end);
         end
     end);
     entryView:SetElementExtentCalculator(function(_, elementData)
-        return elementData.isSpacer and LIVE_ROW_GAP or ENTRY_ROW_HEIGHT;
+        return elementData.isSnapshotsHeader and SNAPSHOTS_HEADER_HEIGHT or ENTRY_ROW_HEIGHT;
     end);
     local listContent = self.List.ContentArea;
     ScrollUtil.InitScrollBoxListWithScrollBar(listContent.ScrollBox, listContent.ScrollBar, entryView);
@@ -1351,7 +1365,7 @@ function DebindStoragePanelMixin:InitializeScrollBoxes()
     -- 40 down, inside that row.
     local emptyText = listContent.ScrollBox.EmptyText;
     emptyText:ClearAllPoints();
-    emptyText:SetPoint("TOP", 0, -(ENTRY_ROW_HEIGHT + LIVE_ROW_GAP + 40));
+    emptyText:SetPoint("TOP", 0, -(ENTRY_ROW_HEIGHT + SNAPSHOTS_HEADER_HEIGHT + 40));
 
     local previewView = CreateScrollBoxListLinearView(2, 2, 2, 2, 3);
     previewView:SetElementFactory(function(factory, elementData)
@@ -1394,8 +1408,8 @@ end
 --- what they are looking for is almost always that.
 ---
 --- **The live row stands above all of them, outside the sort** (2-3 of
---- `showing-live-bindings-in-storage.md`), with a gap under it that keeps it apart from the
---- snapshots. It is a row of its own kind rather than an entry slipped into the list: everything
+--- `showing-live-bindings-in-storage.md`), with a header over the snapshots under it. It is a row of
+--- its own kind rather than an entry slipped into the list: everything
 --- below reads a stored entry's id, date and delete button.
 function DebindStoragePanelMixin:RefreshEntries()
     local entries = {};
@@ -1404,7 +1418,7 @@ function DebindStoragePanelMixin:RefreshEntries()
     end
     sort(entries, function(lhs, rhs) return lhs.entry.id > rhs.entry.id; end);
 
-    local list = { { isLive = true }, { isSpacer = true } };
+    local list = { { isLive = true }, { isSnapshotsHeader = true } };
     for _, elementData in ipairs(entries) do
         list[#list + 1] = elementData;
     end

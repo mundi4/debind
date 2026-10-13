@@ -2212,6 +2212,7 @@ L["IMPORT_COMMITTED_MISSING_SWITCHES"] = "Some of them use Switches you do not h
 -- "This action" rather than the action's name: the row is under the cursor and the menu is over
 -- it, so naming it again would be the menu reading the screen back.
 L["STORAGE_DELETE_ACTION"] = "Delete this action"
+L["STORAGE_DELETE_ENTRY"] = "Delete this snapshot"
 -- The other item. %d is what is ticked, which starts as everything in the entry - so the number is
 -- usually large and is usually not a number the reader chose.
 L["STORAGE_DELETE_SELECTED"] = "Delete %d selected"
@@ -2257,18 +2258,16 @@ L["STORAGE_CREATE_FROM_ACCOUNT"] = "From This Account"
 -- own words** (owner, 2026-10-14, 6절 has the names turned down): a snapshot is taken from This
 -- Account, and this row is This Account itself.
 L["STORAGE_LIVE_TITLE"] = "This Account"
--- Its second line, where a snapshot has its date: what the row is, then its counts.
-L["STORAGE_LIVE_LINE"] = "Every character, as it is now"
--- **Its tooltip says four things, hard** (2-3), since a "From This Account" snapshot looks like it
--- from across the list: what it is, that nothing here edits, what the two buttons make of it, and
--- where a copy that stays put comes from. The first two have no button to name. **The first says
--- "original, not a copy" outright** (owner, 2026-10-14): the name says which account and not when.
-L["STORAGE_LIVE_DESC_WHAT"] = "The original, not a copy: every character's actions on this account, as they are right now."
-L["STORAGE_LIVE_DESC_READONLY"] = "Nothing can be changed here. Change an action on the character it belongs to, and the change shows here the next time you look."
+-- Its tooltip: what it is, that it is read-only, what the two buttons make of it, and where a
+-- snapshot of it comes from.
+L["STORAGE_LIVE_DESC_WHAT"] = "The whole account's current profile. Not a snapshot."
+L["STORAGE_LIVE_DESC_READONLY"] = "Read-only. Edit actions on their own character."
 -- `%s` is the add button's label (`STORAGE_ADD`).
-L["STORAGE_LIVE_DESC_VERBS"] = "%s copies what is ticked to this character. A share code made here holds them as they are at that moment."
+L["STORAGE_LIVE_DESC_VERBS"] = "%s copies the ticked actions to this character. A share code holds them as of when it is made."
 -- `%1$s` and `%2$s` are the [+] button (`STORAGE_CREATE`) and its menu item (`STORAGE_CREATE_FROM_ACCOUNT`).
-L["STORAGE_LIVE_DESC_SNAPSHOT"] = "For a copy that stays put, use %1$s, then %2$s. A snapshot stays as it was when it was made; this row always shows now."
+L["STORAGE_LIVE_DESC_SNAPSHOT"] = "To keep a snapshot of it: %1$s > %2$s."
+L["STORAGE_SNAPSHOTS_HEADER"] = "Saved Snapshots"
+L["STORAGE_LIVE_MARK_TOOLTIP"] = "The whole account's current profile. Cannot be deleted."
 -- A preview row's menu item for a Custom Macro, live row and snapshot alike (2-5).
 L["STORAGE_COPY_MACRO_TEXT"] = "Copy macro text"
 -- The copy dialog's title for it, in `EXPORT_COPY_TITLE`'s shape: what to copy, then the keys.
