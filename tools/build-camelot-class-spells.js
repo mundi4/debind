@@ -1,7 +1,7 @@
 // The last of the three steps in tools/fetch-camelot-class-spells.js: Debind/ClassSpells_Camelot.lua
-// out of what the camelot probe recorded with `/camelotprobe classspells`, and nothing else
+// out of what the camelot probe recorded with `/debbench classspells`, and nothing else
 // (2026-10-01, owner).
-//   npm run camelot-class-spells:build [path to DebindCamelotProbe.lua]
+//   npm run camelot-class-spells:build [path to !!DebindBench.lua]
 //
 // A spell the client answered passive is left out, and so is one it has no name for, or no
 // description (2026-10-01, owner: a bat's Summoning is on wowhead's pet page and is no spell a key
@@ -36,9 +36,9 @@ const LEFT_OUT = new Map([
 
 function readRecord(file) {
     const lines = readLines(file, `
-        local r = DebindCamelotProbeDB and DebindCamelotProbeDB.classSpells
+        local r = probe.classSpells
         if not r or r.version ~= 2 then
-            io.stderr:write("no classSpells record of this shape: run /camelotprobe classspells with this tree's probe first\\n")
+            io.stderr:write("no classSpells record of this shape: run /debbench classspells with this tree's probe first\\n")
             os.exit(2)
         end
         print(r.build .. "\\t" .. r.measured .. "\\t" .. tostring(r.list))
@@ -47,11 +47,11 @@ function readRecord(file) {
             print("spell\\t" .. id .. "\\t" .. s.first .. "\\t" .. tostring(s.source) .. "\\t" .. tostring(s.class)
                 .. "\\t" .. tostring(s.name) .. "\\t" .. tostring(s.passive) .. "\\t" .. described)
         end
-        for id, s in pairs(DebindCamelotProbeDB.professionSpells or {}) do
+        for id, s in pairs(probe.professionSpells or {}) do
             print("book\\t" .. id .. "\\t" .. tostring(s.name) .. "\\t" .. tostring(s.passive))
         end
         -- Every spellbook and trainer dump, one line each, for the check at the end.
-        for character, levels in pairs(DebindCamelotProbeDB.characters or {}) do
+        for character, levels in pairs(probe.characters or {}) do
             for level, record in pairs(levels) do
                 if type(record) == "table" then
                     for what, text in pairs(record) do
@@ -149,17 +149,17 @@ function main() {
     if (!spells.length) {
         die("the classSpells record holds no spells");
     }
-    const probeList = path.join(__dirname, "..", "DebindCamelotProbe", "ClassSpells.lua");
-    const current = (fs.readFileSync(probeList, "utf8").match(/^Probe\.SpellsVersion = (\d+);/m) || [])[1];
+    const probeList = path.join(__dirname, "..", "!!DebindBench", "Camelot", "ClassSpells.lua");
+    const current = (fs.readFileSync(probeList, "utf8").match(/^Bench\.Camelot\.SpellsVersion = (\d+);/m) || [])[1];
     if (list !== current) {
-        die(`the record was asked from list version ${list}, and DebindCamelotProbe/ClassSpells.lua is`
+        die(`the record was asked from list version ${list}, and !!DebindBench/Camelot/ClassSpells.lua is`
             + ` version ${current}: log in on the camelot client with this tree's probe first`);
     }
     // A record taken before descriptions were asked, or read before they all loaded, would let
     // through what has none.
     const unmeasured = spells.filter((s) => s.name && s.described === "unmeasured").length;
     if (unmeasured) {
-        die(`${unmeasured} spells have no description measured: run /camelotprobe classspells again and`
+        die(`${unmeasured} spells have no description measured: run /debbench classspells again and`
             + " wait for its closing line before /reload");
     }
 

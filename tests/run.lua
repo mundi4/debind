@@ -16,6 +16,7 @@ local repoRoot = root:match("^(.*)[/\\][^/\\]+$") or ".";
 package.path = root .. "/?.lua;" .. package.path;
 
 local shim = require("wow_shim");
+local gameType = require("gametype");
 shim.install();
 -- **From here on, a global nothing defined is remembered rather than silently nil.** The run fails
 -- on the list at the end; `wow_shim.lua`'s `ALLOWED_ABSENT` says what may be missing and why.
@@ -231,26 +232,33 @@ local function CheckLoadList(list)
             .. table.concat(problems, "\n  "), 0);
     end
 end
---- **The files the game loads for one game type only**: the spell data (`SpecSpells.lua`),
---- `Constants.GAME_TYPE`, and on camelot the unlearned spells its spellbook does not list. The game
---- picks by the conditions on each `Debind.toc` line, and a spec does the same by the world it runs
---- in. Every one is held against the TOC with the list below.
-local GAME_TYPE_FILES = {
-    mainline = { "SpecSpells_Mainline.lua", "GameType_Standard.lua" },
-    camelot  = { "SpecSpells_Camelot.lua", "GameType_Camelot.lua", "ClassSpells_Camelot.lua" },
-};
+CheckLoadList(DEBIND_FILES);
 
+--- **The files the game loads for one game type only**, every `Debind.toc` line with a condition
+--- after its path, in the TOC's order. A spec loads the ones the world it runs in would
+--- (`gametype.lua`), so a conditional line added to the TOC reaches the specs with no list here.
+---
+--- **`Locales/` is left out**: no locale loads headless, `locales.xml` included, so the one locale
+--- file the TOC loads on its own condition stays out with the rest. **So is a `#@debug@` block under
+--- `--shipped`**, which the packager deletes from the TOC.
+local GAME_TYPE_LINES = {};
 do
-    -- In the TOC's order, which `CheckLoadList` holds them to.
-    local checked = {
-        GAME_TYPE_FILES.mainline[1], GAME_TYPE_FILES.camelot[1],
-        GAME_TYPE_FILES.mainline[2], GAME_TYPE_FILES.camelot[2],
-        GAME_TYPE_FILES.camelot[3],
-    };
-    for _, file in ipairs(DEBIND_FILES) do
-        checked[#checked + 1] = file;
+    local inDebug = false;
+    for line in assert(readFile(repoRoot .. "/Debind/Debind.toc")):gmatch("[^\r\n]+") do
+        if (line:match("^%s*#@debug@")) then
+            inDebug = true;
+        elseif (line:match("^%s*#@end%-debug@")) then
+            inDebug = false;
+        end
+        local path, conditions = gameType.Split(line);
+        if (path and conditions:match("%S") and not path:match("^Locales/") and not (shipped and inDebug)) then
+            if (not path:match("%.lua$")) then
+                -- Loaded as Lua it would die somewhere unrelated; the game reads it as what it is.
+                error("tests/run.lua: Debind.toc loads " .. path .. " on a condition, and only a .lua file can be", 0);
+            end
+            GAME_TYPE_LINES[#GAME_TYPE_LINES + 1] = { path = path, conditions = conditions };
+        end
     end
-    CheckLoadList(checked);
 end
 
 --- One addon, loaded fresh. **Every spec gets its own**, which is what keeps module level
@@ -260,8 +268,10 @@ end
 --- a fraction of one spec.
 local function loadAddons(withCliqueFake)
     local files = {};
-    for _, file in ipairs(GAME_TYPE_FILES[shim.world.client or "mainline"]) do
-        files[#files + 1] = file;
+    for _, line in ipairs(GAME_TYPE_LINES) do
+        if (gameType.Loads(line.conditions, shim.world.client, "Debind.toc")) then
+            files[#files + 1] = line.path;
+        end
     end
     for _, file in ipairs(DEBIND_FILES) do
         files[#files + 1] = file;
@@ -372,6 +382,7 @@ local specs = {
     { name = "benchwindow", path = root .. "/benchwindow_spec.lua" },
     { name = "benchperiod", path = root .. "/benchperiod_spec.lua" },
     { name = "benchsaved", path = root .. "/benchsaved_spec.lua" },
+    { name = "benchsaved/camelot", path = root .. "/benchsaved_spec.lua", client = "camelot" },
     { name = "describe", path = root .. "/describe_spec.lua" },
     { name = "castname", path = root .. "/castname_spec.lua" },
     { name = "spellname", path = root .. "/spellname_spec.lua" },

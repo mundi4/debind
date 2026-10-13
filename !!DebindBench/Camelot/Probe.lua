@@ -1,23 +1,21 @@
--- Probe_Camelot.lua
 -- Everything about the camelot (Forever) client that `shipping-on-the-camelot-client.md` and
 -- `preparing-the-code-for-camelot.md` could not settle from the interface source.
 --
 -- **It runs by itself**, with one command for the one measurement that is asked for rather than
--- waited for (`/camelotprobe classspells`, below). Only the camelot client loads it: the TOC names
--- that client's interface number alone, since `WOW_PROJECT_ID` answers 1 there just as on retail.
--- Two kinds of value, two cadences:
+-- waited for (`/debbench classspells`, below). Only the camelot client loads it (the TOC). Its
+-- record is `Bench.Records("camelotProbe")`. Two kinds of value, two cadences:
 --
 --   the client       the same for every character: each section measured once per build at login,
---                    kept under `DebindCamelotProbeDB.builds[<build>][<section>]`
+--                    kept under `builds[<build>][<section>]`
 --   the character    what playing changes (level, talents, spec group, spellbook, professions,
 --                    forms): measured at login and again a moment after any event that can change
---                    it, kept under
---                    `DebindCamelotProbeDB.characters[<build> <name-realm>][<level>][<section>]`
+--                    it, kept under `characters[<build> <name-realm>][<level>][<section>]`
 --
--- plus a running log of the events a dual spec swap or a new profession raises, under `.events`.
+-- plus a running log of the events a dual spec swap or a new profession raises, under `events`.
 --
--- **Nothing in here touches `DebindPrivate`.** On a client whose interface number Debind's TOC does
--- not list, Debind does not load and this addon still does, so the probe has to stand alone.
+-- **Nothing in here touches `Bench.debind`.** What it measures is the client, so it measures with
+-- Debind disabled, broken, or a released build, none of which hands the bench `Bench.debind`
+-- (`Debind/DebindBench.lua`).
 --
 -- **A conditional is asked twice, positive and negative.** `SecureCmdOptionParse("[combat] y")`
 -- answering nothing means either "not in combat" or "this client has no such conditional", and
@@ -38,7 +36,15 @@
 -- game: `WOW_UI_BRANCH=forever` judged all 58 of our inherited templates against this client's
 -- branch on 2026-09-22 and found every one of them.
 
-local _, Probe = ...;
+local _, Bench = ...;
+
+-- **`/debbench forget camelotProbe` empties all of it**, the trainer and book records that cost a
+-- visit each to get back included, and that is on purpose (2026-10-13, owner): somebody who typed
+-- the name meant it. "Never cleared" below is about the probe, not the developer.
+Bench.Saves("camelotProbe");
+
+Bench.Camelot = Bench.Camelot or {};
+local Camelot = Bench.Camelot;
 
 local Lines = {};
 
@@ -774,8 +780,7 @@ local function BuildKey()
 end
 
 local function Store()
-    DebindCamelotProbeDB = DebindCamelotProbeDB or {};
-    local store = DebindCamelotProbeDB;
+    local store = Bench.Records("camelotProbe");
     store.builds = store.builds or {};
     store.characters = store.characters or {};
     store.events = store.events or {};
@@ -795,7 +800,7 @@ local function MeasureClient()
         end
     end
     if (#added > 0) then
-        print(format("camelot probe: %s measured on %s", table.concat(added, ", "), key));
+        Bench.Print(format("camelot probe: %s measured on %s", table.concat(added, ", "), key));
     end
 end
 
@@ -861,7 +866,7 @@ end
 --- does, for items the client has not cached.
 --- **A profession's own spell, kept for a tool to read** (2026-10-01, owner): what Debind offers a
 --- character who has not learned that profession yet, built by `tools/build-camelot-class-spells.js`.
---- Under `DebindCamelotProbeDB.professionSpells[spellID]`, from every character, added to and never
+--- Under the record's `professionSpells[spellID]`, from every character, added to and never
 --- cleared. Whether it is passive is the client's answer, asked here.
 function RecordProfessionSpell(spellID, spellName, professionName)
     local store = Store();
@@ -878,7 +883,7 @@ end
 --- grimoires are the case. `GetItemSpell` names only the spell that does the teaching (20270 for
 --- Grimoire of Firebolt (Rank 2), measured), never the one taught (7799, the imp's), and no client
 --- call reaches that; the tool takes the first to wowhead for the second. Under
---- `DebindCamelotProbeDB.books[itemID]`, added to and never cleared.
+--- the record's `books[itemID]`, added to and never cleared.
 ---
 --- The "Teaches …" tooltip line is kept where the client shows one: a check on the tool's answer, not
 --- a source. It shows once the item is cached, so a first visit can lack it (five of 38 on 70124,
@@ -1027,7 +1032,7 @@ end);
 
 --- **Every spell of `ClassSpells.lua` put to the client**: its name here and whether it is passive,
 --- with what it came with (its first rank, its level or where it comes from, its class), under
---- `DebindCamelotProbeDB.classSpells`. That record is all `tools/build-camelot-class-spells.js` reads
+--- the record's `classSpells`. That record is all `tools/build-camelot-class-spells.js` reads
 --- to write the release table (2026-10-01, owner), so a passive is judged once, by the client, and
 --- never in the release code.
 ---
@@ -1044,11 +1049,11 @@ local function MeasureClassSpells()
     local record = { build = BuildKey(), measured = date("%Y-%m-%d %H:%M"), version = 2, spells = spells };
     -- Stamped only once every answer is in, so a run cut short is asked again at the next login.
     local function Done()
-        record.list = Probe.SpellsVersion;
-        print(format("camelot probe: %d spells asked, %d passive, %d unknown to this client, %d with no"
+        record.list = Camelot.SpellsVersion;
+        Bench.Print(format("camelot probe: %d spells asked, %d passive, %d unknown to this client, %d with no"
             .. " description. /reload to save.", count, passives, missing, empty));
     end
-    for spellID, entry in pairs(Probe.Spells or {}) do
+    for spellID, entry in pairs(Camelot.Spells or {}) do
         local name = C_Spell.GetSpellName(spellID);
         local passive = name and C_Spell.IsSpellPassive(spellID) or false;
         local answer = { first = entry.first, source = entry.source, class = entry.class or false,
@@ -1075,28 +1080,22 @@ local function MeasureClassSpells()
         end
     end
     Store().classSpells = record;
-    print(format("camelot probe: %d spells asked, waiting for %d descriptions.", count, waiting));
+    Bench.Print(format("camelot probe: %d spells asked, waiting for %d descriptions.", count, waiting));
     if (waiting == 0) then
         Done();
     end
 end
 
 --- **On its own at login when `ClassSpells.lua` has moved on** from the list the record was asked
---- from (`Probe.SpellsVersion`, raised by the tool only when the list changes).
+--- from (`Camelot.SpellsVersion`, raised by the tool only when the list changes).
 local classSpellsFrame = CreateFrame("Frame");
 classSpellsFrame:RegisterEvent("PLAYER_LOGIN");
 classSpellsFrame:SetScript("OnEvent", function()
     local record = Store().classSpells;
-    if (Probe.SpellsVersion and not (record and record.list == Probe.SpellsVersion)) then
+    if (Camelot.SpellsVersion and not (record and record.list == Camelot.SpellsVersion)) then
         MeasureClassSpells();
     end
 end);
 
-SLASH_DEBINDCAMELOTPROBE1 = "/camelotprobe";
-SlashCmdList.DEBINDCAMELOTPROBE = function(msg)
-    if (strtrim(msg or "") == "classspells") then
-        MeasureClassSpells();
-        return;
-    end
-    print("camelot probe: /camelotprobe classspells");
-end
+Bench.AddCommand("classspells", "ask the camelot client about every spell the class spell list holds",
+    MeasureClassSpells);

@@ -74,7 +74,7 @@ M.world = {
 --- had left behind, and reversing the spec list was what said so (§10-1).
 ---
 --- `client` picks which client the stand-ins answer as: nil is retail, `"camelot"` is the camelot
---- client as `DebindCamelotProbe` measured it (`preparing-the-code-for-camelot.md` §4). **It has to
+--- client as the camelot probe measured it (`preparing-the-code-for-camelot.md` §4). **It has to
 --- be chosen here, before the addon loads**, because files take client answers into upvalues as
 --- they are read (`NUM_SPECS` in `Profile.lua`).
 function M.resetWorld(client)
