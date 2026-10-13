@@ -326,7 +326,7 @@ payload = {
 - 캐릭터 하나에서 만든 항목은 싣지 않는다. 남에게 건네는 쪽이고, 받는 사람은 자기 옵션을 쓴다.
 - 고른 액션만 내보내도(`FilterPayload`) 따라간다. 같은 계정의 설정이다.
 - 실리는 이름과 타입은 `Export.lua`의 `OPTION_FIELDS`이고, 들어올 때 모르는 이름과 틀린 타입을 걷는다.
-  `check:export-fields`가 그 목록을 설정 탭의 기본값이 되돌리는 옵션과 맞춰 본다.
+  `tools/check-export-fields.js`가 그 목록을 설정 탭의 기본값이 되돌리는 옵션과 맞춰 본다.
 - 읽는 코드는 아직 없다. 쓰는 것은 6-3의 전체 교체다.
 
 **다른 애드온의 데이터는 우리 문자열로 내보내지 않는다** (소유자, `ExportEntry`의 `FOREIGN_PAYLOAD`).
@@ -496,7 +496,7 @@ payload = {
        - **`MigrateDB`는 모든 사다리를 한 판씩 함께 올린다.** 판마다 칸(`MigrateContainers`), 액션
          (`MigrateLayer`), 정의(`MigrateSwitches`), 나머지 계정 표(`MigrateAccount`) 순서로 그 판의
          단계만 돌리고 다음 판으로 간다. 단계 머리는 `if (dbver <= N and N < to) then`이고
-         `check:dbver`가 두 N이 같은지까지 본다. 전에는 사다리마다 끝까지 돌려서, 5에서 6의 정의
+         `tools/check-dbver.js`가 두 N이 같은지까지 본다. 전에는 사다리마다 끝까지 돌려서, 5에서 6의 정의
          단계가 8의 칸(`db.layers`)과 8의 타입 이름을 읽고 있었다. 액션 목록은 `ForEachActionList`가
          그 판의 칸 모양대로 찾는다.
        - `states`로 옮기는 것은 7에서 8의 일이라 `MigrateAccount`의 `dbver <= 7` 단계에 있다.

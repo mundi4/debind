@@ -6,11 +6,12 @@ change spans layers, land a check in each.
 
 | | runs | sees | cannot see |
 |---|---|---|---|
-| `npm test` | headless, no client, **both shapes** | **the whole pipeline** — solving, ordering, derivations, migration, what a rebuild decides, what it emits, which record a press picks, and **what a key ends up bound to** | the sandbox itself, taint, combat lockdown, Blizzard's own registries and state driver, a real frame under a real cursor |
-| `npm run check` | headless | lint, XML, locale/template parity, snippet syntax, **the exact bytes every snippet bakes to** | whether any of it behaves |
+| `specs` (and the slow `judgment`, `solver`) | headless, no client, **both shapes** | **the whole pipeline** — solving, ordering, derivations, migration, what a rebuild decides, what it emits, which record a press picks, and **what a key ends up bound to** | the sandbox itself, taint, combat lockdown, Blizzard's own registries and state driver, a real frame under a real cursor |
+| `static`, `lint`, `snippets` | headless | Lua and XML syntax, lint, locale parity, snippet syntax, **the exact bytes every snippet bakes to** | whether any of it behaves |
 | `/debbench test` | in the game | the real restricted environment: snippets compiling, attributes wiring, event ordering, the client's own frames, dialogs and menus | nothing that needs a second player or a real fight |
 
-`npm run check` runs the first two together. It does **not** run the third, and it never will.
+`npm run check -- <names>` runs the first two, the names the change needs; which those are is the
+`testing` skill's "Which checks to run". It does **not** run the third, and it never will.
 
 ---
 
@@ -68,12 +69,12 @@ Two of the specs are worth knowing about before adding one:
 - **`emit_spec.lua` is the emission golden.** One rebuild against a fixed profile, every string it
   hands to the secure side, held byte for byte against `tests/emit-golden.txt`. It is a net for
   refactoring and **not a specification**: when the emission is meant to move, run
-  `lua5.1 tests/run.lua --update-golden` and read the diff.
+  `npm run goldens` and read the diff.
 - **Every spec gets its own addon and its own client**, loaded and reset a moment before it runs.
   Nothing one leaves behind reaches the next, so the order of the list is readability and nothing
   else — reversing it is a run that has to pass.
 
-`npm test` runs the suite **twice**: once as the working tree reads, once as
+`specs` runs the suite **twice**: once as the working tree reads, once as
 `lua5.1 tests/run.lua --shipped`, which cuts the `--@debug@` blocks out the way the packager does.
 That second pass is the only place the shape a user actually gets is ever run. It emits different
 bytes and has its own recording (`tests/emit-shipped-golden.txt`), because `Constants.DEBUG` being
@@ -87,15 +88,16 @@ Add a spec by dropping a file in `tests/` and registering it in the `specs` list
 `tests/run.lua`. A spec is a function taking `DebindPrivate` and returning
 `{ passed = n, failures = {...} }`; copy the harness at the top of any existing one.
 
-Run: `npm test`. It needs `lua5.1` on PATH and refuses a newer interpreter. The client is 5.1,
+Run: `npm run check -- specs`, or one spec with `lua5.1 tests/run.lua --only <name>`. It needs
+`lua5.1` on PATH and refuses a newer interpreter. The client is 5.1,
 and what a newer one answers differently (a bare `%f`, `2 ^ 2` rendered as "4.0") lands in bytes
 the goldens lock. LuaJIT reports 5.1 and is accepted.
 
-## 2. Static checks — `npm run check`
+## 2. Static checks — `static`, `lint`, `snippets`
 
 Most of these are self-explanatory. Three are not.
 
-**`check:snippets`** parses every secure snippet body. Snippets are Lua but they live inside
+**`tools/check-snippets.js`** (`snippets`) parses every secure snippet body. Snippets are Lua but they live inside
 strings, so `luacheck` cannot see into them, and a body the restricted environment fails to
 compile does not raise anything — the snippet simply never attaches, and the symptom is "that one
 key stopped working". The checker finds bodies by call name; the list is `CALLS` in
@@ -107,7 +109,8 @@ every body (`restricted-environment.md`). Nothing else could see it: the body st
 golden below bakes every body — so in one of the many that are **not** baked in the game, the golden
 would show the line stripped while the game gets the comment.
 
-**`check:snippet-golden`** records what each body bakes to and compares on every run. It exists
+**The snippet golden** (`tools/snippet-golden.txt`, held by the same script) records what each body
+bakes to and compares on every run. It exists
 because the bake is where injection for testing attaches, and the claim that injection costs a
 shipped build nothing is not one to verify by eye.
 
@@ -123,7 +126,7 @@ emptied rather than removed. A diff where the line count moved is a diff where s
 a probe changed.
 
 Anything beyond that means the live table is changing bodies. If you edited a body deliberately,
-`node tools/check-snippet-golden.js --update` and read the diff.
+`npm run goldens` and read the diff.
 
 **Neither golden is compared as raw bytes on Windows, and that is deliberate.** Both are recordings
 of bytes, and `core.autocrlf` rewrites line endings on checkout, so a golden matched only in the
@@ -132,7 +135,7 @@ identical. Both are marked `-text` in `.gitattributes` and both strip carriage r
 because the attribute governs what is checked out from here on and a copy already converted stays
 converted. If you are writing a third file of this kind, it needs both halves.
 
-**`check:state-eval`** bakes `EVAL_SNIPPET` and holds it against
+**`tools/check-state-eval.js`** (`snippets`) bakes `EVAL_SNIPPET` and holds it against
 `Constants.STATE_EVAL_EXPRESSIONS`, which is the form each state has to be measured in. The press
 is the only place one is measured, and what the table carries that the snippet cannot show is the
 order inside a chain: ask party before raid and the group column stops being a partition
@@ -223,7 +226,7 @@ local Fail = Kit.Fail
 ```
 
 A helper one file uses stays in that file; one a second file needs moves to `Kit/Harness.lua` and
-is put on `Kit`. `npm run check:kit` fails on a file the TOC does not list and on a name taken off
+is put on `Kit`. `tools/check-kit-files.js` (`static`) fails on a file the TOC does not list and on a name taken off
 `Kit` that nothing put there. Everything in a case is English, its `description` included.
 
 ```lua
@@ -398,8 +401,8 @@ expires without telling you. One stack trace read as a rule about the whole plat
 step of filing an issue on somebody else's library
 ([building-export-import.md](legacy/building-export-import.md), the LibSerialize section).
 
-**`npm run check` passing is not "it works".** It cannot see the game. Say what was checked and
-what was not, and do not report a UI or in-game change as done before someone has run `/debbench test`.
+**Passing checks are not "it works".** They cannot see the game. Say what was checked and what was
+not.
 
 ---
 

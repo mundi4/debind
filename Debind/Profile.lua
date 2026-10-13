@@ -1998,7 +1998,7 @@ end
 --- `InitDB` takes the snapshot off this list and `IsReloadRequired` compares against the same list,
 --- so an option joining them needs no code of its own.
 ---
---- **`check:reload-options` reads it too**, and goes red if a name here also turns up in a branch of
+--- **`tools/check-reload-options.js` reads it too**, and goes red if a name here also turns up in a branch of
 --- `ApplyOptions`. Both at once is a box that says it needs a reload and half applies without one,
 --- which is what `blizzframes` was doing: ticking one needed the reload and unticking took effect
 --- on the spot, under one tooltip that promised the same thing for both.

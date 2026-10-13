@@ -287,8 +287,8 @@ end
 --- The bake itself, `probes` and `constants` handed in. `constants` nil leaves `CONSTANTS.*` as it
 --- is.
 ---
---- Exposed for `tools/lib/bake.lua`, whose `live` mode is what `tools/check-snippet-golden.js` and
---- `tools/check-snippets.js` read: every body with the live probe table and `Constants` left out.
+--- Exposed for `tools/lib/bake.lua`, whose `live-batch` mode is what `tools/check-snippets.js` and
+--- `tools/update-goldens.js` read: every body with the live probe table and `Constants` left out.
 --- A second copy of these rules in JavaScript could drift, and a drifted one would be guarding
 --- something other than what gets baked.
 local function bake(str, probes, constants)

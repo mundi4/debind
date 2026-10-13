@@ -1,5 +1,5 @@
 // Does every file of the in-game kit load, and does every name it takes off `Kit` exist?
-//   npm run check:kit
+//   node tools/check-kit-files.js
 //
 // The kit is `!!DebindBench/Kit/`: `Harness.lua`, `Runner.lua` and the cases under `Cases/`. They
 // share the bench's private table: the harness puts its helpers on `Bench.Kit` and every other file

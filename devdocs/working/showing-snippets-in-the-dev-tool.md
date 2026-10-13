@@ -104,7 +104,7 @@
   붙는다(`UpdateBindings.lua:851`, `KeyRecords.lua:577`).
 
 `PROBE.*`는 이것과 다른 축이다. 킷이 `SnippetProbes.expand`를 세우고 `RebakeSnippets`로 다시 구울 때만 바뀌고, 끄면 원래대로 돌아간다.
-`check:snippet-golden`이 probe를 끈 결과를 잠근다. 위의 DEBUG 조각을 PROBE로 옮겨 개발 환경도 기본은 출시 바이트로 돌게 하자는 안은
+스니펫 골든(`tools/check-snippets.js`)이 probe를 끈 결과를 잠근다. 위의 DEBUG 조각을 PROBE로 옮겨 개발 환경도 기본은 출시 바이트로 돌게 하자는 안은
 `seeing-what-the-addon-built-in-development.md`가 다룬다.
 
 ## 4. 런타임에 바뀌는가
@@ -221,7 +221,7 @@ SecureHandlerExecute(BindingDriver, DebindPrivate.RecordSnippet("DriverInit", Ba
 - **받은 본문 하나만 돌려준다.** `BakeSnippet` 주석에 적힌 사고와 같은 이유다. `SecureHandlerWrapScript(f, script, header, pre, post)`에
   이 꼴을 쓸 때 값이 하나 더 새어 나가면, 그 값이 다음 인자 자리로 들어간다.
 - **스캐너가 이 꼴을 잡는지 확인한다.** 한 겹 감싼 꼴(`SetAttribute("SetRoleUnits", BakeSnippet([==[...]==]))`)은 지금도 잡는다.
-  두 겹에 이름 문자열 인자까지 붙은 꼴은 확인하지 않았다. `check:snippet-golden`의 본문 개수가 줄지 않는지로 확인한다.
+  두 겹에 이름 문자열 인자까지 붙은 꼴은 확인하지 않았다. `tools/check-snippets.js`가 세는 본문 개수가 줄지 않는지로 확인한다.
 
 ### 6-5. `nil` 본문은 지우기다
 

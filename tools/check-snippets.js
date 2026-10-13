@@ -1,30 +1,42 @@
-// 보안 스니펫 본문의 구문 검사.
+// Every secure snippet body: does it compile, and did its baked bytes move?
+//   node tools/check-snippets.js
 //
-// 스니펫은 Lua 소스지만 **파일 안에서는 문자열**이다. luacheck은 문자열 안을 안 보므로
-// 안쪽 문법 오류가 하나도 안 걸린다. 그리고 그건 조용히 실패한다 - 제한 환경이 본문을
-// 컴파일하지 못하면 그 스니펫이 아예 안 걸리고, 증상은 "그 키만 안 먹는다"로 나타난다.
-// 게임을 켜야만 알 수 있는 종류라 여기서 미리 잡는다.
+// A snippet is Lua source, but **in the file it is a string**. luacheck does not look inside strings,
+// and a body the restricted environment cannot compile fails quietly: the snippet never attaches,
+// and the symptom is "that one key stopped working". It is the kind of fault only the game would
+// show, so it is caught here.
 //
-// 본문을 떼어내는 부분은 `lib/snippets.js`에, 굽는 부분은 `lib/bake.js`에 있다 - 구워진
-// 결과를 잠그는 `check-snippet-golden.js`와 같은 것을 봐야 한다.
+// Two verdicts, kept apart because they mean different things:
+//   wrong     a body does not compile under 5.1, uses syntax 5.1 lacks, holds a word the restricted
+//             environment refuses, has a comment at the end of a line, or cannot be baked. Always a
+//             bug.
+//   changed   the baked bytes differ from `tools/snippet-golden.txt` (`lib/snippet-golden.js` says
+//             what that guards). Not always a bug: a body changed on purpose moves it, and
+//             `npm run goldens` writes it again for the diff to be read.
+//
+// Taking bodies out of the source is `lib/snippets.js`'s, baking is `lib/bake.js`'s. Every body is
+// baked in one `lua5.1` process and compiled in one more.
+const fs = require("fs");
 const path = require("path");
 const { blankNonCode, forEachSnippet } = require("./lib/snippets");
-const { bakeLive } = require("./lib/bake");
-const { runLuaDriver } = require("./lib/lua51");
+const { bakeLiveAll } = require("./lib/bake");
+const { runLuaDriverRecords } = require("./lib/lua51");
+const { goldenPath, buildGolden, normalize, firstDifference } = require("./lib/snippet-golden");
 
 const root = path.join(__dirname, "..");
 const srcDir = path.join(root, "Debind");
 
-/** 형식 지정자별 대역. 자리만 맞으면 되므로 문법상 그 자리에 올 수 있는 것으로 채운다. */
+/** A stand-in per format specifier. Only the spot matters, so it is filled with something the syntax
+ *  allows there. */
 const FORMAT_FILL = { d: "0", i: "0", o: "0", x: "0", X: "0", q: '"S"', s: "_S" };
 
 /**
- * 실행 전 치환되는 자리들을 메운다.
- *   CONSTANTS.X  BakeSnippet이 값으로 바꿔 넣는다
- *   %d %q %s ..  format()으로 조립되는 본문
+ * Fills the spots substituted before the body runs:
+ *   CONSTANTS.X  `BakeSnippet` puts the value in
+ *   %d %q %s ..  bodies assembled through `format()`
  *
- * 지정자 뒤에 변환 문자가 바로 붙은 것만 본다. 나머지 연산자(`t.groups % (a + b)`)를
- * 건드리지 않기 위해서다.
+ * Only a specifier with its conversion character attached is touched, so the modulo the snippets use
+ * (`t.groups % (a + b)`) is left alone.
  */
 function fillPlaceholders(body) {
     return body
@@ -32,19 +44,19 @@ function fillPlaceholders(body) {
         .replace(/%(?:\d+\$)?([dioxXqs])/g, (_, conv) => FORMAT_FILL[conv]);
 }
 
-// **The parser above is the game's 5.1, so it already refuses every one of these.** What it says
-// is `unexpected symbol near '&'`, which names the character and stops there. These lines are for
-// the message: which version the syntax arrived in, and -- for the bit operators, the ones a hand
+// **The parser is the game's 5.1, so it already refuses every one of these.** What it says is
+// `unexpected symbol near '&'`, which names the character and stops there. These lines are for the
+// message: which version the syntax arrived in, and -- for the bit operators, the ones a hand
 // reaches for -- that the restricted environment has no `bit` library, which is why the code
 // around them fakes bits with modulo.
 const LUA51_FORBIDDEN = [
     [/(^|[^\w.:])goto[\s(]/, "goto (5.2+)"],
-    [/::\s*[A-Za-z_]\w*\s*::/, "라벨 :: :: (5.2+)"],
-    [/\/\//, "정수 나눗셈 // (5.3+)"],
-    [/<<|>>/, "비트 이동 << >> (5.3+)"],
-    [/&/, "비트 and & (5.3+). 제한 환경에는 bit 라이브러리가 없다 - 나머지 연산을 쓸 것"],
-    [/\|/, "비트 or | (5.3+). 위와 같다"],
-    [/~[^=]/, "비트 not/xor ~ (5.3+). ~= 는 5.1에도 있다"],
+    [/::\s*[A-Za-z_]\w*\s*::/, "a :: label :: (5.2+)"],
+    [/\/\//, "integer division // (5.3+)"],
+    [/<<|>>/, "bit shift << >> (5.3+)"],
+    [/&/, "bitwise and & (5.3+). The restricted environment has no bit library - use modulo"],
+    [/\|/, "bitwise or | (5.3+). As above"],
+    [/~[^=]/, "bitwise not/xor ~ (5.3+). ~= exists in 5.1 too"],
 ];
 
 // **What the restricted environment checks against the raw body.** `BuildRestrictedClosure`
@@ -62,9 +74,9 @@ const LUA51_FORBIDDEN = [
 // This actually happened (2026-08-12). Wrapping the unit condition checks in a function tripped
 // it, and after the function was gone **one word left in a comment** kept tripping it.
 const RESTRICTED_FORBIDDEN = [
-    [/function/, "`function`은 주석 안에서도 금지다. 제한 환경이 본문 원문을 부분일치로 본다 - "
-        + "부르는 자리마다 펴 넣고, 주석에서도 그 낱말을 피할 것"],
-    [/[{}]/, "중괄호는 주석 안에서도 금지다. 테이블은 `newtable()`로 만들 것"],
+    [/function/, "`function` is refused even in a comment: the restricted environment matches the raw "
+        + "body as a substring. Write it out at each call site, and keep the word out of comments too"],
+    [/[{}]/, "braces are refused even in a comment. Make a table with `newtable()`"],
 ];
 
 // `source` is whatever the stage handed over, and the raw stage is the one that makes
@@ -83,96 +95,118 @@ function lua51Violation(source) {
     return null;
 }
 
-// **줄 끝 주석은 어느 본문에서도 금지고, 이것 말고는 그걸 보는 검사가 없다.**
+// **A comment at the end of a line is refused in every body, and nothing else looks for it.**
 //
-// `StripSnippetComments`는 줄 전체가 주석인 줄만 비우므로 `local a = 1 -- note`는 그대로
-// 살아남고, 다음 조각이 그 줄에 이어 붙으면 주석 안으로 들어가 사라진다. 파싱은 여전히 되니
-// 위쪽 검사들은 아무 말도 안 한다.
+// `StripSnippetComments` empties only lines that are whole comments, so `local a = 1 -- note`
+// survives, and when the next piece is joined onto that line it lands inside the comment and
+// vanishes. It still parses, so the checks above say nothing.
 //
-// **골든도 못 본다.** 그쪽은 본문을 전부 구워서 잠그는데 실제로 구워지는 본문은 몇 개뿐이라,
-// 안 굽는 본문에 줄 끝 주석을 넣으면 골든에는 깎인 모습이 찍히고 게임은 주석을 받는다.
+// **The golden cannot see it either.** It bakes every body, but the game bakes only some of them, so
+// in one it does not, the golden shows the line stripped while the game gets the comment.
 //
-// 원문에서 본다. 구운 뒤에는 주석이 없으므로 볼 것이 없고, 규칙은 굽든 안 굽든 같다.
+// Read on the raw body: once baked there is no comment left to see, and the rule is the same baked
+// or not.
 function trailingComment(body) {
     const starts = [];
     const masked = blankNonCode(body, starts);
     for (const at of starts) {
         const lineStart = masked.lastIndexOf("\n", at - 1) + 1;
         if (masked.slice(lineStart, at).trim() !== "") {
-            return `${body.slice(0, at).split("\n").length}번째 줄`;
+            return body.slice(0, at).split("\n").length;
         }
     }
     return null;
 }
 
-const syntaxDriver = path.join(__dirname, "lib", "syntax.lua");
+const snippets = [];
+forEachSnippet(srcDir, (snippet) => snippets.push(snippet));
+const bakes = bakeLiveAll(snippets.map((s) => s.body));
 
-/** 구문만 본다. 실행하지 않는다. */
-function syntaxError(source, name) {
-    return runLuaDriver(syntaxDriver, name, source) || null;
-}
-
-// **원문과 구운 본문을 둘 다 본다.** 어느 한쪽만으로는 부족하다.
+// **Both the raw body and the baked one are compiled.** Neither alone is enough.
 //
-// 게임에 붙는 것은 구운 쪽이다. 배포 갈래에서 값이 `false`인 프로브는 호출이 통째로 지워지므로
-// (`Snippets.lua`의 `SNIPPET_PROBES_LIVE`), `local x = PROBE.Winner(i)`는 원문으로는 멀쩡히
-// 파싱되고 구우면 `local x = `가 된다. 원문만 보면 그걸 못 본다.
+// The baked one is what the game attaches. A probe whose value is `false` in the shipped branch
+// loses its whole call (`SNIPPET_PROBES_LIVE` in `Snippets.lua`), so `local x = PROBE.Winner(i)`
+// parses fine raw and bakes to `local x = `. Reading only the raw body misses that.
 //
-// 그렇다고 구운 쪽으로 **바꾸면** RESTRICTED_FORBIDDEN이 헐거워진다. 제한 환경은 본문 원문을
-// 부분일치로 보므로 주석 안의 `function` 한 낱말에도 걸리는데, 굽는 첫 단계가 바로 주석
-// 제거다 - 구운 본문에는 그 낱말이 없다.
+// Switching to the baked one alone, though, would loosen RESTRICTED_FORBIDDEN. The restricted
+// environment matches the raw body as a substring, so one `function` inside a comment is enough,
+// and stripping comments is the bake's first step: the baked body no longer holds the word.
 const STAGES = [
-    ["원문", (body) => body],
-    ["구운 뒤", bakeLive],
+    ["raw", (snippet) => ({ source: snippet.body })],
+    ["baked", (snippet, bake) => (bake.error !== undefined ? { error: bake.error } : { source: bake.baked })],
 ];
 
-let checked = 0;
-let failed = 0;
-
-forEachSnippet(srcDir, ({ file, line, call, label, body }) => {
-    checked++;
-    const name = `${file}:${line} ${call}`;
-    const where = `${name}${label ? ` (${label})` : ""}`;
-
-    const trailing = trailingComment(body);
-    if (trailing) {
-        console.log(`${where}\n    ${trailing}에 줄 끝 주석이 있다. 스니펫 본문에서는 금지다 - `
-            + `그 줄에 다음 조각이 이어 붙으면 주석 안으로 들어가 조용히 사라진다. `
-            + `줄 전체 주석으로 옮길 것`);
-        failed++;
+// Indexed by snippet, so the report keeps source order although compiling happens in one batch after.
+const wrong = [];
+const sources = [];
+const pending = [];
+snippets.forEach((snippet, i) => {
+    const where = `${snippet.file}:${snippet.line} ${snippet.call}${snippet.label ? ` (${snippet.label})` : ""}`;
+    const trailing = trailingComment(snippet.body);
+    if (trailing !== null) {
+        wrong[i] = `${where}\n    line ${trailing} has a comment at its end. Refused in a snippet body: a piece`
+            + ` joined onto that line lands inside the comment and vanishes. Put the comment on a line of its own`;
         return;
     }
-
+    const stages = [];
     for (const [stage, prepare] of STAGES) {
-        let source;
-        try {
-            source = fillPlaceholders(prepare(body));
-        } catch (e) {
-            // The bake's asserts (`StripSnippetComments`, `substitute`) land here. In the game
-            // one stops the addon from loading.
-            console.log(`${where}\n    굽지 못했다: ${e.message}`);
-            failed++;
-            return;
+        const prepared = prepare(snippet, bakes[i]);
+        if (prepared.error !== undefined) {
+            // The bake's asserts (`StripSnippetComments`, `substitute`) land here. In the game one
+            // stops the addon from loading.
+            stages.push({ stage, error: `could not be baked: ${prepared.error}` });
+            break;
         }
-
-        const err = syntaxError(source, name);
-        if (err) {
-            console.log(`${where}\n    [${stage}] ${err}`);
-            failed++;
-            return;
-        }
-
-        const violation = lua51Violation(source);
-        if (violation) {
-            console.log(`${where}\n    [${stage}] 5.1에 없는 문법: ${violation}`);
-            failed++;
-            return;
-        }
+        const source = fillPlaceholders(prepared.source);
+        stages.push({ stage, source, compiled: sources.length });
+        sources.push(source);
     }
+    pending.push({ i, where, stages });
 });
 
-console.log(failed === 0
-    ? `보안 스니펫 ${checked}개 전부 파싱된다.`
-    : `보안 스니펫 ${failed}개 실패.`);
+const compileErrors = runLuaDriverRecords(path.join(__dirname, "lib", "syntax.lua"), "--chunks", sources, sources.length);
+for (const { i, where, stages } of pending) {
+    for (const { stage, error, source, compiled } of stages) {
+        // In stage order, first fault only: a body that does not compile raw says nothing useful baked.
+        const violation = source !== undefined && lua51Violation(source);
+        const why = error
+            || (compileErrors[compiled] && `does not compile: line ${compileErrors[compiled].replace(/^b:/, "")}`)
+            || (violation && `refused: ${violation}`);
+        if (why) {
+            wrong[i] = `${where}\n    [${stage}] ${why}`;
+            break;
+        }
+    }
+}
+const wrongCount = wrong.filter(Boolean).length;
 
-if (failed > 0) process.exit(1);
+// **No golden is a failure, not a fresh start.** Writing one and passing would turn the check green
+// the moment the file dropped out of a commit, went in a `git clean` or moved, and every run after
+// would compare against bytes already wrong.
+let changed = null;
+if (bakes.some((b) => b.error !== undefined)) {
+    changed = "not compared: a body that cannot be baked has no golden section (see above)";
+} else if (!fs.existsSync(goldenPath)) {
+    changed = `there is no golden at ${path.relative(root, goldenPath)}. Run \`npm run goldens\` and commit it`;
+} else {
+    const built = normalize(buildGolden(snippets.map((s, i) => ({ ...s, baked: bakes[i].baked }))));
+    const golden = normalize(fs.readFileSync(goldenPath, "utf8"));
+    if (built !== golden) {
+        const d = firstDifference(golden, built);
+        changed = "the baked bodies differ from the golden";
+        if (d) {
+            changed += `\n    ${d.head || "(no section head)"}, line ${d.line} of the golden`
+                + `\n      golden: ${JSON.stringify(d.was)}\n      now:    ${JSON.stringify(d.now)}`;
+        }
+        changed += "\n    A body changed on purpose: run `npm run goldens` and read the diff."
+            + "\n    In a commit that only adds a PROBE, this moving **is the bug**: the live branch is changing bodies.";
+    }
+}
+
+for (const line of wrong.filter(Boolean)) console.log(`wrong: ${line}`);
+if (changed) console.log(`changed: ${changed}`);
+if (wrongCount > 0 || changed) {
+    console.log(`${wrongCount} of ${snippets.length} snippet bodies wrong${changed ? "; the golden moved or could not be compared" : ""}.`);
+    process.exit(1);
+}
+console.log(`All ${snippets.length} snippet bodies compile under 5.1 and bake to the golden.`);

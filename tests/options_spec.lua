@@ -77,7 +77,7 @@ return function(DebindPrivate)
     --- **The blacklist is read once at login, so a rebuild may not carry it anywhere.** It used to,
     --- and only in one direction: ticking a box could not take a wired frame back and so really did
     --- need the reload its tooltip promises, while unticking one reached `UpdateBlizzardFrames`
-    --- from here and registered on the spot. `check:reload-options` asks the same thing of the
+    --- from here and registered on the spot. `tools/check-reload-options.js` asks the same thing of the
     --- source; this asks it of what runs.
     test("a rebuild does not carry the frame blacklist anywhere", function()
         local reached = false;

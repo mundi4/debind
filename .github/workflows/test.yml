@@ -4,15 +4,23 @@ on:
   push:
     branches:
       - '**'
-    # Nothing under these can break a test, and the filter only skips when **every** changed
-    # file matches one, so a commit that touches code as well still runs.
+    # A commit of documents only is skipped; the run is skipped only when **every** changed file is
+    # one, so a commit that touches code as well still runs. **Two kinds of `.md` are taken back in**,
+    # since a check reads them: the in-game help pages under `docs/ingamehelp/`, which `static/help`
+    # holds the generated Lua against, and a `.md` at the repo root, which `static/pkgmeta` holds
+    # against `.pkgmeta` because a new one ships inside the addon. Later patterns win, so the last two
+    # lines take them back. This is `paths` with `!` rather than `paths-ignore`, which has no way to
+    # make an exception; `*` stops at `/`, so `*.md` is the root alone.
     #
     # Deliberately not repeated under `pull_request`: if a required status check is ever turned
     # on, a docs-only PR that skipped this would have nothing to report and could never merge.
-    paths-ignore:
-      - '**.md'
-      - 'devdocs/**'
-      - 'docs/**'
+    paths:
+      - '**'
+      - '!**.md'
+      - '!devdocs/**'
+      - '!docs/**'
+      - 'docs/ingamehelp/**'
+      - '*.md'
   pull_request:
   workflow_dispatch:
 
@@ -30,27 +38,19 @@ jobs:
       - name: Clone project
         uses: actions/checkout@v4
 
-      # 러너 이미지 저장소에서 받는다. leafo/gh-actions-lua를 쓰던 시절에는 매번
-      # lua.org에서 소스를 받아 빌드했는데, 그 호스트가 죽으면(2026-08-07: ETIMEDOUT)
-      # 코드와 무관하게 7분을 기다렸다가 빨개졌다. 필요한 건 게임과 같은 5.1이지
-      # 특정 패치 버전이 아니므로, 배포판이 이미 갖고 있는 걸 쓰는 편이 낫다.
+      # From the runner image's own repositories. While leafo/gh-actions-lua was used, every run
+      # downloaded the source from lua.org and built it, and when that host went down (2026-08-07:
+      # ETIMEDOUT) the job waited seven minutes and went red for nothing in the code. What is needed
+      # is the game's 5.1, not one patch release of it, so the distribution's copy is the better one.
       - name: Set up Lua
         run: sudo apt-get update && sudo apt-get install -y lua5.1
 
-      - name: Luacheck
-        uses: BigWigsMods/actions/luacheck@master
-        with:
-          args: -q
+      # Every check but `templates`, which needs the network and belongs to a release
+      # (`build.yml`). luacheck comes from `tools/luacheck.js` and so is the version pinned there,
+      # the same one every machine runs. Without `wow-reference` the XML attribute rule reports SKIP.
+      - name: Checks
+        run: node tools/check.js --all
 
-      # `--all`: the slow specs are left out of a local run, and this is where they always run.
-      - name: Solver tests
-        run: lua5.1 tests/run.lua --all && lua5.1 tests/run.lua --all --shipped
-
-      # 템플릿 존재 검사(tools/check-templates.js)는 여기서 안 돈다. 로컬 `npm run check`
-      # 전용이다 - 판정에 github.com을 쳐야 해서, 네트워크가 흔들리면 코드와 무관하게
-      # 빌드가 빨개진다. 우리 커밋이 깨뜨릴 수 있는 검사가 아니라 **블리자드가 패치를
-      # 내면 깨지는 검사**라서, 매 커밋에서 도는 것 자체가 자리를 잘못 잡은 것이었다.
-
-      # 게임과 같은 Lua 5.1. 조용히 비싸지는 걸 잡으려고 로그에 남긴다.
+      # The game's own 5.1. Kept in the log to catch it quietly getting more expensive.
       - name: Solver benchmark
         run: lua5.1 tests/run.lua --bench

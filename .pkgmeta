@@ -1,21 +1,21 @@
-# 게임이 보는 폴더 이름이 **아니다.** 이건 `.release/<이름>` 스테이징 디렉터리 이름이고,
-# 아래 move-folders 키의 첫 칸이 이 이름이다(packager가 키에서 떼어낸다). 게임이 보는
-# 폴더 이름은 move-folders의 **값**이다.
+# **Not the folder name the game sees.** This names the `.release/<name>` staging directory, and it
+# is the first segment of every move-folders key below (the packager strips it from them). The folder
+# name the game sees is a move-folders **value**.
 #
-# 여기서는 그 둘이 일부러 겹쳐 있다. 스테이징 디렉터리와 이동 목적지가 같은
-# `.release/Debind`라서, 저장소 루트의 README.md와 packager가 만드는 CHANGELOG.md가
-# 애드온 폴더 안에 그대로 남는다. 이름을 바꾸면 둘이 갈라지고, 남은 저장소 루트가
-# 통째로 세 번째 최상위 폴더가 되어 zip에 들어간다 - packager가 package-as를 무조건
-# zip_root_dirs에 넣기 때문이다. README는 애드온 밖으로 나가고.
+# Here the two overlap on purpose. The staging directory and the move target are the same
+# `.release/Debind`, so the repo root's README.md and the CHANGELOG.md the packager writes stay inside
+# the addon folder. Rename this and the two split: what is left of the repo root becomes a third
+# top-level folder in the zip, since the packager always puts package-as into zip_root_dirs, and the
+# README moves out of the addon.
 package-as: Debind
 
 enable-nolib-creation: no
 
-# 안 적으면 packager가 태그 사이 커밋 제목을 긁어 릴리즈 노트를 만든다.
+# Without this the packager makes release notes out of the commit subjects between tags.
 #
-# `manual-changelog: CHANGELOG.md` 한 줄짜리 형식을 쓰면 안 된다. 그 형식에는
-# markup-type을 적을 자리가 없고, packager의 기본값이 "text"라서(release.sh:913)
-# 커스포지에 마크다운이 날것 그대로 올라간다. 자동 생성 쪽만 markdown으로 박혀 있다.
+# Not the one-line `manual-changelog: CHANGELOG.md` form. That form has no place for markup-type, and
+# the packager's default is "text" (release.sh:913), so CurseForge would show the markdown raw. Only
+# the generated notes are fixed to markdown.
 manual-changelog:
   filename: CHANGELOG.md
   markup-type: markdown
@@ -24,7 +24,7 @@ externals:
 
 # Anything at the repo root that is not listed here ships inside the addon folder (see the
 # package-as note above). A development file or folder added at the root belongs on this list in
-# the same change.
+# the same change, and `tools/check-pkgmeta.js` fails until it is.
 #
 # **Dotted names need not be listed.** The packager's copy prunes `-name ".*"` outright
 # (`copy_directory_tree` in release.sh), so `.github` and `.claude` are never copy candidates in
@@ -52,11 +52,11 @@ plain-copy:
   - DebindStorage/Libs
 
 move-folders:
-  # 값이 곧 게임이 보는 폴더 이름이고, **SavedVariables 파일 이름이 여기서 나온다.**
+  # The value is the folder name the game sees, and **the SavedVariables file name comes from it.**
   #
-  # 한때 여기 *"애드온이 Debind로 개명해도 이 값은 Debounce로 둔다 - 바꾸면 기존 사용자의
-  # 설정이 통째로 고아가 된다"* 고 적혀 있었다(커밋 162ce57). **그건 옛 데이터를 읽을 수단이
-  # 없었을 때의 결정이다.** 지금은 아래 `Debounce` 더미가 그 수단이라 개명해도 고아가 안 된다.
+  # This once said *"keep this value Debounce even after the rename to Debind - changing it orphans
+  # every existing user's settings"* (commit 162ce57). **That was decided while nothing could read the
+  # old data.** The `Debounce` dummy below does now, so the rename orphans nothing.
   Debind/Debind: Debind
   Debind/DebindCliqueFake: DebindCliqueFake
 
@@ -69,7 +69,7 @@ move-folders:
   # window closed the moment it shipped, which is the whole story of the `Debounce` line below.
   Debind/DebindStorage: DebindStorage
 
-  # 코드 없는 더미. 개명 전 SavedVariables(`Debounce.lua`)를 읽는 유일한 경로다.
-  # **빼면 안 된다** - 이게 없으면 기존 사용자 전원의 설정이 그 자리에서 고아가 된다.
-  # 자세한 건 `Debind/Legacy.lua`.
+  # A dummy without code, and the only path that reads the pre-rename SavedVariables
+  # (`Debounce.lua`). **Never take it out**: without it every existing user's settings are orphaned
+  # on the spot. `Debind/Legacy.lua` has the rest.
   Debind/Debounce: Debounce

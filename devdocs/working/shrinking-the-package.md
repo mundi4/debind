@@ -33,11 +33,11 @@
 
 로캘 원본은 배포 폴더 밖에 두고, 주석을 뺀 Lua를 `Debind/Locales/`에 만들어 낸다.
 
-- **이미 도는 도구가 한다.** `check:locales`가 로캘을 고칠 때마다 파일을 줄 단위로 읽고 있으니, 같은
+- **이미 도는 도구가 한다.** `tools/check-locales.js`가 로캘을 고칠 때마다 파일을 줄 단위로 읽고 있으니, 같은
   도구가 결과물을 써내면 된다(소유자).
 - **도움말과 같은 방식이다.** `docs/ingamehelp/`에서 `npm run help`가 Lua를 만들고, 결과물을 커밋하고,
-  `check:help`가 원본과 어긋나면 실패한다(`build-help.js`). packager와 CI는 손대지 않는다.
-- **원본은 지금의 Lua 파일 그대로다.** 폴더만 배포 밖으로 옮긴다. luacheck, `check:locales`, 에디터가
+  `tools/build-help.js --check`가 원본과 어긋나면 실패한다. packager와 CI는 손대지 않는다.
+- **원본은 지금의 Lua 파일 그대로다.** 폴더만 배포 밖으로 옮긴다. luacheck, `tools/check-locales.js`, 에디터가
   원본에서 그대로 돈다. JSON이나 YAML로 가면 `|n` 같은 게임 이스케이프, `NOT_BOUND` 같은 전역 값,
   파일 머리의 `GetLocale()` 조건을 모두 따로 표현해야 한다.
 - **벗기는 것은 `Snippets.lua`의 `StripSnippetComments`를 그대로 쓴다.** 스니펫을 구울 때 쓰는 함수다.
@@ -64,7 +64,7 @@
 1. **지난 이야기.** 무엇이 있었고 왜 없어졌는지("It was two tabs", "A pin stood beside the delete
    button"). CLAUDE.md는 주석이 일기가 아니고 그런 것은 `0-DIARY.md`로 간다고 한다.
 2. **검사가 이미 지키는 것.** 앵커 선언 순서 설명이 `StorageUI.xml` 한 파일에서 대여섯 번 되풀이된다.
-   그것을 잡는 `check:xml-anchors`가 있다.
+   그것을 잡는 `tools/check-xml.js`의 anchors 규칙이 있다.
 3. **자리와 간격.** 위젯 위치와 간격의 근거. 위젯 자리는 취향이라 주석을 달지 않는다.
 4. **코드가 이미 말하는 것.** 이름과 본문이 말하는 것을 문단으로 다시 푼 것.
 

@@ -32,7 +32,7 @@
 -- A raise leaves the attribute unset, which reads back as "nil" just like a nil answer. The raise lands in the error frame, which is why this is part of
 -- the once-per-build record: one error per build rather than one per login.
 --
--- **Blizzard templates are not in here.** `npm run check:templates` answers that one without the
+-- **Blizzard templates are not in here.** `npm run check -- templates` answers that one without the
 -- game: `WOW_UI_BRANCH=forever` judged all 58 of our inherited templates against this client's
 -- branch on 2026-09-22 and found every one of them.
 

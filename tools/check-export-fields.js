@@ -1,5 +1,5 @@
 // Does an account backup leave any option behind?
-//   npm run check:export-fields
+//   node tools/check-export-fields.js
 //
 // The options an account backup carries (`OPTION_FIELDS` in `DebindStorage/Export.lua`) against
 // every option the settings tab's Defaults resets. The addon keeps no list of its options anywhere
@@ -25,12 +25,12 @@ function readFieldTable(file, tableName) {
     const source = fs.readFileSync(path.join(repoRoot, file), "utf8");
     const start = source.indexOf(`${tableName}`);
     if (start < 0) {
-        throw new Error(`${file}에 ${tableName}이 없다`);
+        throw new Error(`${file} has no ${tableName}`);
     }
 
     const open = source.indexOf("{", start);
     if (open < 0) {
-        throw new Error(`${file}의 ${tableName} 뒤에 여는 중괄호가 없다`);
+        throw new Error(`${file}: no opening brace after ${tableName}`);
     }
 
     let depth = 0;
@@ -46,7 +46,7 @@ function readFieldTable(file, tableName) {
         }
     }
     if (end < 0) {
-        throw new Error(`${file}의 ${tableName}이 안 닫힌다`);
+        throw new Error(`${file}: ${tableName} is never closed`);
     }
 
     const body = source.slice(open + 1, end);
@@ -61,7 +61,7 @@ function readFieldTable(file, tableName) {
     }
 
     if (fields.size === 0) {
-        throw new Error(`${file}의 ${tableName}에서 필드를 하나도 못 읽었다`);
+        throw new Error(`${file}: read no field out of ${tableName}`);
     }
     return fields;
 }
@@ -71,7 +71,7 @@ function readResetOptions() {
     const source = fs.readFileSync(path.join(repoRoot, file), "utf8");
     const start = source.indexOf("local function ResetToDefaults");
     if (start < 0) {
-        throw new Error(`${file}에 ResetToDefaults가 없다`);
+        throw new Error(`${file} has no ResetToDefaults`);
     }
     const end = source.indexOf(NL + "end", start);
     const names = new Set();
@@ -79,7 +79,7 @@ function readResetOptions() {
         names.add(m[1]);
     }
     if (names.size === 0) {
-        throw new Error(`${file}의 ResetToDefaults에서 옵션을 하나도 못 읽었다`);
+        throw new Error(`${file}: read no option out of ResetToDefaults`);
     }
     return names;
 }
@@ -92,16 +92,16 @@ const problems = [];
 for (const field of resetOptions) {
     if (optionFields.has(field)) continue;
     problems.push(
-        `설정 탭의 기본값이 되돌리는 옵션인데 계정 백업에 안 실린다: ${field}` + NL +
-        `    Export.lua의 OPTION_FIELDS에 타입과 함께 넣을 것.`
+        `The settings tab's Defaults resets this option, and an account backup does not carry it: ${field}` + NL +
+        `    Add it to OPTION_FIELDS in Export.lua, with its type.`
     );
 }
 
 for (const field of optionFields) {
     if (resetOptions.has(field)) continue;
     problems.push(
-        `계정 백업은 싣는데 설정 탭의 기본값이 안 되돌린다: ${field}` + NL +
-        `    옵션이 사라졌으면 OPTION_FIELDS에서 지우고, 아니면 ResetToDefaults가 빠뜨린 것이다.`
+        `An account backup carries this option, and the settings tab's Defaults does not reset it: ${field}` + NL +
+        `    If the option is gone, take it out of OPTION_FIELDS; otherwise ResetToDefaults missed it.`
     );
 }
 
@@ -109,8 +109,8 @@ if (problems.length > 0) {
     for (const problem of problems) {
         process.stderr.write(`  ${problem}\n`);
     }
-    process.stderr.write(`\n계정 백업의 옵션 명단이 어긋난다 (${problems.length}건).\n`);
+    process.stderr.write(`\nThe account backup's option list is out of step (${problems.length}).\n`);
     process.exit(1);
 }
 
-process.stdout.write(`옵션 ${optionFields.size}개가 설정 탭의 기본값과 맞는다.\n`);
+process.stdout.write(`All ${optionFields.size} options match the settings tab's Defaults.\n`);

@@ -109,7 +109,7 @@
 					**Declared before the name, because the name hangs off it.** A `relativeKey`
 					naming a sibling that does not exist yet is dropped without a word, and a
 					FontString left with one horizontal point has no width and draws nothing
-					(`tools/check-xml-anchors.js`).
+					(`tools/check-xml.js`).
 				-->
 				<FontString parentKey="Key" inherits="GameFontDisable" maxLines="1" justifyH="RIGHT">
 					<Size x="120" y="0"/>

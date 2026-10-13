@@ -39,7 +39,7 @@ let checked = 0;
 for (const rel of FILES) {
     const full = path.join(root, rel);
     if (!fs.existsSync(full)) {
-        process.stderr.write(`${rel}이 없다. 목록이 낡았다.\n`);
+        process.stderr.write(`${rel} does not exist; FILES is out of date.\n`);
         process.exit(1);
     }
     const source = fs.readFileSync(full, "utf8");
@@ -61,11 +61,11 @@ for (const rel of FILES) {
 }
 
 if (offenders.length > 0) {
-    process.stderr.write("ctx 없이 세운 메뉴 data 표가 있다. 그 행은 열리는 순간 터진다.\n");
+    process.stderr.write("Menu data tables without a ctx. Each of those rows raises the moment it is drawn.\n");
     for (const line of offenders) {
         process.stderr.write(`  ${line}\n`);
     }
     process.exit(1);
 }
 
-process.stdout.write(`메뉴 data 표 ${checked}개가 전부 ctx를 든다.\n`);
+process.stdout.write(`All ${checked} menu data tables carry a ctx.\n`);

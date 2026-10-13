@@ -1,5 +1,5 @@
 // Is `DB_VERSION` in step with the migration ladder?
-//   npm run check:dbver
+//   node tools/check-dbver.js
 //
 // A ladder in `Migration.lua` opens its steps with `dbver <= N`, and `MigrateDB` stops when the
 // stored version is already `Constants.DB_VERSION`. So the highest step and the constant have to
@@ -30,7 +30,7 @@ const read = (f) => fs.readFileSync(path.join(repoRoot, f), "utf8");
 const constants = read("Debind/Constants.lua");
 const declared = constants.match(/Constants\.DB_VERSION\s*=\s*(\d+)/);
 if (!declared) {
-    process.stderr.write("Constants.lua에서 DB_VERSION을 못 읽었다.\n");
+    process.stderr.write("Could not read DB_VERSION out of Constants.lua.\n");
     process.exit(1);
 }
 const dbVersion = Number(declared[1]);
@@ -47,7 +47,7 @@ const steps = [];
     // this version. The two numbers have to be the same one, which the backreference asks. A header
     // that does not match is counted below and reported, rather than dropping out of the count.
     const token = /^[ \t]*(?:local[ \t]+)?function[ \t]+([\w.:]+)|if[ \t]*\([ \t]*dbver[ \t]*<=[ \t]*(\d+)[ \t]+and[ \t]+\2[ \t]*<[ \t]*to[ \t]*\)[ \t]*then/gm;
-    let where = "(파일 머리)";
+    let where = "(top of file)";
     let m;
     while ((m = token.exec(migration)) !== null) {
         if (m[1] !== undefined) {
@@ -63,7 +63,7 @@ const steps = [];
     }
 }
 if (steps.length === 0) {
-    process.stderr.write("Migration.lua에서 마이그레이션 단계를 하나도 못 읽었다.\n");
+    process.stderr.write("Read no migration step out of Migration.lua.\n");
     process.exit(1);
 }
 
@@ -72,16 +72,16 @@ const problems = [];
 const headers = (migration.match(/if[ \t]*\([ \t]*dbver[ \t]*<=/g) || []).length;
 if (headers !== steps.length) {
     problems.push(
-        `\`if (dbver <=\`로 여는 줄이 ${headers}개인데 단계로 읽힌 것은 ${steps.length}개다.` +
-        ` 단계는 \`if (dbver <= N and N < to) then\` 꼴이어야 하고 두 N이 같아야 한다.`
+        `${headers} lines open with \`if (dbver <=\`, and ${steps.length} of them read as steps.` +
+        ` A step has to read \`if (dbver <= N and N < to) then\`, with the same N twice.`
     );
 }
 
 const highest = Math.max(...steps);
 if (highest + 1 !== dbVersion) {
     problems.push(
-        `DB_VERSION이 ${dbVersion}인데 제일 높은 단계는 \`dbver <= ${highest}\`다.` +
-        ` 마지막 단계가 올려놓는 판은 ${highest + 1}이므로 DB_VERSION도 그 값이어야 한다.`
+        `DB_VERSION is ${dbVersion}, and the highest step is \`dbver <= ${highest}\`.` +
+        ` The last step raises data to ${highest + 1}, so that is what DB_VERSION has to be.`
     );
 }
 
@@ -92,8 +92,8 @@ for (const [where, ladder] of ladders) {
     for (let i = 1; i < ladder.length; i++) {
         if (ladder[i] <= ladder[i - 1]) {
             problems.push(
-                `${where}의 단계가 오름차순이 아니다: \`dbver <= ${ladder[i - 1]}\` 다음에` +
-                ` \`dbver <= ${ladder[i]}\`. 각 단계는 앞 단계가 낸 모양 위에서 돈다.`
+                `${where}: steps out of order, \`dbver <= ${ladder[i]}\` after` +
+                ` \`dbver <= ${ladder[i - 1]}\`. Each step stands on the shape the one before it produced.`
             );
         }
     }
@@ -107,6 +107,6 @@ if (problems.length > 0) {
 }
 
 process.stdout.write(
-    `DB_VERSION ${dbVersion}이 사다리 ${ladders.size}벌의 단계 ${steps.length}개와 맞는다 ` +
-    `(제일 높은 것은 dbver <= ${highest}).\n`
+    `DB_VERSION ${dbVersion} matches ${steps.length} steps across ${ladders.size} ladders ` +
+    `(the highest is dbver <= ${highest}).\n`
 );

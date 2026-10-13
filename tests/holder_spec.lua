@@ -142,7 +142,7 @@ return function(DebindPrivate)
 
     -- **The other three ways a deregistration arrives from outside**, all of them under our own
     -- name rather than behind a holder. The two remaining paths are the header door's
-    -- `clickcast_unregister`, whose body is empty and locked by `check:snippet-golden`, and
+    -- `clickcast_unregister`, whose body is empty and locked by the snippet golden, and
     -- Clique's `export_unregister`, which `frames_spec` covers.
     test("a deregistration from outside leaves the row standing, whichever door it comes through", function()
         _G.ClickCastFrames = {};

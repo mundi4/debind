@@ -315,7 +315,9 @@
 
 	<!--
 		**Every row in every list stands on this**, so a change to how a row looks is made once.
-		Each list's row used to declare its own copy, and the copies had drifted apart.
+		Each list's row used to declare its own copy, and the copies had drifted apart. A new list's
+		row inherits this rather than drawing its own background, hover light or picked mark; a row
+		written without it is how the copies come back.
 
 		**The background is what tells one row from the next.** The auction house's row stripes were
 		tried first and all but vanished on the dark inset; that art assumes a lighter ground. This
@@ -1319,7 +1321,7 @@
 
 						**XML order is anchor order.** The dropdown takes its seat in the inset and the search
 						box hangs off it, so the dropdown is declared first, as in the spell picker. An anchor
-						pointing forward is caught by `check:xml-anchors`.
+						pointing forward is caught by `tools/check-xml.js`.
 
 						**The two stand together.** Split to the column's two ends the middle goes empty, and
 						that gap reads them as unrelated controls; they are one pair doing one job. The 6

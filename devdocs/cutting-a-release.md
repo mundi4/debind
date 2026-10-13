@@ -6,10 +6,16 @@ Pushing a tag is the deploy. There is no other button.
 # on main, with the work already merged
 #   1. add the new version's section to CHANGELOG.md
 git commit -am "Write the 3.1.7 note"
+npm run check -- --release      # every check, templates included; green before the tag
 git tag v3.1.7
 git push origin main
 git push origin v3.1.7          # this push is the deploy
 ```
+
+**`--release` runs before the tag, not only after it.** `build.yml` runs it again and stops a red
+tag from packaging, but by then the tag is public and the version has to be cut again. `templates`
+runs in no other local run and in no CI push run, so this line is the one place a template Blizzard
+removed is caught while the version is still free.
 
 **The tag is pushed by name, on its own line.** It used to say `git push origin main
 --follow-tags`, which pushes **annotated** tags and nothing else. Every tag this project has ever
@@ -87,9 +93,12 @@ git switch main && git merge hotfix-3.1.7
 it unmerged is what turns `main` and the releases into histories that can no longer be reconciled.
 
 Two things do not work on a worktree checked out at an old tag: the in-game kit needs the matching
-`Debind` internals, so in-game verification is unavailable there (use `npm run check` plus a manual
-smoke test), and SavedVariables written by newer local code will not downgrade — move them aside
-first.
+`Debind` internals, so in-game verification is unavailable there (use the checks plus a manual smoke
+test), and SavedVariables written by newer local code will not downgrade — move them aside first.
+
+**Which checks command a tag has depends on the tag.** One that has `tools/check.js` runs
+`npm run check -- --release`. One older than that has the plain `npm run check`, a chain of every
+check; given `-- --release` it would hand that argument to the chain's last script.
 
 ## What ends up in the zip
 

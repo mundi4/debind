@@ -19,6 +19,7 @@
 const { execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
+const { addonNames } = require("./lib/addons");
 
 const WOW_ROOT = process.env.WOW_ROOT || "C:\\Games\\World of Warcraft";
 
@@ -152,17 +153,6 @@ function resolveWorktree(spec, trees) {
         `\nTo make one:  EnterWorktree in a Claude session, or  claude --worktree <name>` +
             `\n              (either lands in .claude\\worktrees\\<name>)\n`);
     process.exit(1);
-}
-
-// An addon is a top-level folder holding a `.toc` named after it. Read rather than hardcoded, since
-// the set of folders changes.
-function addonNames(root) {
-    return fs
-        .readdirSync(root, { withFileTypes: true })
-        .filter((e) => e.isDirectory() && !e.name.startsWith("."))
-        .map((e) => e.name)
-        .filter((n) => fs.existsSync(path.join(root, n, `${n}.toc`)))
-        .sort();
 }
 
 // Links under AddOns that point into any worktree -- ours. Anything else in there belongs to

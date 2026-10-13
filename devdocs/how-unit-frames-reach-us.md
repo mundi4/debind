@@ -72,7 +72,7 @@ which frames get picked up is decided as each one is built, so the values are re
 promise true in both directions: ticking a box cannot take a wired frame back, and until this went
 in, unticking one reached `UpdateBlizzardFrames` through `ApplyOptions` and registered on the spot
 under the same tooltip. `RELOAD_REQUIRED_OPTIONS` in `Profile.lua` names the options read this way,
-the login snapshot and `IsReloadRequired` are both built from that list, and `check:reload-options`
+the login snapshot and `IsReloadRequired` are both built from that list, and `tools/check-reload-options.js`
 goes red if a name on it also appears in a branch of `ApplyOptions`.
 
 **The pack box is asked in `RegisterFrame` and nowhere else**, so it covers every door at once, the
