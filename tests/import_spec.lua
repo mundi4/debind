@@ -898,9 +898,21 @@ return function(DebindPrivate, DebindStorage, ctx)
         check(skipped == 0, "안 고른 것을 못 놓은 것으로 세었다: " .. skipped);
     end);
 
-    -- **갈 데 없는 것을 세는 자리는 액션 틱에 안 걸린다.** 주소를 못 찾은 레이어는 액션을 도는
-    -- 데까지 오지 않고 통째로 세어진다. 줄 필터에서는 그 순서가 실제로 뒤집힐 수 있어 검사가
-    -- 하나 서 있는데(위), 여기서는 뒤집을 자리 자체가 없다.
+    -- **What has nowhere to go is counted only where it was ticked.** The preview draws those cells
+    -- and their rows tick like any other (`PreviewLayerOf`), so an unticked one is an answer the
+    -- reader gave, and the add's message leaves those out (`CommitSelected`: "Actions the reader
+    -- unticked are not in here").
+    test("갈 데 없는 칸도 체크된 것만 센다", function()
+        ResetProfile();
+        local ticked = { type = Constants.SPELL, value = 1 };
+        local payload = General({ { type = Constants.SPELL, value = 3 } });
+        payload.layers["1"] = { MAGE = { [2] = { ticked, { type = Constants.SPELL, value = 2 } } } };
+        payload.layers.account.NOSUCHCLASS = { [0] = { { type = Constants.SPELL, value = 4 } } };
+        payload.layers["2"] = { [CLASS] = { [5] = { { type = Constants.SPELL, value = 5 } } } };
+        local _, skipped = DebindStorage.PlanArrival(payload, { selection = { [ticked] = true } });
+        check(skipped == 1, "센 수 " .. skipped);
+    end);
+
     ---------------------------------------------------------------------------
     -- SETSTATE: v1's subtable, and the shape it lands in
     --

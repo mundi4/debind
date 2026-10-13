@@ -26,19 +26,22 @@ DebindPrivate.SpecSpells = SpecSpells;
 
 local NONE = {};
 
-local function CurrentEntry()
-    local index = C_SpecializationInfo.GetSpecialization();
-    local spec = index and (C_SpecializationInfo.GetSpecializationInfo(index));
+--- The data of `specID`, or of the specialization being played where nil.
+local function CurrentEntry(specID)
+    if (specID == nil) then
+        local index = C_SpecializationInfo.GetSpecialization();
+        specID = index and (C_SpecializationInfo.GetSpecializationInfo(index));
+    end
     local data = DebindPrivate.SpecSpellData;
-    return spec and data and data[spec] or NONE;
+    return specID and data and data[specID] or NONE;
 end
 
---- Everything the current specialization resolves to. **A fresh read every call**: a rebuild is
---- the only caller that matters and it runs after every specialization change, so a cache would
---- only be one more thing to invalidate.
-function SpecSpells.Resolve(out)
+--- Everything the current specialization resolves to, or `specID`'s. **A fresh read every call**: a
+--- rebuild is the only caller that matters and it runs after every specialization change, so a
+--- cache would only be one more thing to invalidate.
+function SpecSpells.Resolve(out, specID)
     out = out or {};
-    local entry = CurrentEntry();
+    local entry = CurrentEntry(specID);
     out.dispel = entry.dispel;
     out.dispel2 = entry.dispel2;
     out.raidbuff = entry.raidbuff;
@@ -60,8 +63,8 @@ SpecSpells.KIND_BY_TYPE = {
 ---
 --- **`out` is how a rebuild asks without allocating**: `SpellForType` runs for every binding it
 --- fills, as `Resolve` does with `_resolved`.
-function SpecSpells.ResurrectSpells(out)
-    local entry = CurrentEntry();
+function SpecSpells.ResurrectSpells(out, specID)
+    local entry = CurrentEntry(specID);
     out = out or {};
     out.single = entry.rezSingle;
     out.mass = entry.rezMass;
@@ -119,18 +122,21 @@ end
 ---
 --- **Ids, not names, and two ids can be one spell's**: the warlock's two entries both name Singe
 --- Magic, so a caller that shows names drops the repeat.
+---
+--- `specID` asks about another specialization, any class's (the data is keyed by id alone), for a
+--- tooltip drawing an action stored somewhere else (`showing-live-bindings-in-storage.md` 4-3).
 local REZ_FIELDS = { "single", "mass", "battle" };
-function SpecSpells.SpellsForType(type)
+function SpecSpells.SpellsForType(type, specID)
     local spells = {};
     if (type == Constants.RESURRECT) then
-        local rez = SpecSpells.ResurrectSpells(_rezSpells);
+        local rez = SpecSpells.ResurrectSpells(_rezSpells, specID);
         for _, field in ipairs(REZ_FIELDS) do
             spells[#spells + 1] = rez[field];
         end
         return spells;
     end
     local kind = SpecSpells.KIND_BY_TYPE[type];
-    local entries = kind and SpecSpells.Resolve()[kind];
+    local entries = kind and SpecSpells.Resolve(nil, specID)[kind];
     for _, entry in ipairs(entries or NONE) do
         spells[#spells + 1] = SpellOfEntry(entry);
     end

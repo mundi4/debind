@@ -706,7 +706,12 @@ function M.install()
     _G.C_SpecializationInfo = {
         --- **The named ones only.** The initial specialization sits past this count, which is what
         --- `IsInitialSpec` means by an index greater than the number of specializations.
+        --- **`classID` is not nilable** (`SpecializationInfoDocumentation.lua`), and the client
+        --- rejects a nil one with an error, as here.
         GetNumSpecializationsForClassID = function(classID)
+            if (type(classID) ~= "number") then
+                error("GetNumSpecializationsForClassID: bad argument #1, number expected", 2);
+            end
             local specs = SPECS_BY_CLASS[classID];
             return specs and #specs.named or 0;
         end,

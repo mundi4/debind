@@ -196,8 +196,9 @@ local OPTION_FIELDS      = {
 };
 DebindStorage.OPTION_FIELDS = OPTION_FIELDS;
 
---- The owner key of the account's cells, beside one per character.
-local ACCOUNT_OWNER      = "account";
+--- The owner key of the account's cells, beside one per character: the profile's, since a payload
+--- cell is addressed the way the profile stores it.
+local ACCOUNT_OWNER      = DebindPrivate.ACCOUNT_OWNER;
 DebindStorage.ACCOUNT_OWNER = ACCOUNT_OWNER;
 
 
@@ -581,8 +582,9 @@ end
 --- table behind for the far side to walk.
 ---
 --- **The copy is sanitized, never the stored action** (`sanitizing-actions-with-one-function.md`
---- §2-2). Another character's cells are as they were stored until that character logs in, and the
---- switch walk below reads what is copied.
+--- §2-2). Another character's cells are as they were stored until that character logs in or the
+--- Storage tab first draws the live row (`SanitizeUnloadedLayers`), and the switch walk below reads
+--- what is copied.
 local function TakeAction(payload, exported, action, owner, class, spec)
     local copy = CopyFields(action, ACTION_FIELDS);
     if (not DebindPrivate.SanitizeAction(copy)) then
@@ -663,37 +665,121 @@ function DebindStorage.BuildExportPayload(selection)
     return payload;
 end
 
+--- `BuildSwitchCells`'s rows for one switch, out of every cell the account holds: the definition
+--- and every override row.
+local function AccountSwitchRows(name)
+    local rows = {};
+    local mode, resetValue, expr = DebindPrivate.GetSwitchAnswerAt(name, nil);
+    if (mode ~= nil) then
+        rows[1] = AnswerRow(ACCOUNT_OWNER, "GENERAL", 0, mode, resetValue, expr);
+    end
+    DebindPrivate.ForEachSwitchOverride(function(row, rowName, owner, class, spec)
+        if (rowName == name) then
+            rows[#rows + 1] = AnswerRow(owner, class, spec, row.mode, row.resetValue, row.expr);
+        end
+    end);
+    return rows;
+end
+
+--- Every stored action of the account that is its owner's to send (`IsExportable`), handed to
+--- `fn(action, owner, class, spec)`. **The one walk `BuildAccountPayload` and `BuildLiveView` share**,
+--- so the snapshot and the live row cannot come to hold different actions.
+---
+--- What is no table is passed over, a cell or an action: only a hand makes one, and no load has taken
+--- it out of another character's list.
+local function ForEachAccountAction(fn)
+    DebindPrivate.ForEachAccountLayer(function(list, owner, class, spec)
+        if (luatype(list) ~= "table") then
+            return;
+        end
+        for i = 1, #list do
+            local action = list[i];
+            if (luatype(action) == "table" and DebindStorage.IsExportable(action)) then
+                fn(action, owner, class, spec);
+            end
+        end
+    end);
+end
+
 --- `BuildExportPayload` for every cell the account holds rather than the layers this character
 --- reaches: other classes' account cells and every character's own.
-function DebindStorage.BuildAccountPayload()
+---
+--- `selection` is as there. The live row passes its ticks (`BuildLiveView`), which are the stored
+--- action tables themselves.
+function DebindStorage.BuildAccountPayload(selection)
     local payload, exported = NewPayload(), {};
 
-    DebindPrivate.ForEachAccountLayer(function(list, owner, class, spec)
-        for i = 1, #list do
-            -- What is no table is no action, and no load has taken it out of another character's list.
-            if (luatype(list[i]) == "table" and DebindStorage.IsExportable(list[i])) then
-                TakeAction(payload, exported, list[i], owner, class, spec);
-            end
+    ForEachAccountAction(function(action, owner, class, spec)
+        if (selection == nil or selection[action]) then
+            TakeAction(payload, exported, action, owner, class, spec);
         end
     end);
 
-    payload.switches = BuildSwitchCells(exported, function(name)
-        local rows = {};
-        local mode, resetValue, expr = DebindPrivate.GetSwitchAnswerAt(name, nil);
-        if (mode ~= nil) then
-            rows[1] = AnswerRow(ACCOUNT_OWNER, "GENERAL", 0, mode, resetValue, expr);
-        end
-        DebindPrivate.ForEachSwitchOverride(function(row, rowName, owner, class, spec)
-            if (rowName == name) then
-                rows[#rows + 1] = AnswerRow(owner, class, spec, row.mode, row.resetValue, row.expr);
-            end
-        end);
-        return rows;
-    end);
-
+    payload.switches = BuildSwitchCells(exported, AccountSwitchRows);
     payload.characters = BuildCharacters(payload, DebindPrivate.GetCharacterIdentity);
     payload.options = CopyFields(DebindPrivate.Options or {}, OPTION_FIELDS);
     return payload;
+end
+
+--- The profile whose cells `BuildLiveView` last sanitized in place, so it does that once a session.
+local sanitizedAccount;
+
+--- The Storage tab's live row: every cell the account holds, in a payload's shape
+--- (`layers[owner][class][spec]`, `switches`, `characters`), **holding the stored action tables
+--- themselves** (`showing-live-bindings-in-storage.md` 2-1). The panel's ticks are keyed by the
+--- action table, so a copy made again on every rebuild would drop them; the stored table also shows
+--- an edit the moment it is made.
+---
+--- **What leaves it never goes through `GetEntryPayload`**, which rewrites a payload in place: it
+--- would accept this character's pending actions and move spell ids in the profile (2-2). The add is
+--- `CommitPayload` and the string is `BuildAccountPayload` with the ticks, both of which copy.
+---
+--- **What waits to be accepted is left out** (`IsExportable`), so the row holds what a "From This
+--- Account" entry made now would. The lists here are new arrays for that reason; the actions in them
+--- are not.
+---
+--- `switches` and `characters` are copies, made the way `BuildAccountPayload` makes them.
+function DebindStorage.BuildLiveView()
+    -- Marked after the sanitize returns, so one that raised is run again by the next build rather
+    -- than trusted.
+    if (sanitizedAccount ~= DebindPrivate.db.global) then
+        DebindPrivate.SanitizeUnloadedLayers();
+        sanitizedAccount = DebindPrivate.db.global;
+    end
+
+    local view, held = NewPayload(), {};
+    ForEachAccountAction(function(action, owner, class, spec)
+        local cell = CellAt(view.layers, owner, class, spec);
+        cell[#cell + 1] = action;
+        held[#held + 1] = action;
+    end);
+
+    view.switches = BuildSwitchCells(held, AccountSwitchRows);
+    view.characters = BuildCharacters(view, DebindPrivate.GetCharacterIdentity);
+    return view;
+end
+
+--- Takes out of `selected`, a set of action tables, every one `view` no longer holds. **The live
+--- row's ticks follow the action table and nothing else** (owner, `showing-live-bindings-in-storage.md`
+--- 2-4): what is still there keeps its tick, what is new comes in unticked, and what went goes, or
+--- the next add or string would carry an action that is no longer in the profile.
+---
+--- Answers how many it took out, for a caller that has to drop what was made from the old set.
+function DebindStorage.PruneSelection(selected, view)
+    local held = {};
+    DebindStorage.ForEachPayloadLayer(view, function(list)
+        for _, action in ipairs(list) do
+            held[action] = true;
+        end
+    end);
+    local dropped = 0;
+    for action in pairs(selected) do
+        if (not held[action]) then
+            selected[action] = nil;
+            dropped = dropped + 1;
+        end
+    end
+    return dropped;
 end
 
 --- The same payload with only `selection`'s actions in it. `nil` selection hands the payload back
@@ -992,6 +1078,17 @@ local function RaiseV2(payload)
     payload.v = 3;
 end
 
+--- A spell action's id on its first rank, in place (`keeping-a-pinned-rank-apart-from-the-spell.md`
+--- §5: every place a spell action is created or arrives). **The two doors an arrival comes through
+--- both call it**: a stored payload as it is raised (`BringPayloadDataForward`), and every copy an
+--- add makes (`BuildAction`), which is the only one the live row's actions meet. The profile's own
+--- fold ran once in its migration and is not retried (§7); this never touches a stored action.
+function DebindStorage.FoldSpellRank(action)
+    if (luatype(action) == "table" and action.type == Constants.SPELL) then
+        action.value = DebindPrivate.CanonicalSpellID(action.value);
+    end
+end
+
 --- Raises a payload's **contents** to this build's `dbver`, action arrays and manifest alike.
 ---
 --- **The actions go up the profile's own ladder.** `MigrateLayer` walks an array of actions and
@@ -1027,15 +1124,11 @@ local function BringPayloadDataForward(payload)
 
     DebindStorage.ForEachPayloadLayer(payload, function(actions)
         DebindPrivate.MigrateLayer(actions, dbver);
-        -- **Its spells go on their first rank, every time one arrives**
-        -- (`keeping-a-pinned-rank-apart-from-the-spell.md` §5): a string an older version made would
-        -- otherwise bring every rank's id back in. The profile's own did this once, in its
-        -- migration; that step is not the shared ladder's because a payload does it here.
+        -- **Its spells go on their first rank, every time one arrives**: a string an older version
+        -- made would otherwise bring every rank's id back in. The profile's own did this once, in
+        -- its migration; that step is not the shared ladder's because a payload does it here.
         for i = 1, #actions do
-            local action = actions[i];
-            if (luatype(action) == "table" and action.type == Constants.SPELL) then
-                action.value = DebindPrivate.CanonicalSpellID(action.value);
-            end
+            DebindStorage.FoldSpellRank(actions[i]);
         end
     end);
 

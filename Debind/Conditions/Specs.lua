@@ -219,8 +219,8 @@ function DebindPrivate.SpecSetIsEmpty(specs)
     return not DebindPrivate.SpecSetHoldsAnything(specs);
 end
 
---- One `conditions.specs` set as a line to read, in one sentence: **this character's class is
---- described by specialization and every other class by class.**
+--- One `conditions.specs` set as a line to read, in one sentence: **this character's class (or
+--- `viewClass`) is described by specialization and every other class by class.**
 ---
 --- The reader plays one class, so those are the only specializations that can ever fire for them
 --- and the only ones worth a name. What the rest of the set answers is "who else is this for",
@@ -244,7 +244,11 @@ end
 --- **Walked class by class rather than over the set.** `pairs` over the ids would order the names
 --- differently between two draws of one action, an id this build cannot name would have nothing
 --- to print, and the class a colour comes from is not in the set at all.
-function DebindPrivate.DescribeSpecCondition(specs)
+---
+--- `viewClass` is the class the action is looked at as, this character's where nil: the Storage tab
+--- draws a mage's action for a druid, and the mage's specializations are the ones it can fire on.
+function DebindPrivate.DescribeSpecCondition(specs, viewClass)
+    local myClass = viewClass or Constants.PLAYER_CLASS;
     local mine, others = {}, {};
     local catalog = DebindPrivate.ClassSpecCatalog();
     for i = 1, #catalog do
@@ -262,7 +266,7 @@ function DebindPrivate.DescribeSpecCondition(specs)
         local whole = DebindPrivate.SpecSetHoldsClass(specs, class.id);
 
         if (#picked > 0) then
-            local out = (class.classFile == Constants.PLAYER_CLASS) and mine or others;
+            local out = (class.classFile == myClass) and mine or others;
             if (out == others or whole) then
                 out[#out + 1] = color:WrapTextInColorCode(className);
             else

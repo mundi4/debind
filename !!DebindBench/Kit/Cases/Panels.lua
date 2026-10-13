@@ -17,6 +17,71 @@ local CleanupActions = Kit.CleanupActions
 local ApplyBindings = Kit.ApplyBindings
 local KeyMapOrder = Kit.KeyMapOrder
 
+--- One spec index of this character that is not the one being played, or nil where there is none.
+local function OffSpecIndex()
+    local current = C_SpecializationInfo.GetSpecialization()
+    local count = C_SpecializationInfo.GetNumSpecializationsForClassID(select(3, UnitClass("player"))) or 0
+    for index = 1, count do
+        if index ~= current then
+            return index
+        end
+    end
+    return nil
+end
+
+-- **A row of another spec's layer draws that spec's spells** (`showing-live-bindings-in-storage.md`
+-- 4-3). What the tooltip draws for a spec is asked headless (`display_spec.lua`); what only the game
+-- runs is the two row mixins handing their layer to it. Both rows carry a layer **ID**, and reading
+-- it as a layer table raises on every hover of the row.
+RegisterTest("Panels: an off-spec row's tooltip is that spec's", {
+    description = "Hovering a Layers-tab row and an order-list row of another spec's layer draws that spec's spells, without an error",
+    applies = function()
+        if not OffSpecIndex() then
+            return false, "this character has one specialization"
+        end
+        return true
+    end,
+    run = function()
+        local spec = OffSpecIndex()
+        local layerID = DebindPrivate.GetLayerID(spec, true)
+        local action = { type = Constants.DISPEL }
+
+        local function TooltipText()
+            local lines = {}
+            for i = 1, GameTooltip:NumLines() do
+                lines[#lines + 1] = _G["GameTooltipTextLeft" .. i]:GetText() or ""
+            end
+            return table.concat(lines, "\n")
+        end
+
+        local layerRow = CreateFrame("Button", nil, UIParent)
+        Mixin(layerRow, DebindLayerRowMixin)
+        layerRow.GetElementData = function() return { action = action, layer = layerID } end
+        local orderLine = CreateFrame("Button", nil, UIParent)
+        Mixin(orderLine, DebindOrderLineMixin)
+        orderLine.GetElementData = function()
+            return { row = { action = action, layerID = layerID, offWorld = true, specRank = spec } }
+        end
+        AddTeardown(function()
+            layerRow:OnLeave()
+            orderLine:OnLeave()
+        end)
+
+        for name, row in pairs({ ["Layers tab"] = layerRow, ["order list"] = orderLine }) do
+            local ok, err = pcall(row.OnEnter, row)
+            if not ok then
+                return Fail(format("the %s row raised: %s", name, tostring(err)))
+            end
+            local text = TooltipText()
+            row:OnLeave()
+            if not text:find(LLL["LINE_TOOLTIP_SPELLS_BY_SPEC"], 1, true) then
+                return Fail(format("the %s row drew the spec being played: %s", name, text))
+            end
+        end
+        return Pass(format("both rows drew spec %d's", spec))
+    end,
+})
+
 -- **The panel is always there; what can be missing is what it reads.** `EnsureStore` asks whether
 -- `DebindPrivate.Store` was handed over, not whether the addon is loaded - the addon can be in
 -- memory having handed over nothing, and every caller dereferences that table. Asking

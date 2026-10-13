@@ -357,6 +357,7 @@ local MAX_STORED_SPEC    = 5;
 
 --- The owner key the account's own layers sit under in `layers`, beside one per character GUID.
 local ACCOUNT_OWNER      = "account";
+DebindPrivate.ACCOUNT_OWNER = ACCOUNT_OWNER;
 
 --- `db.layers[owner]`, made on the way down.
 local function OwnerLayers(db, owner)
@@ -565,12 +566,22 @@ end
 --- `ForEachStoredAction`'s walk a list at a time, with the list's address
 --- `fn(list, owner, class, spec)`. `charOwner` is the key `charLayers` goes by while it is not
 --- attached.
+---
+--- **A character or a class that is no table is passed over**, which only a hand makes: one alt's
+--- would otherwise raise out of every walk of the whole account, the Storage tab's live row and
+--- "From This Account" included. The migration reads a table that is not one the same way
+--- (`Migration.lua`'s header). A list that is no table is still handed to `fn`, whose own guard it is.
 local function ForEachStoredList(db, fn, charLayers, charOwner)
     local function walkOwner(owner, classes)
+        if (luatype(classes) ~= "table") then
+            return;
+        end
         for class, specTbl in pairs(classes) do
-            for spec = 0, MAX_STORED_SPEC do
-                if (specTbl[spec] ~= nil) then
-                    fn(specTbl[spec], owner, class, spec);
+            if (luatype(specTbl) == "table") then
+                for spec = 0, MAX_STORED_SPEC do
+                    if (specTbl[spec] ~= nil) then
+                        fn(specTbl[spec], owner, class, spec);
+                    end
                 end
             end
         end
@@ -1793,8 +1804,11 @@ end
 --- `RenameSwitchInAction` over every action that can name a switch: every stored layer, and every
 --- character's pending actions, waiting or merged into this session's layers.
 ---
---- **What it rewrote in a loaded layer is sanitized** (`SanitizeWrittenActions`). Another
---- character's cells are left as stored, for that character's own login, as the load leaves them.
+--- **What it rewrote in a loaded layer is sanitized** (`SanitizeWrittenActions`, which removes
+--- through `FindLayerID` and so reaches loaded layers only). Elsewhere nothing runs after it, and
+--- nothing has to: a rename moves a condition key, a value and names inside macro text, merges
+--- included, so an action already sanitized (`SanitizeUnloadedLayers`, or that character's login)
+--- stays sanitized, and one not yet sanitized waits for whichever of those comes first.
 --- Loaded is asked of `EnumerateAllProfileLayers`, as in `PlaceArrivedActions`.
 local function RenameSwitchEverywhere(db, oldName, newName, merging)
     local loaded = {};
@@ -2551,9 +2565,9 @@ end
 DebindPrivate.DropFieldsTheTypeCannotHold = DropFieldsTheTypeCannotHold;
 
 --- Every loaded layer through `SanitizeLayerActions`, the pending actions merged into them included
---- (`MergePendingActions`): those are drawn too. **Other characters' cells are left as stored.**
---- Nothing draws them, and that character's own login sanitizes them
---- (`sanitizing-actions-with-one-function.md` §2-2).
+--- (`MergePendingActions`): those are drawn too. **The rest of the account's cells wait for
+--- `SanitizeUnloadedLayers`**, so a login that never opens the Storage tab pays nothing for them.
+--- The live row is drawn, and so built, as soon as that tab is.
 function DebindPrivate.SanitizeLoadedLayers()
     for _, layer in pairs(LayerArray) do
         DebindPrivate.SanitizeLayerActions(layer.actions);
@@ -2564,6 +2578,34 @@ function DebindPrivate.SanitizeLoadedLayers()
             ArmAction(action);
         end
     end
+end
+
+--- Every stored list no loaded layer holds through `SanitizeLayerActions`, **in place**: other
+--- characters' cells, other classes' account cells, and this character's cells for a spec this
+--- client does not load. The Storage tab's live row draws them (`BuildLiveView`), and nothing may
+--- be drawn that a load has not made safe to read.
+---
+--- **In place rather than on a copy** (owner, 2026-10-13, `showing-live-bindings-in-storage.md`
+--- 0절). A login that loads the cell does exactly this, and `SanitizeAction` reads nothing of the
+--- client, so whoever runs it gets the same answer. Two of the three kinds no login ever loads: the
+--- account cells of a class nobody plays, and this character's cells past `NUM_SPECS`. Those are
+--- cleaned here and nowhere else. What it costs: a build whose sanitize is wrong reaches every
+--- character the first time the Storage tab is opened, not only the ones logged in on it.
+---
+--- **A cell that is no table is passed over**, as `BuildAccountPayload` passes over it: only a hand
+--- makes one, and raising here would leave the whole account unviewable over one alt's cell.
+---
+--- Loaded is asked of `EnumerateAllProfileLayers`, as in `PlaceArrivedActions`.
+function DebindPrivate.SanitizeUnloadedLayers()
+    local loaded = {};
+    for _, layer in DebindPrivate.EnumerateAllProfileLayers() do
+        loaded[layer.actions] = true;
+    end
+    DebindPrivate.ForEachAccountLayer(function(list)
+        if (luatype(list) == "table" and not loaded[list]) then
+            DebindPrivate.SanitizeLayerActions(list);
+        end
+    end);
 end
 
 function DebindPrivate.CleanUpDB()
@@ -3125,9 +3167,10 @@ function DebindPrivate.PlaceArrivedActions(placements)
     local touched = {};
 
     -- **What lands in a loaded layer is sanitized there** (`SanitizeWrittenActions`), once the
-    -- numbers are settled. One in another class's or character's cell waits for that login, as the
-    -- load leaves it. The loaded ones are asked of `EnumerateAllProfileLayers`, the seam the in-game
-    -- kit stands its layers behind (`CollectArrivedActions` says why).
+    -- numbers are settled. One in a cell no layer loads gets no net here; every arrival was built
+    -- through `SanitizeAction` already (`BuildAction` in `Import.lua`). The loaded ones are asked
+    -- of `EnumerateAllProfileLayers`, the seam the in-game kit stands its layers behind
+    -- (`CollectArrivedActions` says why).
     local loaded, written = {}, {};
     for _, layer in DebindPrivate.EnumerateAllProfileLayers() do
         loaded[layer.actions] = true;

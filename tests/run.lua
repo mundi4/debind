@@ -374,6 +374,7 @@ local specs = {
     { name = "export", path = root .. "/export_spec.lua" },
     { name = "entry", path = root .. "/entry_spec.lua" },
     { name = "import", path = root .. "/import_spec.lua" },
+    { name = "liveview", path = root .. "/liveview_spec.lua" },
     { name = "pending", path = root .. "/pending_spec.lua" },
     { name = "switchimport", path = root .. "/switchimport_spec.lua" },
     { name = "keygroup", path = root .. "/keygroup_spec.lua" },

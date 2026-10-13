@@ -171,6 +171,14 @@ local function IsLayerOffWorld(layerID)
 	return spec ~= nil and spec > 0 and spec ~= C_SpecializationInfo.GetSpecialization();
 end
 
+--- The spec index a layer is for, 0 for one every spec reads: what an action tooltip takes as the
+--- cell's `spec` (`AddActionToTooltip`). **A layer ID, not a layer**: that is what the lists' rows
+--- carry, and taking it as a table raised on every hover.
+local function LayerSpec(layerID)
+	local layer = layerID and DebindPrivate.GetProfileLayer(layerID);
+	return layer and layer.spec or 0;
+end
+
 --- Would this action be part of what the key does, for a reader looking at this layer?
 ---
 --- **Three things and no more.** The layer has to be one this character is in, the action has to
@@ -236,5 +244,6 @@ DebindUI.GetLayerLabel = GetLayerLabel;
 DebindUI.GetColoredLayerLabel = GetColoredLayerLabel;
 DebindUI.GetLayerIDForAddress = GetLayerIDForAddress;
 DebindUI.IsLayerOffWorld = IsLayerOffWorld;
+DebindUI.LayerSpec = LayerSpec;
 DebindUI.IsActionLive = IsActionLive;
 DebindUI.GetSideTabIcon = GetSideTabIcon;

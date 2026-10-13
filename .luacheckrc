@@ -464,6 +464,7 @@ globals = {
 	"CallbackRegistryMixin",
 	"DebindStoragePanelMixin",
 	"DebindStorageEntryRowMixin",
+	"DebindStorageLiveRowMixin",
 	"DebindStoragePreviewRowMixin",
 	"DebindStoragePreviewLayerMixin",
 	"DebindCopyFrameMixin",

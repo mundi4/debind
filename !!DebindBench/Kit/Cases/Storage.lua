@@ -349,6 +349,148 @@ RegisterTest("Storage: adding and accepting asks about a key I am using", {
     end,
 })
 
+--- **A preview row's tooltip answers for the cell the action is stored in**
+--- (`showing-live-bindings-in-storage.md` 4-1). What the tooltip draws for a given cell is asked
+--- headless (`display_spec.lua`); what only the game runs is the panel handing each row's cell to
+--- the row's `OnEnter`, and `GameTooltip` is the client's.
+---
+--- Another class's character cell holds an action whose specialization condition picks that class's
+--- first specialization. Read as this character's, it got "not the one being played" and the class
+--- name; read as the cell's, it gets the specialization's name and no such line.
+RegisterTest("Storage: a preview row's tooltip is the cell's", {
+    description = "Hovering another class's action in a stored entry names that class's specialization and does not call it inactive here",
+    run = function()
+        local Store = DebindPrivate.Store
+        local panel = DebindFrame:ResolvePanel(PanelID("StoragePanel"))
+        if not panel or not panel.SelectEntry or not Store then
+            return Fail("could not get the storage panel, check the tab number or LoadAddOn")
+        end
+
+        local class = Constants.PLAYER_CLASS == "MAGE" and "PRIEST" or "MAGE"
+        local classID = Constants.CLASS_IDS[class]
+        local _, specName = GetSpecializationInfoForClassID(classID, 1)
+        local action = { type = Constants.SPELL, value = 585, key = "CTRL-ALT-F10", seq = 1,
+            conditions = { specs = { [classID] = Constants.SpecIndexFlag(1) } } }
+        local entry = Store.StorePayload({
+            v = Store.PAYLOAD_VERSION, dbver = Constants.DB_VERSION,
+            layers = { ["Player-0-KITCELL"] = { [class] = { [1] = { action } } } },
+        })
+        if not entry then
+            return Fail("the entry was refused")
+        end
+
+        local row = CreateFrame("Button", nil, UIParent)
+        Mixin(row, DebindStoragePreviewRowMixin)
+        AddTeardown(function()
+            row:OnLeave()
+            panel:SelectEntry(nil)
+            Store.DeleteEntry(entry.id)
+        end)
+
+        panel:SelectEntry(entry)
+        local listed = panel:EnumerateListedActions()
+        if #listed ~= 1 then
+            return Fail(format("the premise is gone: the entry lists %d actions", #listed))
+        end
+        row.elementData = { action = listed[1] }
+        row:OnEnter()
+
+        local lines = {}
+        for i = 1, GameTooltip:NumLines() do
+            local text = _G["GameTooltipTextLeft" .. i]:GetText()
+            lines[#lines + 1] = text or ""
+        end
+        local text = table.concat(lines, "\n")
+        if text:find(DebindPrivate.L["LINE_TOOLTIP_SPEC_INACTIVE"], 1, true) then
+            return Fail("it was called inactive for this character")
+        end
+        if not (specName and text:find(specName, 1, true)) then
+            return Fail(format("%s is not named: %s", tostring(specName), text))
+        end
+        return Pass(format("%s's %s, and no inactive line", class, specName))
+    end,
+})
+
+--- **The live row stays picked and follows the profile** (`showing-live-bindings-in-storage.md` 2-4).
+--- Which ticks survive a rebuild is asked headless (`PruneSelection`, `liveview_spec.lua`); what only
+--- the game runs is the panel's wiring around it: the list redrawn under a picked live row, a return
+--- to the tab, and a rebuild announced while the tab is up.
+---
+--- **The account walk is swapped for a list this case owns.** The kit's layer swap does not reach
+--- `ForEachAccountLayer`, which walks the stored file, and a test may not write the tester's
+--- profile; so the live row is shown two actions that exist nowhere else.
+RegisterTest("Storage: the live row stays picked and drops what left", {
+    description = "The live row survives a redraw of the list, and an action taken out of the profile leaves its row and its tick on a return to the tab and on a rebuild",
+    run = function()
+        local panel = DebindFrame:ResolvePanel(PanelID("StoragePanel"))
+        if not panel or not panel.SelectEntry or not panel.IsLive then
+            return Fail("could not get the storage panel, check the tab number or LoadAddOn")
+        end
+
+        local list = {
+            { type = Constants.SPELL, value = 585, key = "CTRL-ALT-F11", seq = 1 },
+            { type = Constants.SPELL, value = 589, key = "CTRL-ALT-F12", seq = 1 },
+            { type = Constants.SPELL, value = 17, key = "CTRL-ALT-F12", seq = 2 },
+        }
+        -- **One real build first.** The first build of a session sanitizes the account's cells and
+        -- remembers that it did (`BuildLiveView`); made over the swapped walk, it would remember
+        -- having cleaned the real file after cleaning only this list. It is what opening the
+        -- Storage tab does anyway.
+        DebindPrivate.Store.BuildLiveView()
+        local walk = DebindPrivate.ForEachAccountLayer
+        DebindPrivate.ForEachAccountLayer = function(fn) fn(list, "account", "GENERAL", 0) end
+
+        DebindFrame:Show()
+        local row = CreateFrame("Button", nil, UIParent)
+        Mixin(row, DebindStorageLiveRowMixin)
+        AddTeardown(function()
+            DebindPrivate.ForEachAccountLayer = walk
+            panel:SelectEntry(nil)
+            panel:OnHide()
+            DebindFrame:CloseWindow()
+        end)
+
+        panel:OnShow()
+        row:OnClick()
+        if not panel:IsLive() then
+            return Fail("clicking the live row did not pick it")
+        end
+        local first, gone, later = list[1], list[2], list[3]
+        if #panel:EnumerateListedActions() ~= 3 or not panel.selected[first] then
+            return Fail(format("the premise is gone: %d listed", #panel:EnumerateListedActions()))
+        end
+
+        panel:RefreshEntries()
+        if not panel:IsLive() then
+            return Fail("redrawing the list let go of the live row")
+        end
+
+        -- What another tab's delete leaves: the action out of its list. The return is `OnShow`.
+        table.remove(list, 2)
+        panel:OnHide()
+        panel:OnShow()
+        if not panel:IsLive() then
+            return Fail("a return to the tab let go of the live row")
+        end
+        if #panel:EnumerateListedActions() ~= 2 or panel.selected[gone] then
+            return Fail(format("after a return: %d listed, the gone one ticked: %s",
+                #panel:EnumerateListedActions(), tostring(panel.selected[gone])))
+        end
+
+        -- And while the tab is up, a rebuild announces the change.
+        table.remove(list, 2)
+        DebindPrivate.callbacks:Fire("OnBindingsUpdated")
+        if #panel:EnumerateListedActions() ~= 1 or panel.selected[later] then
+            return Fail(format("after a rebuild: %d listed, the gone one ticked: %s",
+                #panel:EnumerateListedActions(), tostring(panel.selected[later])))
+        end
+        if not panel.selected[first] then
+            return Fail("the tick of the action that stayed was dropped")
+        end
+        return Pass("picked through a redraw, a return and a rebuild, and only what stayed is ticked")
+    end,
+})
+
 --- **Leaving the tab is not the same as picking a different entry** (2026-08-23, the owner). What is
 --- ticked and which layers are open are the reader's answers, and `OnShow` used to throw both away
 --- and start the entry over - so a glance at Overview undid however many clicks they had spent
