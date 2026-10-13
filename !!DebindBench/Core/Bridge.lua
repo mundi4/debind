@@ -137,3 +137,11 @@ function Bench.Forget(name)
     Declared(name, 3);
     _G["DebindBench_" .. name] = nil;
 end
+
+--- A declaration taken back, its global with it. For a name declared for a while only, such as a
+--- section the test kit stands up for one case: left declared, `/debbench forget` lists it and it
+--- stands outside the TOC for the rest of the session.
+function Bench.Unsave(name)
+    Bench.Forget(name);
+    saves[name] = nil;
+end

@@ -8,10 +8,6 @@ exclude_files = {
 	"reference/**",
 	-- Code that runs against a client or a shim handing it globals this config does not list, so a
 	-- full pass is nothing but "undefined variable". `tools/luacheck.js` still syntax-checks it.
-	"DebindDev/TestHarness.lua",
-	"DebindDev/Tests/**",
-	"DebindDev/TestRunner.lua",
-	"DebindDev/Probe_*.lua",
 	"DebindCamelotProbe/**",
 	"tests/**",
 	"node_modules/**",
@@ -519,4 +515,18 @@ globals = {
 	"Grid2",
 	"DevTool",
 	"ViragDevTool_AddData",
+}
+
+-- **The in-game kit reaches client API Debind itself never calls.** Listed above, Debind could start
+-- calling them with nothing said, so they are allowed for the kit alone.
+files["!!DebindBench/Kit"] = {
+	read_globals = {
+		"GetActionInfo",
+		"GetBuildInfo",
+		"HasExtraActionBar",
+		"issecurevariable",
+		"MenuInputContext",
+		"StaticPopup_EscapePressed",
+		"StaticPopup_Visible",
+	},
 }

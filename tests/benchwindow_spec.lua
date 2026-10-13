@@ -1,6 +1,6 @@
 -- The bench's window, command and copy box (`building-the-dev-tool-base.md` step 3), as far as they
 -- are functions of their inputs: what the rebuild section says, what `/debbench` does, what the copy
--- box is given. Drawing is the client's and is in the kit (`DebindDev/Tests/Bench.lua`).
+-- box is given. Drawing is the client's, and nothing tests it.
 
 return function(DebindPrivate, _, ctx)
     local Constants = DebindPrivate.Constants;

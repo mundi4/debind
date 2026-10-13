@@ -197,8 +197,8 @@ local rawformat, strfind, strsub, strmatch = string.format, string.find, string.
 --- The client's `format` keeps Lua 4.0's **argument selection** (`%N$`), which 5.0 dropped. A
 --- stock interpreter raises `invalid option '%$'` on a string the game formats fine, so this is
 --- not a difference that quietly changes an answer: a spec that reaches one of those strings dies
---- on the format call rather than on what it measures. There are 122 of them across `Debind/`,
---- `DebindStorage/` and `DebindDev/`, and every locale file carries some.
+--- on the format call rather than on what it measures. They are in `Debind/` and `!!DebindBench/`,
+--- and every locale file carries some.
 ---
 --- **A positional specifier moves the implicit counter.** The client's own documentation
 --- (`https://wowpedia.fandom.com/wiki/API_format`) is
@@ -1476,7 +1476,7 @@ local ALLOWED_ABSENT = {
     -- one is reached back through `_G` by another of our own files.
     DebindPublic = true, DebindPrivate = true, DebindVars = true, DebindUIVars = true,
     DebindVarsPerChar = true, DebindMigrationVars = true,
-    DebindDevDB = true, DebindStorageVars = true, DebouncePublic = true, DebounceVars = true,
+    DebindStorageVars = true, DebouncePublic = true, DebounceVars = true,
     DebounceVarsPerChar = true, Debounce_CompartmentFunc = true, DebindStorage = true,
 
     -- Asked as "is that addon installed". No is the answer these specs want.

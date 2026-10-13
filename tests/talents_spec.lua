@@ -7,7 +7,7 @@
 -- specialization condition is answered, and the same reason `specid_spec.lua` reads the key.
 --
 -- **What this cannot see** is whether the real client fills those fields the way the fake one
--- does. The shapes come from a measurement kept in `DebindDevDB.talentCondition`
+-- does. The shapes come from a measurement in the client
 -- (`adding-a-talent-condition.md` §6-1), and nothing headless can check them
 -- again.
 

@@ -53,15 +53,15 @@ in; `main` is the main worktree). Argument forms and the rest of the local setup
 `devdocs/dev-setup.md`.
 
 Read `devdocs/testing-a-change.md` **before** deciding how to verify a change. `npm run check`
-cannot see the game: UI and in-game behaviour is only verified by `/debtest`, and secure-snippet
+cannot see the game: UI and in-game behaviour is only verified by `/debbench test`, and secure-snippet
 failures are silent.
 
-**`/debtest` reaches most of what the game does, so do not hand me a test it could run.** Code
+**`/debbench test` reaches most of what the game does, so do not hand me a test it could run.** Code
 that can regress gets registered there. A procedure written out in chat is carried out once and
 is gone by the next change; a test in the kit is there for every one after it.
 
 **Registering the test is the whole of your job.** There is exactly one moment to mention
-`/debtest`: **once, in conversation, when the implementation is finished** and the kit is the next
+`/debbench test`: **once, in conversation, when the implementation is finished** and the kit is the next
 thing that would run. Say it there and let it go.
 
 **Never leave it anywhere.** Not in a document, not in a status header, not as an open item or a
@@ -88,8 +88,7 @@ for a person to do, and it does not go stale the moment somebody runs them.
 | `DebindStorage/` | what sharing keeps: the strings, and the batches received ones wait in. No UI, no locale strings. **LoadOnDemand** — compression libs and those batches are never read on login. Debind reaches it as `DebindPrivate.Store` |
 | `Debounce/` | code-less dummy. The only path that reads pre-rename SavedVariables. Removing it orphans every existing user's config (`Debind/Legacy.lua`) |
 | `DebindCliqueFake/` | stands in for Clique so unit-frame addons wire up to us |
-| `DebindDev/` | everything development only, not shipped (`.pkgmeta` ignore): the in-game test kit and one-shot probes. **Loads ahead of Debind**, because `Debind.toc` names it in `OptionalDeps` and it declares no dependency of its own |
-| `!!DebindBench/` | development only, not shipped (`.pkgmeta` ignore): the bench (`/debbench`, what Debind reports to it) and the written dev profile (`Seed/DevSeed.lua`). **Loads ahead of every addon**: `!!` sorts first and it declares no dependency. Debind reaches it only through `Debind/DebindBench.lua`, whose body a packaged build drops |
+| `!!DebindBench/` | development only, not shipped (`.pkgmeta` ignore): the bench (`/debbench`, what Debind reports to it), the in-game test kit (`Kit/`, `/debbench test`) and the written dev profile (`Seed/DevSeed.lua`). **Loads ahead of every addon**: `!!` sorts first and it declares no dependency. Debind reaches it only through `Debind/DebindBench.lua`, whose body a packaged build drops |
 | `DebindCamelotProbe/` | development only, not shipped: measures the camelot client by itself and keeps it in its own SavedVariables. Its TOC names only camelot's interface number |
 
 `.pkgmeta` has long comments on why the folder names are what they are. Read them before renaming
@@ -199,7 +198,7 @@ never have gone in.
 - *"Measured today: a vehicle bar spell, a possess bar spell and an extra action button spell all
   answer `[known:<id>]` false"* is an event. Nobody can make it untrue, and a later regression does
   not touch it either, because what it says is that an observation happened.
-- *"The four `/debtest` cases registered here have not been run yet"* is a state. Running them once
+- *"The four `/debbench test` cases registered here have not been run yet"* is a state. Running them once
   makes it false, and the commit goes on saying otherwise for good.
 
 That rules out every transient, not just that one: a TODO, "will fix in a follow up", "temporary

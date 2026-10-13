@@ -1,12 +1,12 @@
--- **역할 헤더의 칸 수와 훅 자리.** 와우 클라이언트 불필요.
+-- **The role headers' child count and where the hook sits.** No client needed.
 --
--- 스니펫이 도는 것은 여기서 못 본다 (`tests/restricted.lua`는 `Execute`와 `SetFrameRef`만
--- 재생한다). 볼 수 있는 것은 **훅이 어느 프레임에 걸렸는가**이고, 그것이 이 장치가 성립하는
--- 조건이다: `configureChildren`이 매 배치마다 자식 전부에 `unit`을 쓰고 **제일 높은 자식이
--- 그중 마지막**이므로, 훅이 그 자식에 있어야 배치가 끝난 상태를 본다. 그보다 낮은 자식에
--- 있으면 절반쯤 놓인 배치를 읽고, 그것은 조용히 틀린다.
+-- The snippets running cannot be seen here (`tests/restricted.lua` replays only `Execute` and
+-- `SetFrameRef`). What can be seen is **which frame the hook is on**, and that is the condition the
+-- mechanism stands on: `configureChildren` writes `unit` on every child at each layout and **the
+-- highest child is the last of those writes**, so only a hook on that child sees the finished
+-- layout. On a lower one it reads a half-placed layout, and that is wrong in silence.
 --
--- 게임에서 도는지는 `/debtest`가 본다 (`adding-a-role-condition.md` §7).
+-- Whether it runs in the game is the in-game kit's (`adding-a-role-condition.md` §7).
 
 return function(DebindPrivate)
     local Constants = DebindPrivate.Constants;

@@ -5,7 +5,7 @@ local _, DebindPrivate = ...;
 ---
 --- **A spell the whole class has is written under every specialization of it, the initial one
 --- included**, since a character that has not picked one stands in that one. The initial ids are
---- the ones XPTR answered on 12.1.5 (`DebindDev`'s `Probe_InitialSpecs.lua`).
+--- the ones XPTR answered on 12.1.5.
 ---
 --- Ids that came from another addon's table and were not seen in the client yet are marked in
 --- `adding-spec-resolved-actions.md`, not here.

@@ -8,7 +8,7 @@ change spans layers, land a check in each.
 |---|---|---|---|
 | `npm test` | headless, no client, **both shapes** | **the whole pipeline** — solving, ordering, derivations, migration, what a rebuild decides, what it emits, which record a press picks, and **what a key ends up bound to** | the sandbox itself, taint, combat lockdown, Blizzard's own registries and state driver, a real frame under a real cursor |
 | `npm run check` | headless | lint, XML, locale/template parity, snippet syntax, **the exact bytes every snippet bakes to** | whether any of it behaves |
-| `/debtest` | in the game | the real restricted environment: snippets compiling, attributes wiring, event ordering, the client's own frames, dialogs and menus | nothing that needs a second player or a real fight |
+| `/debbench test` | in the game | the real restricted environment: snippets compiling, attributes wiring, event ordering, the client's own frames, dialogs and menus | nothing that needs a second player or a real fight |
 
 `npm run check` runs the first two together. It does **not** run the third, and it never will.
 
@@ -140,9 +140,17 @@ order inside a chain: ask party before raid and the group column stops being a p
 under `Constants.DEBUG` until 2026-08-20, which meant the only thing that ever ran it was logging
 in on a development client.
 
-## 3. In-game tests — `DebindDev`
+## 3. In-game tests — the kit in `!!DebindBench/Kit/`
 
-Needs `Constants.DEBUG` on, since the kit reaches the addon through `_G.DebindPrivate`.
+Needs `Constants.DEBUG` on. The kit reaches Debind through the bench's bridge (`Bench.debind`), but
+the cases call hooks only a DEBUG build carries (`EvalClickTimeKey`, `EvalClickCastFrame`,
+`JudgeWatchCheck`, `EmittedRecords`); without them the kit says so once at login and stays off.
+
+**Removing a case takes a reason, and four reasons are enough** (owner, 2026-10-13): nothing a
+change could break in silence; a window or dropdown merely opening, which shows the moment anyone
+uses it; whether something looks right; what the code already states. **And anything a headless spec
+can ask is asked there, not here**, even where both layers once asked it on purpose: a question
+asked in two layers has to be kept in step twice, and this one runs only when a person runs it.
 
 **What belongs here is what needs the game.** Twenty-nine cases came down to `tests/` when the
 harness learned to read the emitters and run the restricted environment; five more on 2026-08-23
@@ -162,11 +170,15 @@ before. So when the line names something the harness cannot do, read `tests/run.
 `wow_frames.lua` before you believe it — that boundary has moved twice and will move again.
 
 ```
-/debtest          the list window. Everything a run needs is in it:
-                    [실행]                  everything that does not end the session
-                    [리로드 포함]            also the tests that cross a /reload
-/debtest last     the stored result from a previous run
+/debbench test        the list window. Everything a run needs is in it:
+                        [Run]                everything that does not end the session
+                        [With reload]        also the cases that cross a /reload
+                        [Reload, then run]   [Run] on a freshly logged-in session
+/debbench test last   the stored report of the last run
 ```
+
+What a run carries across a reload and the last report live in `DebindBench_testRun`;
+`/debbench forget testRun` empties it.
 
 ### What a run does to the session
 
@@ -190,34 +202,34 @@ you** (2026-09-08).
 
 ### Writing one
 
-A case goes in the file under `DebindDev/Tests/` whose topic it shares; a new topic is a new file,
-listed in `DebindDev.toc` between `TestHarness.lua` and `TestRunner.lua`. The files share one
-private table, so a file opens by taking what it uses off it, and takes Debind's own tables in a
-handler because the kit loads before Debind does:
+A case goes in the file under `!!DebindBench/Kit/Cases/` whose topic it shares; a new topic is a
+new file, listed in `!!DebindBench.toc` after `Kit/Runner.lua`. The kit's helpers are on `Bench.Kit`,
+so a file opens by taking what it uses off it, and takes Debind's own tables in a handler the kit
+calls at login: the bench loads before Debind, and Debind's profile is up only after its own
+`ADDON_LOADED`.
 
 ```lua
-local _, Dev = ...
+local _, Bench = ...
+local Kit = Bench.Kit
 
 local DebindPrivate, Constants
-Dev.OnDebindLoaded(function(private)
+Kit.OnDebind(function(private)
     DebindPrivate, Constants = private, private.Constants
 end)
 
-local RegisterTest = Dev.RegisterTest
-local Pass = Dev.Pass
-local Fail = Dev.Fail
+local RegisterTest = Kit.RegisterTest
+local Pass = Kit.Pass
+local Fail = Kit.Fail
 ```
 
-A helper one file uses stays in that file; one a second file needs moves to `TestHarness.lua`
-and is put on `Dev` at its end. `npm run check:kit` fails on a file the TOC does not list and on
-a name taken off `Dev` that nothing put there.
+A helper one file uses stays in that file; one a second file needs moves to `Kit/Harness.lua` and
+is put on `Kit`. `npm run check:kit` fails on a file the TOC does not list and on a name taken off
+`Kit` that nothing put there. Everything in a case is English, its `description` included.
 
 ```lua
 RegisterTest("what it checks", {
-    description = "한 줄 설명",
+    description = "One line on what it checks",
     run = function(phase)
-        local NAME = "short name"
-
         InsertAction({ type = Constants.SPELL, value = 585, key = "CTRL-SHIFT-F9", combat = true })
         ApplyBindings()
 
@@ -227,18 +239,21 @@ RegisterTest("what it checks", {
 
         local bound = GetBindingAction("CTRL-SHIFT-F9", true) or ""
         if bound:sub(1, 6) ~= "CLICK " then
-            return Fail(NAME, format("got %q", bound))
+            return Fail(format("got %q", bound))
         end
-        return Pass(NAME, bound)
+        return Pass(bound)
     end,
 })
 ```
+
+`Pass` and `Fail` take only what the case saw. The runner names the case by its registration and
+writes the verdict and the time beside it, in the window and in the report.
 
 ### What the kit gives you
 
 | | |
 |---|---|
-| `WaitUntil(pred, limit)` | hands the frame back until `pred` answers. **There is no fixed-duration wait** — see "Waiting" below for why, and for the four `WaitFor…` helpers built on this |
+| `WaitUntil(pred, limit)` | hands the frame back until `pred` answers. **There is no fixed-duration wait** — see "Waiting" below for why, and for the `WaitFor…` helpers built on this |
 | `AddTeardown(fn)` | the runner runs it after the test, however the test ended |
 | `InsertAction` / `ApplyBindings` / `CleanupActions` | build the bindings the test needs |
 | `SetMockState(state, value)` | force a state at the press. `nil` releases it; teardown is registered for you. **`EnableProbes()` first**, because the line that reads the mock is in the body only while probes are on. Unit axes take a suffixed name -- `"<unit>-dead"`, `"<unit>-group"` -- because the value is overridden where the press measures it, and that is per axis. **Life is the axis that needs this**: a test can stand up a friendly unit or an absent one, but not a dead one |
@@ -246,8 +261,14 @@ RegisterTest("what it checks", {
 | `SetFrameUnit` / `HoverEnter` / `HoverLeave` / `GetHoverUnit` | drive and read the hover slot |
 | `EnableProbes()` | rebake the snippets with reporting turned on |
 | `EvalClickTimeKey(key)` + `WaitForWinner()` | run a click-time key's decision and read which record the snippet picked. `LastWinner()` is the unwaited reader, for when a winner is not what is expected |
-| `EvalClickCast(frame, n, mod)` + `WaitForEvalAnswer()` | the same for a unit-frame click. Wait on the **answer**, not on a winner — declining is a legitimate outcome and there is no winner to wait for; then read `LastWinner()` / `LastEvalAnswer()` |
-| `ReadKeyMembership(key)` + `WaitForMembership()` | which tables the key's record list landed in: `stateDriven`, `clickTime`, `clickCast`, any combination or none. **Always assert a positive one too** — on its own, "not state-driven" also describes a key that never emitted |
+| `EvalClickCast(frame, n, mod)` + `WaitForEvalAnswer()` | the same for a unit-frame click. Wait on the **answer**, not on a winner — declining is a legitimate outcome and there is no winner to wait for; then read `LastWinner()` |
+| `EvalClickTimeButton(key, button)` + `LastEvalUnit()` | the click-time decision under a button name a self or focus chord carries, and the unit the last press settled on |
+| `SetMockModifiedClick(name)` | every press answers `IsModifiedClick(name)` true, as with that cast key held. `EnableProbes()` first |
+| `ReadRoleMap(unit)` + `WaitForRoleMap()` | the restricted side's role map: whether it stands at all, the unit's role, how many it holds |
+| `ReadSecureState(name)` / `ReadSecureUnit(alias)` | a switch as `States` holds it, an alias as `UnitAliasMap` holds it — asked of the restricted side, not of a mirror |
+| `UseOffSpecLayer()` | puts another specialization's layer into the run and hands back an `InsertAction` for it |
+| `HoldUnmatchedKeys()` | `giveBackWhenNoActionRuns` off for one case, without writing the saved option |
+| `PeriodKit.chosen` | the state driver period this run goes by; the default unless a case sets it |
 | `RequestReload(phase)` + `crossesReload = true` | end the session and resume in the same test. `Scratch()` is what survives |
 | `applies = function() ... end` | asked by the runner just before the test; return `false, why` and it is **skipped with that reason** instead of run |
 
@@ -280,7 +301,7 @@ actually costs rather than a flat sum:
 |---|---|
 | `WaitUntil(pred, limit)` | the primitive. Asks `pred` **before** the first yield, so an already-true condition costs nothing |
 | `WaitForIdle()` | a **queued** rebuild (`QueueUpdateBindings` -> next frame), plus one frame for the one that just ran |
-| `WaitForMembership()` / `WaitForWinner()` / `WaitForEvalAnswer()` | a snippet's answer. Already there in practice; the wait is what turns "no answer at all" into a bounded failure |
+| `WaitForWinner()` / `WaitForEvalAnswer()` | a snippet's answer. Already there in practice; the wait is what turns "no answer at all" into a bounded failure |
 | `WaitForHoverSlot(filled)` | the hover mirror. Free after `HoverEnter`/`HoverLeave`, which run the real snippets before they return |
 
 Two ways to get this wrong:
@@ -314,7 +335,7 @@ run `OnTextChanged`, which is where the window does the work. The macro editor l
 and the search box sets the search term there, so two tests that typed with `SetText` measured
 nothing and reported a bug the addon did not have. Set the text, then run that widget's own script.
 Fail when there is no script to run: skipping it quietly means the day the XML wiring goes missing,
-those tests pass (`TypeInto` in `TestHarness.lua`).
+those tests pass (`TypeInto` in `Kit/Harness.lua`).
 
 **A `Click()` from the kit never runs a secure handler's body.** The kit is addon code, so the
 click is tainted, and `CallRestrictedClosure` refuses it ("Cannot call restricted closure from
@@ -378,7 +399,7 @@ step of filing an issue on somebody else's library
 ([building-export-import.md](legacy/building-export-import.md), the LibSerialize section).
 
 **`npm run check` passing is not "it works".** It cannot see the game. Say what was checked and
-what was not, and do not report a UI or in-game change as done before someone has run `/debtest`.
+what was not, and do not report a UI or in-game change as done before someone has run `/debbench test`.
 
 ---
 

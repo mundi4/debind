@@ -71,7 +71,7 @@ alias, unit)`을 거친다. 그리고 그 `SetUnit`(`SecureBindings.lua`)은 이
 
 ## 4. 테스트
 
-화면 쪽이라 헤드리스 spec은 닿지 않는다. `/debtest`에 등록할 것은 다음과 같다.
+화면 쪽이라 헤드리스 spec은 닿지 않는다. 인게임 킷(`!!DebindBench/Kit/Cases/`, `/debbench test`)에 등록할 것은 다음과 같다.
 
 - 전투 중에 `custom1`을 지정하면 창의 `unit`이 `unitMap["custom1"]`과 같아진다.
 - 이름으로 따라가는 대상은 로스터가 바뀐 뒤에도 창이 같은 사람을 가리킨다.

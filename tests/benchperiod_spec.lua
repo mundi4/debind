@@ -268,22 +268,39 @@ return function(DebindPrivate, _, ctx)
 
     -- **An override left from an earlier session is said at login.** Nothing else on screen shows
     -- it, and every key with a beat runs on it.
+    --
+    -- Every frame of the bench's that listens for the login hears it, as in the client: the test kit
+    -- listens too and may say why it is off, so what is asked about is the override's line alone.
     test("a standing override is said at login, and nothing is said without one", function()
         WithBench(function(bench, printed, loadMark)
-            local login;
+            local logins = {};
             for _, entry in ipairs(frames.since(loadMark)) do
                 if (entry.kind == "RegisterEvent" and entry.name == "PLAYER_LOGIN") then
-                    login = entry.frame;
+                    logins[#logins + 1] = entry.frame;
                 end
             end
-            check(login, "the bench listens for no login");
+            check(#logins > 0, "the bench listens for no login");
+            local function Login()
+                for _, frame in ipairs(logins) do
+                    frame:GetScript("OnEvent")(frame, "PLAYER_LOGIN");
+                end
+            end
+            local function SaidOverride()
+                for _, line in ipairs(printed) do
+                    if (line:find("state driver period", 1, true)) then
+                        return line;
+                    end
+                end
+                return nil;
+            end
 
-            login:GetScript("OnEvent")(login, "PLAYER_LOGIN");
-            check(#printed == 0, "said at login with no override: " .. tostring(printed[1]));
+            Login();
+            check(not SaidOverride(), "said at login with no override: " .. tostring(SaidOverride()));
 
             bench.Settings("stateDriverPeriod").override = 0.05;
-            login:GetScript("OnEvent")(login, "PLAYER_LOGIN");
-            check(printed[1] and printed[1]:find("0.05", 1, true), "the override was not said at login");
+            Login();
+            local said = SaidOverride();
+            check(said and said:find("0.05", 1, true), "the override was not said at login");
         end);
     end);
 

@@ -258,8 +258,9 @@ return function(DebindPrivate, _, ctx)
     -- **Taking it off again is half the test.** Without it the first half also describes a switch
     -- that is simply always on.
     --
-    -- ⚠ **What stayed in `/debtest`**: that the layer key carries the real `UnitGUID`. The GUID
-    -- here is the shim's own invention, so this file can only agree with itself about it.
+    -- ⚠ **Whether the layer key carries the real `UnitGUID` is asked nowhere.** The GUID here is the
+    -- shim's own invention, so this file can only agree with itself about it, and the kit case that
+    -- asked read back the key it had joined itself.
     pressTest("an override's answer reaches the key, and comes off again", function()
         Bind({ spell({ key = "F1", conditions = { ["$ovr"] = true } }) }, {
             ["$ovr"] = { mode = MODES.MANUAL, resetValue = false },
@@ -354,7 +355,7 @@ return function(DebindPrivate, _, ctx)
     -- and never logged in hears none of them -- which is the shape every spec here ran in until the
     -- harness could deliver an event at all.
     --
-    -- ⚠ **What stays in `/debtest`**: that the client sends `UPDATE_MACROS` when a macro is made.
+    -- ⚠ **What stays in the in-game kit**: that the client sends `UPDATE_MACROS` when a macro is made.
     -- The store is the harness's here and the event is sent by hand, so what this holds is that the
     -- handler is listening and rebuilds -- not that anything ever calls it.
     pressTest("the store moving under a key revives it, once the event arrives", function()

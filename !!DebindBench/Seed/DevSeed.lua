@@ -733,7 +733,7 @@ local function HandleDevSeedCommand(rest)
         acceptText = YES,
         cancelText = NO,
         showAlert = true,
-        referenceKey = "DebindDevSeed",
+        referenceKey = "DebindBenchSeed",
     });
 end
 

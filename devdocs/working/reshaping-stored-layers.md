@@ -420,8 +420,9 @@ payload = {
 
 - 헤드리스: `tests/`의 `export_spec`, `import_spec`, `entry_spec`, `clique_spec`, `migration_spec`,
   `keygroup_spec`, `switch_spec`, `automatics_spec`.
-- 인게임 킷: `DebindDev/`의 테스트가 페이로드의 `shared`, `char`를 직접 짚는 자리가 있고,
-  `db.char.switches`를 직접 짚는 자리가 열한 군데다.
+- 인게임 킷(`!!DebindBench/Kit/Cases/`): 페이로드의 `shared`, `char`도 `db.char.switches`도 직접 짚지 않는다. 케이스는
+  스위치를 `DebindPrivate.Switches`와 `SetSwitchAnswer`로 다룬다(2026-10-13에 찾아봄, `debind-ce`. 그 전에 DebindDev에 있던
+  케이스에도 그런 자리는 없었다).
 
 ## 4. 순서
 

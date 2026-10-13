@@ -8,7 +8,7 @@
 ## IconTexture: 133015
 ## Group: Debind
 ## SavedVariables: DebindVars, DebindUIVars, DebindMigrationVars
-## OptionalDeps: DebindDev, Clique, Grid2, DevTool, ViragDevTool
+## OptionalDeps: Clique, Grid2, DevTool, ViragDevTool
 ## AddonCompartmentFunc: Debind_CompartmentFunc
 ## AddonCompartmentFuncOnEnter: Debind_CompartmentOnEnter
 ## AddonCompartmentFuncOnLeave: Debind_CompartmentOnLeave

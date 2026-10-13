@@ -265,7 +265,7 @@ do
     --- `nil` to the rest -- and the last child is the last of those writes either way, so this
     --- runs once per layout with the final arrangement already in place. It leans on an unchanged
     --- write still raising the event, which is documented nowhere; that was measured in game on
-    --- 2026-08-28 and `/debtest`'s "Unchanged attribute writes" case is what holds it.
+    --- 2026-08-28 and the in-game kit's "Unchanged attribute writes" case is what holds it.
     ---
     --- **Nothing may be added after the last child.** The mechanism is "the highest index is
     --- written last", so a child past this one would take the hook's place silently.

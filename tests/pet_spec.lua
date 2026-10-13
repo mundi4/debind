@@ -1,14 +1,14 @@
--- **소환수에 건 유닛 조건.** 와우 클라이언트 불필요.
+-- **A unit condition on the pet.** No client needed.
 --
--- 무엇이 여기서 답해지는가: `units.pet`이 리빌드를 지나 방출까지 가는가, 죽었느냐 축이
--- 그대로 나가는가, 그리고 소환수가 만들 수 없는 헤더를 요구하지 않는가.
+-- Answered here: whether `units.pet` goes through a rebuild into the emission, whether the life
+-- axis goes out as it is, and whether the pet asks for no header it cannot make.
 --
--- **상태 루프가 소환수를 언제 재는지는 여기서 안 본다.** 그것을 정하는 것은 이 조건이 아니라
--- 키가 언제나 우리 것이냐다(`ClassifyKey`). 그 판정을 이 스펙이 재려 들면 소환수와 상관없는
--- 규칙을 소환수 이름으로 못박게 된다.
+-- **When the state loop measures the pet is not looked at here.** What decides that is not this
+-- condition but whether the key is always ours (`ClassifyKey`), and measuring that judgement from
+-- this spec would pin a rule that has nothing to do with the pet under the pet's name.
 --
--- **이 스펙이 있는 이유는 메뉴가 소환수를 열어준 것이 파이프라인을 안 건드리는 변경이라는
--- 주장 때문이다.** 그 주장이 맞다는 것을 여기서 재고, 화면 쪽은 `/debtest`가 본다.
+-- **This spec exists for a claim: the menu opening the pet up is a change that does not touch the
+-- pipeline.** That claim is measured here. What the menu shows is not tested; it shows on use.
 
 return function(DebindPrivate)
     local Constants = DebindPrivate.Constants;

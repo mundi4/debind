@@ -84,5 +84,23 @@ return function(_, _, ctx)
         end);
     end);
 
+    -- **A name declared for a while only** (the section the test kit stands up for one case) has to
+    -- be taken back whole: left declared, it is listed by `/debbench forget` and stands outside the
+    -- TOC for the rest of the session.
+    test("a name taken back is no longer declared, and its global is gone", function()
+        WithBench(function(bench)
+            bench.Saves("benchsavedForAWhile");
+            bench.Records("benchsavedForAWhile").at = 1;
+
+            bench.Unsave("benchsavedForAWhile");
+
+            for _, name in ipairs(bench.SavedNames()) do
+                check(name ~= "benchsavedForAWhile", "a name taken back is still listed");
+            end
+            check(rawget(_G, "DebindBench_benchsavedForAWhile") == nil, "a name taken back left its global");
+            check(not pcall(bench.Records, "benchsavedForAWhile"), "a name taken back still saves");
+        end);
+    end);
+
     return T;
 end

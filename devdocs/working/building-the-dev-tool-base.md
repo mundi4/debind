@@ -4,7 +4,7 @@
 > 덮어쓰기와 지금 값)를 했다. **5단계는 요구를 잘못 읽고 만든 것이라 걷어 냈다**(5단계 절). **벤치의 UI 글은 영어로 바꿨다**(0절).
 > **SavedVariables를 `DebindBenchDB` 하나에서 기능마다의 전역으로 나눴다**(1절). 6단계를 하는 중이다. 6단계는 2026-10-13에
 > 다시 정했다(킷은 케이스마다 골라서 옮기고, 프로브는 옮기지 않는다). 어느 케이스를 남길지, 폴더, 저장 이름, 명령도 같은 날
-> 정했다. 세 덩이 중 첫째(헤드리스)와 둘째(폴더, `forget`, 시드)를 했고, 셋째(킷, DebindDev 지우기)가 다음이다(6단계 절).
+> 정했다. 세 덩이(헤드리스, 폴더·`forget`·시드, 킷과 DebindDev 지우기)를 모두 했다(6단계 절).
 > 화면은 나중에 다듬고, 그때 따를
 > 것만 "화면" 절에 적었다. 조사와
 > 결정은 `seeing-what-the-addon-built-in-development.md`에 있고, 이 문서는 그 5절에서 정한 것 위에 선다. 줄 번호는 `191d745` 기준이다.
@@ -144,8 +144,9 @@
 표를 건네는가, 배포판 Debind는 다리를 무시하는가. 테스트마다 고치기 전 코드에서
 그 이유로 실패하는 것을 봤다. emit 골든과 스니펫 골든은 움직이지 않았다.
 
-킷의 "Bench: Debind takes the bench as it loads"는 spec이 못 보는 것을 본다. spec은 두 쪽을 자기가 고른 순서로 읽으므로, 폴더 이름과
-TOC가 실제로 다리를 Debind의 첫 파일보다 먼저 세우는지는 클라이언트만 답한다. `!!DebindBench`가 로드되지 않았으면 건너뛴다.
+폴더 이름과 TOC가 실제로 다리를 Debind의 첫 파일보다 먼저 세우는지는 클라이언트만 답한다. spec은 두 쪽을 자기가 고른 순서로
+읽기 때문이다. 처음에는 킷의 "Bench: Debind takes the bench as it loads"가 이것을 물었다. 킷이 벤치 안으로 옮겨 오면서 그
+케이스는 실패할 수 없게 되어 지웠다(6단계 셋째). 지금은 다리가 없으면 킷이 로그인 때 그렇다고 말한다.
 
 ### 2단계. 리빌드 시간 (첫 기능, 했다)
 
@@ -452,6 +453,67 @@ TOC가 실제로 다리를 Debind의 첫 파일보다 먼저 세우는지는 클
   빼 보고, 대소문자를 가리게 해 보고 각각 실패를 봤다). `migration_spec`의 시드 테스트가 실패해도 bench의 전역과 이벤트를
   거두게 했다. `/debdevwipe`가 없는 동안 킷의 `DebindDevDB`를 게임 안에서 비울 명령이 없다는 지적은 고치지 않았다. 셋째
   덩이에서 킷이 `DebindBench_testRun`으로 옮기면 닫히고, 그때까지는 `/run DebindDevDB = nil`이 있다.
+
+**셋째, 킷과 DebindDev 지우기(했다).** `debind-ce`(`[35329e]`, 세션 ID `56a6daca-37d2-4a60-bb57-2fa646743f64`)가 했다.
+실행기의 모양(제 창, `DebindBench_testRun`, 다리로 닿기)은 `debind-8b [a2fb1d]`가 먼저 받았다.
+- **남은 케이스는 87개다.** 89는 목록 위의 셈이었고, 실제로 살아 있던 케이스는 127이 아니라 126이었다. 케이스마다의 결정을
+  따르면 88이 나온다(`debind-8b [a2fb1d]`: 수가 아니라 결정을 따른다). 그중 "Bench: Debind takes the bench as it loads"는
+  리뷰가 짚어 지웠다. 킷이 Debind의 표를 바로 그 다리로 받으므로 그 케이스는 실패할 수 없다. 다리가 없으면 킷이 아예 돌지
+  않고, 로그인 때 그 까닭을 말한다. 합친 것 일곱: Unbind의 둘, Accept all의 둘, 중복 버튼의
+  켜짐과 누름(켜짐·꺼짐이 누름 케이스의 첫 확인이 됐다), 새 스위치 상자와 대문자 이름, bench 구획 ticker 둘, 그리고 ESC 사다리.
+  사다리는 공유 대화상자 케이스 하나에 도움말과 매크로 편집기의 단을 이어 붙였다. 매크로 편집기 파일의 주석 처리된 케이스(창
+  위 팝업 순서)도 옮기지 않았다.
+- `Kit/Harness.lua`와 `Kit/Runner.lua`는 새로 썼다. 잰 것과 재는 법(격리, 프로브 굽기, 상태 붙잡기, 제한 환경 읽기, 시험용
+  개체창, 기다리기)은 그대로고, 쓰이지 않던 것(사람이 누를 자리, `DefaultCasting`, `GetMockState`)은 뺐다. Debind의 표는
+  `Kit.OnDebind`로 `PLAYER_LOGIN`에 받는다. 다리가 없거나 DEBUG가 아니면 로그인 때 한 줄로 까닭을 말하고 아무것도 하지 않는다.
+  `/debbench test`가 창을, `/debbench test last`가 지난 보고를 연다. 복사는 bench의 복사 상자로 한다.
+- 실행 상태는 `DebindBench_testRun`이다. 보고(`last`, `lastFailures`)는 기록에, 리로드를 건너 들고 가는 것(`pending`, `autorun`,
+  `scratch`)은 설정에 둔다. 설정이 "고른 것"은 아니지만, 리로드를 건너야 하고 [Copy]가 보고와 함께 내주면 안 되는 것이라서다.
+- **리로드 대화상자는 처음 쓸 때 만든다.** spec이 bench를 TOC대로 읽으므로 킷 파일도 헤드리스로 로드된다. 로드 때
+  `StaticPopupDialogs`를 건드리면 bench spec이 모두 넘어졌다.
+- `benchperiod_spec`의 로그인 테스트는 `PLAYER_LOGIN`을 듣는 프레임이 하나라고 봤다. 실행기가 둘째가 됐으므로 클라이언트처럼
+  모두 부르고, 덮어쓰기를 알리는 줄만 본다. Period가 늘 말하게, 결코 말하지 않게 망가뜨려 각각 실패하는 것을 봤다.
+- "Clique: the real addon keeps every name that is its own"은 Clique가 없을 때 통과하던 것을 `applies`로 건너뛰게 했다.
+- lint: 킷은 이제 전부 검사한다(`DebindDev`는 문법만 봤다). 케이스가 쓰는 클라이언트 API 일곱은 `.luacheckrc`에서 케이스에만
+  허락했다. Debind 쪽 목록에 넣으면 Debind가 말없이 그것들을 부르기 시작할 수 있다. 처음 돌린 lint가 쓰이지 않던
+  `FAKE_LEAVE`(ForeignWrappers)를 찾아서 지웠다.
+- `check:kit`은 `!!DebindBench/Kit/`을 본다. TOC에 없는 케이스 파일을 하나 만들어 실패하는 것을 봤다. XML 검사 셋의 폴더
+  목록에서는 `DebindDev`를 `!!DebindBench`로 바꿨다. 하네스의 `ALLOWED_ABSENT`에서 `DebindDevDB`를 뺐다.
+- `/debtest`를 지금 일로 가리키던 주석(`UnitWatch.lua`, `restricted.lua`, `role_spec`, `unitwatch_spec`, `pet_spec`,
+  `boundkey_spec`)과 문서(`testing-a-change.md`, `reading-back-what-you-just-set.md`, `cutting-a-release.md`)를 고쳤다.
+  `boundkey_spec.lua:261`은 GUID를 "킷에 남았다"고 했는데 그 케이스는 지웠다. 이제 아무도 묻지 않는다고 적었다. 예전 일로
+  가리키는 것(측정에 쓴 프로브 파일, 결정 기록)은 그대로 뒀다.
+- `dev-setup.md`에는 고칠 것이 없었다. CLAUDE.md와 `.claude/skills/testing/SKILL.md`는 소유자의 승인을 받아 고쳤다.
+- **보고는 등록 이름과 시간으로 쓴다**(소유자). 옛 킷의 줄은 케이스 안의 `NAME`(등록 이름과 다른 짧은 라벨)과 `PASS`를 적었고,
+  색 코드는 `|cAARRGGBB`만 지워서 아이템 링크의 `|cnIQ1:`이 복사 상자에 남아 그 뒤 줄을 모두 물들였다. 이제 `Kit.Pass`와
+  `Kit.Fail`은 케이스가 본 것만 받고(`NAME`은 모든 케이스에서 뺐다), 실행기가 케이스마다 걸린 시간을 잰다. 창의 통과 줄은
+  `PASS` 대신 시간을 녹색으로 쓴다. 복사 상자의 보고는 실행 시각과 클라이언트 빌드, 합계와 케이스들에 쓴 시간을 머리에 두고,
+  케이스마다 판정·시간·등록 이름 한 줄과 그 밑에 케이스가 남긴 말을 둔다. 링크, 텍스처, 아틀라스, 모든 색 코드를 지운다.
+- 리뷰(`/code-review high 8eb5322...HEAD`)가 짚어 고친 것.
+  - 위의 실패할 수 없는 케이스를 지웠다.
+  - 일부러 적은 `||`가 살아 있는 코드로 돌아가던 것을 고쳤다.
+  - 스위치 층 케이스가 계정에 저장되는 덮어쓰기 행을 남기던 것을 teardown이 지운다.
+  - 이어 받은 실행을 바로 저장한다. 처음에는 저장된 실행만 지워서, 이어 받은 케이스 안에서 세션이 죽으면 아무 기록도
+    남지 않았다.
+  - `applies`가 오류를 내면 그 케이스의 오류로 적고 넘어간다. 처음에는 프레임마다 같은 오류를 내며 멈췄다.
+  - 패널 자리 번호는 손으로 맞춰 두지 않고 `Kit.PanelID(panelKey)`가 찾는다. 자리를 지키던 두 케이스를 지웠으므로,
+    번호가 어긋나면 다른 패널을 재고 통과했을 것이다.
+  - 케이스가 잠시 선언한 저장 이름을 되돌리는 `Bench.Unsave`를 다리에 더했다. `benchsaved_spec`이 묻는다. 없는 함수로
+    먼저 실패하는 것을 보고, 전역을 남기게 망가뜨려 그 이유로 실패하는 것도 봤다.
+  - 지운 파일을 가리키던 주석 셋(`Profile.lua`, `ConditionText.lua`, `talents_spec`)과 하네스 주석의 날짜 적힌 내력을
+    고쳤다.
+  - 고치지 않은 것: 저장소 미리보기의 "두 캐릭터 두 주인"과 "키 보기 순서"는 헤드리스로 물을 수 있는데, spec 없이 지웠다는
+    지적이다. 소유자가 이 둘을 "쓰는 순간 보이는 것"으로 분류해 지웠으므로 소유자의 결정으로 남긴다.
+- `debind-8b [a2fb1d]`가 커밋 전에 짚은 것.
+  - `need-fixing.md` 21이 새 하네스에 그대로 따라왔다. 하네스가 저장되는 `Options.hoverCastMode`에 nil을 써서, 리로드를
+    건너는 실행이 테스터의 값을 nil로 저장했다. 이제 다른 넷처럼 읽는 쪽(`AccountHoverCastMode`)을 바꿔치기한다. 21, 24,
+    25를 그 문서에서 뺐다. 24의 남은 하나(헬퍼 표에 빠진 이름들)는 `testing-a-change.md`의 표에 넣어 닫았다.
+  - 지운 프로브 파일을 경로로 가리키던 주석(`Talents.lua`, `SpecSpells_Mainline.lua`, `Probe_Camelot.lua`)은 경로를 빼고
+    측정만 남겼다. `DebindCamelotProbe.toc`의 까닭과 `format_spec`·`wow_shim`의 "122개" 범위를 고쳤다. 그 수는 지금 세면
+    맞지도 않아서 수를 빼고 어디에 있는지만 적었다.
+  - 테스트할 자리로 `/debtest`나 DebindDev를 가리키던 문서 일곱(상시 둘, 작업 다섯)을 킷과 `/debbench test`로 고쳤다.
+    `reshaping-stored-layers.md`가 "킷이 저장 모양을 직접 짚는 자리가 열한 군데"라고 한 것은 찾아보니 지금도 그전에도 없어서,
+    없다고 고쳐 적었다. 지난 일을 적은 곳은 그대로 뒀다.
 
 **지우면서 고친 인용 둘(했다).** `renumber_spec.lua`의 `ApplyOrderSwap` 주석은 "진짜 버튼은 `/debtest`가 누른다"고 했는데, 킷
 케이스는 버튼이 아니라 함수를 불렀다. `handing-the-rest-of-a-key-to-the-game.md`는 7절에서 "8절 정답표의 줄마다 시험이 선다"고

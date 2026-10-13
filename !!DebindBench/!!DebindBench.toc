@@ -4,7 +4,7 @@
 ## Notes: Development-only tools for Debind. Not shipped.
 ## Author: mundi4
 ## Group: Debind
-## SavedVariables: DebindBench_rebuild, DebindBench_stateDriverPeriod, DebindBench_devSeed
+## SavedVariables: DebindBench_rebuild, DebindBench_stateDriverPeriod, DebindBench_devSeed, DebindBench_testRun
 
 # **No dependency, and `!!` in the folder name: together they put this ahead of every addon.** With
 # no dependency the client loads addons by folder name in ASCII order, and `!` sorts ahead of every
@@ -19,3 +19,28 @@ Core/Commands.lua
 Features/Rebuilds.lua
 Features/Period.lua
 Seed/DevSeed.lua
+Kit/Harness.lua
+Kit/Runner.lua
+Kit/Cases/Beat.lua
+Kit/Cases/Bench.lua
+Kit/Cases/ClickCast.lua
+Kit/Cases/ClickTimeKeys.lua
+Kit/Cases/Conditions.lua
+Kit/Cases/Escape.lua
+Kit/Cases/ForeignWrappers.lua
+Kit/Cases/GameTypeFiles.lua
+Kit/Cases/HoverSlot.lua
+Kit/Cases/KeyGroups.lua
+Kit/Cases/LeftColumn.lua
+Kit/Cases/MacroEditor.lua
+Kit/Cases/MacroStore.lua
+Kit/Cases/Menus.lua
+Kit/Cases/Packs.lua
+Kit/Cases/Panels.lua
+Kit/Cases/Press.lua
+Kit/Cases/Reload.lua
+Kit/Cases/RoleMap.lua
+Kit/Cases/SpellPicker.lua
+Kit/Cases/StandDown.lua
+Kit/Cases/Storage.lua
+Kit/Cases/Switches.lua

@@ -1,6 +1,10 @@
 # 고칠 것
 
-> 상태: 열린 항목은 20~25다. 다음 결함이 올 자리라 비어도 `working/`에 둔다.
+> 상태: 열린 항목은 20, 22, 23이다. 다음 결함이 올 자리라 비어도 `working/`에 둔다.
+> 21(리로드를 건너는 킷 실행이 테스터의 `hoverCastMode`를 저장함), 24(킷을 두고 문서와 주석이 코드와 어긋남), 25(킷이 돌 때마다
+> 톱니바퀴 아이콘이 밀림)는 2026-10-13에 DebindDev를 `!!DebindBench/Kit/`로 대체하면서 뺐다(`debind-ce`,
+> `building-the-dev-tool-base.md` 6단계). 21은 킷이 `Options`에 쓰지 않고 `AccountHoverCastMode`를 바꿔치기한다. 24의 항목들은
+> 새로 쓴 하네스와 `testing-a-change.md`에서 맞췄다. 25는 그 케이스를 지웠다.
 > 18(손으로 넣은 값에 사다리 단계가 터짐)은 2026-10-10에 고쳐서 뺐다(`debind-ad`). 프로필과 받은 문자열이 타는 모든
 > 단계가 이제 그런 값에서 터지지 않는다. 규칙은 `Migration.lua` 머리주석에 있고, 사례는 `migration_spec`이 든다.
 > 19(불러올 때 계정 표 맨 위 값의 타입을 안 물음)는 같은 날 다루지 않기로 하고 `0-IDEAS.md`로 옮겼다(소유자).
@@ -64,21 +68,6 @@
 **고치는 길:** 같은 픽스처를 끔으로 한 번 더 지어 골든을 둘 더 둔다(작업 트리용과 `--shipped`용). 켬 골든은 판정
 루프를 고정하므로 그대로 둔다.
 
-## 21. 리로드를 건너는 킷 실행이 테스터의 `hoverCastMode`를 기본값으로 저장한다
-
-찾은 곳: 개발 중 볼 것 조사(`seeing-what-the-addon-built-in-development.md`, 2026-10-13, `debind-8b`).
-
-**지금:** `SetIsolated(true)`가 `DebindPrivate.Options.hoverCastMode = nil`을 쓴다(`TestHarness.lua:460`). `DebindPrivate.Options`는
-`db.options` 그 자체다(`Profile.lua:2097`). 즉 저장되는 표에 쓴다. 되돌리는 것은 `SetIsolated(false)`(`TestHarness.lua:523`)인데,
-리로드를 건너는 실행은 그것을 일부러 건너뛴다(`TestRunner.lua:255-256`. 레이어 바꿔치기는 메모리에만 있어 세션과 같이 죽는다는
-이유다). 그래서 `"mouseover"`로 쓰던 테스터는 그 실행 뒤에 nil, 곧 기본값이 저장된다. 리로드 뒤 세션의 `SetIsolated`는 그 nil을
-"원래 값"으로 잡으므로, 실행이 끝나도 돌아오지 않는다.
-
-바로 아래 주석(`TestHarness.lua:461-466`)이 "`Options`는 저장되는 표라서 쓰지 않고 바꿔치기한다"고 적고 있다. 그 주석은
-`GiveBackWhenNoActionRuns`에 대한 것이고, `hoverCastMode`는 그 규칙을 어긴다.
-
-**고치는 길:** `hoverCastMode`도 `GiveBackWhenNoActionRuns`처럼 읽는 쪽을 바꿔치기한다. 읽는 곳은 `ActionBindings.lua:543`이다.
-
 ## 22. restricted 쪽에 읽는 곳이 없는 표가 셋 있다
 
 찾은 곳: 21과 같다.
@@ -103,30 +92,4 @@
 
 **고치는 길:** `UpdateBindings`가 끝까지 지었을 때 예약을 무르게 한다. 예약을 무르는 길이 지금은 없다. `C_Timer.After`는 취소가
 안 되므로, 콜백이 플래그를 보고 그냥 돌아가게 하는 꼴이 된다.
-
-## 24. 문서와 주석이 코드와 어긋난다
-
-찾은 곳: 21과 같다.
-
-- `TestHarness.lua:1238`이 `MOCK_STATE_LINE`을 가리키는데, 그런 이름은 어디에도 없다.
-- `testing-a-change.md`:
-  - 254행은 `ReadKeyMembership`이 `stateDriven`도 돌려준다고 적는다. 실제로는 `clickTime`과 `clickCast`뿐이다
-    (`TestHarness.lua:1171-1172`).
-  - 170-171행의 버튼 이름 `[실행]`, `[리로드 포함]`이 실제 버튼("Run", "With reload")과 다르다. "Reload, then run"과 "Copy
-    failures" 버튼, `/debtest copy`와 `/debtest ui`는 적혀 있지 않다(`TestRunner.lua:783-857`, `1003-1027`).
-  - 킷 헬퍼 표(243-256행)에 `ReadRoleMap`, `SetMockModifiedClick`, `UseOffSpecLayer`, `HoldUnmatchedKeys`, `PeriodKit`,
-    `LastEvalUnit`이 없다.
-
-**고치는 길:** 코드에 맞춰 고친다.
-
-## 25. 킷을 돌릴 때마다 메인 창의 톱니바퀴 아이콘이 1픽셀씩 밀린다
-
-찾은 곳: 소유자(2026-10-13). 원인은 `debind-8b`가 코드에서 찾았다.
-
-**지금:** 킷 케이스 "Settings: the gear opens the settings tab"(`DebindDev/Tests/Settings.lua`)이 손으로 누르는 것을 흉내 내려고
-버튼의 `OnMouseUp` 스크립트만 부른다. 버튼은 블리자드 `UIPanelIconDropdownButtonTemplate`이다. 그 mixin은 `OnMouseDown`에서
-`Icon:AdjustPointsOffset(1, -1)`(눌린 모양), `OnMouseUp`에서 `Icon:AdjustPointsOffset(-1, 1)`(되돌림)을 한다
-(`SharedUIPanelTemplates.lua:2334-2344`). 내려가는 것 없이 되돌리기만 하니, 킷을 돌릴 때마다 아이콘이 왼쪽 위로 1픽셀씩 밀리고
-`/reload` 전까지 쌓인다.
-
-**고치는 길:** 그 케이스를 지운다. UI가 뜨는지만 보는 케이스라 `building-the-dev-tool-base.md` 6단계의 기준으로도 지울 것이다.
+
