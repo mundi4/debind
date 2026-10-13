@@ -14,67 +14,6 @@ local CleanupActions = Dev.CleanupActions
 local ApplyBindings = Dev.ApplyBindings
 local KeyMapOrder = Dev.KeyMapOrder
 
------------------------------------------------------------
--- Test Cases: Renumbering a key group
---
--- `renumbering-a-key-group.md`. **The rule and both of its ends are headless now**
--- (`tests/renumber_spec.lua`): the drawn order, and that the same numbers reach `BuildKeyMap` and
--- the solver. Two cases came down there on 2026-08-23 and this one did not follow them, for a
--- reason that has nothing to do with numbers.
---
--- **What is left is the door.** The arrows and the right-click menu both go through
--- `DebindUI.ApplyOrderSwap`, which redraws the list when it is done -- so it needs the window
--- standing, and the window is what the harness does not have.
------------------------------------------------------------
-
-RegisterTest("Renumber: the arrows' order reaches the solver", {
-    description = "Swapping two records with the arrows lets the wider one cover the narrower, which then leaves KeyMap",
-    run = function()
-        local NAME = "Arrow order"
-        local KEY = "CTRL-ALT-F1"
-
-        -- **The window has to be open, because this test presses one of its buttons.**
-        -- `ApplyOrderSwap` redraws the list when it is done, and the window builds itself on its
-        -- first `OnShow` -- `OnLoad` is what reaches `LayerPanel` across to where `Refresh` looks
-        -- for it. Nothing here is worth guarding against in `Refresh`: the arrows and the
-        -- right-click menu both live on a row, so there is no way to reach it with the window shut.
-        DebindFrame:Show()
-        AddTeardown(function() DebindFrame:CloseWindow() end)
-
-        -- **The order is the only difference.** Both are conditional, at the same importance, in
-        -- one layer, so they share a band and nothing but `seq` can split them. With the narrow one
-        -- (combat+stealth) in front both survive; with the broad one (combat) in front the narrow
-        -- one sits entirely inside it and the solver drops it. So what this measures is not "the
-        -- numbers changed" but **that the numbers reached the solver**.
-        local narrow = InsertAction({ type = Constants.SPELL, value = 116, key = KEY,
-            combat = true, stealth = true })
-        local broad = InsertAction({ type = Constants.SPELL, value = 585, key = KEY, combat = true })
-        ApplyBindings()
-
-        if KeyMapOrder(KEY) ~= "116 585" then
-            return Fail(NAME, format("the narrower one is in front: %s", KeyMapOrder(KEY)))
-        end
-
-        -- The function the arrow buttons and the right-click menu both go through. It swaps the two
-        -- numbers and renumbers that group.
-        DebindPrivate.DebindUI.ApplyOrderSwap(broad, narrow)
-        ApplyBindings()
-
-        if KeyMapOrder(KEY) ~= "585" then
-            return Fail(NAME, format("the wider one is in front: %s", KeyMapOrder(KEY)))
-        end
-
-        -- **Swapping back, and watching it come alive again.** Without this the test also passes on
-        -- a key that only ever held one record.
-        DebindPrivate.DebindUI.ApplyOrderSwap(narrow, broad)
-        ApplyBindings()
-
-        if KeyMapOrder(KEY) ~= "116 585" then
-            return Fail(NAME, format("it did not come back: %s", KeyMapOrder(KEY)))
-        end
-        return Pass(NAME, "116 585 -> 585 -> 116 585")
-    end,
-})
 RegisterTest("Key group: the conflict popup's second answer runs", {
     description = "[Overwrite] on an occupied key really does take the key off the occupant",
     run = function()

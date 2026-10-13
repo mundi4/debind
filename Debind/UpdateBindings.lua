@@ -130,8 +130,8 @@ end
 --- this moves in with it.
 ---
 --- **`UnitAliasMap` is deliberately not among what goes.** It outlives the rebuild, which is why an
---- action targeting a custom unit does not have to register the alias itself. `/debtest`'s
---- `Custom target survives a rebuild` is what holds that.
+--- action targeting a custom unit does not have to register the alias itself. `customtarget_spec`'s
+--- "a custom target survives a rebuild" is what holds that.
 local function ClearPreviousBindings()
     SecureHandlerExecute(DebindPrivate.BindingDriver, [[
 wipe(OldStates)

@@ -435,5 +435,23 @@ return function(DebindPrivate)
             ("expected one line naming %q, got: %s"):format(shown, table.concat(said, " | ")));
     end);
 
+    --- **A custom target owes no registration, and a rebuild must not take it.** Its value lives in
+    --- `UnitAliasMap` and the header rather than in `States`, so three places have to keep agreeing:
+    --- the prologue that wipes `States` leaves both alone, the sweep that clears an alias nobody
+    --- watches passes over `custom1` and `custom2`, and the header stands whether or not anything
+    --- registered. Any one of them moving loses a chosen target at the next rebuild, with nothing said.
+    test("a custom target survives a rebuild", function()
+        unpin();
+        solo();
+        interp:rosterChanged();
+        interp:setCustomTarget("custom1", "player");
+        check(custom1() == "player", "premise: the target never took");
+
+        local mark = frames.mark();
+        check(DebindPrivate.UpdateBindings() == true, "the rebuild was refused");
+        interp:replay(frames.since(mark));
+        check(custom1() == "player", ("after a rebuild @custom1 is %s"):format(tostring(custom1())));
+    end);
+
     return T;
 end

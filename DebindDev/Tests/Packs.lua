@@ -10,9 +10,7 @@ local Pass = Dev.Pass
 local Fail = Dev.Fail
 local AddTeardown = Dev.AddTeardown
 local UNIT_TOKEN_ABSENT = Dev.UNIT_TOKEN_ABSENT
-local StandDownTestFrame = Dev.StandDownTestFrame
 local MakeTestUnitFrame = Dev.MakeTestUnitFrame
-local FreshNamedFrame = Dev.FreshNamedFrame
 
 -----------------------------------------------------------
 -- Another pack's unit frames
@@ -250,77 +248,6 @@ RegisterTest("Clique: the frames Clique holds are wired by us too", {
                 "Clique is holding no frame we could look at, so nothing here was measured")
         end
         return Pass(NAME, format("%d of Clique's frames carry our row and our routing", checked))
-    end,
-})
-
--- **Needs the game, and needs no pack.** What a client alone can answer is whether a frame the
--- switch turned away really goes without the routing and the frametype attribute the secure side
--- reads at the press -- the row is only half of that. The kit adds its own row to
--- `KNOWN_PACK_FRAMES` and takes it back, so this runs on every board rather than on the one that
--- happens to have EllesmereUI installed.
-RegisterTest("a pack that is turned off is not wired at all", {
-    description = "꺼둔 팩의 개체창은 등록도 배선도 안 된다",
-    run = function()
-        local NAME = "pack switch";
-        local PACK = "DebindPackSwitchTest";
-        local FRAME_NAME = "DebindPackSwitchTestFrame";
-
-        if (InCombatLockdown()) then
-            return Fail(NAME, "registering a frame is blocked in combat");
-        end
-
-        local removeRow = DebindPrivate.AddKnownPackFrameRow("^debindpackswitchtestframe%d+$",
-            PACK, "group");
-
-        --- **The pack row comes off last**, after every frame it named has been stepped off: it is
-        --- what `PackAddonForFrame` answers from, and the frames below keep their names for the rest
-        --- of the session. One function rather than three, because teardowns run newest first and
-        --- the frames make theirs after this one.
-        local saved = DebindPrivate.optionsAtLogin.frameBlacklist.addons[PACK];
-        local made = {};
-        AddTeardown(function()
-            for i = 1, #made do
-                StandDownTestFrame(made[i]);
-                made[i]:Hide();
-            end
-            DebindPrivate.optionsAtLogin.frameBlacklist.addons[PACK] = saved;
-            removeRow();
-        end);
-
-        local function PackFrame()
-            local frame = FreshNamedFrame(FRAME_NAME);
-            frame:SetAttribute("unit", "player");
-            frame:Show();
-            made[#made + 1] = frame;
-            return frame;
-        end
-
-        DebindPrivate.optionsAtLogin.frameBlacklist.addons[PACK] = false;
-        local off = PackFrame();
-        DebindPrivate.RegisterFrame(off, "group");
-
-        if (DebindPrivate.ccframes[off] ~= nil) then
-            return Fail(NAME, format("the switch is off and the frame still has a row (%s)",
-                tostring(DebindPrivate.ccframes[off])));
-        end
-        if (off:GetAttribute("debind_frametype") ~= nil) then
-            return Fail(NAME, format("the switch is off and the frame carries debind_frametype %s",
-                tostring(off:GetAttribute("debind_frametype"))));
-        end
-        if (off:GetAttribute("*type-debind1") ~= nil) then
-            return Fail(NAME, "the switch is off and the frame's clicks are still routed to us");
-        end
-
-        -- The other half: with the same row on, a frame with the same name gets everything.
-        DebindPrivate.optionsAtLogin.frameBlacklist.addons[PACK] = nil;
-        local on = PackFrame();
-        DebindPrivate.RegisterFrame(on, "group");
-
-        local fault = CheckWiredFrame(on, on:GetName(), Constants.FRAMETYPE_GROUP);
-        if (fault) then
-            return Fail(NAME, "the switch is on and " .. fault);
-        end
-        return Pass(NAME, "off: no row, no frametype, no routing; on: wired");
     end,
 })
 

@@ -11,7 +11,6 @@ local Fail = Dev.Fail
 local AddTeardown = Dev.AddTeardown
 local InsertAction = Dev.InsertAction
 local ApplyBindings = Dev.ApplyBindings
-local MakeTestUnitFrame = Dev.MakeTestUnitFrame
 local FreshNamedFrame = Dev.FreshNamedFrame
 local CreateTestUnitFrame = Dev.CreateTestUnitFrame
 local GetHoverUnit = Dev.GetHoverUnit
@@ -374,77 +373,5 @@ RegisterTest("Foreign wrappers: a frame another engine keeps taking back is give
         end
 
         return Pass(NAME, format("gave the frame up after %d passes", depth))
-    end,
-})
-
--- **Moving a Blizzard unit frame box does nothing at all until the next login.** Deregistering is
--- the frame owner's to ask for and Blizzard never asks, so ticking one cannot take the frame back;
--- and the gate reads the login snapshot rather than the stored table, so unticking one cannot
--- register on the spot either. Both halves are what `REQUIRES_RELOAD` on the box promises, and the
--- second half is the one that used to be false.
---
--- The harness cannot answer this: the option table and the fixed frame list are both the running
--- client's.
-RegisterTest("Blizzard frames: moving a box changes nothing until the next login", {
-    description = "블리자드 개체창 체크를 움직여도 리로드 전에는 아무 일도 없다",
-    run = function()
-        local NAME = "Blizzard frame toggle"
-
-        if InCombatLockdown() then
-            return Fail(NAME, "registering a frame is blocked in combat")
-        end
-        if not PlayerFrame then
-            return Fail(NAME, "there is no PlayerFrame on this board")
-        end
-        if type(DebindPrivate.ccframes[PlayerFrame]) ~= "table" then
-            return Fail(NAME, format("the premise is gone: PlayerFrame is not registered (ccframes=%s)",
-                tostring(DebindPrivate.ccframes[PlayerFrame])))
-        end
-
-        local stored = DebindPrivate.Options.frameBlacklist.blizzard
-        local snapshot = DebindPrivate.optionsAtLogin.frameBlacklist.blizzard
-        local previousStored = stored.player
-        local previousSnapshot = snapshot.player
-        AddTeardown(function()
-            stored.player = previousStored
-            snapshot.player = previousSnapshot
-            if not InCombatLockdown() then
-                DebindPrivate.UpdateBlizzardFrames()
-            end
-        end)
-
-        stored.player = false
-        DebindPrivate.UpdateBlizzardFrames()
-        if type(DebindPrivate.ccframes[PlayerFrame]) ~= "table" then
-            return Fail(NAME, "ticking the box took the frame back, which is not ours to do")
-        end
-
-        --- **The other direction, which is the one the snapshot fixed**, driven on a frame of ours
-        --- rather than on `PlayerFrame`. What has to be seen is a frame going from unregistered to
-        --- registered, and clearing the client's own frame's row to arrange that would re-wire a
-        --- frame that is already wired.
-        local ours = MakeTestUnitFrame("player")
-        DebindPrivate.blizzardFrames[ours] = "player"
-        AddTeardown(function()
-            DebindPrivate.blizzardFrames[ours] = nil
-        end)
-
-        snapshot.player = false
-        stored.player = nil
-        DebindPrivate.UpdateBlizzardFrames()
-        if DebindPrivate.ccframes[ours] ~= nil then
-            return Fail(NAME, format("unticking the box registered a frame before a reload (%s)",
-                tostring(DebindPrivate.ccframes[ours])))
-        end
-
-        -- And the login answer is what does register, so the same frame comes through on the flip.
-        snapshot.player = nil
-        DebindPrivate.UpdateBlizzardFrames()
-        if type(DebindPrivate.ccframes[ours]) ~= "table" then
-            return Fail(NAME, format("the login answer says ours and the frame got no row (%s)",
-                tostring(DebindPrivate.ccframes[ours])))
-        end
-
-        return Pass(NAME, "neither direction reached a frame; the login answer is what did")
     end,
 })

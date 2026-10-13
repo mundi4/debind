@@ -12,6 +12,7 @@ local Constants              = DebindPrivate.Constants;
 local LLL                    = DebindPrivate.L;
 local DebindUI             = DebindPrivate.DebindUI;
 local CountText            = DebindPrivate.CountText;
+local Selection            = DebindUI.Selection;
 
 local MACRO_NAME_CHAR_LIMIT  = 32;
 local MACRO_CHAR_LIMIT       = 1000;
@@ -184,27 +185,6 @@ local _selectedSideTab       = 1;
 -- all". Like them it lives for the session only and is not saved - close and reopen and you are
 -- on the tab you left.
 local _selectedPanel         = 1;
---- **The action the window is talking about**: the left column's arrows stand on its row, the macro
---- editor opens on it, and reveal scrolls to it. An action table rather than elementData, which is
---- rebuilt on every `Refresh`.
-local _selectedAction;
-
---- **Where SHIFT measures from**, kept apart from `_selectedAction`. A row, or after a heading was
---- pressed the whole group `(key, arrivalID)`: a single row anchor would drop the rest of the group
---- on one side of the next SHIFT. Both nil is no anchor, which is what a released group anchor leaves
---- (`PruneSelectionToBinFilter`) rather than a fall back onto a row nobody pressed.
----
---- Only a press without SHIFT moves it, so SHIFT measures again from the same place and can shrink a
---- range as well as grow it.
-local _anchorAction;
-local _anchorGroup;
-
---- **What bulk operations touch**, and what both lists highlight. It can leave `_selectedAction` out:
---- CTRL takes that row out of the set and it stays the row being talked about.
----
---- Keyed by action table, since elementData goes stale on every `Refresh`.
-local _selection             = {};
-local _selectionCount        = 0;
 
 --- The action under the cursor in the left column, lit in the layer list if that list draws it.
 ---
@@ -576,7 +556,7 @@ local function DeleteElementData(elementData)
 		DebindIconSelectorFrame:Close(true);
 	end
 
-	if (_selectedAction == elementData.action) then
+	if (Selection.Current() == elementData.action) then
 		DebindLayerPanel:SetSelectedAction(nil);
 	end
 
@@ -617,7 +597,7 @@ local function DeleteActions(actions)
 		if (IsEditingAction(action)) then
 			DebindIconSelectorFrame:Close(true);
 		end
-		if (_selectedAction == action) then
+		if (Selection.Current() == action) then
 			DebindLayerPanel:SetSelectedAction(nil);
 		end
 		local _, layer = DebindPrivate.FindLayerID(action);
@@ -3476,7 +3456,8 @@ function DebindLayerPanelMixin:Refresh(retainScrollPosition, visible)
 	-- switch drops the selection either, so an action missing from this one layer's list is the normal
 	-- case. Letting go of it here would take a macro editor opened from the left column away on the
 	-- very next rebuild.
-	if (_selectedAction and not DebindPrivate.FindLayerID(_selectedAction)) then
+	local selectedAction = Selection.Current();
+	if (selectedAction and not DebindPrivate.FindLayerID(selectedAction)) then
 		self:SetSelectedAction(nil);
 	end
 
@@ -3539,30 +3520,15 @@ end
 --- It predates bulk and has many callers (bind mode, `GoToAction`, an action going away), all of
 --- them meaning "just this one now", so the set folds here rather than at each of them.
 function DebindLayerPanelMixin:SetSelectedAction(action)
-	_anchorAction, _anchorGroup = action, nil;
-
-	-- **The same action with several picked still has to fold.** Picking three and left-clicking one
-	-- of them again is that case. Whether the set holds the action is asked too: CTRL can take it out
-	-- and leave a count of one that is some other row.
-	if (action) then
-		if (_selectedAction == action and _selectionCount == 1 and _selection[action]) then
+	if (not Selection.Fold(action)) then
+		if (action) then
 			-- **Nothing to pick, still something to show.** Pressing the picked row again means "where
 			-- did it go", and the left column may have been scrolled away from it since.
 			_revealAction = action;
 			DebindResultPanel:Refresh();
-			return true;
 		end
-	elseif (_selectedAction == nil and _selectionCount == 0) then
 		return true;
 	end
-
-	wipe(_selection);
-	_selectionCount = 0;
-	if (action) then
-		_selection[action] = true;
-		_selectionCount = 1;
-	end
-	_selectedAction = action;
 
 	_revealAction = action;
 
@@ -3571,16 +3537,16 @@ function DebindLayerPanelMixin:SetSelectedAction(action)
 end
 
 function DebindFrameMixin:GetSelectedAction()
-	return _selectedAction;
+	return Selection.Current();
 end
 
---- Whether this action is in the set. Both lists' highlight reads this, not `_selectedAction`.
+--- Whether this action is in the set. Both lists' highlight reads this, not `GetSelectedAction`.
 function DebindFrameMixin:IsActionSelected(action)
-	return _selection[action] == true;
+	return Selection.Has(action);
 end
 
 function DebindFrameMixin:GetSelectionCount()
-	return _selectionCount;
+	return Selection.Count();
 end
 
 --- The bulk set **in the order the left column draws it**, which holds every layer.
@@ -3590,36 +3556,17 @@ end
 --- a key's actions keep their firing order on the way.
 function DebindFrameMixin:GetSelectedActions()
 	local actions = {};
-	if (_selectionCount == 0) then
+	if (Selection.Count() == 0) then
 		return actions;
 	end
 
 	for _, elementData in ipairs((BuildKeyboardElements())) do
 		local action = elementData.row and elementData.row.action;
-		if (action and _selection[action]) then
+		if (action and Selection.Has(action)) then
 			actions[#actions + 1] = action;
 		end
 	end
 	return actions;
-end
-
---- Whether any member of this group is drawn in the left column. The pile with no key is the group
---- whose key is nil, and it holds arrivals too.
-local function GroupIsDrawn(group, visible)
-	for _, layer in DebindPrivate.EnumerateAllProfileLayers() do
-		for _, action in layer:Enumerate() do
-			local member;
-			if (group.key == nil) then
-				member = action.key == nil;
-			else
-				member = action.key == group.key and action.arrivalID == group.arrivalID;
-			end
-			if (member and (visible == nil or visible[action])) then
-				return true;
-			end
-		end
-	end
-	return false;
 end
 
 --- Drops out of the bulk set whatever the bin no longer shows. Called only when what the bin is
@@ -3627,10 +3574,8 @@ end
 ---
 --- Bulk can only touch **what is on screen**. That is the same rule as the right-click contract
 --- ("a menu opened on one row must not delete things that are not visible"), and it is also what
---- keeps the count from lying.
----
---- **A group anchor goes with its group.** Once nothing of it is drawn SHIFT has nowhere to measure
---- from, and accepting an arrival group ends here too, its `(key, arrivalID)` gone.
+--- keeps the count from lying. A group anchor whose group is no longer drawn goes too
+--- (`Selection.Prune`).
 ---
 --- **A set that changed goes through `CommitSelection`**, which is the rule wherever the set is
 --- written: the windows standing on an action close whenever it changes, whether a row came in or
@@ -3638,55 +3583,18 @@ end
 --- Shrinking it quietly left the macro editor up over a row nothing draws, with a count that no
 --- longer held it.
 function DebindFrameMixin:PruneSelectionToBinFilter(visible)
-	if (_anchorGroup) then
-		visible = visible or NarrowedVisibleActions();
-		if (not GroupIsDrawn(_anchorGroup, visible)) then
-			_anchorGroup = nil;
-		end
-	end
-
-	if (_selectionCount == 0) then
-		return;
-	end
-
-	visible = visible or NarrowedVisibleActions();
-	if (visible == nil) then
-		return;
-	end
-
-	local dropped = false;
-	for action in pairs(_selection) do
-		if (not visible[action]) then
-			_selection[action] = nil;
-			_selectionCount = _selectionCount - 1;
-			dropped = true;
-		end
-	end
-
-	if (dropped) then
+	if (Selection.Prune(visible, NarrowedVisibleActions)) then
 		CommitSelection();
 	end
 end
 
---- CTRL on a row of either list. That one row goes into the set or out of it.
----
---- **The anchor moves to it even when it goes out.** The anchor is the row last pressed rather than a
---- picked row, so SHIFT measures from where the hand just was.
+--- CTRL on a row of either list (`Selection.Toggle`).
 function DebindLayerPanelMixin:ToggleActionSelected(action)
 	if (not action) then
 		return;
 	end
 
-	if (_selection[action]) then
-		_selection[action] = nil;
-		_selectionCount = _selectionCount - 1;
-	else
-		_selection[action] = true;
-		_selectionCount = _selectionCount + 1;
-	end
-	_selectedAction = action;
-	_anchorAction, _anchorGroup = action, nil;
-
+	Selection.Toggle(action);
 	CommitSelection();
 end
 
@@ -3695,55 +3603,29 @@ end
 --- `PruneSelectionToBinFilter` keeps: a row filtered out of sight is not something a later bulk press
 --- may reach.
 function DebindLayerPanelMixin:SelectActions(actions, anchor)
-	local visible = NarrowedVisibleActions();
-	wipe(_selection);
-	_selectionCount = 0;
-	for _, action in ipairs(actions) do
-		if (not _selection[action] and (visible == nil or visible[action])) then
-			_selection[action] = true;
-			_selectionCount = _selectionCount + 1;
-		end
-	end
-	_selectedAction = anchor;
-	_anchorAction, _anchorGroup = anchor, nil;
+	Selection.Replace(actions, anchor, NarrowedVisibleActions());
 	_revealAction = anchor;
 
 	CommitSelection();
 end
 
---- SHIFT on a row of the layer list. The set becomes everything from the anchor to this row.
----
---- **The anchor does not move**, so pressing SHIFT again measures from the same place and can shrink
---- the range as well as grow it. `additive` (CTRL+SHIFT) keeps what was picked and adds the range:
---- CTRL puts the anchor on the first row of a new run, and CTRL+SHIFT then grows that run alone.
----
---- With no row anchor in this list only this row is picked. A group anchor is one, since this list
---- has no groups; so is a row anchor in another layer.
+--- What a list draws, in order, as the plain array `Selection` reads.
+local function DrawnElements(dataProvider)
+	local elements = {};
+	for index, elementData in dataProvider:EnumerateEntireRange() do
+		elements[index] = elementData;
+	end
+	return elements;
+end
+
+--- SHIFT on a row of the layer list (`Selection.RangeInList`).
 function DebindLayerPanelMixin:SelectRangeTo(action, additive)
 	if (not action or not self.dataProvider) then
 		return;
 	end
 
-	local _, anchorIndex = self:FindElementDataByActionInfo(_anchorAction);
-	local _, targetIndex = self:FindElementDataByActionInfo(action);
-	if (not anchorIndex or not targetIndex) then
+	if (Selection.RangeInList(DrawnElements(self.dataProvider), action, additive) == "fold") then
 		return self:SetSelectedAction(action);
-	end
-
-	if (anchorIndex > targetIndex) then
-		anchorIndex, targetIndex = targetIndex, anchorIndex;
-	end
-
-	if (not additive) then
-		wipe(_selection);
-		_selectionCount = 0;
-	end
-	for i = anchorIndex, targetIndex do
-		local elementData = self.dataProvider:Find(i);
-		if (elementData and elementData.action and not _selection[elementData.action]) then
-			_selection[elementData.action] = true;
-			_selectionCount = _selectionCount + 1;
-		end
 	end
 
 	CommitSelection();
@@ -3999,10 +3881,10 @@ end
 --- 자리가 갈렸고, 무엇보다 **걸러져 나간 선택은 이제 집합에서 빠진다**(`PruneSelectionToBinFilter`) -
 --- 그 규칙이 막으려던 "안 보이는데 골라져 있는" 상태 자체가 안 생긴다.
 function DebindLayerPanelMixin:UpdateListStrip()
-	local anySelected = _selectionCount > 0;
+	local anySelected = Selection.Count() > 0;
 	if (anySelected) then
-		self.SelectionCount:SetFormattedText(LLL["BULK_SELECTED_COUNT"], _selectionCount,
-			CountActionsInLayer(DebindPrivate.GetProfileLayer(GetLayerID()), _selection));
+		self.SelectionCount:SetFormattedText(LLL["BULK_SELECTED_COUNT"], Selection.Count(),
+			CountActionsInLayer(DebindPrivate.GetProfileLayer(GetLayerID()), Selection.Set()));
 	end
 	self.SelectionCount:SetShown(anySelected);
 
@@ -5279,7 +5161,7 @@ function BuildKeyboardElements()
 			elements[#elements + 1] = {
 				searchMiss = IsSearchMiss(row.action),
 				row = row,
-				isCurrent = row.action == _selectedAction,
+				isCurrent = row.action == Selection.Current(),
 				-- 이동 버튼이 `ComputeOrderSwap(rows, index, ±1)`을 물으려면 **그룹 전체와
 				-- 자기 자리**가 있어야 한다. 그릴 때는 이웃 행이 손에 없으므로 여기서 실어둔다.
 				rows = rows,
@@ -5350,7 +5232,7 @@ function BuildKeyboardElements()
 			-- finds fewer than two live rows) and the slot beside the name is the accept button's.
 			elements[#elements + 1] = {
 				row = row,
-				isCurrent = row.action == _selectedAction,
+				isCurrent = row.action == Selection.Current(),
 			};
 		end
 	end
@@ -5475,147 +5357,38 @@ function DebindResultPanelMixin:RefreshKeyboard()
 	end
 end
 
---- Where the rows under the heading for this group stand in the column as drawn, first and last, or
---- nil when no such heading is drawn. The pile with no key is the group whose key is nil.
-local function FindGroupSpan(dataProvider, key, arrivalID)
-	local first, last, inGroup;
-	for index, elementData in dataProvider:EnumerateEntireRange() do
-		if (elementData.isHeader) then
-			if (inGroup) then
-				break;
-			end
-			inGroup = elementData.key == key and elementData.arrivalID == arrivalID;
-		elseif (inGroup and elementData.row) then
-			first = first or index;
-			last = index;
-		end
-	end
-	return first, last;
-end
-
-local function FindRowIndex(dataProvider, action)
-	for index, elementData in dataProvider:EnumerateEntireRange() do
-		if (elementData.row and elementData.row.action == action) then
-			return index;
-		end
-	end
-end
-
---- Where an element of the column stands: a row at its own index, a heading at every row under it.
-local function ElementSpan(dataProvider, elementData)
-	if (elementData.isHeader) then
-		return FindGroupSpan(dataProvider, elementData.key, elementData.arrivalID);
-	end
-	local index = FindRowIndex(dataProvider, elementData.row.action);
-	return index, index;
-end
-
-local function AnchorOnGroup(elementData)
-	_anchorAction = nil;
-	_anchorGroup = { key = elementData.key, arrivalID = elementData.arrivalID };
-	_selectedAction = elementData.rows[1].action;
-end
-
-local function PickGroup(elementData)
-	wipe(_selection);
-	_selectionCount = 0;
-	for _, row in ipairs(elementData.rows) do
-		_selection[row.action] = true;
-		_selectionCount = _selectionCount + 1;
-	end
-	AnchorOnGroup(elementData);
-	CommitSelection();
-end
-
 --- A heading's right click. **The set becomes the group and stays it**, where the left click above
 --- lets go of a group that was already exactly the set. A menu opens on this press, and a menu
 --- standing over nothing ticked is the disagreement the fold exists to prevent.
 function DebindResultPanelMixin:SelectGroupForMenu(elementData)
-	PickGroup(elementData);
-end
-
---- A heading's left click. The set becomes every row under it, or nothing when it already was exactly
---- that group.
-function DebindResultPanelMixin:SelectGroup(elementData)
-	if (_selectionCount == #elementData.rows) then
-		local all = true;
-		for _, row in ipairs(elementData.rows) do
-			if (not _selection[row.action]) then
-				all = false;
-				break;
-			end
-		end
-		if (all) then
-			DebindLayerPanel:SetSelectedAction(nil);
-			return;
-		end
-	end
-
-	PickGroup(elementData);
-end
-
---- CTRL on a heading. The group goes out whole when all of it is picked and in whole otherwise, the
---- rule a half-ticked layer follows on the Storage tab (`ToggleLayer`).
-function DebindResultPanelMixin:ToggleGroupSelected(elementData)
-	local all = true;
-	for _, row in ipairs(elementData.rows) do
-		if (not _selection[row.action]) then
-			all = false;
-			break;
-		end
-	end
-	for _, row in ipairs(elementData.rows) do
-		local action = row.action;
-		if (all and _selection[action]) then
-			_selection[action] = nil;
-			_selectionCount = _selectionCount - 1;
-		elseif (not all and not _selection[action]) then
-			_selection[action] = true;
-			_selectionCount = _selectionCount + 1;
-		end
-	end
-	AnchorOnGroup(elementData);
+	Selection.PickGroup(elementData);
 	CommitSelection();
 end
 
---- SHIFT on a row or a heading of this column. The set becomes everything from the anchor to what was
---- pressed, in the order the column draws. **A heading stands for every row under it at either end**,
---- so a group is taken whole whichever side of the anchor it is on. `additive` (CTRL+SHIFT) keeps what
---- was picked. With no anchor drawn here, only what was pressed is picked.
-function DebindResultPanelMixin:SelectRangeTo(elementData, additive)
-	local dataProvider = self.ContentArea.ScrollBox:GetDataProvider();
-	local targetFirst, targetLast = ElementSpan(dataProvider, elementData);
-	if (not targetFirst) then
+--- A heading's left click (`Selection.PressGroup`).
+function DebindResultPanelMixin:SelectGroup(elementData)
+	if (Selection.PressGroup(elementData) == "fold") then
+		DebindLayerPanel:SetSelectedAction(nil);
 		return;
 	end
+	CommitSelection();
+end
 
-	local anchorFirst, anchorLast;
-	if (_anchorGroup) then
-		anchorFirst, anchorLast = FindGroupSpan(dataProvider, _anchorGroup.key, _anchorGroup.arrivalID);
-	elseif (_anchorAction) then
-		anchorFirst = FindRowIndex(dataProvider, _anchorAction);
-		anchorLast = anchorFirst;
-	end
-	if (not anchorFirst) then
-		-- Not `SelectGroup`: a heading that already is the whole selection would let go of it there, and
-		-- SHIFT picks. A row goes the same way, `SetSelectedAction` keeping the one row it already was.
-		if (elementData.isHeader) then
-			return PickGroup(elementData);
-		end
+--- CTRL on a heading (`Selection.ToggleGroup`).
+function DebindResultPanelMixin:ToggleGroupSelected(elementData)
+	Selection.ToggleGroup(elementData);
+	CommitSelection();
+end
+
+--- SHIFT on a row or a heading of this column (`Selection.RangeInColumn`). A row with no anchor drawn
+--- goes to `SetSelectedAction`, which keeps the one row it already was.
+function DebindResultPanelMixin:SelectRangeTo(elementData, additive)
+	local elements = DrawnElements(self.ContentArea.ScrollBox:GetDataProvider());
+	local answer = Selection.RangeInColumn(elements, elementData, additive);
+	if (answer == nil) then
+		return;
+	elseif (answer == "fold") then
 		return DebindLayerPanel:SetSelectedAction(elementData.row.action);
-	end
-
-	if (not additive) then
-		wipe(_selection);
-		_selectionCount = 0;
-	end
-	for index = min(anchorFirst, targetFirst), max(anchorLast, targetLast) do
-		local found = dataProvider:Find(index);
-		local action = found and found.row and found.row.action;
-		if (action and not _selection[action]) then
-			_selection[action] = true;
-			_selectionCount = _selectionCount + 1;
-		end
 	end
 	CommitSelection();
 end
@@ -7081,7 +6854,7 @@ function DebindMacroFrameMixin:Refresh()
 		return;
 	end
 
-	local action = _selectedAction;
+	local action = Selection.Current();
 	if (not action) then
 		self:Close();
 		return;

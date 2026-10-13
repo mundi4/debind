@@ -1147,6 +1147,31 @@ return function(DebindPrivate)
         _G.DebindSpecHeaderQueued = nil;
     end);
 
+    --- **The header door's own body, run the way a header runs it.** The cases around this one call
+    --- `OnClickCastRegister` outright, which is the far end of the trip; what joins the two ends is
+    --- a body on the driver handing a name out through `CallMethod`, and a method of that name
+    --- standing on the driver. Either one renamed and the door registers nothing, with no error.
+    test("a header child handed over through clickcast_register becomes the header's", function()
+        local restricted = require("restricted");
+        local frame = HeaderDoorFrame("DebindSpecHeaderBody");
+        local interp = restricted.new(DebindPrivate, shim.world);
+
+        local ok, err = pcall(function()
+            DebindPrivate.BindingDriver:SetAttribute("clickcast_button", restricted.handleFor(interp, frame));
+            interp.driverHandle:RunAttribute("clickcast_register");
+            check(DebindPrivate.ccframes[frame] == nil, "registered inside the header's own call, not a tick later");
+            frames.drainTimers();
+
+            local row = DebindPrivate.ccframes[frame];
+            check(type(row) == "table" and row.hd, "the body handed nothing over: " .. tostring(row));
+            check(row.frameType == Constants.FRAMETYPE_GROUP, "frameType: " .. tostring(row.frameType));
+            check(DebindPrivate.hccframes.DebindSpecHeaderBody == frame, "hccframes does not list the child");
+        end);
+        DebindPrivate.BindingDriver:SetAttribute("clickcast_button", nil);
+        _G.DebindSpecHeaderBody = nil;
+        assert(ok, err);
+    end);
+
     -- **The header's claim has to reach a row another door already wrote.** `RegisterFrame` stands
     -- down when the row it finds already says what it was about to say, and standing down there
     -- used to mean the claim never landed, so the frame was missing from `hccframes`.
@@ -1442,6 +1467,99 @@ return function(DebindPrivate)
         check(type(DebindPrivate.ccframes[frame]) == "table",
             "Clique being installed took Blizzard's own frame with it: "
             .. tostring(DebindPrivate.ccframes[frame]));
+    end);
+
+    -- **A registered frame's own action slots are not somewhere we write.** Click-casting used to
+    -- work by overwriting `type1` and remembering what had been there; the click reaches us through
+    -- a suffix nobody else uses now, and the wrapper decides at the click. Blizzard's frames come in
+    -- through a door of their own (`UpdateBlizzardFrames`), so both doors are asked, and then a
+    -- rebuild with a click-cast binding on the middle button, which is where the old routing wrote.
+    --
+    -- "click" alone is not ours: Clique's proxy writes it into `*type1`/`*type2` on the frames it
+    -- holds, aimed at its own proxy. What makes a slot ours is that it clicks our frame.
+    test("nothing of ours is written to a registered frame's own type slots", function()
+        local savedSnapshot = DebindPrivate.optionsAtLogin.frameBlacklist;
+        local plain = ForeignFrame(nil, "party1");
+        local blizzard = ForeignFrame(nil, "player");
+        local ok, err = pcall(function()
+            DebindPrivate.optionsAtLogin.frameBlacklist = { blizzard = {}, addons = {} };
+            DebindPrivate.RegisterFrame(plain, true);
+            DebindPrivate.blizzardFrames[blizzard] = "player";
+            DebindPrivate.UpdateBlizzardFrames();
+
+            local guid = UnitGUID("player");
+            _G.DebindVars = {
+                dbver = Constants.DB_VERSION,
+                layers = {
+                    account = { GENERAL = { [0] = {
+                        { type = Constants.SPELL, value = 585, key = "BUTTON3", seq = 1, conditions = {
+                            units = { unitframe = { frameTypes = Constants.FRAMETYPE_ALL } } } },
+                    } } },
+                    [guid] = { [Constants.PLAYER_CLASS] = {} },
+                },
+                characters = { [guid] = {} },
+                migrated = {},
+            };
+            DebindPrivate.InitDB();
+            DebindPrivate.optionsAtLogin.frameBlacklist = { blizzard = {}, addons = {} };
+            check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+            check(DebindPrivate.KeyMap.BUTTON3, "setup: the click-cast binding never reached the key map");
+
+            for label, frame in pairs({ plain = plain, blizzard = blizzard }) do
+                check(frame:GetAttribute("*type-debind1") == "click",
+                    label .. ": no routing on our own suffix: " .. tostring(frame:GetAttribute("*type-debind1")));
+                for i = 1, 5 do
+                    for _, prefix in ipairs({ "*", "" }) do
+                        local ours = frame:GetAttribute(prefix .. "type" .. i) == "click"
+                            and frame:GetAttribute(prefix .. "clickbutton" .. i) == DebindPrivate.DefaultClickFrame;
+                        check(not ours, ("%s: %stype%d clicks our frame"):format(label, prefix, i));
+                    end
+                end
+            end
+        end);
+        DebindPrivate.blizzardFrames[blizzard] = nil;
+        DebindPrivate.optionsAtLogin.frameBlacklist = savedSnapshot;
+        assert(ok, err);
+    end);
+
+    -- **Moving a Blizzard frame box does nothing until the next login**, which is what the box's
+    -- `REQUIRES_RELOAD` promises. Ticking one cannot take a frame back: deregistering is the frame
+    -- owner's to ask for and Blizzard never asks. Unticking one cannot register on the spot either,
+    -- because the gate reads the login's snapshot rather than the stored table, and that second half
+    -- is the one that used to be false.
+    test("a Blizzard frame box changes nothing until the next login", function()
+        local savedSnapshot, savedOptions = DebindPrivate.optionsAtLogin.frameBlacklist, DebindPrivate.Options;
+        local registered = ForeignFrame(nil, "player");
+        local fresh = ForeignFrame(nil, "player");
+        local ok, err = pcall(function()
+            local stored = { blizzard = {}, addons = {} };
+            DebindPrivate.Options = { frameBlacklist = stored };
+            DebindPrivate.optionsAtLogin.frameBlacklist = { blizzard = {}, addons = {} };
+            DebindPrivate.blizzardFrames[registered] = "player";
+            DebindPrivate.UpdateBlizzardFrames();
+            check(type(DebindPrivate.ccframes[registered]) == "table", "setup: the frame was not registered");
+
+            stored.blizzard.player = false;
+            DebindPrivate.UpdateBlizzardFrames();
+            check(type(DebindPrivate.ccframes[registered]) == "table",
+                "ticking the box took the frame back: " .. tostring(DebindPrivate.ccframes[registered]));
+
+            DebindPrivate.blizzardFrames[fresh] = "player";
+            DebindPrivate.optionsAtLogin.frameBlacklist.blizzard.player = false;
+            stored.blizzard.player = nil;
+            DebindPrivate.UpdateBlizzardFrames();
+            check(DebindPrivate.ccframes[fresh] == nil,
+                "unticking the box registered a frame before a login: " .. tostring(DebindPrivate.ccframes[fresh]));
+
+            DebindPrivate.optionsAtLogin.frameBlacklist.blizzard.player = nil;
+            DebindPrivate.UpdateBlizzardFrames();
+            check(type(DebindPrivate.ccframes[fresh]) == "table",
+                "the login's answer says ours and the frame got no row: " .. tostring(DebindPrivate.ccframes[fresh]));
+        end);
+        DebindPrivate.blizzardFrames[registered] = nil;
+        DebindPrivate.blizzardFrames[fresh] = nil;
+        DebindPrivate.optionsAtLogin.frameBlacklist, DebindPrivate.Options = savedSnapshot, savedOptions;
+        assert(ok, err);
     end);
 
     --- Clique's own header, in the shape `AttachCliqueHeader` reaches for: a frame that takes a

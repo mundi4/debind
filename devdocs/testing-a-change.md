@@ -161,10 +161,6 @@ carrying confident ones, and four of those named a file the harness had started 
 before. So when the line names something the harness cannot do, read `tests/run.lua`'s list and
 `wow_frames.lua` before you believe it — that boundary has moved twice and will move again.
 
-Two of them are in **both** places deliberately: the `Multi-axis:` sweeps. Four axes over seven
-records is where the headless reading of the restricted environment and the real one would part,
-and there is no other way to find out that they have.
-
 ```
 /debtest          the list window. Everything a run needs is in it:
                     [실행]                  everything that does not end the session
@@ -351,7 +347,8 @@ must not be confused — a spec that wants to know whether a key fires the right
 
 **One condition on one key proves almost nothing.** It answers "does it look at the condition at
 all", and every fault worth finding is past that line: a key carrying several records, each naming
-several axes, where exactly one has to win. The `Multi-axis:` tests sweep the full cross product of
+several axes, where exactly one has to win. `eval_spec`'s "the press picks the exact record out of
+seven" sweeps the full cross product of
 four axes over a seven-record key — and they do not write the thirty-six expected winners out by
 hand. The record definition is the one source; the actions and the expectations are both derived
 from it, because a mistranscribed row reads exactly like a bug in the addon.

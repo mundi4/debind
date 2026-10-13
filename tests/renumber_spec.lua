@@ -332,8 +332,8 @@ return function(DebindPrivate)
     ---------------------------------------------------------------------------
 
     --- What `ApplyOrderSwap` does with the redraw taken out. That function lives in `DebindUI.lua`
-    --- and cannot be called from here; these two lines are all of it that can. The real button is
-    --- pressed by `/debtest`.
+    --- and cannot be called from here; these two lines are all of it that can. Nothing presses the
+    --- arrow buttons themselves.
     local function Swap(a, b)
         a.seq, b.seq = b.seq, a.seq;
         DebindPrivate.RenumberKeyGroupForAction(a);

@@ -367,6 +367,77 @@ return function(DebindPrivate, _, harness)
         check(ticked.casting == nil, "unticking left " .. tostring(ticked.casting and ticked.casting.fallbackToSelf));
     end);
 
+    --- `SetEnabled` takes a function as well as a value, the way the axis rows pass it.
+    local function IsEnabled(element)
+        local value = element and element.enabled;
+        if (type(value) == "function") then
+            value = value();
+        end
+        return value ~= false;
+    end
+
+    -- **The Resolved Unit row stands under Units on every action**, an action with no target, one on
+    -- Always Ask and a macro alike (2026-09-15, owner): `none` is aimed like no target and only the
+    -- cast asks, and a macro's self and focus twins aim at a unit. **The Target menu is a list of
+    -- targets and nothing else**: a child there with rows of its own is the old condition row back.
+    test("the Resolved Unit row stands under Units and its [When it exists] stores \"@\"", function()
+        local noTarget = Spell(1);
+        local alwaysAsk = Spell(2, { unit = "none" });
+        local macro = { type = Constants.MACROTEXT, value = "/say x", key = "F" };
+        ResetProfile({ noTarget, alwaysAsk, macro });
+
+        for label, action in pairs({ ["no target"] = noTarget, ["Always Ask"] = alwaysAsk, macro = macro }) do
+            local root = Build({ action });
+            local units = TopRow(root, LLL["CONDITION_UNITS"]);
+            check(units, label .. ": no Units row");
+            local row = TopRow(units, LLL["RESOLVED_TARGET"]);
+            check(row and IsEnabled(row), label .. ": the Resolved Unit row is " .. (row and "locked" or "missing"));
+            local exists = FindChoice(row, LLL["CONDITION_UNIT_EXISTS"]);
+            check(exists, label .. ": no [When it exists] under Resolved Unit");
+            exists.setSelected(exists.data);
+            local stored = action.conditions and action.conditions.units and action.conditions.units["@"];
+            check(type(stored) == "table" and stored.exists == true, label .. ": it stored " .. tostring(stored));
+        end
+
+        local target = TopRow(Build({ noTarget }), LLL["TARGET_UNIT"]);
+        check(target, "no Target row");
+        for _, child in ipairs(target.children) do
+            check(#(child.children or {}) == 0, "Target opens a submenu at " .. tostring(child.text));
+        end
+    end);
+
+    -- **[Unbind] goes dark where nothing picked holds a key.** Lit there, it offers to take off a key
+    -- none of them has, and pressing it does nothing.
+    test("[Unbind] is lit where something picked holds a key and dark where nothing does", function()
+        local keyed, other, keyless = Spell(1), Spell(2), Spell(3);
+        keyless.key = nil;
+        ResetProfile({ keyed, other, keyless });
+
+        local lit = FindRow(Build({ keyed, keyless }), LLL["UNBIND"]);
+        check(lit and IsEnabled(lit), "a selection holding a key and [Unbind] is " .. (lit and "dark" or "missing"));
+        local dark = FindRow(Build({ keyless }), LLL["UNBIND"]);
+        check(dark and not IsEnabled(dark), "nothing picked has a key and [Unbind] is " .. (dark and "lit" or "missing"));
+    end);
+
+    -- **[Cast as usual] on a cast key's row writes `usual`**, and the twin it makes aims where the
+    -- action goes (`eval_spec`). What is asked here is that each of the two rows reaches its own field.
+    test("[Cast as usual] under each cast key writes usual to that key's field", function()
+        for _, case in ipairs({ { label = AUTO_SELF_CAST_KEY_TEXT, field = "selfCastKey" },
+                { label = FOCUS_CAST_KEY_TEXT, field = "focusCastKey" } }) do
+            local action = Spell(1);
+            ResetProfile({ action });
+            local casting = TopRow(Build({ action }), LLL["CASTING"]);
+            check(casting, "no Cast Options row");
+            local keyRow = TopRow(casting, case.label);
+            check(keyRow, "no " .. case.label .. " row under Cast Options");
+            local usual = FindChoice(keyRow, LLL["CASTING_AS_USUAL"]);
+            check(usual, "no [Cast as usual] under " .. case.label);
+            usual.setSelected(usual.data);
+            check(action.casting and action.casting[case.field] == "usual",
+                case.field .. " stored " .. tostring(action.casting and action.casting[case.field]));
+        end
+    end);
+
     -- **A row a mixed pick shows is written to the actions it applies to alone** (2026-09-23,
     -- owner). The spell beside them has nothing either value could mean.
     test("the spec-resolved rows write only to the actions they apply to", function()

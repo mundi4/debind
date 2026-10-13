@@ -19,7 +19,6 @@ local EvalClickTimeKey = Dev.EvalClickTimeKey
 local LastWinner = Dev.LastWinner
 local WaitForWinner = Dev.WaitForWinner
 local ReadSecureState = Dev.ReadSecureState
-local ReadSecureUnit = Dev.ReadSecureUnit
 
 -----------------------------------------------------------
 -- Test Cases: Binding Issue Detection
@@ -374,78 +373,5 @@ RegisterTest("Switch override: the layer key carries this character", {
         end
 
         return Pass(NAME, format("char=%q / class=%q", layerKey, tostring(classKey)))
-    end,
-})
-
--- **Holds down why the custom-target action owes no registration.** A switch's value lives in
--- `States`, which a rebuild wipes and refills from the registered ones only -- registration is what
--- carries the value across. A custom target's value lives in `UnitAliasMap` and UnitWatch's
--- `unitMap`, and nobody wipes either after they are created at load, so unlike the switch action
--- the target action has nothing to register.
---
--- That rests on three things standing in three places. Any one of them changing loses a chosen
--- target at the next rebuild, silently:
---   * the rebuild prologue does not wipe those two tables (`UpdateBindings.lua`, the opening
---     `SecureHandlerExecute`)
---   * the loop that clears an alias nobody registered with `SetUnit(nil)` skips custom1/2, and
---     only those (same file)
---   * the header is created at load whether or not anything registered (`CreateUnitWatchHeader`,
---     `UnitWatch.lua`)
---
--- `"player"` is the target because it is a valid token, is not the group kind so it does not go
--- down the name-tracking branch, and exists for anyone alone. Writing the attribute instead of
--- pressing the key is the same door the action goes through (`*attribute-frame` is UnitWatch,
--- `*attribute-name` is `custom1`).
---
--- **What this holds that the harness does not** is the real rebuild. `tests/restricted.lua` replays
--- UnitWatch's bodies too now, in an environment of their own, so what a custom target settles on is
--- answered there -- but on a recording of the prologue rather than on the game running it.
-RegisterTest("Custom target survives a rebuild", {
-    description = "An @custom1 that was set is still there after a rebuild",
-    run = function()
-        local NAME = "Custom target survives"
-        local KEY = "CTRL-F6"
-
-        if InCombatLockdown() then
-            return Fail(NAME, "both setting it and rebuilding are deferred in combat, so nothing can be judged")
-        end
-
-        local previous = DebindPrivate.Units and DebindPrivate.Units.custom1
-        AddTeardown(function()
-            if not InCombatLockdown() then
-                DebindPrivate.UnitWatch:SetAttribute("custom1", previous or "none")
-            end
-        end)
-
-        -- The action is stood up as well. What is being asked is whether the value survives with
-        -- no registration **while that action is in the map**, and a rebuild without it is not
-        -- standing where the question is.
-        InsertAction({ type = Constants.SETCUSTOM, value = 1, key = KEY })
-        ApplyBindings()
-
-        local action = GetBindingAction(KEY, true) or ""
-        if not IsOurClick(action) then
-            return Fail(NAME, format("the premise is gone: the targeting action never bound to the key (%q)", action))
-        end
-
-        DebindPrivate.UnitWatch:SetAttribute("custom1", "player")
-        local u = ReadSecureUnit("custom1")
-        if not (u and u.value == "player") then
-            return Fail(NAME, format("the premise is gone: what was set never went into UnitAliasMap (%s)",
-                u and format("%q", u.value) or "no answer"))
-        end
-
-        ApplyBindings()
-
-        u = ReadSecureUnit("custom1")
-        if not u then
-            return Fail(NAME, "the secure environment gave no answer")
-        end
-        if u.value ~= "player" then
-            return Fail(NAME, format("the rebuild cleared what was set (%q), a targeting action does not register the alias",
-                u.value))
-        end
-
-        return Pass(NAME, "custom1 = player after the rebuild too")
     end,
 })

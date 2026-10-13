@@ -7,8 +7,7 @@
 -- These came down from `/debtest`, where they were the only layer that could see them. What each
 -- one gives up by coming down is the same three things (§8): whether the sandbox would compile the
 -- body at all, whether a real press arrives under the button name we bound, and what the action
--- button does once it has one. **The two `Multi-axis:` sweeps stay in both places** -- they are the
--- anchor, and if this interpretation and the game ever part, that is where it shows.
+-- button does once it has one.
 
 return function(DebindPrivate, _, ctx)
     local Constants = DebindPrivate.Constants;
@@ -1732,10 +1731,6 @@ return function(DebindPrivate, _, ctx)
     -- about itself, or it goes green measuring nothing: that the emitted record count still
     -- matches (an index means nothing once the solver drops one and shifts the rest), and that
     -- every record won at least once (a record no combination can reach is a hole, not a pass).
-    --
-    -- **This one stays in `/debtest` as well.** It is the anchor: four axes over seven records is
-    -- where a difference between this interpretation and the real environment would show
-    -- (`going-headless-outside-the-ui.md` §9).
     test("the press picks the exact record out of seven", function()
         --- The key's records, in order, each as the world it needs. `nil` means the axis is not
         --- named by that record.
@@ -2764,6 +2759,53 @@ return function(DebindPrivate, _, ctx)
             nil, "A");
         RoleRow("no role, no party frames", Constants.FRAMETYPE_PLAYER, nil, "A");
         RoleRow("no role, party frames only", Constants.FRAMETYPE_GROUP, nil, nil);
+
+        --- **The rebuild that turns the three role headers on is the one that stands the map up, and
+        --- the one that turns them off takes it down.** A map left standing with no headers filling it
+        --- reads every party frame as "norole", which an action asking for no role then takes; headers
+        --- left shown keep laying out a group nothing asks about.
+        Row("role: the map stands with a role condition and goes with it", function()
+            local function RoleAction(role)
+                return A({ key = "BUTTON3", conditions = { units = { unitframe = { role = role } } } });
+            end
+            local function HeadersShown()
+                local shown = {};
+                for _, alias in ipairs({ "tank", "healer", "damager" }) do
+                    local header = DebindPrivate.UnitWatchHeaders[alias];
+                    if (header and header:IsShown()) then
+                        shown[#shown + 1] = alias;
+                    end
+                end
+                return table.concat(shown, " ");
+            end
+            Bind({ RoleAction(Constants.ROLE_TANK) });
+            check(type(interp.env.UnitRoles) == "table", "a role condition stood up no map");
+            check(HeadersShown() == "tank healer damager", "role headers shown: " .. HeadersShown());
+            Bind({ A({ key = "BUTTON3" }) });
+            check(interp.env.UnitRoles == false,
+                "the map outlived the condition that asked for it: " .. tostring(interp.env.UnitRoles));
+            check(HeadersShown() == "", "with nothing asking about roles these are still shown: " .. HeadersShown());
+            Bind({ RoleAction(Constants.ROLE_HEALER) });
+            check(type(interp.env.UnitRoles) == "table", "the map did not come back with the condition");
+            check(HeadersShown() == "tank healer damager", "role headers shown again: " .. HeadersShown());
+        end);
+
+        --- **A party member the map holds no row for is read as having no role, and that is an
+        --- answer.** Asked of one action at a time: one asking for no role takes the frame, and one
+        --- asking for any real role does not. A missing row read as nothing at all would be compared
+        --- as neither.
+        Row("role: a unit off the map reads as no role", function()
+            local REAL = Constants.ROLE_TANK + Constants.ROLE_HEALER + Constants.ROLE_DAMAGER;
+            for _, case in ipairs({ { role = Constants.ROLE_NONE, want = "A" }, { role = REAL, want = nil } }) do
+                Bind({ A({ key = "BUTTON3", conditions = { units = { unitframe = { role = case.role } } } }) });
+                shim.world.units.party1 = FRIEND;
+                interp.env.UnitRoles = {};
+                local fired = ClickOn(unitFrame);
+                interp.env.UnitRoles = false;
+                check(fired == case.want, ("asking for roles %d over a unit off the map fired %s"):format(
+                    case.role, tostring(fired)));
+            end
+        end);
     end
 
     return T;

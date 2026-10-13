@@ -3,17 +3,20 @@
 
 	<!--
 		**Before `DebindUI.lua`, and this order is load-bearing.** `ActionDisplay.lua` creates
-		`DebindPrivate.DebindUI`; the two after it read out of that table as they load, and the
-		window's file takes the table and what is in it as it finds them. Any other order and the
+		`DebindPrivate.DebindUI`; the three after it take that table as they load, and the window's
+		file takes the table and what is in it as it finds them, `Selection.lua`'s `DebindUI.Selection`
+		among it. Any other order and the
 		opening lines of whichever came too early index a nil.
 
-		The three stand outside the window because every other panel in this addon draws actions,
+		The first three stand outside the window because every other panel in this addon draws actions,
 		names layers and hovers over rows, and none of them should have to go through the overview to
-		do it (`breaking-up-debindui.md`, "창보다 위로 올릴 것").
+		do it (`breaking-up-debindui.md`, "창보다 위로 올릴 것"). `Selection.lua` stands outside it so
+		that the headless specs can load the selection rule.
 	-->
 	<Script file="ActionDisplay.lua" />
 	<Script file="LayerDisplay.lua" />
 	<Script file="ActionTooltip.lua" />
+	<Script file="Selection.lua" />
 	<Script file="DebindUI.lua" />
 	<!--
 		**These five are one order and it is load-bearing.** Each takes its names off
