@@ -4,7 +4,10 @@
 -- file: bytes go out and come back untouched that way, where a pipe on Windows would translate
 -- newlines and the golden is locked byte for byte.
 --
---   lua5.1 tools/lib/bake.lua live|shipped <requestFile> <responseFile>
+--   lua5.1 tools/lib/bake.lua shipped <requestFile> <responseFile>
+--   lua5.1 tools/lib/bake.lua live-batch <requestFile> <responseFile>
+--       the request is a list of bodies (`records.lua`); the response, two records per body:
+--       `ok` and the baked body, or `error` and why it could not be baked
 --   lua5.1 tools/lib/bake.lua constants <tableNameFile> <responseFile>
 
 local mode, requestPath, responsePath = ...;
@@ -12,6 +15,7 @@ assert(mode and requestPath and responsePath, "usage: bake.lua <mode> <request> 
 
 local here = arg and arg[0] and arg[0]:match("^(.*)[/\\][^/\\]+$") or "tools/lib";
 local srcDir = here .. "/../../Debind";
+local records = dofile(here .. "/records.lua");
 
 local function readFile(path)
     local file = assert(io.open(path, "rb"), path .. " could not be opened");
@@ -75,10 +79,17 @@ local function loadWithConstants()
     return private;
 end
 
-if (mode == "live") then
+if (mode == "live-batch") then
+    -- A bake that asserts (`StripSnippetComments`, `substitute`) is that body's answer, not the
+    -- batch's: in the game it stops the addon loading, and here every other body still gets one.
     local private = loadSnippetsOnly();
-    local body = readFile(requestPath);
-    writeFile(responsePath, private.BakeSnippetForTools(body, private.SNIPPET_PROBES_LIVE));
+    local out = {};
+    for _, body in ipairs(records.decode(readFile(requestPath))) do
+        local ok, result = pcall(private.BakeSnippetForTools, body, private.SNIPPET_PROBES_LIVE);
+        out[#out + 1] = ok and "ok" or "error";
+        out[#out + 1] = tostring(result);
+    end
+    writeFile(responsePath, records.encode(out));
 
 elseif (mode == "shipped") then
     local private = loadWithConstants();

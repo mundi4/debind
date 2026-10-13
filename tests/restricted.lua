@@ -14,7 +14,7 @@
 -- bodies are not replayed, and the boundary is the game's own.
 --
 -- **This does not stand in for the sandbox.** What it cannot see is exactly §8's list: whether
--- `BuildRestrictedClosure` would accept the body at all (`check:snippets` and the golden watch
+-- `BuildRestrictedClosure` would accept the body at all (`tools/check-snippets.js` and the golden watch
 -- that, and a body it accepts the game may still refuse), taint, combat lockdown, and what
 -- `SecureActionButtonTemplate` does once an attribute is stamped. It answers one question --
 -- **given these records and this world, which one wins** -- and that question had no answer

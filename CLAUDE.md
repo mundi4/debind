@@ -26,33 +26,23 @@ key covers. WoW's own keybindings are never touched — see `README.md` for the 
 ## Commands
 
 ```
-npm test                      # headless Lua specs, twice: the working tree, then --shipped
-npm run test:all              # the same with the slow specs (judgment, solver); CI runs this
-lua5.1 tests/run.lua          # one of those passes on its own (--all adds the slow specs)
+npm run check -- <names>      # the checks this change needs (run before reporting done)
+npm run goldens               # write the three goldens again, then read their diffs
+lua5.1 tests/run.lua          # the specs, one pass (--shipped, --all, --only <spec>[,<spec>])
 lua5.1 tests/run.lua --bench  # solver benchmark
-npm run lint                  # luacheck
-npm run check                 # lint + test + every static check (run this before reporting done)
 ```
+
+**Which names to run for which change is the `testing` skill's "Which checks to run"**, and nowhere
+else. `npm run check` with no name runs nothing and says so.
 
 **`lua5.1` has to be on PATH** (`devdocs/dev-setup.md`). The specs refuse a newer interpreter, and
 the checks that bake a snippet body run `Snippets.lua` under the same 5.1 the game does.
-
-Individual static checks: `check:locales`, `check:templates`, `check:xml`, `check:xml-methods`,
-`check:xml-anchors`, `check:snippets`, `check:snippet-golden`, `check:state-eval`,
-`check:export-fields`.
-
-There is no filter flag for a single spec — comment out entries in `tests/run.lua`'s spec list, or
-run the one file through the shim yourself.
-
-**The slow specs run only under `--all`**, and a plain run says which it left out. Run them when the
-change reaches what they sweep: `judgment` for `Judgment.lua`, `Rebuild/JudgeLoop.lua` or the
-press's `EVAL_SNIPPET`, which it holds a key's judgment item against; `solver` for `Solver.lua`.
 
 **"link ptr to this worktree" means `npm run link -- ptr .`** (`.` is the worktree the command runs
 in; `main` is the main worktree). Argument forms and the rest of the local setup are in
 `devdocs/dev-setup.md`.
 
-Read `devdocs/testing-a-change.md` **before** deciding how to verify a change. `npm run check`
+Read `devdocs/testing-a-change.md` **before** deciding how to verify a change. The checks
 cannot see the game: UI and in-game behaviour is only verified by `/debbench test`, and secure-snippet
 failures are silent.
 
@@ -161,9 +151,11 @@ lines and raises it again, every time. Fix it in the file, on the spot, where it
 
 The rest:
 
-- **Write every new comment in English.**
-- Do not bulk-translate the Korean ones. But **a comment you are editing anyway gets rewritten
-  whole, in English** — never half-edited into two languages.
+- **No change adds a non-ASCII character to a file that is not `.md`**: comments, strings and printed
+  messages alike. Non-ASCII already in a file is no reason to touch it. The exceptions carry another
+  language by design: a non-English locale file, and a TOC's `## Notes-xxXX:` line.
+- **A comment you are editing anyway is rewritten whole, in ASCII English** — never half-edited into
+  two languages. `tools/check-ascii.js` (part of `static`) holds the paths that are already clean.
 
 ## Code review
 
@@ -310,12 +302,14 @@ fine where it is the efficient tool, such as one mechanical change across many f
     that ground still holds. An outcome with no reason shuts both doors.
   - `devdocs/` is committed and `debind-notes` is not, so bringing a note across publishes it.
 - `.zzz/` is gitignored and holds only small temporary items. A defect goes to `need-fixing.md`;
-  anything else noticed but not done is one; when it closes, it is deleted.
+  anything else noticed but not done is one; when it closes, it is deleted. A throwaway addon goes
+  here too: nothing links or checks it, and the packager prunes dot folders (`tools/lib/addons.js`).
 - The older design notes are in `C:\Users\mundi4\source\repos\debind-notes`, outside the repo and
   out of a cloud session's reach: an archive, read and never written to. A note moves into
   `devdocs/` only when somebody needs it. A `.zzz/...` citation committed before 2026-10-12 means
   `debind-notes/...`.
-- CI (`.github/workflows/test.yml`) runs luacheck + specs + bench only. Network-dependent checks
-  (`check:templates`) are local-only on purpose.
+- CI (`.github/workflows/test.yml`) runs `node tools/check.js --all` and the solver benchmark.
+  `templates` needs the network and runs only under `--release`, which the release workflow
+  (`build.yml`) runs before it packages, so a failing check stops a tag.
 - Releasing is `devdocs/cutting-a-release.md`. Pushing a tag deploys — never push one as a side
   effect of anything else.

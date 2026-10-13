@@ -477,7 +477,7 @@
 - lint: 킷은 이제 전부 검사한다(`DebindDev`는 문법만 봤다). 케이스가 쓰는 클라이언트 API 일곱은 `.luacheckrc`에서 케이스에만
   허락했다. Debind 쪽 목록에 넣으면 Debind가 말없이 그것들을 부르기 시작할 수 있다. 처음 돌린 lint가 쓰이지 않던
   `FAKE_LEAVE`(ForeignWrappers)를 찾아서 지웠다.
-- `check:kit`은 `!!DebindBench/Kit/`을 본다. TOC에 없는 케이스 파일을 하나 만들어 실패하는 것을 봤다. XML 검사 셋의 폴더
+- `tools/check-kit-files.js`는 `!!DebindBench/Kit/`을 본다. TOC에 없는 케이스 파일을 하나 만들어 실패하는 것을 봤다. XML 검사 셋의 폴더
   목록에서는 `DebindDev`를 `!!DebindBench`로 바꿨다. 하네스의 `ALLOWED_ABSENT`에서 `DebindDevDB`를 뺐다.
 - `/debtest`를 지금 일로 가리키던 주석(`UnitWatch.lua`, `restricted.lua`, `role_spec`, `unitwatch_spec`, `pet_spec`,
   `boundkey_spec`)과 문서(`testing-a-change.md`, `reading-back-what-you-just-set.md`, `cutting-a-release.md`)를 고쳤다.
@@ -554,7 +554,7 @@
 출력 모두 영어다. 지금 킷 케이스들의 한글 `description`도 옮기면서 영어로 바꾼다.
 
 **마지막에 DebindDev를 지운다.** `Debind.toc`의 `OptionalDeps`와 `.pkgmeta`의 `ignore`에서도 뺀다. DebindDev를 이름으로 가리키는
-곳(`check:kit`, `.luacheckrc`의 킷 제외, `tests/run.lua`의 주석, CLAUDE.md, `testing-a-change.md`, `dev-setup.md`)도 같이 고친다.
+곳(`tools/check-kit-files.js`, `.luacheckrc`의 킷 제외, `tests/run.lua`의 주석, CLAUDE.md, `testing-a-change.md`, `dev-setup.md`)도 같이 고친다.
 
 ### 화면 (나중에 한다)
 

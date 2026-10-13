@@ -1540,7 +1540,7 @@ end
 ---
 --- **A second ladder, because `MigrateLayer` cannot reach these.** That one walks a layer's array of
 --- actions; a definition is not an action and lives nowhere near one. Both ladders are stepped in
---- the same `MigrateDB` pass, so nothing is ever half raised, and `check:dbver` asks each about its
+--- the same `MigrateDB` pass, so nothing is ever half raised, and `tools/check-dbver.js` asks each about its
 --- own order because two ladders carrying the same step number is not a fault.
 ---
 --- **It is handed the whole account table, not just the definitions**, because the step below has

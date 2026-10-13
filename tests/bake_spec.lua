@@ -1,6 +1,6 @@
 -- `BakeSnippet` on bodies made to the point, rather than through what ships.
 --
--- `check:snippet-golden` locks the bytes of the bodies written in the source, which only says that
+-- The snippet golden (`tools/check-snippets.js`) locks the bytes of the bodies written in the source, which only says that
 -- those come out the same. What a bake does with a string, a nested argument or a reserved word is
 -- asked here, because the user's text reaches a baked body too: a computed switch's expression goes
 -- into a judgment body through `%q` (`JudgeLoop.lua`).

@@ -7,13 +7,14 @@ exclude_files = {
 	-- and what is in it is Blizzard's Lua.
 	"reference/**",
 	-- Code that runs against a shim handing it globals this config does not list, so a full pass is
-	-- nothing but "undefined variable". `tools/luacheck.js` still syntax-checks it.
+	-- nothing but "undefined variable". `tools/check-syntax.js` still compiles it.
 	"tests/**",
 	"node_modules/**",
-	-- A worktree of this same repo, checked out **inside** it. Without this line `luacheck .`
-	-- walks in and lints a second copy of everything under that copy's own rules, so a branch
-	-- parked there fails the lint of whoever is working here.
+	-- `tools/luacheck.js` names the addon folders and never walks these, but `luacheck .` run by hand
+	-- does. `.claude/` holds worktrees of this same repo, a second copy of everything under that
+	-- copy's own rules; `.zzz/` holds throwaway addons.
 	".claude/**",
+	".zzz/**",
 }
 ignore = {
 	"112", -- mutating non-standard global (Mixin method assignments)
@@ -159,10 +160,10 @@ globals = {
 	"PlayerHasToy",
 	"GetFlyoutInfo",
 	"GetFlyoutSlotInfo",
-	-- 야수 소환 플라이아웃의 빈 칸을 거르는 데 쓴다. 블리자드도 같은 목적으로 부른다
+	-- Filters the empty slots out of the Call Pet flyout. Blizzard calls it for the same reason
 	-- (`Blizzard_ActionBar/Shared/SpellFlyout.lua`).
 	"GetCallPetSpellInfo",
-	-- 플라이아웃 배경 조각을 뒤집는 데 쓴다(`Blizzard_SharedXMLBase/TextureUtil.lua`).
+	-- Turns the flyout's background pieces (`Blizzard_SharedXMLBase/TextureUtil.lua`).
 	"SetClampedTextureRotation",
 	"GetMacroInfo",
 	"GetMacroIndexByName",
@@ -199,8 +200,8 @@ globals = {
 	"debugstack",
 	"time",
 	"date",
-	-- `C_AddOns.EnableAddOn`은 다음 리로드까지 효력이 없다. 그래서 마이그레이션 오버레이의
-	-- [켜고 다시 불러오기]가 둘을 같이 한다(Legacy.lua).
+	-- `C_AddOns.EnableAddOn` does nothing until the next reload, so the migration overlay's
+	-- enable-and-reload button does both (Legacy.lua).
 	"ReloadUI",
 
 	-- Cursor / Input
@@ -367,9 +368,10 @@ globals = {
 	"MAX_RAID_MEMBERS",
 	"MAX_ARENA_ENEMIES",
 	"MAX_BOSS_FRAMES",
-	-- MAX_ACCOUNT_MACROS / MAX_CHARACTER_MACROS는 **전역이 아니다.** 블리자드 트리 전체에
-	-- 정의가 0건이고 지금은 Constants.MacroConsts 안에 있다. 여기 적혀 있던 동안 luacheck가
-	-- 통과시켜서, nil과 비교하는 코드가 게임에서만 터졌다. DebindPrivate.GetMacroSlotLimits()를 쓸 것.
+	-- MAX_ACCOUNT_MACROS / MAX_CHARACTER_MACROS are **not globals.** Blizzard's whole tree defines
+	-- them nowhere; they live in Constants.MacroConsts now. While they were listed here luacheck let
+	-- them through, and code comparing against nil broke only in the game. Use
+	-- DebindPrivate.GetMacroSlotLimits().
 	"NUM_WORLD_RAID_MARKERS",
 	"WORLD_RAID_MARKER_ORDER",
 	"SOUNDKIT",

@@ -1,17 +1,17 @@
 -- The emission golden: everything one rebuild hands to the secure side, held against a recorded
--- file (`going-headless-outside-the-ui.md` §6).
+-- file (`going-headless-outside-the-ui.md` section 6).
 --
 -- **This is a net, not a specification.** It says nothing about whether what came out is right; it
 -- says that splitting a 578-line function did not change a byte of it. That is the only thing
 -- guarding the rebuild's emitters while the rest of the addon is allowed to be red, so when the
--- emission is meant to move the answer is `--update-golden` and reading the diff.
+-- emission is meant to move the answer is `npm run goldens` and reading the diff.
 --
 -- **What it locks is also the hot code.** What `UpdateAttrChangedHandler` builds *is* the body of
 -- the state watch loop, so a rebuild of the emitters that leaves the emitted string untouched
--- costs the hot path nothing by definition (§3-5).
+-- costs the hot path nothing by definition (section 3-5).
 --
 -- Nothing here interprets a snippet. The strings are recorded and compared as strings, which is
--- why the golden can exist long before there is anything that could run one (§5).
+-- why the golden can exist long before there is anything that could run one (section 5).
 
 return function(DebindPrivate, _, ctx)
     local frames = require("wow_frames");
@@ -140,7 +140,7 @@ return function(DebindPrivate, _, ctx)
         end
 
         local golden = ctx.readFile(goldenPath);
-        check(golden, "no golden at " .. goldenPath .. " -- run with --update-golden");
+        check(golden, "no golden at " .. goldenPath .. " -- run `npm run goldens`");
 
         -- **Carriage returns come off, and that is not laziness.** The file is a recording of
         -- bytes, but git rewrites line endings on checkout wherever `core.autocrlf` is on --
@@ -161,7 +161,8 @@ return function(DebindPrivate, _, ctx)
         for line in (produced .. "\n"):gmatch("([^\n]*)\n") do p[#p + 1] = line; end
         for i = 1, math.max(#g, #p) do
             if (g[i] ~= p[i]) then
-                error(string.format("line %d\n  golden: %s\n  now:    %s",
+                error(string.format("line %d\n  golden: %s\n  now:    %s\n"
+                    .. "  If the emission was meant to move, run `npm run goldens` and read the diff.",
                     i, tostring(g[i]), tostring(p[i])), 0);
             end
         end

@@ -30,9 +30,9 @@ const src = fs.readFileSync(path.join(srcDir, FILE), "utf8");
 const entry = collectSnippetLocals(src).get(LOCAL);
 
 if (!entry) {
-    fail(`${FILE}에서 \`local ${LOCAL} = [[...]]\`를 못 찾았다.`,
-        `이름을 바꿨으면 이 파일의 LOCAL도 같이 바꿀 것. 그 이름은 \`tools/lib/snippets.js\`가\n`
-        + "본문을 되찾는 데도 쓰므로 다른 스니펫 검사도 같이 놓친다.");
+    fail(`Found no \`local ${LOCAL} = [[...]]\` in ${FILE}.`,
+        "If it was renamed, rename LOCAL in this file too. `tools/lib/snippets.js` uses the name to find\n"
+        + "the body as well, so the snippet check is missing it too.");
 }
 
 const expressions = constantStringTable(TABLE);
@@ -40,13 +40,13 @@ const states = Object.keys(expressions).sort();
 
 // An empty table would let everything below pass without measuring anything.
 if (states.length === 0) {
-    fail(`Constants.${TABLE}가 비어 있다. 그대로 두면 이 검사는 아무것도 안 보고 통과한다.`);
+    fail(`Constants.${TABLE} is empty, and this check would pass having looked at nothing.`);
 }
 
 const methods = constantStringTable(METHODS);
 const unknown = states.filter((state) => !methods[state]);
 if (unknown.length > 0) {
-    fail(`Constants.${METHODS}에 줄이 없는 상태: ${unknown.join(", ")}`);
+    fail(`States with no line in Constants.${METHODS}: ${unknown.join(", ")}`);
 }
 
 const baked = bakeShipped(entry.body);
@@ -54,14 +54,14 @@ const wrong = states.filter((state) => baked.includes(expressions[state]) !== (m
 
 if (wrong.length === 0) {
     const calls = states.filter((state) => methods[state] === "call");
-    console.log(`${LOCAL}이 상태 ${states.length}개 가운데 ${calls.length}개(${calls.join(", ")})만 API로 잰다.`);
+    console.log(`${LOCAL} measures ${calls.length} of ${states.length} states through the API (${calls.join(", ")}) and no others.`);
     process.exit(0);
 }
 
-console.log(`${LOCAL}이 Constants.${METHODS}와 다르게 잰다:`);
+console.log(`${LOCAL} measures differently from Constants.${METHODS}:`);
 for (const state of wrong) {
     console.log(`  ${state} (${methods[state]}): ${expressions[state]}`);
 }
 console.log("");
-console.log("누름과 루프는 한 종류를 같은 방법으로 잰다. 다른 길로 재면 루프가 건 키가 누름의 답과 갈린다.");
+console.log("The press and the loop measure a kind the same way. Measured another way, the key the loop binds parts from the press's answer.");
 process.exit(1);

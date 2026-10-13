@@ -94,7 +94,7 @@ carried through verbatim, which makes three things true:
 
 - **Never put a comment at the end of a line of code.** `local a = 1 -- note` survives, and if the
   next chunk is concatenated onto that same line it lands inside the comment and is gone. This is
-  the one that has to hold everywhere, baked or not, and `check:snippets` refuses it — nothing else
+  the one that has to hold everywhere, baked or not, and `tools/check-snippets.js` refuses it — nothing else
   could, since the body still parses and the golden shows it stripped.
 - Opening a line with `--[[` is refused by an `assert`, in a body that is baked. In one that is
   not, it is an ordinary long comment and nothing objects.

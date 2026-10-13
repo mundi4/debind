@@ -1,5 +1,5 @@
--- 헤드리스 테스트 진입점.
---   lua5.1 tests/run.lua         (저장소 루트에서)
+-- The headless spec runner, run from the repository root:
+--   lua5.1 tests/run.lua
 
 -- **5.1, and nothing newer.** The client is 5.1 and so is CI. What a newer interpreter answers
 -- differently lands in places nothing else guards: a bare `%f` printed one way here and another
@@ -7,7 +7,7 @@
 -- those cost a compensation in this harness while the specs also ran on 5.3. LuaJIT says 5.1 and
 -- is welcome.
 if (_VERSION ~= "Lua 5.1") then
-    error("이 스펙은 Lua 5.1에서만 돈다 (지금 " .. tostring(_VERSION) .. "). lua5.1로 돌릴 것.", 0);
+    error("These specs run on Lua 5.1 only (this is " .. tostring(_VERSION) .. "). Run them with lua5.1.", 0);
 end
 
 local root = arg and arg[0] and arg[0]:match("^(.*)[/\\]run%.lua$") or "tests";
@@ -40,23 +40,32 @@ local bench = false;
 --- What a beat of the tail-key loop costs, priced from counts (`beatbench.lua`).
 local benchBeat = false;
 --- Rewrite the recorded files instead of comparing against them. The emission golden is a net for
---- a refactor and not a specification (`going-headless-outside-the-ui.md` §6), so a
+--- a refactor and not a specification (`going-headless-outside-the-ui.md` section 6), so a
 --- deliberate change to what a rebuild emits is answered by updating it and reading the diff --
 --- the same discipline `tools/snippet-golden.txt` already runs on.
 local updateGolden = false;
 --- Read the shape a user gets rather than the one in the working tree: the `--@debug@` blocks come
 --- out, `Constants.DEBUG` stops being true, and every branch under it changes answer
---- (`going-headless-outside-the-ui.md` §10-2). **This has to be known before the addon is loaded**,
+--- (`going-headless-outside-the-ui.md` section 10-2). **This has to be known before the addon is loaded**,
 --- which is why the argument walk sits up here rather than beside the spec list.
 local shipped = false;
 --- Run the specs marked `slow` as well (the spec list says which and why).
 local all = false;
+--- `--only a,b`: exactly these specs, slow or not. A name that is not on the list stops the run
+--- before any spec runs, since a misspelt one would otherwise run nothing and pass.
+local only;
 for i = 1, #(arg or {}) do
     if (arg[i] == "--bench") then bench = true; end
     if (arg[i] == "--bench-beat") then benchBeat = true; end
     if (arg[i] == "--update-golden") then updateGolden = true; end
     if (arg[i] == "--shipped") then shipped = true; end
     if (arg[i] == "--all") then all = true; end
+    if (arg[i] == "--only") then
+        only = {};
+        for name in (arg[i + 1] or ""):gmatch("[^,]+") do
+            only[name] = true;
+        end
+    end
 end
 
 local loadOpts = { shipped = shipped, readFile = readFile };
@@ -74,14 +83,14 @@ shim.loadLibs(repoRoot .. "/Debind/Libs", {
 --- `local BindingDriver = DebindPrivate.BindingDriver` -- so a file read before the one that puts
 --- the value there binds nil and fails much later, somewhere else.
 ---
---- **This is `Debind.xml` plus part of `DebindUI.xml`, and it is not "everything but the UI".** §11 of
+--- **This is `Debind.xml` plus part of `DebindUI.xml`, and it is not "everything but the UI".** Section 11 of
 --- `going-headless-outside-the-ui.md` says which rule decides: whether the
 --- **function** needs a frame, not whether the file is UI.
 ---
 ---   `ActionDisplay.lua` and `ActionTooltip.lua` are `DebindUI.xml`'s and are here, in that XML's
 ---     order. Neither calls `CreateFrame` or touches the screen: the first resolves what an action
 ---     is called, the second **takes the tooltip as an argument** and puts its lines through the
----     client's `GameTooltip_Add…` functions. Everything drawn anywhere reads through them, so
+---     client's `GameTooltip_Add...` functions. Everything drawn anywhere reads through them, so
 ---     leaving them out put the words a reader sees out of reach of every spec -- and put
 ---     `ActionCatalog` out of reach too, since it asks the first one to name a row
 ---   `LayerDisplay.lua` sits between them in that XML and needs no frame either: it names a layer
@@ -101,7 +110,7 @@ shim.loadLibs(repoRoot .. "/Debind/Libs", {
 ---     along because the pipeline calls into it
 ---   `StorageUI.lua` is UI and is **not** here any more. It was, for two functions that decided
 ---     which layers the bring dialog offered; the tick moved onto the action and both went with
----     the dialog (`building-export-import.md` 12절)
+---     the dialog (`building-export-import.md` section 12)
 ---   `Public.lua` is **not** UI and is **not** here. It is in the TOC after `DebindUI.xml`
 ---     rather than in this XML, and nothing in the pipeline calls it - it is what other addons
 ---     call
@@ -264,7 +273,7 @@ end
 --- One addon, loaded fresh. **Every spec gets its own**, which is what keeps module level
 --- state from crossing between them: `BindingAttrsCache`, `KeyMap`, the switch table and the
 --- counter the button names come off all start where the game starts them
---- (`going-headless-outside-the-ui.md` §10-1). A load is 9ms, so the whole list costs
+--- (`going-headless-outside-the-ui.md` section 10-1). A load is 9ms, so the whole list costs
 --- a fraction of one spec.
 local function loadAddons(withCliqueFake)
     local files = {};
@@ -327,7 +336,7 @@ end
 --- `BindingAttrsCache`, not the counter the button names come off, not a `_G` stub a spec put up
 --- for itself. Reversing this list is a run that has to pass, and it is how the last of that was
 --- found -- `emit_fixture` had never installed a macro store and was passing on one another spec
---- had left in `_G` (`going-headless-outside-the-ui.md` §10-1).
+--- had left in `_G` (`going-headless-outside-the-ui.md` section 10-1).
 ---
 --- The order is still worth keeping readable: cheapest first, and the ones that run a whole
 --- rebuild after the ones that measure a single function.
@@ -463,9 +472,34 @@ local function RunSpec(spec)
     end
 end
 
+if (only) then
+    local known = {};
+    for _, spec in ipairs(specs) do
+        known[spec.name] = true;
+    end
+    local unknown = {};
+    for name in pairs(only) do
+        if (not known[name]) then
+            unknown[#unknown + 1] = name;
+        end
+    end
+    if (next(only) == nil) then
+        unknown[1] = "(none given)";
+    end
+    if (#unknown > 0) then
+        table.sort(unknown);
+        io.write(("error: no spec named %s, nothing was run\n"):format(table.concat(unknown, ", ")));
+        os.exit(2);
+    end
+end
+
 local skipped = {};
 for _, spec in ipairs(specs) do
-    if (spec.slow and not all) then
+    if (only) then
+        if (only[spec.name]) then
+            RunSpec(spec);
+        end
+    elseif (spec.slow and not all) then
         skipped[#skipped + 1] = spec.name;
     else
         RunSpec(spec);

@@ -101,7 +101,7 @@ rest of the page rests on.
 
 ## Checks
 
-`npm run check:help` compares `Debind/Locales/Help/*.lua` against the source and fails on unbalanced
+`npm run check -- static` (its `help` part) compares `Debind/Locales/Help/*.lua` against the source and fails on unbalanced
 tags, a missing title and a link to a page that does not exist.
 
 **A page with stray text in it either stops the build or ships.** `npm run help` writes nothing

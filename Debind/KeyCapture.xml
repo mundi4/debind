@@ -97,7 +97,7 @@
 				<FontString parentKey="CurrentKeyLabel" inherits="GameFontNormal" justifyH="LEFT" maxLines="1"/>
 				<!--
 					Declared after the label it follows: a `relativeKey` naming something not built
-					yet is dropped without a word (`tools/check-xml-anchors.js`).
+					yet is dropped without a word (`tools/check-xml.js`).
 				-->
 				<FontString parentKey="CurrentKey" inherits="GameFontHighlight" justifyH="LEFT" maxLines="1">
 					<Anchors>

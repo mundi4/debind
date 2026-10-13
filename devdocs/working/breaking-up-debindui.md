@@ -344,7 +344,7 @@ W111로 잡았다. 답은 선언과 대입을 같이 걷어내는 것이었다. 
 자리이기도 했다. 같이 닫았다.
 
 그래서 정적 검사를 하나 더 다는 안이 있다. **XML에 `parentKey`로 선언됐는데 Lua 어디서도 안
-읽히는 리전**을 찾는 검사다. `tools/check-xml-methods.js`가 `method=` 대상이 실재하는지 보는
+읽히는 리전**을 찾는 검사다. `tools/check-xml.js`의 `methods` 규칙이 `method=` 대상이 실재하는지 보는
 것과 같은 종류이고, 그 선례가 이미 있다.
 
 이번 넷 중 `TopBorder`, `BottomBorder`, `LayerIcons`가 그 검사에 걸린다. `showLayerIcons`는

@@ -142,7 +142,7 @@ DebindStorage.CASTING_TYPES = CASTING_TYPES;
 ---
 --- An override row has the same three fields, so this list copies both.
 ---
---- ⚠ **Nothing checks this table.** `check:export-fields` compares the options and never looks
+--- **Nothing checks this table.** `tools/check-export-fields.js` compares the options and never looks
 --- here, so a definition field added without a line here simply does not go out - no error on
 --- either side and no check to catch it.
 ---
@@ -179,7 +179,7 @@ local IDENTITY_FIELDS    = {
 --- **What sits inside the two tables is not filtered**: `excludePlayer` is read by unit name and
 --- `frameBlacklist` by frame type or addon folder, so a name nothing knows is never asked for.
 ---
---- `check:export-fields` holds this list against what the settings tab's Defaults resets.
+--- `tools/check-export-fields.js` holds this list against what the settings tab's Defaults resets.
 local OPTION_FIELDS      = {
     selfCast = "boolean",
     focusCast = "boolean",

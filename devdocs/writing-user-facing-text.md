@@ -282,13 +282,13 @@ line in a Korean window is visibly untranslated and costs the reader nothing; a 
 describes the wrong behaviour reads as authoritative and no check can see it.
 
 **Which keys a locale is behind on is a question asked by hand, when the owner decides to ask it**
-— `npm run check:locales -- --missing` lists them. The plain run prints the count and passes. There
+— `node tools/check-locales.js --missing` lists them. The plain run prints the count and passes. There
 is no list to add a key to: the check used to demand a line per untranslated key, which meant a
 second edit for every new string and told nobody anything the count does not already say.
 
 ---
 
-## What `npm run check:locales` enforces
+## What `tools/check-locales.js` enforces
 
 It reads the three files as text and compares them to enUS. It fails on:
 
@@ -350,5 +350,5 @@ what the sentence must keep saying, which other string it is deliberately unlike
 reason a later edit does not quietly undo a decision. Write new ones in English, above the key, and
 when you touch an old Korean one rewrite the whole comment rather than leaving it half-translated.
 
-`npm run check` cannot see any of this — it cannot even see the game. A string change is verified by
+The checks cannot see any of this — they cannot even see the game. A string change is verified by
 reloading and looking at it.

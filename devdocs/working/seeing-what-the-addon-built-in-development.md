@@ -208,7 +208,7 @@
 
 - `BakeSnippet`(`Snippets.lua:274-276`)은 `SnippetProbes.expand`가 있으면 그 표로, 없으면 `SNIPPET_PROBES_LIVE`로 `PROBE.<name>(...)`을
   바꾼다. `false`로 매핑된 프로브는 배포판에 바이트를 남기지 않는다(`Snippets.lua:143-151`).
-  `check:snippet-golden`이 그 결과를 잠근다.
+  스니펫 골든(`tools/check-snippets.js`)이 그 결과를 잠근다.
 - `JudgeLoop.lua:1782`의 `PROBE.WatchCheck`가 이미 이 꼴이다. 개발용 검사인데 배포판에서는 사라진다.
 - **지금은 설정이 아니다.** `SnippetProbes.expand`는 킷이 테스트 동안만 mock 표로 세웠다가 거둔다(`TestHarness.lua:994-1039`).
 

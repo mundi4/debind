@@ -1190,7 +1190,7 @@ Constants.MEASURED_BY = {
 
 --- How each state is worked out through the API, as snippet source, keyed as `MEASURED_BY`.
 ---
---- **`check:state-eval` holds `EVAL_SNIPPET` to the entry of every state `MEASURED_BY` calls, and
+--- **`tools/check-state-eval.js` holds `EVAL_SNIPPET` to the entry of every state `MEASURED_BY` calls, and
 --- to no other**: a press reading a state through the API while the loop parses it reads the world
 --- one way and binds keys by another, and nothing in a run of the game says so. `Probe_BeatCost.lua`
 --- prices them. The order inside a chain is the part that cannot be read off the result: ask party
@@ -1225,7 +1225,7 @@ Constants.STATE_EVAL_EXPRESSIONS = {
     forms = "GetShapeshiftForm()",
     bonusbars = "GetBonusBarOffset()",
     -- Not derived from `bonusbars` above. `EVAL_SNIPPET` spells every measurement out as a literal
-    -- and `check:state-eval` matches these strings against it, so an expression built out of
+    -- and `tools/check-state-eval.js` matches these strings against it, so an expression built out of
     -- another entry is one that check cannot find.
     skyriding = format("GetBonusBarOffset() == %d", Constants.BONUSBAR_SKYRIDING),
     extrabar = "HasExtraActionBar()",
@@ -1234,7 +1234,7 @@ Constants.STATE_EVAL_EXPRESSIONS = {
     --
     -- No `PROBE.` token in any of these: what this table holds is the form to compare against, and
     -- the probes belong to the body that does the measuring (`EVAL_SNIPPET`), which is where
-    -- `check:state-eval` looks for these strings inside.
+    -- `tools/check-state-eval.js` looks for these strings inside.
     bartakeover = format([[SecureCmdOptionParse("[petbattle] %d; [vehicleui][possessbar][overridebar][shapeshift] %d; %d") + 0]],
         Constants.BARTAKEOVER_PETBATTLE, Constants.BARTAKEOVER_REPLACED, Constants.BARTAKEOVER_NONE),
 };
