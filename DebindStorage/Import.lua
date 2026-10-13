@@ -955,10 +955,20 @@ function DebindStorage.PlanArrival(payload, options)
     local arrivalID;
 
     DebindStorage.ForEachPayloadLayer(payload, function(list, listOwner, listClass, listSpec)
-        -- **Asked for an address first, and the reader's answer second.** Every action with nowhere
-        -- to go is counted whatever the tick says: what has no address was never drawn for them to
-        -- turn down, so reading the filter first would make those vanish silently - the window
-        -- saying "brought in 2" and never mentioning the five that did not fit.
+        --- How many of `list` the reader ticked: what is counted where a cell has nowhere to go.
+        --- **An unticked one is an answer, not a loss**, which is what the add's message promises
+        --- (`CommitSelected`: "Actions the reader unticked are not in here"). The preview draws every
+        --- cell, those with no address included (`PreviewLayerOf`), and its rows tick alike.
+        local function CountTicked()
+            local n = 0;
+            for _, source in ipairs(list) do
+                if (not selection or selection[source]) then
+                    n = n + 1;
+                end
+            end
+            return n;
+        end
+
         if (fromClique) then
             local cell = CLIQUE_CELLS[layer];
             listOwner, listClass, listSpec = cell and cell[1], cell and cell[2], 0;
@@ -972,11 +982,7 @@ function DebindStorage.PlanArrival(payload, options)
                     return;
                 end
             elseif (DebindStorage.ImportAddress(listOwner, listClass, listSpec)) then
-                for _, source in ipairs(list) do
-                    if (not selection or selection[source]) then
-                        skipped = skipped + 1;
-                    end
-                end
+                skipped = skipped + CountTicked();
                 return;
             end
         elseif (listClass == Constants.PLAYER_CLASS and listOwner ~= parts.character) then
@@ -984,7 +990,7 @@ function DebindStorage.PlanArrival(payload, options)
         end
         local scope, class, spec = DebindStorage.ImportAddress(listOwner, listClass, listSpec);
         if (not scope) then
-            skipped = skipped + #list;
+            skipped = skipped + CountTicked();
             return;
         end
 
@@ -1066,10 +1072,28 @@ function DebindStorage.CommitEntry(entry, options)
     if (not payload) then
         return nil, reason;
     end
+    return DebindStorage.CommitPayload(payload, options);
+end
 
+--- `CommitEntry` past the entry's door, for a payload that is already in this version's shape: the
+--- live row's (`BuildLiveView`), whose actions are the stored ones and must not go through
+--- `GetEntryPayload`. `PlanArrival` builds copies (`BuildAction`) and writes nothing to `payload`.
+function DebindStorage.CommitPayload(payload, options)
     local placements, skipped = DebindStorage.PlanArrival(payload, options);
     if (#placements == 0) then
         return nil, "NOTHING_TO_PLACE";
+    end
+
+    -- **An add creates spell actions, and every place that does stores the first rank**
+    -- (`keeping-a-pinned-rank-apart-from-the-spell.md` §5). An entry's payload was folded at its
+    -- door already (`BringPayloadDataForward`); the live row's was not, and its actions are the
+    -- stored ones, which can hold a rank this release's table knows and the migration's did not.
+    -- **Only the copies are folded**: the profile's own fold ran once and is not retried (§7).
+    for i = 1, #placements do
+        local action = placements[i].action;
+        if (action.type == Constants.SPELL) then
+            action.value = DebindPrivate.CanonicalSpellID(action.value);
+        end
     end
 
     DebindPrivate.PlaceArrivedActions(placements);

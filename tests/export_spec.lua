@@ -903,8 +903,9 @@ return function(DebindPrivate, DebindStorage, harness)
             "붙기 전의 신원이 빠졌다");
     end);
 
-    -- **Another character's cells are as they were stored**: nothing sanitizes them until that
-    -- character logs in. The copy going out is sanitized; the profile is not touched
+    -- **Another character's cells are as they were stored** until that character logs in or the
+    -- live row is first built (`SanitizeUnloadedLayers`), and this payload is made without either.
+    -- The copy going out is sanitized; the profile is not touched
     -- (`sanitizing-actions-with-one-function.md` §2-2).
     test("the account's payload sanitizes its copy and leaves the profile alone", function()
         AccountProfile();
