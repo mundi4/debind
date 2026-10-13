@@ -1,38 +1,39 @@
-// Does every file of the in-game kit load, and does every name it takes off `Dev` exist?
+// Does every file of the in-game kit load, and does every name it takes off `Kit` exist?
 //   npm run check:kit
 //
-// The kit is `DebindDev/TestHarness.lua`, the cases under `DebindDev/Tests/` and
-// `DebindDev/TestRunner.lua`, sharing one private table: the harness puts its helpers on `Dev`
-// and every other file takes them off it with `local X = Dev.X`. Two mistakes there raise nothing
-// anywhere outside the game, since lint skips the kit and nothing headless runs it:
+// The kit is `!!DebindBench/Kit/`: `Harness.lua`, `Runner.lua` and the cases under `Cases/`. They
+// share the bench's private table: the harness puts its helpers on `Bench.Kit` and every other file
+// takes them off it with `local X = Kit.X`. Two mistakes there raise nothing outside the game, since
+// nothing headless runs a case:
 //
-//   * a file under `Tests/` missing from `DebindDev.toc` is never loaded, and its cases drop out of
-//     /debtest without a word;
-//   * a name read off `Dev` that no file put there is a nil local, and the one case that calls it
+//   * a file under `Cases/` missing from `!!DebindBench.toc` is never loaded, and its cases drop out
+//     of the kit's window without a word;
+//   * a name read off `Kit` that no file put there is a nil local, and the one case that calls it
 //     dies at the press.
 //
-// So both are asked here. A name has to be put on `Dev` by the file reading it or by one the TOC
+// So both are asked here. A name has to be put on `Kit` by the file reading it or by one the TOC
 // loads before it, because most of the reads happen while the file loads.
 
 const fs = require("fs");
 const path = require("path");
 
-const devRoot = path.resolve(__dirname, "..", "DebindDev");
+const benchRoot = path.resolve(__dirname, "..", "!!DebindBench");
+const casesDir = path.join(benchRoot, "Kit", "Cases");
 
-const tocLines = fs.readFileSync(path.join(devRoot, "DebindDev.toc"), "utf8").split(/\r?\n/);
+const tocLines = fs.readFileSync(path.join(benchRoot, "!!DebindBench.toc"), "utf8").split(/\r?\n/);
 const kitFiles = tocLines
     .map((line) => line.trim().replace(/\\/g, "/"))
-    .filter((line) => line !== "" && !line.startsWith("#") && /^Tests?(\/|[A-Z])/.test(line));
+    .filter((line) => line !== "" && !line.startsWith("#") && line.startsWith("Kit/"));
 
 const problems = [];
 
-for (const file of fs.readdirSync(path.join(devRoot, "Tests"))) {
-    if (file.endsWith(".lua") && !kitFiles.includes(`Tests/${file}`)) {
-        problems.push(`Tests/${file}이 DebindDev.toc에 없다. 이 파일의 케이스는 /debtest에 안 뜬다.`);
+for (const file of fs.readdirSync(casesDir)) {
+    if (file.endsWith(".lua") && !kitFiles.includes(`Kit/Cases/${file}`)) {
+        problems.push(`Kit/Cases/${file} is not in !!DebindBench.toc, so its cases never reach the kit.`);
     }
 }
 
-// Comments and long strings carry `Dev.` in prose and in snippet bodies; neither is a read. Their
+// Comments and long strings carry `Kit.` in prose and in snippet bodies; neither is a read. Their
 // line breaks stay, so a line number below is the file's own.
 const keepLines = (s) => s.replace(/[^\n]/g, "");
 const stripComments = (text) => text
@@ -42,22 +43,22 @@ const stripComments = (text) => text
 
 const defined = new Set();
 for (const file of kitFiles) {
-    const full = path.join(devRoot, file);
+    const full = path.join(benchRoot, file);
     if (!fs.existsSync(full)) {
-        problems.push(`DebindDev.toc가 ${file}을 싣는데 그 파일이 없다.`);
+        problems.push(`!!DebindBench.toc lists ${file}, and there is no such file.`);
         continue;
     }
     const code = stripComments(fs.readFileSync(full, "utf8"));
 
     const here = new Set();
-    for (const m of code.matchAll(/^[ \t]*(?:function[ \t]+Dev\.(\w+)|Dev\.(\w+)[ \t]*=[^=])/gm)) {
+    for (const m of code.matchAll(/^[ \t]*(?:function[ \t]+Kit\.(\w+)|Kit\.(\w+)[ \t]*=[^=])/gm)) {
         here.add(m[1] || m[2]);
     }
-    for (const m of code.matchAll(/\bDev\.(\w+)/g)) {
+    for (const m of code.matchAll(/\bKit\.(\w+)/g)) {
         const name = m[1];
         if (!defined.has(name) && !here.has(name)) {
             const line = code.slice(0, m.index).split("\n").length;
-            problems.push(`${file}:${line}: Dev.${name}을 읽는데 이 파일도, TOC에서 앞선 파일도 그 이름을 두지 않는다.`);
+            problems.push(`${file}:${line}: reads Kit.${name}, which neither this file nor one the TOC loads before it puts there.`);
         }
     }
     for (const name of here) {
@@ -71,4 +72,4 @@ if (problems.length > 0) {
     }
     process.exit(1);
 }
-console.log(`킷 파일 ${kitFiles.length}개가 TOC에 다 있고, Dev에서 읽는 이름은 전부 앞에서 놓였다.`);
+console.log(`All ${kitFiles.length} kit files are in the TOC, and every name read off Kit was put there first.`);

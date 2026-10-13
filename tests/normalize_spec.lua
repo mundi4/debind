@@ -105,9 +105,8 @@ return function(DebindPrivate)
     -- binding.
     --
     -- What is looked at here is the binding `GetBindingInfoForAction` hands out. What used to write
-    -- `layerRank`/`seq`/`isConditional` was `Debind.lua`'s `BuildKeyMap`, and **this harness loads
-    -- that file too**: the side that comes out through `KeyMap` is still watched by `/debtest`'s
-    -- `Binding carries no ordering fields`, and can move down here.
+    -- `layerRank`/`seq`/`isConditional` was `Debind.lua`'s `BuildKeyMap`, which this harness loads
+    -- too.
     ---------------------------------------------------------------------------
 
     test("바인딩은 순서 필드를 안 든다", function()

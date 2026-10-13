@@ -130,8 +130,8 @@ end
 --- this moves in with it.
 ---
 --- **`UnitAliasMap` is deliberately not among what goes.** It outlives the rebuild, which is why an
---- action targeting a custom unit does not have to register the alias itself. `/debtest`'s
---- `Custom target survives a rebuild` is what holds that.
+--- action targeting a custom unit does not have to register the alias itself. `customtarget_spec`'s
+--- "a custom target survives a rebuild" is what holds that.
 local function ClearPreviousBindings()
     SecureHandlerExecute(DebindPrivate.BindingDriver, [[
 wipe(OldStates)
@@ -712,14 +712,28 @@ function DebindPrivate.UpdateBindings()
             DebindPrivate.updateBindingsSuspended = true;
             DebindPrivate.callbacks:Fire("OnBindingsSuspended");
         end
+        -- The bench is told either way: a refusal for the specialization leaves no other trace.
+        local Bench = DebindPrivate.Bench;
+        if (Bench) then
+            Bench.Report("rebuildRefused", why);
+        end
         return;
     end
 
+    local Bench = DebindPrivate.Bench;
+    local t0 = Bench and debugprofilestop();
     local ctx = CollectBindingContext();
+    local t1 = Bench and debugprofilestop();
     ClearPreviousBindings();
+    local t2 = Bench and debugprofilestop();
     local plan = BuildBindingPlan(ctx);
+    local t3 = Bench and debugprofilestop();
     ApplyBindingPlan(plan);
+    local t4 = Bench and debugprofilestop();
     FinishBindingUpdate();
+    if (Bench) then
+        Bench.Report("rebuild", t0, t1, t2, t3, t4, debugprofilestop(), plan.updatetime);
+    end
 
     return true;
 end

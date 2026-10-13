@@ -1,11 +1,11 @@
--- **가리킨 사람의 역할 조건.** 와우 클라이언트 불필요.
+-- **The role condition on the unit pointed at.** No client needed.
 --
--- 무엇이 여기서 답해지는가: 리빌드가 역할 헤더를 켜기로 정하는가, 방출된 스니펫이 그 축을
--- 들고 나가는가, 역할만 다른 두 바인딩이 서로를 지우지 않는가, 아무 역할도 안 고른 것이
--- 이슈가 되는가. 전부 값에 대한 물음이라 게임이 필요 없다.
+-- Answered here: whether a rebuild decides to turn the role headers on, whether the emitted
+-- snippet carries that axis, whether two bindings differing only in role keep each other, and
+-- whether one with no role picked is an issue. All questions about values, so no game is needed.
 --
--- 헤더가 실제로 채워져서 `UnitRoles`에 행이 생기는지는 여기서 못 본다. 그것은
--- `/debtest`가 본다 (`adding-a-role-condition.md` §7).
+-- Whether the headers really fill and `UnitRoles` gets rows cannot be seen here; the in-game kit
+-- asks that (`adding-a-role-condition.md` §7).
 
 return function(DebindPrivate)
     local Constants = DebindPrivate.Constants;

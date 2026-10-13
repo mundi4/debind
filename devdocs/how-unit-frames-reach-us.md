@@ -407,7 +407,7 @@ the test bars staying out.
 What only the game can answer: whether the holder machinery attaches to the real Clique proxy,
 whether the `export_register` hook actually fires, whether the frames Clique holds carry our wiring
 as well, and whether `hooksecurefunc` on HealBot's own function takes at all on a board that has it.
-Those are in `/debtest`.
+Those are in the in-game kit (`!!DebindBench/Kit/`, `/debbench test`).
 
 What neither can see: another addon changing the shape we read. Every third party detail in §6 is
 that addon's internal wiring, and none of it was promised to us.

@@ -6,12 +6,8 @@ exclude_files = {
 	-- `reference/` moved out to `wow-reference`, but a worktree made before that still holds one,
 	-- and what is in it is Blizzard's Lua.
 	"reference/**",
-	-- The test kit only. `DebindDev/DevSeed.lua` sits in the same folder and stays linted: it
-	-- was linted while it lived in `Debind/`, and moving an addon is no reason to stop.
-	"DebindDev/TestHarness.lua",
-	"DebindDev/Tests/**",
-	"DebindDev/TestRunner.lua",
-	"DebindDev/Probe_*.lua",
+	-- Code that runs against a client or a shim handing it globals this config does not list, so a
+	-- full pass is nothing but "undefined variable". `tools/luacheck.js` still syntax-checks it.
 	"DebindCamelotProbe/**",
 	"tests/**",
 	"node_modules/**",
@@ -519,4 +515,18 @@ globals = {
 	"Grid2",
 	"DevTool",
 	"ViragDevTool_AddData",
+}
+
+-- **The in-game kit reaches client API Debind itself never calls.** Listed above, Debind could start
+-- calling them with nothing said, so they are allowed for the kit alone.
+files["!!DebindBench/Kit"] = {
+	read_globals = {
+		"GetActionInfo",
+		"GetBuildInfo",
+		"HasExtraActionBar",
+		"issecurevariable",
+		"MenuInputContext",
+		"StaticPopup_EscapePressed",
+		"StaticPopup_Visible",
+	},
 }

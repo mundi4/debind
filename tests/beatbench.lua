@@ -1000,7 +1000,7 @@ return function(DebindPrivate)
     end
     shim.world.units = {};
 
-    --- **A key of long bundles**: the Multi-axis kit case's seven records over combat, stealth,
+    --- **A key of long bundles**: `eval_spec`'s seven-record sweep over combat, stealth,
     --- the form and the group, with outcomes that differ, so its item keeps several entries the loop
     --- walks. Each beat moves one of the four, in turn, so every beat judges it.
     local function LongRows()

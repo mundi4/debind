@@ -85,6 +85,8 @@ shim.loadLibs(repoRoot .. "/Debind/Libs", {
 ---     `ActionCatalog` out of reach too, since it asks the first one to name a row
 ---   `LayerDisplay.lua` sits between them in that XML and needs no frame either: it names a layer
 ---     out of what the client answers, which is where a client's extra return value leaks through
+---   `Selection.lua` follows them in that XML and needs no frame: the lists hand it what they draw
+---     as an array, so the selection rule is asked about tables (`selection_spec.lua`)
 ---   `MenuKit.lua` is `DebindUI.xml`'s too, and only its drawing half needs a frame. The value
 ---     handlers and the issue rollup are asked about tables, which is what `menukit_spec.lua`
 ---     reaches; `Registry:Build` makes rows on a description and is out of reach here
@@ -104,9 +106,10 @@ shim.loadLibs(repoRoot .. "/Debind/Libs", {
 ---     call
 ---   `HelpText.lua` is in the TOC ahead of `DebindMessageFrame.lua` and needs no frame: it only
 ---     cuts a help page into blocks
----   `DevSeed.lua` is not Debind's at all any more - it is `DebindDev/`, a separate addon that
----     loads ahead of Debind in the game and is on no list here
+---   `DevSeed.lua` is not Debind's at all any more - it is `!!DebindBench`'s, a separate addon that
+---     loads ahead of Debind in the game and is on no list here (`benchaddon.lua` loads it)
 local DEBIND_FILES = {
+    "DebindBench.lua",
     "Constants.lua",
     "Client/Classes.lua",
     "Client/SpellBook.lua",
@@ -131,6 +134,7 @@ local DEBIND_FILES = {
     "ActionDisplay.lua",
     "LayerDisplay.lua",
     "ActionTooltip.lua",
+    "Selection.lua",
     "Menus/MenuKit.lua",
     "Menus/ActionMenuModel.lua",
     "Menus/ActionMenuNodes.lua",
@@ -362,6 +366,12 @@ local specs = {
     { name = "emit", path = root .. "/emit_spec.lua" },
     { name = "plan", path = root .. "/plan_spec.lua" },
     { name = "period", path = root .. "/period_spec.lua" },
+    { name = "benchbridge", path = root .. "/benchbridge_spec.lua" },
+    { name = "benchrebuild", path = root .. "/benchrebuild_spec.lua" },
+    { name = "benchjobs", path = root .. "/benchjobs_spec.lua" },
+    { name = "benchwindow", path = root .. "/benchwindow_spec.lua" },
+    { name = "benchperiod", path = root .. "/benchperiod_spec.lua" },
+    { name = "benchsaved", path = root .. "/benchsaved_spec.lua" },
     { name = "describe", path = root .. "/describe_spec.lua" },
     { name = "castname", path = root .. "/castname_spec.lua" },
     { name = "spellname", path = root .. "/spellname_spec.lua" },
@@ -381,6 +391,7 @@ local specs = {
     { name = "boundkey", path = root .. "/boundkey_spec.lua" },
     { name = "giveback", path = root .. "/giveback_spec.lua" },
     { name = "display", path = root .. "/display_spec.lua" },
+    { name = "selection", path = root .. "/selection_spec.lua" },
     { name = "hover", path = root .. "/hover_spec.lua" },
     { name = "reassemble", path = root .. "/reassemble_spec.lua" },
     { name = "unitwatch", path = root .. "/unitwatch_spec.lua" },

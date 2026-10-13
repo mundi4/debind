@@ -12,9 +12,8 @@ DebindPrivate.Talents = Talents;
 --- **A talent of the hero tree that is not running is not taken**, and that is the whole reason
 --- this walk cannot take `entryIDsWithCommittedRanks` at face value. Ranks bought in a hero tree
 --- stay bought after switching to the other one: measured on a balance druid, the live tree and
---- the dead one each answered eleven committed entries (2026-09-19,
---- `DebindDev/Probe_TalentCondition.lua`). `subTreeActive` is the only thing that says which of
---- them is running.
+--- the dead one each answered eleven committed entries (2026-09-19). `subTreeActive` is the only
+--- thing that says which of them is running.
 ---
 --- **Both hero trees are judged, not only the live one** (2026-09-19, owner). Treating the other
 --- one's talents as "nothing said" made the condition nobody could otherwise write --

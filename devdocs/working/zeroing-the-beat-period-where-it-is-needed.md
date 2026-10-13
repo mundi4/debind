@@ -266,7 +266,8 @@
   - 빨갛게 되는 것을 본 판: 0에서 beat의 막음을 남긴 판, 주기와 상관없이 enter/leave가 슬롯만 쓰는 판, 토큰이 없을 때 늘 빈
     조각을 쓰는 판. 셋 다 두 스펙에서 빨갛다.
 - **키트.**
-  - "Period: a chosen period is written and taken off": 0이 아닌 값을 쓰고 0.2로 거두기, 남이 쓴 값 두기.
+  - "Period: a chosen period is written and taken off": 0이 아닌 값을 쓰고 0.2로 거두기, 남이 쓴 값 두기. 2026-10-13에
+    킷에서 지웠다. `period_spec`이 같은 것을 묻는다(`building-the-dev-tool-base.md` 6단계).
   - "Period: 0 comes and goes, and holds against a foreign period": 0에서 매니저가 프레임마다 돌고 블리자드 12개가 떼여 있는 것,
     0인 동안 건 이벤트가 바로 떼이는 것, 메서드 훅이 `issecurevariable`로 깨끗한 것, 남의 0.2를 되돌리고 감싸기, wrap 뒤의 이벤트
     등록, 관문, 0을 거둔 뒤 주기·이벤트가 돌아오고 관문이 다시 서는 것, 그 뒤 남의 주기가 wrap을 지나는 것. 실패하면 리로드를

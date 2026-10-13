@@ -181,7 +181,7 @@ Resolved Unit 줄 안(`conditions.units["@"]`)에 두지 않는 까닭은 2026-1
   자리(`list[i].ignoresResolvedUnit and BindingStands(list[i])`)를 폴백 바인딩을 보는 것으로 바꾼다.
 - **지우는 것.** `FillBinding`의 `ignoresResolvedUnit`, `UsualIgnoresResolvedUnit`, `Conditions/Units.lua`의 그 분기, `Constants.lua`의
   필드와 주석, `Sanitize.lua`의 줄, 메뉴 셋(`ActionMenuItems`, `ActionMenuModel`, `ActionMenuNodes`)의 그 열쇠, `DebindUI.lua`,
-  `enUS.lua`의 문구 여섯 자리. 헤드리스 열 개와 `DebindDev/Tests/Menus.lua`가 그 이름을 쓴다(9절).
+  `enUS.lua`의 문구 여섯 자리. 헤드리스 열 개가 그 이름을 쓴다(9절). 메뉴의 그 줄을 묻던 킷 케이스는 `actionmenutree_spec`으로 내려갔다.
 
 ## 6. 바뀌는 것
 
@@ -256,8 +256,8 @@ Target에서 `none`을 고른 액션에 폴백을 켜고 Resolved Unit 조건을
   나오면 3-7이 깨진 것이고 코드부터 의심한다.
 - **출력 골든도 움직이지 않아야 한다**(`tests/emit-golden.txt`, `tests/emit-shipped-golden.txt`). 픽스처의 CTRL-SHIFT-F8부터
   CTRL-SHIFT-F10까지가 폴백이 설 수 있는 자리에 닿는 줄이고 옵션은 켜지 않았다.
-- **`/debtest`.** `DebindDev/Tests/Menus.lua`의 그 케이스가 새 이름으로 바뀐다. 누름마다 어느 바인딩이 이기고 어느 유닛에 나가는지는
-  키트가 든다.
+- **인게임 킷(`/debbench test`).** 메뉴의 그 줄은 이제 킷이 아니라 `actionmenutree_spec`이 묻는다. 그 spec의 이름이 새 이름으로
+  바뀐다. 누름마다 어느 바인딩이 이기고 어느 유닛에 나가는지는 킷이 든다.
 - **원리상 못 닿는 것.** 나에게 보낸 시전을 게임이 받는지(나에게 쓸 수 없는 주문). 그리고 Penance 같은 주문의 실제 동작. 둘 다
   게임이 정한다.
 

@@ -66,7 +66,7 @@ for (const file of xmlFiles(reference, [])) {
 }
 
 const ours = [];
-for (const dir of ["Debind", "DebindStorage", "DebindDev", "DebindCliqueFake", "Debounce"]) {
+for (const dir of ["Debind", "DebindStorage", "!!DebindBench", "DebindCliqueFake", "Debounce"]) {
     const full = path.join(root, dir);
     if (fs.existsSync(full)) xmlFiles(full, ours);
 }

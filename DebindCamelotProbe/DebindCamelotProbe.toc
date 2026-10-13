@@ -6,7 +6,7 @@
 ## Group: Debind
 ## SavedVariables: DebindCamelotProbeDB
 
-# **Its own addon rather than a file in DebindDev**, so that retail work on DebindDev never reaches
-# this client, and `DevSeed.lua`'s wipe of `DebindDevDB` never takes a camelot record with it.
+# **Its own addon rather than a part of the retail development tooling**, so that retail work there
+# never reaches this client.
 ClassSpells.lua
 Probe_Camelot.lua

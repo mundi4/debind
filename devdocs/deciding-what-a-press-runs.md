@@ -428,7 +428,7 @@ Wording follows `writing-user-facing-text.md`.
 
 Headless checks: every row of §6 (which action runs on which press, and on which unit), which unit each condition is asked of,
 screen order, the four Cast Options rows adding and removing presses, tails letting a frame click through or blocking it, and
-the migration (one test per row of the original document's §8). `/debtest` checks: for each kind of press, which action wins
+the migration (one test per row of the original document's §8). The in-game kit (`/debbench test`) checks: for each kind of press, which action wins
 and on which unit it goes out. Out of reach in principle: where the usual target lands (Auto Self Cast included), and the path by
 which a frame click reaches the frame. Those are in `matching-the-clients-cast-targeting.md` §4.
 

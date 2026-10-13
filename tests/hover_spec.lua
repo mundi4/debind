@@ -321,6 +321,34 @@ return function(DebindPrivate, _, ctx)
                 tostring(i.env.UnitAliasMap.unitframe)));
     end);
 
+    --- **A rebuild fills `States` afresh, and only enter and leave set `unitframe`.** A rebuild that
+    --- cleared it would leave hover dead under a still cursor until the mouse left and came back,
+    --- and a rebuild runs on any condition changing, entering combat among them.
+    ---
+    --- `UnitAliasMap.unitframe` is not cleared by a rebuild either way, so the alias alone would read
+    --- as a pass over the fault. Leave is what tells them apart: with the slot gone it finds nothing
+    --- to clear, and the alias stays.
+    test("the hover slot survives a rebuild under a still cursor", function()
+        twoParty();
+        local i = Bind({
+            action({ value = 585, key = "F1", conditions = { units = { unitframe = {} } } }),
+        });
+
+        unitFrame:SetAttribute("unit", "party1");
+        i:hoverEnter(unitFrame);
+        check(i.env.UnitAliasMap.unitframe == "party1",
+            "setup: entering the frame did not fill the hover slot");
+
+        local mark = frames.mark();
+        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        i:replay(frames.since(mark));
+
+        check(i.env.States.unitframe ~= nil, "the rebuild emptied the hover slot under a still cursor");
+        i:hoverLeave(unitFrame);
+        check(i.env.UnitAliasMap.unitframe == nil,
+            ("the cursor left and hover is still %s"):format(tostring(i.env.UnitAliasMap.unitframe)));
+    end);
+
     ---------------------------------------------------------------------------
     -- The two ladders that turn a hovered unit into a reaction
     ---------------------------------------------------------------------------

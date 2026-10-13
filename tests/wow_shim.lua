@@ -197,8 +197,8 @@ local rawformat, strfind, strsub, strmatch = string.format, string.find, string.
 --- The client's `format` keeps Lua 4.0's **argument selection** (`%N$`), which 5.0 dropped. A
 --- stock interpreter raises `invalid option '%$'` on a string the game formats fine, so this is
 --- not a difference that quietly changes an answer: a spec that reaches one of those strings dies
---- on the format call rather than on what it measures. There are 122 of them across `Debind/`,
---- `DebindStorage/` and `DebindDev/`, and every locale file carries some.
+--- on the format call rather than on what it measures. They are in `Debind/` and `!!DebindBench/`,
+--- and every locale file carries some.
 ---
 --- **A positional specifier moves the implicit counter.** The client's own documentation
 --- (`https://wowpedia.fandom.com/wiki/API_format`) is
@@ -635,6 +635,9 @@ function M.install()
     -- spaces in (`CreateEntry`).
     _G.GetRealmName = function() return "Test Realm"; end
     _G.time = function() return 1770000000; end
+    -- The client's `date` is the C library's, as `os.date` is. What it prints depends on the time
+    -- zone, so a spec compares against `date` itself rather than a written-out time.
+    _G.date = os.date;
 
     --- The specializations of the classes below, by class id, as the client hands them out:
     --- the named ones at 1.. and the nameless initial one at `INITIAL_SPEC_INDEX`, whatever the
@@ -1473,12 +1476,16 @@ local ALLOWED_ABSENT = {
     -- one is reached back through `_G` by another of our own files.
     DebindPublic = true, DebindPrivate = true, DebindVars = true, DebindUIVars = true,
     DebindVarsPerChar = true, DebindMigrationVars = true,
-    DebindDevDB = true, DebindStorageVars = true, DebouncePublic = true, DebounceVars = true,
+    DebindStorageVars = true, DebouncePublic = true, DebounceVars = true,
     DebounceVarsPerChar = true, Debounce_CompartmentFunc = true, DebindStorage = true,
 
     -- Asked as "is that addon installed". No is the answer these specs want.
     Clique = true, Grid2 = true, Grid2Options = true, ClickCastFrames = true,
     DevTool = true, ViragDevTool_AddData = true, LibStub = true,
+    -- The development bench. The bench specs stand it up themselves; every other spec runs Debind
+    -- the way it runs without the bench installed. Its saved variables are not here: the bench asks
+    -- for them with `rawget`.
+    DebindBench = true,
 
     -- The same question in HealBot's shape. It offers no table to hold, so what
     -- `AttachPackHooks` asks for is the function it hooks, and the spec that exercises that door

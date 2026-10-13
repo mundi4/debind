@@ -4,8 +4,8 @@
 -- raises `invalid conversion '%1$' to 'format'` on a string the game formats fine. The shim aliased
 -- `format` straight to `string.format` for as long as it existed, which means **every spec that
 -- reached one of these strings would have died on the format call rather than on what it measured.**
--- There are 122 of them across `Debind/`, `DebindStorage/` and `DebindDev/`, and the locale files
--- are three of the six that carry them.
+-- Most of them are in the locale files; `Debind/`'s rebuild and the test kit's probe forms
+-- (`!!DebindBench/Kit/Harness.lua`) write them too.
 --
 -- The rule the game follows, from its own documentation
 -- (`https://wowpedia.fandom.com/wiki/API_format`):

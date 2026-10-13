@@ -816,7 +816,7 @@ end
 --- Runs the click-time decision for a key and answers **which record won**, by index, plus the
 --- button name it would click. nil where nothing matched.
 ---
---- This is `EvalClickTimeKey`, the same body `/debtest` drives -- the wrapper's prologue replaced
+--- This is `EvalClickTimeKey`, the same body the in-game kit drives -- the wrapper's prologue replaced
 --- by an argument, with `EVAL_SNIPPET` itself untouched. What it cannot answer is that a real
 --- press arrives and arrives under this button name; that half stays in the game (§8).
 --- The button whose attributes fire, for a name the click path answered with.

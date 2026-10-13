@@ -246,7 +246,7 @@ BindPad는 와우의 단축키 설정에 덮어쓰기 때문에, 풀려면 BindP
   `GeneralKeyBindings`, 정식 서비스의 전문화 묶음과 카멜롯의 무시를 한 줄씩 잡는다. 입력의 하나는 §4의 xptr
   실제 파일이다. `PlanArrival`이 `bindpad` 출처를 Clique처럼 다루는지는 `import_spec.lua`에 붙인다.
 - **킷**: `BindPadVars`를 실제로 읽는 입구와 메뉴는 헤드리스가 닿지 않는다. BindPad가 로드된 클라이언트에서
-  목록이 저장 파일과 맞는지를 `/debtest`에 넣는다.
+  목록이 저장 파일과 맞는지를 인게임 킷(`!!DebindBench/Kit/Cases/`, `/debbench test`)에 넣는다.
 
 ## 9. 소유자가 정할 것
 

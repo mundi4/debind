@@ -398,7 +398,7 @@ local function Talents()
     Emit("  pvp slot 1    %s", slots and "present" or "nil");
 end
 
---- Every talent's spell by id and name, the walk `DebindDev`'s `Probe_TalentNodes.lua` does. With
+--- Every talent's spell by id and name, walked through the talent tree's nodes. With
 --- the spellbook section this is every spell a class learns, which is where `SpecSpells.lua`'s ids
 --- for this client come from. Groups stand where retail's panels do (`Client.TalentSections`).
 local function TalentEntryName(definition)

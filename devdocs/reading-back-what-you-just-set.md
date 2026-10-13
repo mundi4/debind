@@ -22,7 +22,7 @@ could not be. Two things are not.
 (`Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua`) is `securecall(pcall, ...)` straight
 onto the method — the Blizzard comment above it says it exists to avoid the overhead of hooking
 `OnAttributeChanged`. So anything a snippet mirrors out to the insecure side (`OnSpecialUnitChanged`
--> `DebindPrivate.Units`, `OnSwitchChanged`, the DebindDev probes) has landed by the time the
+-> `DebindPrivate.Units`, `OnSwitchChanged`) has landed by the time the
 `SecureHandlerExecute` that ran the snippet returns.
 
 **Attribute writes fire `_onattributechanged` inline.** A `self:SetAttribute(...)` from inside a
@@ -46,7 +46,7 @@ ends in a rebuild) needs nothing after it.
 **A *queued* rebuild.** `QueueUpdateBindings` sets `updateBindingsQueued` and hands the work to
 `C_Timer.After(0)`, so it lands next frame. Ask `DebindPrivate.IsUpdateBindingsQueued()`. Note the
 flag is cleared **before** the rebuild runs, so "queue is empty" does not mean "the rebuild has
-finished" — that is why `/debtest`'s `WaitForIdle` gives up one frame after the flag clears.
+finished" — that is why the kit's `WaitForIdle` gives up one frame after the flag clears.
 
 Direct `DebindPrivate.UpdateBindings()` does not go through this. Only `QueueUpdateBindings` does.
 
@@ -101,7 +101,7 @@ driver behind Keys Given Back moves on events the manager is registered for.
 
 ## Where the test side of this lives
 
-`testing-a-change.md` owns what `/debtest` does about it: the wait helpers, what each one
+`testing-a-change.md` owns what the in-game kit does about it: the wait helpers, what each one
 waits on, and the two ways a wait makes a test weaker. It used to be repeated here as well, and two
 copies of one table is one copy too many. Read this file for what is true when, and that one before
 adding a wait.

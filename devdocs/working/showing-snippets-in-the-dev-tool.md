@@ -1,15 +1,17 @@
-# DebindDev 스니펫 창: 무엇이 어떻게 설치되고, 무엇을 보여 줄 만한가
+# 스니펫 창: 무엇이 어떻게 설치되고, 무엇을 보여 줄 만한가
 
 > 상태: 설계를 정했고 구현은 아직 없다. 정한 것은 6절이다. 등록은 설치 자리에서 `RecordSnippet`으로 손으로 기록하고, 표는
-> DebindDev에 둔다. 주석이 든 날 본문은 정리한다(7절). 이 일에 앞서 굽기가 문자열을 가리게 하는 일은 끝났다
+> `!!DebindBench`의 기록 칸에 둔다. 주석이 든 날 본문은 정리한다(7절). 이 일에 앞서 굽기가 문자열을 가리게 하는 일은 끝났다
 > (`baking-only-the-code-in-a-snippet.md`). 열린 것은 8절이다. 줄 번호는 `d291b10` 기준이다.
 >
 > 쓴 세션: `debind-18` (`[1d0a88]`). 2026-10-12~13에 소유자와 논의했다. 같은 시기 `debind-8b`가 리빌드 결과를 보는 일을
 > `seeing-what-the-addon-built-in-development.md`로 따로 맡았고, 기록을 켜는 깃발(6-4)과 DEBUG로 갈리는 조각(3절)에서 그 문서와 만난다.
+> 표를 DebindDev가 아니라 `!!DebindBench`에 두도록 0절, 6-2, 6-4, 8절을 고친 것은 `debind-8b`
+> (세션 ID `06c810c6-7166-45fe-8523-7772054e44c7`)다. 소유자가 시켰다(2026-10-13).
 
 ## 0. 만들려는 것
 
-DebindDev에 창을 하나 둔다. 위에는 스니펫 목록이 든 드롭다운이 있고, 아래에는 고른 스니펫의 본문이 나온다.
+개발 도구 애드온 `!!DebindBench`(`building-the-dev-tool-base.md`)에 창을 하나 둔다. 위에는 스니펫 목록이 든 드롭다운이 있고, 아래에는 고른 스니펫의 본문이 나온다.
 
 목록을 어디서 채울지가 문제다. 본문이 남는 자리가 설치 방식마다 다르고, 어디에도 남지 않는 본문도 있다.
 
@@ -173,24 +175,24 @@ DebindDev에 창을 하나 둔다. 위에는 스니펫 목록이 든 드롭다�
 
    약점은 기록을 빼먹으면 드롭다운에 안 나온다는 것 하나다. 동작에는 영향이 없으니 개발용 창에서는 받아들인다.
 
-### 6-2. 기록은 Debind가 부르고, 표는 DebindDev에 둔다
+### 6-2. 기록은 Debind가 부르고, 표는 `!!DebindBench`에 둔다
 
 DebindDev에 이름 목록을 두고 `GetAttribute`로 읽는 것만으로는 안 된다. 본문이 모두 속성인 것은 아니다. Execute B와
 `DefaultClickFrame` 래퍼는 설치한 뒤 어디에도 남지 않는다. `judge-<wake>`는 이름이 리빌드마다 바뀐다. 그래서 기록은 Debind의
 설치 자리에서 한다.
 
-**`RecordSnippet`을 부르는 것은 Debind이고, `이름 → 본문` 표는 DebindDev 안에 둔다**(소유자, 2026-10-13). DebindDev를 개편할
-계획이 있고, 개편하면 디버깅 기능을 그 애드온에 몰아 둔다.
+**`RecordSnippet`을 부르는 것은 Debind이고, `이름 → 본문` 표는 `!!DebindBench`의 기록 칸에 둔다.** 처음에는 표를 DebindDev에
+두기로 했다(소유자, 2026-10-13). DebindDev를 개편해서 디버깅 기능을 그 애드온에 몰아 둘 계획이었다. 같은 날 그 개편이 새 애드온
+`!!DebindBench`가 되었다. DebindDev는 그대로 두었다가 나중에 지우고 이것으로 대체한다(`building-the-dev-tool-base.md` 1절). 그래서
+표도 처음부터 그쪽에 둔다. DebindDev에 두면 지울 때 다시 옮겨야 한다.
 
-- **로드 순서가 이 배치를 받쳐 준다.** DebindDev가 Debind보다 먼저 로드되므로, DebindDev가 자기 로드 때 표를 만들어 두면 Debind가
-  로드 중에 설치하는 본문도 빠지지 않는다.
-- **전역을 세우는 것은 DebindDev뿐이다.** 두 애드온은 서로의 private 테이블을 볼 수 없으니 DebindDev의 표는 전역으로 드러낸다.
-  DebindDev는 개발용이라 문제가 없다. **Debind는 그 전역을 읽기만 하고, 자기 것은 아무것도 전역으로 드러내지 않는다**(소유자).
-  `RecordSnippet`도 `DebindPrivate` 안에 둔다. `.luacheckrc`에는 Debind가 정의하는 전역이 아니라 읽는 전역으로 넣는다.
-  (`DebindPrivate`는 클라이언트가 애드온마다 만들어 파일들에 `...`로 넘기는 표다. DEBUG에서는 `Debind.lua`가 `_G.DebindPrivate`로도
-  드러내지만, 그건 Debind가 로드된 뒤의 일이라 DebindDev 자신의 로드 때는 보이지 않는다.)
-- **Debind 쪽 `RecordSnippet`은 그 전역이 없어도 견딘다.** 출시판에는 DebindDev가 없고, DebindDev 없이 DEBUG 빌드만 돌리는 경우도
-  있다. 그럴 때는 본문을 그대로 돌려준다.
+- **다리는 이미 있다.** `!!DebindBench`는 모든 애드온보다 먼저 로드되고 전역 `DebindBench`를 세운다. Debind는 `Debind.xml` 맨 앞의
+  `DebindBench.lua`에서 그것을 찾아 `DebindPrivate.Bench`에 둔다. 그래서 Debind가 로드 중에 설치하는 본문도 빠지지 않는다. 표는
+  `Bench.Records("snippets")`처럼 기능마다의 기록 칸 하나다(`building-the-dev-tool-base.md` 2-2).
+- **Debind는 자기 것을 아무것도 전역으로 드러내지 않는다**(소유자). 전역을 세우는 것은 `!!DebindBench`뿐이다. Debind의 private 표는
+  전역이 아니라 `AttachDebind`로 bench에 건네진다. `RecordSnippet`도 `DebindPrivate` 안에 둔다.
+- **Debind 쪽 `RecordSnippet`은 bench가 없어도 견딘다.** 출시판에는 bench가 없고(`DebindBench.lua`의 본문은 `--@debug@` 안이라
+  패키저가 지운다), 작업 트리에서도 bench를 끄고 돌릴 수 있다. 그럴 때 `DebindPrivate.Bench`는 nil이고, 본문을 그대로 돌려준다.
 
 ### 6-3. 기록하는 것은 설치 API에 넘기는 최종 문자열이다
 
@@ -202,11 +204,11 @@ DebindDev에 이름 목록을 두고 `GetAttribute`로 읽는 것만으로는 �
 `DebindPrivate.RecordSnippet(name, body)`. `BakeSnippet`, `InstallSnippet`, `RebakeSnippets`와 같은 동사 + `Snippet` 꼴이다.
 "넘긴 본문을 적어 둔다"는 뜻만 담고, 설치나 표시는 하지 않는다.
 
-**깃발이 켜져 있을 때만 적고, 꺼져 있으면 본문을 그대로 돌려준다.** 깃발은 지금은 `Constants.DEBUG`다(소유자, 2026-10-13). 로드 맨
-처음부터 정해져 있어서 Debind가 로드되는 중에 설치되는 본문도 빠지지 않는다. 나중에 바뀔 수 있지만, 바꾸는 것은 함수 안의 확인 한
-줄이다. `seeing-what-the-addon-built-in-development.md`가 계측을 DebindDev 설정으로 켜고 끄려 하므로, 그 설정이 생기면 이 한 줄이 그것을
-읽게 된다. DebindDev 쪽 깃발을 읽으려면 `DevSeed.lua`가 `_G.DebindVars`를 쓰듯 DebindDev가 먼저 세운 전역을 Debind가 로드 때 읽어야
-한다.
+**깃발이 켜져 있을 때만 적고, 꺼져 있으면 본문을 그대로 돌려준다.** 깃발은 처음에 `Constants.DEBUG`로 정했다(소유자, 2026-10-13).
+나중에 바뀔 수 있고, 바꾸는 것은 함수 안의 확인 한 줄이라고 했다. 표가 `!!DebindBench`로 가면서 그 한 줄은 **`DebindPrivate.Bench`가
+있는가**가 된다. 적을 표가 bench에 있으니 bench 없이는 적을 곳이 없다. bench는 작업 트리에서만 붙으므로 `Constants.DEBUG`를 따로 볼
+까닭도 없다. bench는 Debind의 첫 파일보다 먼저 서므로, Debind가 로드되는 중에 설치되는 본문도 빠지지 않는다. 기록을 bench의 설정으로
+켜고 끄고 싶어지면, 그 설정을 읽는 것도 같은 자리다.
 
 굽기와 기록과 설치를 한 줄에 겹친다(소유자):
 
@@ -266,8 +268,10 @@ Execute로 넘긴다. 속성에 넣고 `RunAttribute`로 부르는 길도 있었
 
 ## 8. 열린 것
 
-- **세션도 읽을 수 있게 할 것인가.** 이 저장소의 디버깅은 대부분 세션이 하는데, 세션은 게임 안 창을 볼 수 없고 SavedVariables 파일은
-  읽을 수 있다(`debind-8b`, 2026-10-13). 기록한 표를 `DebindDevDB`에도 남길지는 정하지 않았다. 리빌드 결과를 누가 어떻게 읽느냐를
-  `seeing-what-the-addon-built-in-development.md`가 먼저 정하고 있으니, 그쪽과 같이 정한다.
+세션도 읽을 수 있게 할지는 닫혔다. `seeing-what-the-addon-built-in-development.md` 5절이 정했다. 데이터는 하나이고,
+벤치의 SavedVariables에 두어 세션은 `/reload` 뒤 파일로 읽고, 화면은 같은 표를 그린다. 기록 칸은 `Records(name)`으로 얻고
+기능마다의 전역(`DebindBench_<기능>`)에 있으므로(`building-the-dev-tool-base.md` 1절), 스니펫 표도 그대로 그 길을 탄다. 그 전역
+이름은 벤치 TOC의 `## SavedVariables:`에 더한다.
+
 - **창의 모양.** 드롭다운과 본문 칸이라는 것 말고는 정하지 않았다. 리빌드 결과 창과 한 창으로 합치자는 안은 소유자가 이르다고 했다
   (2026-10-13).
