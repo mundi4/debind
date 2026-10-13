@@ -1,18 +1,13 @@
 ## Interface: 120000, 120001, 120005, 120007, 120100, 120105, 16001
 
 ## Title: Debind Dev
-## Notes: Development-only addon for Debind: the in-game test kit, the written development profile, and one-shot probes.
+## Notes: Development-only addon for Debind: the in-game test kit and one-shot probes.
 ## Author: mundi4
 ## Group: Debind
 ## SavedVariables: DebindDevDB
 
-# **No dependency on Debind, and that is what makes this addon work.** Debind names this one in
-# `OptionalDeps`, so this one loads first, and the rest of the group hard-depends on Debind, so it
-# is in front of all of them. `DevSeed.lua` has to reach `_G.DebindVars` before Debind's own
-# `ADDON_LOADED` runs `InitDB`, and only an addon ahead of Debind can. Declaring a dependency here
-# would move this behind Debind and buy nothing back: the moment Debind loads is already reachable
-# from `ADDON_LOADED`.
-DevSeed.lua
+# **No dependency on Debind.** Debind names this one in `OptionalDeps`, so this one loads first;
+# a dependency would move it behind Debind.
 
 # The in-game kit: the harness first, the runner last. **The cases run in the order they load here,
 # and none of them may lean on it.** The runner empties the test layer before each case and runs its

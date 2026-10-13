@@ -4,7 +4,8 @@
 > 덮어쓰기와 지금 값)를 했다. **5단계는 요구를 잘못 읽고 만든 것이라 걷어 냈다**(5단계 절). **벤치의 UI 글은 영어로 바꿨다**(0절).
 > **SavedVariables를 `DebindBenchDB` 하나에서 기능마다의 전역으로 나눴다**(1절). 6단계를 하는 중이다. 6단계는 2026-10-13에
 > 다시 정했다(킷은 케이스마다 골라서 옮기고, 프로브는 옮기지 않는다). 어느 케이스를 남길지, 폴더, 저장 이름, 명령도 같은 날
-> 정했다. 세 덩이 중 첫째(헤드리스)를 했고, 둘째(폴더, `forget`, 시드)가 다음이다(6단계 절). 화면은 나중에 다듬고, 그때 따를
+> 정했다. 세 덩이 중 첫째(헤드리스)와 둘째(폴더, `forget`, 시드)를 했고, 셋째(킷, DebindDev 지우기)가 다음이다(6단계 절).
+> 화면은 나중에 다듬고, 그때 따를
 > 것만 "화면" 절에 적었다. 조사와
 > 결정은 `seeing-what-the-addon-built-in-development.md`에 있고, 이 문서는 그 5절에서 정한 것 위에 선다. 줄 번호는 `191d745` 기준이다.
 >
@@ -432,6 +433,26 @@ TOC가 실제로 다리를 Debind의 첫 파일보다 먼저 세우는지는 클
   통에서 `narrowed`를 두 번 묻던 것(원래 `DebindUI.lua`도 그랬다. 두 번 묻게 되돌려 봤다). 테스트 하나의 정리를 실패해도
   돌게 하고, 자리를 잘못 끼운 주석과 코드와 다른 주석을 고쳤다.
 
+**둘째, 폴더·`forget`·시드(했다).**
+- bench 파일 일곱을 `Core/`(다리, 작업, 창, 복사 상자, 명령)와 `Features/`(리빌드, 주기)로 옮겼다. 하네스는 TOC를 따라 읽으므로
+  바뀐 것은 TOC와 다리만 읽는 `benchbridge_spec` 한 줄이다.
+- `/debbench forget [이름]`(`Core/Commands.lua`). 이름이 있으면 그 기능을 `Bench.Forget`하고, 구획을 다시 그리고, 리빌드를
+  예약한다. 리빌드는 계획에 없던 것이다. 이 명령이 대신하는 것은 리로드이고 리로드는 리빌드도 한다. 안 그러면 잊은 주기
+  덮어쓰기가 다음 리빌드까지 매니저에 남는다. 이름이 없거나 저장하지 않는 이름이면 이름들을 보이고 아무것도 안 지운다.
+  `benchperiod_spec`이 묻는다(덮어쓴 주기를 잊으면 저장된 주기로 돌아오고 리빌드 기록은 남음, 이름 없음과 모르는 이름).
+  리빌드 예약 빼기, 이름 없을 때 다 지우기, 이름 있을 때 다 지우기로 망가뜨려 각각 실패하는 것을 봤다.
+- `DevSeed.lua`를 `Seed/`로 옮겼다(`git mv`, 씨앗 본문은 그대로). Debind는 `_G.DebindPrivate` 대신 다리(`Bench.debind`)로 받고,
+  요청은 `DebindBench_devSeed`의 설정 칸(`pending`)에 둔다. `/debseed`는 `/debbench seed`, `/debdevwipe`는 없앴다. 옮긴 파일의
+  한글 주석 일곱 군데를 영어로 바꿨다(0절). `migration_spec`의 "씨앗마다 사다리 끝까지"는 bench를 TOC대로 읽어 그 처리기를
+  부르게 바꿨고(요청을 무시하게 망가뜨려 실패를 봤다), `/debbench seed` 자체의 spec을 더했다(확인 전에 저장, 씨앗 없는
+  `dbver`를 받음으로 망가뜨려 실패를 봤다).
+- 리뷰(`/code-review high 7b3345b...HEAD`)가 짚어 고친 것. **잊기도 저장과 같은 관문을 지난다**: `Bench.Forget`이 선언
+  안 된 이름을 `Records`/`Settings`처럼 거절하고, 명령은 목록을 따로 훑지 않고 다리의 `Bench.SavedName`(대소문자를 안
+  가림)에 묻는다. 기능 이름은 camelCase인데 명령은 소문자로 들어와서 `forget statedriverperiod`가 아무것도 못 찾았다(관문을
+  빼 보고, 대소문자를 가리게 해 보고 각각 실패를 봤다). `migration_spec`의 시드 테스트가 실패해도 bench의 전역과 이벤트를
+  거두게 했다. `/debdevwipe`가 없는 동안 킷의 `DebindDevDB`를 게임 안에서 비울 명령이 없다는 지적은 고치지 않았다. 셋째
+  덩이에서 킷이 `DebindBench_testRun`으로 옮기면 닫히고, 그때까지는 `/run DebindDevDB = nil`이 있다.
+
 **지우면서 고친 인용 둘(했다).** `renumber_spec.lua`의 `ApplyOrderSwap` 주석은 "진짜 버튼은 `/debtest`가 누른다"고 했는데, 킷
 케이스는 버튼이 아니라 함수를 불렀다. `handing-the-rest-of-a-key-to-the-game.md`는 7절에서 "8절 정답표의 줄마다 시험이 선다"고
 하는데, S3 S4의 시험이 지운 안내 케이스였다. 7절에 S6처럼 시험이 없는 줄로 적었다. 같은 길에서 지운 케이스를 이름으로 가리키던
@@ -447,8 +468,9 @@ TOC가 실제로 다리를 Debind의 첫 파일보다 먼저 세우는지는 클
 때 묻고(`applies`, 실행 중에 만드는 가짜 헤더), 로드 때 읽는 것이 없다. `DevSeed`가 Debind의 `ADDON_LOADED`(`InitDB`)보다 먼저
 도는 것도 그대로다. 의존성 없이 가장 먼저 로드되어 그 이벤트를 가장 먼저 등록하기 때문이다.
 
-**킷의 저장 상태**(리로드를 건너는 실행, 지난 결과)와 **`DevSeed`의 시드 요청**은 지금 `DebindDevDB`에 있다. 옮기면 1절의 규칙대로
-각자 전역을 갖는다. 이름은 `DebindBench_testRun`과 `DebindBench_devSeed`다(소유자).
+**킷의 저장 상태**(리로드를 건너는 실행, 지난 결과)와 **`DevSeed`의 시드 요청**은 `DebindDevDB`에 있던 것을 1절의 규칙대로
+각자 전역으로 옮긴다. 이름은 `DebindBench_testRun`과 `DebindBench_devSeed`다(소유자). 시드 요청은 둘째 덩이에서 옮겼고, 킷의
+상태는 셋째 덩이까지 `DebindDevDB`에 남는다.
 - `/debdevwipe`는 없앤다. 그 자리는 `/debbench forget <이름>`이 한다. 이름 없이 부르면 저장하는 이름들(`Bench.SavedNames`)을
   보인다. 전부를 지우는 명령은 두지 않는다. 기능마다 전역을 나눈 까닭(1절)이 한 기능만 비우는 것이기 때문이다.
 

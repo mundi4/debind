@@ -3209,48 +3209,105 @@ return function(DebindPrivate, _, ctx)
     -- **A failure here is one nobody can work around**: the profile stays where it was and the
     -- addon stands down until a build with the fix ships. So the ladder is fed each development
     -- seed (`DevSeed.lua`), the profile that version's builds actually wrote, planted the way
-    -- `/debseed <dbver>` plants it and raised by the real `InitDB`.
+    -- `/debbench seed <dbver>` plants it and raised by the real `InitDB`.
     ---------------------------------------------------------------------------
 
-    --- The seed loader's `ADDON_LOADED` handler, read from the file itself with the one frame it
-    --- makes stood in for.
-    local function LoadSeedHandler()
-        local handler;
-        local frame = {
-            RegisterEvent = function() end,
-            UnregisterEvent = function() end,
-            SetScript = function(_, _, fn) handler = fn; end,
-        };
-        local env = setmetatable({ CreateFrame = function() return frame; end }, { __index = _G });
-        local chunk = assert(loadfile(ctx.repoRoot .. "/DebindDev/DevSeed.lua"));
-        setfenv(chunk, env)();
-        return function(dbver)
-            local previous = _G.DebindPrivate;
-            _G.DebindPrivate = DebindPrivate;
-            _G.DebindDevDB = { seedPending = dbver };
-            handler(frame, "ADDON_LOADED", "Debind");
-            _G.DebindPrivate = previous;
-            _G.DebindDevDB = nil;
-        end;
+    --- The bench as the TOC builds it, attached to this addon, and the seed's `ADDON_LOADED` frame:
+    --- the seed is the bench's one listener for that event. `Unload` takes the bench's saved globals
+    --- and every event it listens for back off, so nothing of it stays for the cases after.
+    local function LoadBenchForSeed()
+        local frames = require("wow_frames");
+        local mark = frames.mark();
+        local bench, _, forget = dofile(ctx.root .. "/benchaddon.lua")(ctx);
+        bench.AttachDebind(DebindPrivate);
+        local loader, listening = nil, {};
+        for _, entry in ipairs(frames.since(mark)) do
+            if (entry.kind == "RegisterEvent") then
+                listening[#listening + 1] = entry.frame;
+                if (entry.name == "ADDON_LOADED") then
+                    check(loader == nil, "the bench has a second ADDON_LOADED listener");
+                    loader = entry.frame;
+                end
+            end
+        end
+        local function Unload()
+            for _, frame in ipairs(listening) do
+                frame:UnregisterAllEvents();
+            end
+            forget();
+        end
+        if (not loader) then
+            Unload();
+            error("the bench has no ADDON_LOADED listener", 2);
+        end
+        return bench, loader, Unload;
     end
 
     test("every development seed rides the ladder to the end", function()
-        local plant = LoadSeedHandler();
-        local failed = {};
-        for dbver = 5, Constants.DB_VERSION - 1 do
-            _G.DebounceVars = nil;
-            _G.DebounceVarsPerChar = nil;
-            _G.DebindUIVars = nil;
-            plant(dbver);
-            check(_G.DebindVars.dbver == dbver, "no seed was planted for dbver " .. dbver);
-            DebindPrivate.InitDB();
-            local reported = shim.world.reportedErrors[1];
-            if (DebindPrivate.migrationFailed or _G.DebindVars.dbver ~= Constants.DB_VERSION) then
-                failed[#failed + 1] = dbver .. ": " .. tostring(reported);
-            end
-            TakeReportedErrors();
+        local bench, loader, Unload = LoadBenchForSeed();
+        local function plant(dbver)
+            bench.Settings("devSeed").pending = dbver;
+            loader:GetScript("OnEvent")(loader, "ADDON_LOADED", "Debind");
         end
-        check(#failed == 0, "seeds that did not raise: " .. table.concat(failed, "; "));
+        local ok, err = pcall(function()
+            local failed = {};
+            for dbver = 5, Constants.DB_VERSION - 1 do
+                _G.DebounceVars = nil;
+                _G.DebounceVarsPerChar = nil;
+                _G.DebindUIVars = nil;
+                plant(dbver);
+                check(_G.DebindVars.dbver == dbver, "no seed was planted for dbver " .. dbver);
+                DebindPrivate.InitDB();
+                local reported = shim.world.reportedErrors[1];
+                if (DebindPrivate.migrationFailed or _G.DebindVars.dbver ~= Constants.DB_VERSION) then
+                    failed[#failed + 1] = dbver .. ": " .. tostring(reported);
+                end
+                TakeReportedErrors();
+            end
+            check(#failed == 0, "seeds that did not raise: " .. table.concat(failed, "; "));
+        end);
+        Unload();
+        assert(ok, err);
+    end);
+
+    --- **The request is saved only once the confirmation is accepted**, since what it costs on the
+    --- next login is whatever the client had; and a `dbver` with no seed is refused at the prompt
+    --- rather than read back at load time, where it would raise inside `InitDB`.
+    test("/debbench seed asks before it saves a request, and refuses a dbver it has no seed for", function()
+        local bench, loader, Unload = LoadBenchForSeed();
+        local savedVars = _G.DebindVars;
+        _G.DebindVars = { dbver = Constants.DB_VERSION };
+        loader:GetScript("OnEvent")(loader, "ADDON_LOADED", "Debind");
+
+        local shown, printed = nil, {};
+        local realPrint = _G.print;
+        _G.StaticPopup_ShowCustomGenericConfirmation = function(info) shown = info; end
+        _G.print = function(text) printed[#printed + 1] = tostring(text); end
+        shim.world.reloadedUI = nil;
+        local ok, err = pcall(function()
+            local settings = bench.Settings("devSeed");
+            SlashCmdList.DEBBENCH("seed 99");
+            check(shown == nil and settings.pending == nil, "a dbver with no seed was taken");
+            check(printed[#printed]:find("no seed written for dbver 99", 1, true), "said: " .. tostring(printed[#printed]));
+
+            SlashCmdList.DEBBENCH("seed 5");
+            check(shown, "no confirmation was asked for");
+            check(settings.pending == nil, "the request was saved before the confirmation was accepted");
+            shown.callback();
+            check(settings.pending == 5, "accepting saved " .. tostring(settings.pending));
+            check(shim.world.reloadedUI, "accepting did not reload");
+
+            shown = nil;
+            SlashCmdList.DEBBENCH("seed");
+            shown.callback();
+            check(settings.pending == Constants.DB_VERSION, "with no dbver it saved " .. tostring(settings.pending));
+        end);
+        _G.print = realPrint;
+        _G.StaticPopup_ShowCustomGenericConfirmation = nil;
+        _G.DebindVars = savedVars;
+        shim.world.reloadedUI = nil;
+        Unload();
+        assert(ok, err);
     end);
 
     ---------------------------------------------------------------------------

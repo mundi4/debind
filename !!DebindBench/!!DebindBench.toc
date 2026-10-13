@@ -4,17 +4,18 @@
 ## Notes: Development-only tools for Debind. Not shipped.
 ## Author: mundi4
 ## Group: Debind
-## SavedVariables: DebindBench_rebuild, DebindBench_stateDriverPeriod
+## SavedVariables: DebindBench_rebuild, DebindBench_stateDriverPeriod, DebindBench_devSeed
 
 # **No dependency, and `!!` in the folder name: together they put this ahead of every addon.** With
 # no dependency the client loads addons by folder name in ASCII order, and `!` sorts ahead of every
 # letter (measured 2026-10-13). Loading first is what lets a hook here see what other addons do as
 # they load, and what puts this addon's global and saved variables in place before Debind's first
 # file runs. A dependency would move this behind whatever it names.
-Bridge.lua
-Jobs.lua
-Window.lua
-CopyBox.lua
-Commands.lua
-Rebuilds.lua
-Period.lua
+Core/Bridge.lua
+Core/Jobs.lua
+Core/Window.lua
+Core/CopyBox.lua
+Core/Commands.lua
+Features/Rebuilds.lua
+Features/Period.lua
+Seed/DevSeed.lua

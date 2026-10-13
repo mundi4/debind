@@ -100,6 +100,52 @@ return function(DebindPrivate, _, ctx)
         end);
     end);
 
+    -- **Forgetting a feature stands in for setting its global to nil and reloading**, and a reload
+    -- rebuilds: an override forgotten without one stays on the manager until something else
+    -- rebuilds. The other features' globals stay where they are.
+    test("forget puts one feature back, rebuilds, and leaves the others", function()
+        WithBench(function(_, printed)
+            DebindPrivate.UpdateBindings();
+            check(rawget(_G, "DebindBench_rebuild") ~= nil, "setup: the rebuild record was never written");
+            SlashCmdList.DEBBENCH("period 0.05");
+            RunQueued();
+
+            -- Typed the way a hand types it: the names are camelCase and the command is not.
+            SlashCmdList.DEBBENCH("forget statedriverperiod");
+            check(rawget(_G, "DebindBench_stateDriverPeriod") == nil, "the period's global is still there");
+            check(rawget(_G, "DebindBench_rebuild") ~= nil, "forgetting the period took the rebuild record too");
+            RunQueued();
+            check(manager:GetAttribute("updatetime") == STORED,
+                "after forgetting, the manager runs on " .. tostring(manager:GetAttribute("updatetime")));
+            check(printed[#printed] == "stateDriverPeriod is back to its first state.", "said: " .. tostring(printed[#printed]));
+        end);
+    end);
+
+    test("forget with no name, or a name nothing saves under, lists the names and forgets nothing", function()
+        WithBench(function(bench, printed)
+            DebindPrivate.UpdateBindings();
+            local names = table.concat(bench.SavedNames(), ", ");
+            for _, line in ipairs({ "forget", "forget nosuchfeature" }) do
+                SlashCmdList.DEBBENCH(line);
+                check(printed[#printed] == "saved: " .. names, line .. ": said " .. tostring(printed[#printed]));
+            end
+            check(rawget(_G, "DebindBench_rebuild") ~= nil, "a forget with no name took a record");
+            check(not DebindPrivate.IsUpdateBindingsQueued(), "a forget that forgot nothing queued a rebuild");
+        end);
+    end);
+
+    -- **Forgetting goes through the same gate as saving.** A name no feature declared is refused,
+    -- rather than a global of that name quietly cleared and reported as done.
+    test("Forget refuses a name nothing declared", function()
+        WithBench(function(bench)
+            local standing = {};
+            _G.DebindBench_rebuilds = standing;
+            local ok, err = pcall(bench.Forget, "rebuilds");
+            check(not ok and tostring(err):find("no Bench.Saves", 1, true), "an undeclared name was forgotten");
+            check(rawget(_G, "DebindBench_rebuilds") == standing, "the undeclared name's global was cleared");
+        end);
+    end);
+
     test("off goes back to the stored period", function()
         WithBench(function()
             SlashCmdList.DEBBENCH("period 0.05");

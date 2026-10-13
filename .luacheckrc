@@ -6,8 +6,8 @@ exclude_files = {
 	-- `reference/` moved out to `wow-reference`, but a worktree made before that still holds one,
 	-- and what is in it is Blizzard's Lua.
 	"reference/**",
-	-- The test kit only. `DebindDev/DevSeed.lua` sits in the same folder and stays linted: it
-	-- was linted while it lived in `Debind/`, and moving an addon is no reason to stop.
+	-- Code that runs against a client or a shim handing it globals this config does not list, so a
+	-- full pass is nothing but "undefined variable". `tools/luacheck.js` still syntax-checks it.
 	"DebindDev/TestHarness.lua",
 	"DebindDev/Tests/**",
 	"DebindDev/TestRunner.lua",

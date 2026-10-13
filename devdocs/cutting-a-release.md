@@ -42,8 +42,8 @@ substitutes it from the tag. A number typed into a TOC is a number that will dis
 하는 것은 "마지막 계단이 몇이냐"가 아니라 **"나간 판이 몇이냐"**다.
 
 접을 때 같이 움직이는 것들: `Constants.DB_VERSION`, 각 사다리의 `dbver <= N`, 그 번호를 본문에
-적어둔 주석과 문서, `tests/migration_spec.lua`의 진입 판과 제목, `DebindDev/DevSeed.lua`의
-`SEEDS[N]`. **현재 판의 씨앗은 결과를 든다** - `/deb seed`를 인자 없이 치면 그것이 서므로, 그
+적어둔 주석과 문서, `tests/migration_spec.lua`의 진입 판과 제목, `!!DebindBench/Seed/DevSeed.lua`의
+`SEEDS[N]`. **현재 판의 씨앗은 결과를 든다** - `/debbench seed`를 인자 없이 치면 그것이 서므로, 그
 판이 저장하는 모양 그대로여야 한다. 그 아래 판의 씨앗이 입력이다.
 
 **변경 로그 페이지를 고쳤으면 `Constants.CHANGELOG_VERSION`을 하나 올린다.** 그 번호가 프로필에

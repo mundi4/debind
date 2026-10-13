@@ -86,10 +86,29 @@ function Bench.SavedNames()
     return names;
 end
 
-local function Slot(name, field)
-    if (not saves[name]) then
-        error("the bench saves nothing under " .. tostring(name) .. ": no Bench.Saves for it", 3);
+--- The declared name `typed` stands for, matched without regard to case, or nil. What a developer
+--- types is lower-cased on the way in (`AddCommand`), and the names are camelCase.
+function Bench.SavedName(typed)
+    if (type(typed) ~= "string") then
+        return nil;
     end
+    local wanted = strlower(typed);
+    for name in pairs(saves) do
+        if (strlower(name) == wanted) then
+            return name;
+        end
+    end
+    return nil;
+end
+
+local function Declared(name, level)
+    if (not saves[name]) then
+        error("the bench saves nothing under " .. tostring(name) .. ": no Bench.Saves for it", level);
+    end
+end
+
+local function Slot(name, field)
+    Declared(name, 4);
     local global = "DebindBench_" .. name;
     local saved = rawget(_G, global);
     if (type(saved) ~= "table") then
@@ -115,5 +134,6 @@ end
 --- A feature back to its first state, records and settings both: what setting its global to nil
 --- and reloading does, without the reload.
 function Bench.Forget(name)
+    Declared(name, 3);
     _G["DebindBench_" .. name] = nil;
 end

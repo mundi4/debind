@@ -44,7 +44,7 @@ if (!fs.existsSync(binPath)) {
 // Folders holding what `.luacheckrc` excludes, and the reason is the same for both: they run
 // against a client (or a shim) that hands them globals the config does not list, so a full pass is
 // 78 lines of "undefined variable" and nothing else. In `DebindDev/` that is the test kit and the
-// probes rather than the whole folder -- `DevSeed.lua` sits there too and is linted in full.
+// probes.
 //
 // **A syntax error is not that.** It is an error rather than a warning, it needs no globals to find,
 // and in `DebindDev/` nothing else in `npm run check` would ever find it: no check loads that

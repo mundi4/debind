@@ -1,18 +1,16 @@
---- **Both are taken at `ADDON_LOADED`, not here.** This addon loads ahead of Debind
---- (`DebindDev.toc` says why), so when this file runs neither the private table nor `Constants`
---- exists yet. `Debind.lua` parks the table on `_G` under `DEBUG`, which is also why a release
---- build has nothing for this file to reach even if it were shipped.
+local _, Bench = ...;
+
+--- **Both are taken at Debind's `ADDON_LOADED`, not here.** This addon loads ahead of Debind, so
+--- when this file runs neither exists yet; the bridge hands Debind's private table over as Debind
+--- starts loading (`Bench.debind`), and `Constants` is in it by the time that event comes.
 local DebindPrivate, Constants;
 
---- **A file that only exists in a development build.** Its TOC line sits inside `#@debug@` and
---- `.pkgmeta`'s `ignore` list keeps the file itself out of the staging copy. `DevStamp.lua` stands
---- in the same place, with one difference that decides the second half: that one is a gitignored
---- artefact, and this is committed source, so the TOC line alone would not be enough to keep it
---- out of a release.
----
+--- The seed asked for, kept across the `/reload` that plants it.
+Bench.Saves("devSeed");
+
 --- What it is for: a client with no usable profile. Two of those, and they are the same shape. An
 --- empty client, where what is missing is a designed set of bindings covering the places
---- `/debtest` cannot look (overview rows, all five layer tiers, menus, badges, tooltips). And a
+--- the test kit cannot look (overview rows, all five layer tiers, menus, badges, tooltips). And a
 --- worktree cut from an older release, where the client's profile was written by a newer build and
 --- this one cannot read it.
 ---
@@ -23,7 +21,7 @@ local DebindPrivate, Constants;
 
 --- One builder per `dbver`. **When `dbver` goes up, add the new one and leave the old ones where
 --- they are.** Carrying all of them is what makes this file right wherever it is copied, so no
---- worktree ever has to be checked against its seed. It is also what `/deb seed <dbver>` picks
+--- worktree ever has to be checked against its seed. It is also what `/debbench seed <dbver>` picks
 --- from: an old builder plants what an upgrading user brings, and one newer than this build plants
 --- what a downgrading user brings.
 
@@ -80,7 +78,7 @@ SEEDS[5] = function(guid)
                 --- is kept.** Back then an arriving set was renamed onto a number of ours and the
                 --- sender's key was carried in `imported`; the step that raises 5 puts the key back
                 --- and turns the badge into an arrival number (`Profile.lua`,
-                --- `building-export-import.md` 12절). Seeding 5 is what runs that step, so
+                --- `building-export-import.md` §12). Seeding 5 is what runs that step, so
                 --- **the old field names are spelled out here on purpose** and nothing in this
                 --- builder follows a rename made elsewhere.
                 ---
@@ -159,7 +157,7 @@ SEEDS[5] = function(guid)
                 --- Switch flipping. **The old shape, spelled out.** `dbver` 5 packed the mode
                 --- into the high bits over the state index, and neither that type name nor the
                 --- mode flags survive in `Constants.lua` -- reaching for a constant would plant
-                --- `dbver` 6 data under a `dbver` 5 stamp, and `/deb seed 5` is what the step
+                --- `dbver` 6 data under a `dbver` 5 stamp, and `/debbench seed 5` is what the step
                 --- that unpacks it is verified against (`MigrateLayer` in `Migration.lua`).
                 --- `0x400` is toggle, and state 2 is one the seed actually defines below.
                 { type = "setstate", value = 0x400 + 2, key = "CTRL-F4", seq = 1 },
@@ -262,11 +260,11 @@ SEEDS[5] = function(guid)
         --- pressed and never configured, so the whole of it is a `savedValue` sitting on the
         --- account table - which is what the `dbver` 6 step moves onto the characters and what its
         --- pruning has to recognise from the other side (`MigrateSwitches`). Without a row like
-        --- this, `/deb seed 5` walks past that step with nothing to carry.
+        --- this, `/debbench seed 5` walks past that step with nothing to carry.
         ---
         --- **The old names and the old numbers, spelled out.** This is the shape `dbver` 5 stored,
         --- and `Constants.SWITCH_MODES` no longer holds a word for it -- reaching for the constant
-        --- would plant `dbver` 6 data under a `dbver` 5 stamp, and `/deb seed 5` is what a
+        --- would plant `dbver` 6 data under a `dbver` 5 stamp, and `/debbench seed 5` is what a
         --- migration is verified against. `0` is manual and `3` is the expression mode
         --- (`MigrateSwitches` in `Migration.lua` is the other half of this pair).
         customStates = {
@@ -277,8 +275,9 @@ SEEDS[5] = function(guid)
     };
 end;
 
---- `dbver` 6. 위 판과 둘이 다르다 - 조건이 `conditions` 안으로 내려갔고, 스위치 정의가
---- `switches`라는 이름 아래 문자열 `mode`와 `resetValue`로 앉는다.
+--- `dbver` 6. It differs from the seed above in two ways: the conditions moved down into
+--- `conditions`, and the switch definitions sit under the name `switches` as a string `mode` and a
+--- `resetValue`.
 SEEDS[6] = function(guid)
     --- **One row per frame type, all on one mouse button.** The frame-type column is read only
     --- while a hover condition is on (`GetBindingInfoForAction` drops it outright otherwise), so
@@ -297,11 +296,12 @@ SEEDS[6] = function(guid)
         };
     end
 
-    --- 유닛 조건의 옛 모양을 그대로 든 행. **`dbver <= 6`이 만나는 입력이 이것이다.**
+    --- A row carrying the old shape of a unit condition as it was. **This is the input `dbver <= 6`
+    --- meets.**
     ---
-    --- 씨앗 하나는 자기 다음 단계가 **실제로 만나는 데이터**를 들고 있어야 한다. 안 그러면
-    --- `/deb seed 6`으로 올라와도 그 단계는 아무것도 안 만난 채 지나가고, 게임에서 재는 것이
-    --- 없다. 이 판은 두 단계를 잇달아 탄다.
+    --- A seed has to carry the data its next step **actually meets**. Otherwise a profile raised from
+    --- `/debbench seed 6` passes that step with nothing to meet, and nothing is measured in the game.
+    --- This profile rides two steps in a row.
     local function OldUnitCondition(seq, name, condition)
         return {
             type = Constants.MACROTEXT, icon = QUESTION_MARK_ICON,
@@ -324,18 +324,18 @@ SEEDS[6] = function(guid)
                 Hover(6, Constants.FRAMETYPE_BOSS, "boss"),
                 Hover(7, Constants.FRAMETYPE_ARENA, "arena"),
 
-                --- 유닛 조건의 네 모양. 올라오고 나면 앞의 셋이 `exists`를 얻고 넷째가
-                --- `disabled`가 되어야 한다. 툴팁과 조건 메뉴가 넷을 다르게 그려야 하는 것도
-                --- 같이 보인다.
+                --- The four shapes of a unit condition. Once raised, the first three have to have
+                --- gained `exists` and the fourth to have become `disabled`. It also shows whether the
+                --- tooltip and the condition menu draw the four differently.
                 OldUnitCondition(1, "exists", {}),
                 OldUnitCondition(2, "axis only", { reaction = Constants.REACTION_HELP }),
                 OldUnitCondition(3, "absent", { exists = false, dead = true }),
                 OldUnitCondition(4, "off", { off = true, reaction = Constants.REACTION_HARM,
                     group = Constants.UNITGROUP_PARTY }),
 
-                --- `dbver <= 6`이 만나는 하나. 올라오고 나면 `useslot`이고, 행에는 그 칸에
-                --- 낀 것이 그려진다. **타입 문자열을 그대로 적는다** - 상수는 없어졌고, 이
-                --- 파일이 드는 것은 옛 판이다.
+                --- The one `dbver <= 6` meets. Once raised it is a `useslot`, and its row draws what is
+                --- worn in that slot. **The type string is written out** - the constant is gone, and
+                --- what this file carries is the old shape.
                 {
                     type = "equipslot", value = 13, key = "CTRL-F10", seq = 1,
                 },
@@ -422,9 +422,9 @@ end;
 --- `dbver` 7. The seed above is the input of the step that raises it to here, and this one is the
 --- input of the step above it, which lays the layers and the switches out by owner and class.
 SEEDS[7] = function(guid)
-    --- 위 판과 같은 행이지만 값이 다르다. **같은 값을 두 번 적는 것이 이 파일의 규칙이다** -
-    --- 씨앗은 그 `dbver`가 저장하던 모양을 통째로 든다. 위를 참조하면 6을 고칠 때 7이 따라
-    --- 움직이고, 그러면 두 판이 하나가 된다.
+    --- The same rows as the seed above, with different values. **Writing the same value twice is
+    --- this file's rule** - a seed carries the whole shape its `dbver` stored. Referring to the one
+    --- above would make 7 move whenever 6 is edited, and the two seeds would become one.
     local function UnitCondition(seq, name, condition)
         return {
             type = Constants.MACROTEXT, icon = QUESTION_MARK_ICON,
@@ -434,9 +434,10 @@ SEEDS[7] = function(guid)
         };
     end
 
-    --- 위 판의 일곱 줄을 그대로 든다. **찍히는 것이 어느 프레임 종류로 걸렸느냐다** - 커서가
-    --- 어느 개체창 위에 있느냐로 어느 줄이 이겼는지가 화면에 나오고, 프레임 종류 컬럼이
-    --- 도는지를 게임에서 재는 자리가 여기뿐이다. 한 줄로 줄이면 그 답이 사라진다.
+    --- The seven rows of the seed above, as they were. **What each prints is which frame type it
+    --- matched on** - which row won shows on screen from which unit frame the cursor is over, and this
+    --- is the one place the frame-type column is measured in the game. Cut to one row, that answer
+    --- goes.
     local function Hover(seq, frameType, name)
         return {
             type = Constants.MACROTEXT, icon = QUESTION_MARK_ICON,
@@ -455,8 +456,8 @@ SEEDS[7] = function(guid)
                 UnitCondition(2, "axis only", { exists = true,
                     reaction = Constants.REACTION_HELP }),
                 UnitCondition(3, "absent", { exists = false, dead = true }),
-                --- 끈 조건에는 모드를 안 얹는다. 옆의 축들은 되돌렸을 때 돌려주려고 기억만
-                --- 하는 값이다.
+                --- A condition turned off carries no mode. The axes beside it are only remembered,
+                --- to be handed back when it is turned on again.
                 UnitCondition(4, "off", { disabled = true, reaction = Constants.REACTION_HARM,
                     group = Constants.UNITGROUP_PARTY }),
 
@@ -468,7 +469,7 @@ SEEDS[7] = function(guid)
                 Hover(6, Constants.FRAMETYPE_BOSS, "boss"),
                 Hover(7, Constants.FRAMETYPE_ARENA, "arena"),
 
-                --- 위 판에서 올라온 뒤의 이름. 이 판에는 `equipslot`이 없다.
+                --- The name the row above is raised to. This version has no `equipslot`.
                 {
                     type = Constants.USESLOT, value = 13, key = "CTRL-F10", seq = 1,
                 },
@@ -520,7 +521,7 @@ SEEDS[7] = function(guid)
 end;
 
 
---- `dbver` 8, the current version. `/deb seed` with no argument stands this one up.
+--- `dbver` 8, the current version. `/debbench seed` with no argument stands this one up.
 ---
 --- The seed above is that step's **input** and this one is its **result**: the same rows, with the
 --- layers under `layers.account`, the override that hung off `$state1` in a cell of its own, and the
@@ -657,20 +658,15 @@ local function ApplyDevSeed()
         _G.DebindVars = db;
     end
 
-    local dev = _G.DebindDevDB;
-    if (not dev) then
-        dev = {};
-        _G.DebindDevDB = dev;
-    end
-
+    local settings = Bench.Settings("devSeed");
     local reason, dbver;
-    if (dev.seedPending) then
-        -- The flag carries the `dbver` that was asked for, so an older one arrives here as an
-        -- older one and `MigrateDB` runs on it for real. Cleared before the seed is built: if
-        -- that dbver has no builder the `error` below kills this login, and a flag left standing
+    if (settings.pending) then
+        -- The request carries the `dbver` that was asked for, so an older one arrives here as an
+        -- older one and `MigrateDB` runs on it for real. Cleared before the seed is built: if that
+        -- dbver has no builder the `error` below kills this login, and a request left standing
         -- would kill every login after it too.
-        dbver = dev.seedPending;
-        dev.seedPending = nil;
+        dbver = settings.pending;
+        settings.pending = nil;
         reason = format("asked for, dbver %d", dbver);
     elseif (db.dbver == nil) then
         reason = "nothing saved yet";
@@ -681,7 +677,6 @@ local function ApplyDevSeed()
     end
 
     _G.DebindVars = MakeSeed(dbver or Constants.DB_VERSION);
-    -- A plain literal, not `L[...]`. Locale files are shipped and this sentence is not.
     DebindPrivate.DisplayMessage(format("Development seed planted (%s).", reason));
 end
 
@@ -695,7 +690,7 @@ local function SeededVersions()
     return table.concat(versions, ", ");
 end
 
---- `/deb seed`, or `/deb seed <dbver>`. Returns whether this call handled the command.
+--- `/debbench seed`, or `/debbench seed <dbver>`.
 ---
 --- **A `dbver` is asked for to reach a path only an old or a new profile reaches.** Without one
 --- the seed is this build's own and `InitDB` has nothing to do with it. An older one lands where
@@ -707,22 +702,24 @@ end
 ---
 --- **So the number is not clamped to what this build can read.** Both directions are the point,
 --- and planting the current one is the way back out of either. This command is reachable while
---- Debind has stood down, because it is this addon's own and nothing in Debind gates it.
+--- Debind has stood down, because it is the bench's own and nothing in Debind gates it.
 ---
 --- **The number is checked here rather than on the next login.** What is typed wrong is typed at
 --- a prompt that can answer; the same mistake read back at load time comes out as an `error`
 --- inside `InitDB`, with the window gone and the reason a line in the chat frame.
 ---
---- **The confirmation comes before the flag is set**, because that is the step that cannot be
---- taken back: what the flag costs on the next login is whatever the client had.
-local function HandleDevSeedCommand(arg)
+--- **The confirmation comes before the request is saved**, because that is the step that cannot be
+--- taken back: what the request costs on the next login is whatever the client had.
+local function HandleDevSeedCommand(rest)
+    if (not Constants) then
+        Bench.Print("Debind is not loaded, so there is nothing to seed.");
+        return;
+    end
     local dbver = Constants.DB_VERSION;
-    if (arg and arg ~= "") then
-        dbver = tonumber(arg);
+    if (rest ~= "") then
+        dbver = tonumber(rest);
         if (not dbver or not SEEDS[dbver]) then
-            -- Plain literals throughout, not `L[...]`. Locale files are shipped and this is not.
-            DebindPrivate.DisplayMessage(format("No seed written for dbver %s. Have: %s.",
-                arg, SeededVersions()));
+            Bench.Print(format("no seed written for dbver %s. Have: %s.", rest, SeededVersions()));
             return;
         end
     end
@@ -730,12 +727,7 @@ local function HandleDevSeedCommand(arg)
     StaticPopup_ShowCustomGenericConfirmation({
         text = format("Replace this account's Debind settings with the development seed for dbver %d?|n|nWhat is there now is deleted and cannot be brought back.", dbver),
         callback = function()
-            local dev = _G.DebindDevDB;
-            if (not dev) then
-                dev = {};
-                _G.DebindDevDB = dev;
-            end
-            dev.seedPending = dbver;
+            Bench.Settings("devSeed").pending = dbver;
             ReloadUI();
         end,
         acceptText = YES,
@@ -745,11 +737,14 @@ local function HandleDevSeedCommand(arg)
     });
 end
 
---- **This has to beat Debind's own `ADDON_LOADED` handler, and registration order is how.** WoW
---- calls handlers in the order their frames registered, this addon is ahead of Debind in the load
---- order (`DebindDev.toc`), and Debind registers its frame while its files run. So by the time the
---- event for Debind arrives, this frame has been listening since before Debind existed and is
---- called first -- which is the whole window, because Debind's handler is what runs `InitDB`.
+Bench.AddCommand("seed", "replace this account's Debind settings with the development seed, at this build's dbver or the one given",
+    HandleDevSeedCommand);
+
+--- **This has to beat Debind's own `ADDON_LOADED` handler, and registration order is how.** The
+--- client calls handlers in the order their frames registered, and this addon loads ahead of every
+--- other one, so by the time the event for Debind arrives this frame has been listening since
+--- before Debind existed and is called first -- which is the whole window, because Debind's handler
+--- is what runs `InitDB`.
 ---
 --- If that order ever came out the other way it would not be quiet: `InitDB` would build the
 --- profile from what was on disk and the seeded one would never appear.
@@ -761,28 +756,13 @@ loader:SetScript("OnEvent", function(self, _, addonName)
     end
     self:UnregisterEvent("ADDON_LOADED");
 
-    -- Absent with `Constants.DEBUG` off, and then there is nothing to seed onto and no command
-    -- worth registering: the same answer a release build gets, which never has this addon.
-    DebindPrivate = _G.DebindPrivate;
+    -- Absent in a packaged Debind, which hands the bench nothing (`Debind/DebindBench.lua`): no
+    -- profile of a build like that is this seed's to replace.
+    DebindPrivate = Bench.debind;
     if (not DebindPrivate) then
         return;
     end
     Constants = DebindPrivate.Constants;
 
-    SLASH_DEBINDSEED1 = "/debseed";
-    SlashCmdList["DEBINDSEED"] = HandleDevSeedCommand;
-
     ApplyDevSeed();
 end);
-
---- Emptied in place rather than replaced, so a file that is still holding the table writes into
---- the one that gets saved.
-SLASH_DEBINDDEVWIPE1 = "/debdevwipe";
-SlashCmdList["DEBINDDEVWIPE"] = function()
-    if (_G.DebindDevDB) then
-        wipe(_G.DebindDevDB);
-    else
-        _G.DebindDevDB = {};
-    end
-    print("DebindDevDB wiped");
-end;

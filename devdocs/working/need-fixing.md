@@ -108,8 +108,6 @@
 
 찾은 곳: 21과 같다.
 
-- `DevSeed.lua:26`, `162`, `265`, `269`, `303`, `523`, `698`이 `/deb seed`라고 적는다. 실제 명령은 `/debseed`다(`DevSeed.lua:772`).
-  `/deb`에는 seed 갈래가 없다. `:698`은 "이 호출이 명령을 처리했는지 돌려준다"고 적지만 아무것도 돌려주지 않는다.
 - `TestHarness.lua:1238`이 `MOCK_STATE_LINE`을 가리키는데, 그런 이름은 어디에도 없다.
 - `testing-a-change.md`:
   - 254행은 `ReadKeyMembership`이 `stateDriven`도 돌려준다고 적는다. 실제로는 `clickTime`과 `clickCast`뿐이다

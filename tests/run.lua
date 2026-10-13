@@ -106,8 +106,8 @@ shim.loadLibs(repoRoot .. "/Debind/Libs", {
 ---     call
 ---   `HelpText.lua` is in the TOC ahead of `DebindMessageFrame.lua` and needs no frame: it only
 ---     cuts a help page into blocks
----   `DevSeed.lua` is not Debind's at all any more - it is `DebindDev/`, a separate addon that
----     loads ahead of Debind in the game and is on no list here
+---   `DevSeed.lua` is not Debind's at all any more - it is `!!DebindBench`'s, a separate addon that
+---     loads ahead of Debind in the game and is on no list here (`benchaddon.lua` loads it)
 local DEBIND_FILES = {
     "DebindBench.lua",
     "Constants.lua",

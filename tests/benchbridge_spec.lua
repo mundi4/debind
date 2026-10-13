@@ -27,7 +27,7 @@ return function(DebindPrivate, _, ctx)
     local loadOpts = { shipped = ctx.shipped, readFile = ctx.readFile };
 
     local function loadBench()
-        return shim.loadAddon(ctx.repoRoot .. "/!!DebindBench", { "Bridge.lua" }, {}, loadOpts);
+        return shim.loadAddon(ctx.repoRoot .. "/!!DebindBench", { "Core/Bridge.lua" }, {}, loadOpts);
     end
 
     local function loadDoor()

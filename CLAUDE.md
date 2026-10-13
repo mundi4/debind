@@ -88,7 +88,8 @@ for a person to do, and it does not go stale the moment somebody runs them.
 | `DebindStorage/` | what sharing keeps: the strings, and the batches received ones wait in. No UI, no locale strings. **LoadOnDemand** — compression libs and those batches are never read on login. Debind reaches it as `DebindPrivate.Store` |
 | `Debounce/` | code-less dummy. The only path that reads pre-rename SavedVariables. Removing it orphans every existing user's config (`Debind/Legacy.lua`) |
 | `DebindCliqueFake/` | stands in for Clique so unit-frame addons wire up to us |
-| `DebindDev/` | everything development only, not shipped (`.pkgmeta` ignore): the in-game test kit, the written dev profile (`DevSeed.lua`), one-shot probes. **Loads ahead of Debind**, because `Debind.toc` names it in `OptionalDeps` and it declares no dependency of its own |
+| `DebindDev/` | everything development only, not shipped (`.pkgmeta` ignore): the in-game test kit and one-shot probes. **Loads ahead of Debind**, because `Debind.toc` names it in `OptionalDeps` and it declares no dependency of its own |
+| `!!DebindBench/` | development only, not shipped (`.pkgmeta` ignore): the bench (`/debbench`, what Debind reports to it) and the written dev profile (`Seed/DevSeed.lua`). **Loads ahead of every addon**: `!!` sorts first and it declares no dependency. Debind reaches it only through `Debind/DebindBench.lua`, whose body a packaged build drops |
 | `DebindCamelotProbe/` | development only, not shipped: measures the camelot client by itself and keeps it in its own SavedVariables. Its TOC names only camelot's interface number |
 
 `.pkgmeta` has long comments on why the folder names are what they are. Read them before renaming
