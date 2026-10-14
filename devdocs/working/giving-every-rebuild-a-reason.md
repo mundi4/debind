@@ -1,9 +1,9 @@
 # 리빌드마다 이유를 넘기기
 
-> 상태: 커밋 1의 대부분이 브랜치 `worktree-update-bindings-reasons`(작업 트리
-> `.claude/worktrees/update-bindings-reasons`, 기준 `main` `045cea4`)에 커밋 전으로 있다. 새 세션이 같은 작업 트리에서 4절의
-> 로그인 프로브부터 하고 이어서 커밋 1의 남은 것을 한다. 이 문서를 쓴 세션은 그 세션의 질문을 받고 diff를 감사한다. 커밋 2(프로필
-> 관문)를 누가 할지는 정하지 않았다.
+> 상태: 커밋 1은 브랜치 `worktree-update-bindings-reasons`(작업 트리 `.claude/worktrees/update-bindings-reasons`, 기준
+> `main` `045cea4`)에 `63a6abd`로 커밋됐다. 남은 것은 커밋 2(프로필 관문)이고, 누가 할지는 정하지 않았다.
+>
+> 커밋 1을 구현한 세션: `debind-04` (세션 ID `220ac772-8413-4b80-aa81-c795fa516a11`).
 >
 > 쓴 세션: `debind-0c` (세션 ID `e002ef3e-7d82-4ad9-9c5f-058cf101fabc`). need-fixing.md 23에서 올라왔다.
 
@@ -21,12 +21,11 @@ need-fixing에 적힌 고치는 길은 "직접 빌드가 끝까지 지었으면 
 
 ### 2-1. 진입점 하나와 이유
 
-- **`UpdateBindings(reason, forceSync)` 하나로 부른다.** `QueueUpdateBindings`는 없앤다. 실제로 짓는 본문은 안쪽 함수
+- **`UpdateBindings(kinds, scope, forceSync)` 하나로 부른다.** `QueueUpdateBindings`는 없앤다. 실제로 짓는 본문은 안쪽 함수
   (`BuildBindings`)로 두고 밖에 내보내지 않는다. 타이머, 동기 호출, 전투 시작의 당김이 모두 그 본문을 부른다.
-- **이유는 무엇이 바뀌었는지를 말한다.** 이유를 빠뜨리거나 표에 없는 이유를 넘기면 DEBUG에서 오류를 낸다. 배포판에서는
-  예약으로 받는다.
-- **이유는 `kinds`와 `scope` 둘로 넘긴다: `UpdateBindings(kinds, scope)`(소유자, 아직 구현 안 함).** 지금 브랜치는 문자열 이유
-  하나를 받는다.
+- **이유는 무엇이 바뀌었는지를 말한다.** 이유를 빠뜨리거나 표에 없는 kind, 모양이 틀린 `scope`를 넘기면 DEBUG에서 오류를 낸다.
+  배포판에서는 `EVERYTHING`으로 예약한다. 무엇이 바뀌었는지 모르는 요청이 좁은 원인을 주장하지 않고 전체를 짓는다.
+- **이유는 `kinds`와 `scope` 둘로 넘긴다(소유자).** kind 표는 `Constants.REBUILD`, 마스크는 `UpdateBindings.lua`에 있다.
   - `kinds`는 비트 플래그이고, **무엇이** 바뀌었는지를 말한다. 동기, 늦은 값, 프로필 쓰기 같은 성질이 마스크 하나씩이 되고, 여러
     이유를 OR로 모아 숫자 하나로 넘길 수 있다. 벤치 기록에는 비트에서 이름으로 가는 표를 같이 둔다.
   - `scope`는 선택 표이고, **어디가** 바뀌었는지를 말한다(`{ keys = {...}, switches = {...} }` 같은 모양). 없으면 전체다.
@@ -35,16 +34,17 @@ need-fixing에 적힌 고치는 길은 "직접 빌드가 끝까지 지었으면 
     묶음으로 다룬다.
   - **이 작업은 `scope`를 실어 나르기까지만 한다.** 빌드는 `scope`를 읽지 않고 계속 전체를 짓는다. 지금 부르는 곳은 `scope`를
     넘기지 않으니 늘 `full`이다. `scope`를 채우는 것은 3절의 관문이고, 읽는 것은 2-8의 재사용이다. 빌드가 떼어 간 묶음은 벤치에
-    보고한다. 리빌드마다 무엇이 왜 다시 지어졌는지가 남고, 스펙은 그 보고로 쌓이는 규칙을 확인한다.
+    보고한다(`rebuildTaken`, `scope`가 nil이면 전체). 벤치의 Rebuild 절이 마지막 빌드의 것을 이름으로 보이고, 스펙
+    (`rebuildqueue_spec`)은 그 보고로 쌓이는 규칙을 확인한다.
 - **동기로 지을 이유는 마스크 하나로 모은다(소유자).** 넘어온 이유 중 하나라도 그 마스크에 들면 바로 짓는다. `forceSync`는
   마스크와 상관없이 바로 짓고, 킷·벤치·스펙이 쓴다.
 
-**`kinds`와 `scope`의 초안 (`debind-0c`가 제안하고 소유자가 받았다. 구현하며 요구가 달라지면 고친다)**
+**`kinds`와 `scope` (`debind-0c`가 제안하고 소유자가 받았다. 구현하며 드러난 두 구멍은 `debind-04`가 짚고 `debind-0c`가 받았다)**
 
-`bit`는 게임에도 있고 스펙의 shim에도 있으며(`wow_shim.lua`), 코드가 이미 쓴다. 지금 이유 가운데 `test`, `bench`,
+`bit`는 게임에도 있고 스펙의 shim에도 있으며(`wow_shim.lua`), 코드가 이미 쓴다. 옛 문자열 이유 가운데 `test`, `bench`,
 `afterCombat`은 무엇이 바뀌었는지가 아니라 누가 불렀는지를 말하므로 빼고, 빌드가 읽는 입력을 기준으로 묶었다.
 
-| kind | 지금 이유 | 범위를 짚을 수 있나(2-8) | 늦은 값 |
+| kind | 옛 이유 | 범위를 짚을 수 있나(2-8) | 늦은 값 |
 |---|---|---|---|
 | `ACTIONS` | `actionsEdited` | 키 | |
 | `SWITCHES` | `switchesEdited` | 스위치 | |
@@ -56,15 +56,28 @@ need-fixing에 적힌 고치는 길은 "직접 빌드가 끝까지 지었으면 
 | `TALENTS` | `specialization`, `talents`, `pvpTalents` | 전체 | 예 |
 | `SPELLS` | `levelUp`, `learnedSpell` | 전체 | 예 |
 | `GAME_BINDINGS` | `bindings` | 전체 | 예 |
-| `OWED` | `afterCombat` | 전체 | |
+| `EVERYTHING` | `afterCombat`, `test`, `bench`(강제), 로그인 | 전체 | |
 
 - 묶은 근거: `modifiedClick`과 `overrideBinding`은 둘 다 어느 시전 조합키가 비어 있는지를 바꾼다. 전문화와 특성은 성질이 거의
   같다(소유자). 둘 다 특성 조건과 아는 주문을 바꾸고, 전문화를 바꿀 때도 주문서가 비동기로 갱신되니 늦은 값으로 본다. `levelUp`과
-  `learnedSpell`은 아는 주문을 바꾼다. `OWED`는 전투 중에 거절된 빌드를 갚는 것이라 무엇이 바뀌었는지 모르니 전체다.
-- **동기는 kind가 아니라 로그인이라는 부른 자리의 사정이다.** 로그인은 `forceSync`로 짓는다. 그래서 전문화 변경 이벤트는 다른
-  늦은 값처럼 예약된다. 로그인이 동기여야 하는지는 4절의 프로브로 따로 가린다.
-- 킷·벤치·스펙은 모든 비트를 켠 `ALL`을 `forceSync`와 함께 넘긴다. 인자는 `UpdateBindings(kinds, scope, forceSync)`.
-- 동기 마스크: `OWED | ACTIONS | SWITCHES`. `OWED`는 프로브 전까지 지금처럼 두고, `ACTIONS`와 `SWITCHES`는 커밋 2에서 뺀다.
+  `learnedSpell`은 아는 주문을 바꾼다. 벤치의 주기 덮어쓰기와 킷의 `Bench.lua` 뒷정리는 상태 드라이버 주기를 바꾸니 `OPTIONS`다.
+- **`EVERYTHING`은 "무엇이든 바뀌었을 수 있다"는 kind다.** 전체이고, 동기도 늦은 값도 아니다. 초안의 `OWED` 자리다. 처음
+  초안은 킷·벤치·스펙과 로그인에 모든 비트를 켠 `ALL`을 넘기게 했는데, 구현하며 두 구멍이 드러났다.
+  - `ALL`에는 늦은 값 비트가 들어 있어서, 강제 빌드마다 늦은 값을 되돌려 다음 프레임에 한 번 더 지었다. 킷은 케이스마다 강제
+    빌드를 한다.
+  - `ALL`에서 늦은 값을 빼도 `ACTIONS | SWITCHES`가 남아 동기 마스크에 들므로, 로그인이 다시 동기로 지었다.
+  그래서 `ALL`은 받은 kind를 검사하는 마스크로만 남고(코드 안의 지역값), 로그인·전투 뒤·킷·벤치·스펙(강제)·배포판의 잘못된
+  요청이 `EVERYTHING`을 넘긴다. `/debbench forget`도 `EVERYTHING`이다.
+- **로그인도 예약한다(소유자, 4절의 프로브 뒤).** 전투 중 로그인에서는 우리 `PLAYER_REGEN_DISABLED` 핸들러가 예약을 잠기기
+  전에 짓고(2-4), 전투 밖이면 다음 프레임의 타이머가 짓는다. 그래서 `forceSync`는 킷·벤치·스펙만 쓴다. 로그인은
+  `EVERYTHING`으로, 전문화 변경 이벤트는 `TALENTS`로 예약한다(2-5).
+- 동기 마스크: `ACTIONS | SWITCHES`. 둘은 커밋 2에서 뺀다. **전투 뒤의 빌드는 동기가 아니다(소유자, 4절의 프로브 뒤).** 전투 뒤
+  다음 프레임은 여전히 전투 밖이고, 그 프레임 안에 다시 전투에 들어가면 `PLAYER_REGEN_DISABLED`가 당겨 짓는다. 뒤에 도는
+  `FlushContextKeys`는 리빌드가 오면 그 리빌드에 양보한다(2-5). 빌드에 기대는 것은 `Events.PLAYER_REGEN_ENABLED` 끝의
+  `StateDriverPeriod.OutOfCombat()` 하나다. 빌드보다 먼저 돌면 `revertPending`이 선 채로 `Revert()`가 0을 다시 쓰고, 처음이면
+  관리자에 영구 `SecureHandlerWrapScript`를 건다. 그 0은 한 프레임 뒤의 빌드가 어차피 뗄 수 있다. 그래서 `OutOfCombat`은 성공한
+  빌드의 끝(`FinishBindingUpdate`)에서 부르고, `PLAYER_REGEN_ENABLED`에서는 빚진 리빌드가 없을 때만 부른다. 빌드가 예약 중일 때
+  건너뛰기만 해서는 안 된다. `zeroedByUs`가 선 채 `Apply(0)`이 일찍 돌아가 남이 쓴 주기가 남는다(`debind-0c`의 추적).
 - 늦은 값 마스크: `TALENTS | SPELLS | GAME_BINDINGS`.
 - 프로필 쓰기 마스크는 관문이 정할 일이라 커밋 2로 넘긴다. 후보는 `ACTIONS | SWITCHES | OPTIONS`.
 - `scope`의 칸은 넷이고 모두 집합이라 쌓을 때 합집합이 단순하다. 칸을 더해도 부르는 곳은 바뀌지 않는다.
@@ -88,8 +101,9 @@ need-fixing에 적힌 고치는 길은 "직접 빌드가 끝까지 지었으면 
   `levelUp`, `learnedSpell`. 직접 빌드나 전투 시작 빌드가 사이에 돌아도 남아서, 다음 프레임의 예약 빌드만 채운다. 그 예약 빌드는
   늦은 이유도 채운다. 남기면 매 프레임 다시 걸린다. 다음 프레임이면 충분하다는 것은 관찰이지 측정이 아니다(소유자: 옛 값을 읽은
   일이 관찰된 적 없음).
-- **거절된 빌드는 떼어 간 이유를 버린다.** 전투로 거절되면 `updateBindingsSuspended`가 전투 뒤의 빌드를 빚지고, 전문화를 아직
-  모르면 `Events.lua`가 다시 묻는다. 남기면 타이머가 전투 내내 돈다.
+- **거절된 빌드는 떼어 간 이유를 버린다.** 전투로 거절되면 `updateBindingsSuspended`가 전투 뒤의 빌드를 빚진다. 남기면 타이머가
+  전투 내내 돈다. 거절 사유는 전투 하나뿐이다. 전문화를 아직 모를 때의 `"spec"` 거절과 `Events.lua`의 재시도는 걷어 낸다
+  (소유자). `GetSpecialization()`은 API 문서에서 nil을 돌려주지 않고, 프로브도 nil을 본 적이 없다.
 - **반환값:** 바로 지었으면 `true`, 거절되면 `false`, 예약했으면 `nil`.
 
 ### 2-3. 첫 호출만 바로 짓지 않는다
@@ -113,23 +127,51 @@ need-fixing에 적힌 고치는 길은 "직접 빌드가 끝까지 지었으면 
   알려 주는 자리가 없어서, 더 지으려면 그쪽의 첫 호출에서 지어야 한다. 2-3의 이유로 그건 지금보다 나빠질 수 있다. 다시 볼 조건은
   둘이다. 잠금이 정확히 언제 시작되는지 재서 그쪽 핸들러 뒤, 잠기기 전에 돌 자리가 나올 때. 또는 2-8의 재사용으로 빌드 한 번이
   충분히 싸져서, 그 창 안에서는 그쪽의 호출마다 지어도 될 때.
-- **전투 시작 빌드 뒤에 남은 늦은 이유는 타이머를 걸지 않는다(소유자, 아직 구현 안 함).** 걸면 잠긴 프레임에 돌아 거절되고,
-  `OnBindingsSuspended`가 와서 사용자가 아무것도 안 바꿨는데 "전투가 끝나면 적용된다" 알림이 전투 내내 뜬다. 대신
-  `updateBindingsSuspended`만 세워 전투 뒤에 짓게 하고 알림은 내지 않는다.
+- **전투 시작 빌드 뒤에 남은 늦은 이유는 전투 내내 조용히 예약된 채 남는다(소유자).** 타이머를 걸면 잠긴 프레임에 돌아
+  거절되고, `OnBindingsSuspended`가 와서 사용자가 아무것도 안 바꿨는데 "전투가 끝나면 적용된다" 알림이 뜬다.
+  - 처음에는 `updateBindingsSuspended`만 세우고 알림은 내지 않기로 했다. 그런데 그 플래그가 곧 알림이다.
+    `DebindFrameMixin:UpdateCombatNotice`는 플래그가 서 있으면 알림을 보이고, 창의 `PLAYER_REGEN_DISABLED`/`ENABLED` 처리가
+    `Update()`로 그걸 부른다(`debind-04`가 짚고 `debind-0c`가 받았다).
+  - 그래서 플래그를 세우지 않는다. 늦은 이유는 쌓인 요청(`_kinds`, `_scope`, `_full`)에 남는다. 잠긴 프레임의 타이머는 늦은 이유만 있으면 짓지 않고 돌아가며,
+    다시 걸지 않으니 전투 내내 돌지 않는다. 전투 끝(`RebuildAfterCombat`)이 타이머를 건다.
+  - 전투 중에 늦지 않은 요청이 오면 그 빌드는 거절되며 늦은 이유까지 버리고 플래그를 세운다. 전투 뒤의 빌드가
+    `EVERYTHING`이니 함께 채워진다.
+  - `IsUpdateBindingsQueued`는 "다음 프레임에 빌드가 돈다"를 답한다(`_timerArmed`이고 `_kinds`가 0이 아닐 때). 전투 중 붙들린
+    늦은 이유는 세지 않는다. 킷의 러너는 전투 중에도 시작을 막지 않으니, 세면 전투 중에 시작한 실행이 전투가 끝날 때까지 기다린다.
 
 ### 2-5. 부르는 쪽은 비동기를 예상한다
 
-- **로그인 말고는 모두 비동기를 예상한다(소유자).** 전투 중에도 창을 쓰게 했으니 전투 중에 설정이 바뀐다. 그때는 동기로 불러도
+- **부르는 쪽은 모두 비동기를 예상한다(소유자).** 전투 중에도 창을 쓰게 했으니 전투 중에 설정이 바뀐다. 그때는 동기로 불러도
   빌드가 거절되고 `OnBindingsUpdated`는 전투가 끝날 때까지 오지 않는다. 그러니 원래부터 호출 다음 줄에서 빌드가 끝났다고 가정하면
   안 됐다. 빌드 뒤에 할 일은 빌드 신호에 건다.
-- **로그인도 동기가 필요한지는 따진다(소유자).** 지금 근거는 "전투 중 접속은 첫 `OnUpdate` 전에 잠금까지 다 온다"는 측정 하나다
-  (`Events.lua`의 `PLAYER_LOGIN` 주석). `PLAYER_LOGIN` 때 빌드가 읽는 값(전문화, 특성, 주문서, 단축키, 매크로)이 아직 안 들어와
-  있으면 동기로 지어도 빈 값으로 짓는다. 4절의 프로브로 가른다.
-- **전문화 변경 이벤트는 동기일 필요가 없다.** `Events.ACTIVE_PLAYER_SPECIALIZATION_CHANGED`를 로그인이 같이 써서 덩달아 동기일
-  뿐이다. 전문화는 전투 중에 못 바꾼다. 초안에서는 로그인만 `forceSync`를 넘긴다. 함수를 어떻게 가를지는 프로브 뒤에 정한다.
-- **`FlushContextKeys`는 빌드와 상관없다.** 전투 중이라 보안 쪽으로 못 넘긴 양보 키 목록을 전투 뒤에 넘긴다. 리빌드가 돌면
-  `BakeContextKeys`가 같은 목록을 넘기며 `pendingPush`를 지우니 할 일이 없고, 리빌드가 안 돌 때만 넘긴다. 순서가 바뀌어도 결과가
-  같다.
+- **로그인도 예외가 아니다(소유자, 4절의 프로브 뒤).** 처음에는 로그인만 동기로 두려 했다. 근거는 "전투 중 접속은 첫
+  `OnUpdate` 전에 잠금까지 다 온다"는 측정이었다(`Events.lua`의 `PLAYER_LOGIN` 주석). 그런데 같은 측정과 프로브가 보여 주듯
+  `PLAYER_REGEN_DISABLED`도 그 프레임 안, 잠금 전에 온다. 그 핸들러가 예약을 바로 짓는다(2-4). 빌드가 읽는 값은 `PLAYER_LOGIN`에서
+  이미 최종값이니 어디서 지어도 같다. 다시 볼 조건은 하나다. 전투 중 접속에서 `PLAYER_REGEN_DISABLED`가 잠금 뒤에 오거나 안
+  오는 클라이언트가 나오면 로그인을 다시 동기로 돌린다.
+- **로그인의 kind는 늦은 값이 아니다. 그래서 로그인과 전문화 변경 이벤트는 갈라야 한다.** 지금 로그인은
+  `Events.ACTIVE_PLAYER_SPECIALIZATION_CHANGED`를 거쳐 짓는데, 그 kind인 `TALENTS`는 늦은 값이다. 전투 중 로그인에서
+  `BuildQueuedBeforeCombat`가 짓고 나면 `TALENTS`가 늦은 이유로 남는다. 2-4의 처리대로라면 그게 `updateBindingsSuspended`가 되어,
+  전투 중 로그인마다 전투 뒤에 전체 리빌드를 한 번 더 빚진다. 프로브로는 로그인 때 기다릴 늦은 값이 없으니, 로그인은 `ALL`에서
+  늦은 값 마스크를 뺀 kind를 넘기고, `TALENTS`는 진짜 전문화 변경 이벤트에만 남긴다(`debind-0c`의 감사).
+- **로그인의 예약은 우리 `PLAYER_REGEN_DISABLED` 핸들러가 그 이벤트보다 먼저 등록돼 있어야 선다.** 등록은
+  `Events.PLAYER_LOGIN` 안에서 하고, 그 핸들러는 같은 프레임의 더 앞에서 도니 지금은 맞다.
+- **`PLAYER_LOGIN` 전에는 게임 상태를 읽지 않는다(소유자).** 첫 로그인에서 `GetSpecialization()`은 `PLAYER_LOGIN` 전에 nil이
+  아니라 1을 답한다(`what-the-game-has-ready-at-login.md`). 지금 그 전에 읽는 곳은 `ADDON_LOADED`의 `InitDB` →
+  `BindDerivedTables` 끝의 `ApplySwitchResets`이고, 스위치 답을 전문화 1의 레이어로 고른다. 리빌드가 `CollectBindingContext`에서
+  같은 함수를 다시 부르니 `BindDerivedTables`에서는 빼고 첫 리빌드에 맡긴다.
+- **`FlushContextKeys`는 리빌드가 오면 넘기지 않는다(소유자, 리뷰 지적 6).** 전투 중이라 보안 쪽으로 못 넘긴 양보 키 목록을
+  전투 뒤에 넘긴다. 리빌드도 `ApplyGiveBack` 끝에서 같은 목록을 넘기고(`BakeContextKeys`, `pendingPush`를 지운다)
+  `UpdateGivenBackKeys`를 돌린다.
+  - 처음에는 "순서가 바뀌어도 결과가 같다"로 그대로 뒀다. 리뷰가 그 비용을 짚었고, 소유자는 결과가 같다는 것이 비용 지적의 답이
+    될 수 없다고 했다.
+  - 전투 뒤의 빌드가 예약이 되면서 Flush가 먼저 돌았다. 그러면 보안 쪽 실행 둘이 통째로 두 번 돈다. 그중 `UpdateGivenBackKeys`는
+    우리가 쥔 키 전부를 제한 환경에서 도는 일이다. 전투 중에 바인딩 컨텍스트 알림이 왔던 전투가 끝날 때마다다.
+  - 막는 쪽의 값: 양보 키가 한 프레임 동안 전투 때 상태로 남는다. 다른 바인딩도 그 프레임은 리빌드를 기다린다. 그 리빌드가
+    터지면 양보 키도 전투 때 상태로 남지만, 터진 리빌드는 이미 모든 바인딩을 망가뜨렸고 다음 성공한 빌드가 넘긴다(`debind-0c`).
+  - 막는 기준은 `RebuildAfterCombat`의 답이다. `IsUpdateBindingsQueued`는 붙들린 늦은 이유를 세지 않아서 쓰지 않는다.
+  - 리빌드가 온다고 답했는데 오지 않는 경우는 없다. 다음 프레임 타이머가 짓고, 그 전에 전투가 다시 시작되면
+    `PLAYER_REGEN_DISABLED`가 짓는데 그 안에서는 거절되지 않는다.
 
 ### 2-6. UI는 빌드 결과와 프로필을 나눠 듣는다
 
@@ -160,7 +202,7 @@ Debind 전체에서 빌드가 채우고 빌드 밖에서 읽히는 값을 찾은
 
 | 부르는 곳 | 호출 뒤 | 빌드 결과를 읽나 |
 |---|---|---|
-| 로그인(`Events.PLAYER_LOGIN`) | 메시지, 이전 대화상자, `AttachClickCastFrames` | 안 읽는다. 동기의 이유는 게임 쪽(2-5) |
+| 로그인(`Events.PLAYER_LOGIN`) | 메시지, 이전 대화상자, `AttachClickCastFrames` | 안 읽는다 |
 | 전문화 변경 이벤트 | 없음 | 안 읽는다 |
 | 전투 뒤 재시도 | `FlushContextKeys` | 안 읽는다 |
 | `ActionsChanged`(DebindUI.lua 11곳, `Menus/`) | `Refresh(true)`, `Update()`, `ScrollActionIntoView`, `DebindResultPanel:Refresh`, `MenuResponse.Refresh`, `DebindMacroFrame:Open` | 앞의 둘이 표시를 그릴 때만 읽는다. 다음 프레임에 `OnBindingsUpdated`가 둘 다 다시 부르고, 둘 다 스크롤 자리를 지킨다 |
@@ -228,13 +270,17 @@ debind-5a(세션 ID `d8ea0bdb-ac41-41ab-b9f4-c97e5c222902`)가 저장소 탭에�
 
 ## 4. 남은 일
 
-### 로그인 프로브 (새 세션이 맨 먼저 한다)
+### 로그인 프로브 (쟀다)
 
 2-5의 질문을 가른다. 로그인에도 동기 빌드가 필요한가, 그리고 그때 빌드가 읽는 값이 다 들어와 있는가.
 
-- **프로브는 커밋하지 않는다(소유자).** 버리는 애드온이니 `.zzz/` 아래에 둔다. `.zzz/`는 git이 무시하고 패키저도 점으로 시작하는
-  폴더를 건너뛴다(CLAUDE.md). 게임에 올리는 길은 `dev-setup.md`에 있다. 측정이 끝나면 지운다.
-- **결과는 이 문서에 남긴다.** 측정한 날, 클라이언트와 빌드, 상황, 이벤트별로 본 값. 프로브를 지운 뒤에도 남는 것은 이것뿐이다.
+**결과는 `what-the-game-has-ready-at-login.md`에 따로 남겼다(소유자).** 2026-10-14 retail 12.1.0 (69933)에서, 빌드가 읽는 값은
+첫 로그인에서도 `PLAYER_LOGIN`에서 모두 최종값이고, 그 전에는 전문화·특성·아는 주문이 비어 있다. 전투 중 리로드에서 잠금은
+`PLAYER_LOGIN`, `PLAYER_ENTERING_WORLD`, `PLAYER_REGEN_DISABLED`가 다 지난 첫 `OnUpdate`부터이고, 그 사이에 프레임이 없다.
+아래 판정으로는 동기를 둘 쪽이었지만, 잠금 전에 우리 `PLAYER_REGEN_DISABLED` 핸들러가 예약을 짓는다는 것을 판정이 빠뜨렸다.
+그래서 로그인도 예약한다(소유자, 2-5).
+
+- **프로브는 커밋하지 않는다(소유자).** 버리는 애드온이니 `.zzz/` 아래에 두었고, 측정이 끝나 지웠다.
 - **재는 상황:** 평소 로그인, `/reload`, 전투 중 `/reload`, 그리고 할 수 있다면 전투 중인 우두머리 전투에 다시 접속하기.
 - **재는 때:** 프로브 파일이 읽힐 때, `ADDON_LOADED`(Debind), `PLAYER_LOGIN`, `PLAYER_ENTERING_WORLD`, `SPELLS_CHANGED`,
   `ACTIVE_PLAYER_SPECIALIZATION_CHANGED`, `TRAIT_CONFIG_UPDATED`, `UPDATE_BINDINGS`, `UPDATE_MACROS`, `PLAYER_REGEN_DISABLED`, 첫
@@ -246,27 +292,31 @@ debind-5a(세션 ID `d8ea0bdb-ac41-41ab-b9f4-c97e5c222902`)가 저장소 탭에�
 - **판정:** 빌드가 읽는 값이 `PLAYER_LOGIN`에서 이미 최종값이고 잠금보다 먼저라면 로그인 동기는 지금처럼 둔다. 최종값이 잠금보다
   늦게 온다면 로그인 동기는 빈 값으로 짓는 것이니 의미가 없고, 동기 마스크와 `forceSync`에서 로그인을 뺀다.
 
-### 커밋 1 (#23)
+### 커밋 1 (#23, 끝남)
 
-이미 브랜치에 있는 것: 진입점과 이유 표(문자열), 집합을 떼어 가는 빌드, 늦은 이유, 전투 시작 빌드, 부르는 곳 전부, 새 스펙
-`rebuildqueue_spec`, 문서 넷(`reading-back-what-you-just-set.md`, `testing-a-change.md`, 작업 문서 둘)의 옛 이름, 일기.
-
-남은 것:
+들어간 것(각 항목이 무엇을 바꿨는지는 위 2절에 있다):
 1. 문자열 이유를 `UpdateBindings(kinds, scope)`로 바꾼다. `kinds` 비트 플래그와 동기 마스크·늦은 값 마스크, `kinds`·`scope`·`full`
    쌓기, 떼어 간 묶음의 벤치 보고(2-1).
-2. 편집 kind(`ACTIONS`, `SWITCHES`)는 동기 마스크에 둔다. 그러면 UI 동작과 2-7의 주석 셋이 그대로 맞다. `OWED`도 지금처럼
-   동기다. 로그인은 프로브 결과대로 `forceSync`를 넘기거나 뺀다.
-3. 리뷰 지적을 고친다.
+2. 편집 kind(`ACTIONS`, `SWITCHES`)는 동기 마스크에 둔다. 그러면 UI 동작과 2-7의 주석 셋이 그대로 맞다. 전투 뒤의 빌드는
+   동기에서 빼고, `StateDriverPeriod.OutOfCombat()`을 성공한 빌드의 끝으로 옮긴다(2-1). 로그인은 `forceSync` 없이 `EVERYTHING`으로
+   예약한다(2-5). 로그인 동기 호출을 걷어 내고, 로그인 길을 전문화 변경 이벤트와 가른다. `Events.lua`의 `PLAYER_LOGIN` 주석과 `ACTIVE_PLAYER_SPECIALIZATION_CHANGED` 머리주석의
+   "동기여야 한다"는 근거를 `what-the-game-has-ready-at-login.md`로 바꿔 쓰고, `PLAYER_REGEN_DISABLED`를 등록하는 자리에 로그인이
+   거기에 기댄다고 적는다. 같은 핸들러의 `AttachClickCastFrames`는 빌드와 따로 "이 틱에서, 타이머 말고" 규칙을 그대로 지킨다.
+3. 전문화 nil을 기다리는 갈래 둘(`Events.ACTIVE_PLAYER_SPECIALIZATION_CHANGED`의 재시도, `CanBuildBindings`의 `"spec"` 거절)을
+   걷어 내고, 그걸 전제로 한 주석(`ApplySwitchResets`의 "0.05s" 문장 등)을 고친다(2-2). `BindDerivedTables`에서
+   `ApplySwitchResets`를 빼서 첫 리빌드가 적용하게 한다(2-5). `Profile.lua`의 `EnumerateProfileLayers`와 `ActiveOverrideLayers`의
+   `or 0`과 그 주석은 #23 밖이라 두지만, 주석이 기댄 "`Events.lua`의 재시도"가 사라지므로 그 문장은 같이 고친다.
+4. 리뷰 지적을 고친다.
    - `Beat.lua`의 `RebuildCount`가 `UpdateBindings` 입구를 훅해서, 타이머 빌드를 못 센다. `OnBindingsUpdated`를 센다.
    - `Beat.lua`의 `pcall(DebindPrivate.UpdateBindings)`에 이유가 없다.
    - 거절된 빌드가 `false`가 아니라 `nil`을 돌려준다. `BuildBindings`가 거절에서 `false`를 돌려주게 하고 스펙에 넣는다.
-   - `tests/canonical.lua`가 `UpdateBindings` 입구를 감싸서 타이머 빌드를 못 본다. 반쯤 고쳐 둔 상태다: 입구 감싸기를 빼고
-     `OnBindingsUpdated`에서 검사하게 했고 머리주석을 맞췄다. 돌려 보지 않았다.
+   - `tests/canonical.lua`가 `UpdateBindings` 입구를 감싸서 타이머 빌드를 못 본다. 입구 감싸기를 빼고 `OnBindingsUpdated`에서
+     검사한다. 빌드 코드에는 저장된 액션에 쓰는 곳이 없어서, 빌드 끝에서 훑어도 빌드가 읽은 목록 그대로다.
    - `reading-back-what-you-just-set.md`의 "`DebindPrivate.UpdateBindings()` finishes everything" 문단.
    - 전투 시작 빌드 뒤에 남은 늦은 이유(2-4).
-   - `UpdateBindings("test", true)`처럼 같은 말을 두 번 하는 곳. `test`가 동기 이유이면서 `forceSync`도 준다. 초안대로 `test`를
-     없애고 `ALL`과 `forceSync`로 부르면 사라진다. `ArmTimer()`를 두 번 부르는 것은 하나로 합친다.
-4. `UpdateBindings`에 "동기 마스크만 바로 짓고, 전투 중에는 거절되니 부르는 쪽은 빌드가 끝났다고 가정하지 않는다"를 적는다.
+   - `UpdateBindings("test", true)`처럼 같은 말을 두 번 하는 곳. `test`를 없애고 `EVERYTHING`과 `forceSync`로 부른다.
+     `ArmTimer()`를 두 번 부르던 것은 하나로 합쳤다.
+5. `UpdateBindings`에 "동기 마스크만 바로 짓고, 전투 중에는 거절되니 부르는 쪽은 빌드가 끝났다고 가정하지 않는다"를 적는다.
    `OnBindingsUpdated`를 내보내는 자리에 "빌드 결과에 기대는 것만 듣는다"를 적는다.
 
 ### 커밋 2 (프로필 관문)

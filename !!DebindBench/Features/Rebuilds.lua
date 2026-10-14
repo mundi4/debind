@@ -31,6 +31,35 @@ Bench.OnReport("rebuild", function(t0, t1, t2, t3, t4, t5, updatetime)
     Bench.Refresh("rebuild");
 end);
 
+--- `Constants.REBUILD`'s names, lowest bit first. **Read off Debind's table, not written here**,
+--- so a kind added there is named here without a second list to keep.
+local function KindNames(kinds)
+    local byBit = {};
+    for name, kind in pairs(Bench.debind.Constants.REBUILD) do
+        if (bit.band(kinds, kind) ~= 0) then
+            byBit[#byBit + 1] = { kind = kind, name = name };
+        end
+    end
+    table.sort(byBit, function(a, b) return a.kind < b.kind; end);
+    local names = {};
+    for i = 1, #byBit do
+        names[i] = byBit[i].name;
+    end
+    return names;
+end
+
+--- What the rebuild just reported was built for: onto `last` when it built, onto `refused.last`
+--- when it did not. `scope` nil is the whole profile.
+Bench.OnReport("rebuildTaken", function(kinds, scope, built)
+    local record = Bench.Records("rebuild");
+    local entry = built and record.last or (record.refused and record.refused.last);
+    if (entry) then
+        entry.kinds = KindNames(kinds);
+        entry.scope = scope;
+    end
+    Bench.Refresh("rebuild");
+end);
+
 Bench.OnReport("rebuildRefused", function(why)
     local record = Bench.Records("rebuild");
     record.refused = record.refused or { count = 0 };
@@ -54,6 +83,26 @@ local function Median(entries)
     return (totals[n / 2] + totals[n / 2 + 1]) / 2;
 end
 
+local function ForWhat(entry)
+    if (not entry.kinds) then
+        return "not reported";
+    end
+    local text = table.concat(entry.kinds, ", ");
+    if (not entry.scope) then
+        return text .. " (whole profile)";
+    end
+    local fields = {};
+    for field, set in pairs(entry.scope) do
+        local n = 0;
+        for _ in pairs(set) do
+            n = n + 1;
+        end
+        fields[#fields + 1] = format("%s %d", field, n);
+    end
+    table.sort(fields);
+    return text .. " (" .. table.concat(fields, ", ") .. ")";
+end
+
 local function Text(record)
     local lines = {};
     local last = record.last;
@@ -64,6 +113,7 @@ local function Text(record)
             stages[i] = format("%s %.2f", STAGES[i], last.stages[STAGES[i]]);
         end
         lines[#lines + 1] = "    " .. table.concat(stages, " · ");
+        lines[#lines + 1] = "    Built for: " .. ForWhat(last);
         -- Nil where nothing is measured per beat, or the default period is wanted.
         lines[#lines + 1] = "    Period wanted: " .. (last.updatetime and tostring(last.updatetime) or "none");
         lines[#lines + 1] = format("Median of the last %d: %.2f ms", #record.recent, Median(record.recent));
@@ -88,7 +138,7 @@ local function ForceRebuild()
         return;
     end
     local record = Bench.Records("rebuild");
-    if (debind.UpdateBindings()) then
+    if (debind.UpdateBindings(debind.Constants.REBUILD.EVERYTHING, nil, true)) then
         Bench.Print(format("Rebuild: %.2f ms", record.last.total));
     else
         Bench.Print("Rebuild refused: " .. tostring(record.refused and record.refused.last.why));

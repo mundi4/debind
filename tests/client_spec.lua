@@ -344,7 +344,7 @@ return function(DebindPrivate, DebindStorage, harness)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
     end
 
     local function CastOn(key)

@@ -2312,11 +2312,12 @@ return function(DebindPrivate, _, ctx)
         check(Defs(db)["$state4"].resetValue == nil, "없던 값이 생겼다");
     end);
 
-    -- **What each name comes up as, not only the name.** The value is set by `BindDerivedTables`
-    -- and not by storage, so if that cannot read the new name everything above is green and the
-    -- switch still comes up wrong.
+    -- **What each name comes up as, not only the name.** The value is set by the login's first
+    -- rebuild and not by storage, so if that cannot read the new name everything above is green
+    -- and the switch still comes up wrong.
     test("dbver 6 keeps what each switch comes up as", function()
         InitWith(OldSwitchAccount());
+        DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
         local Get = DebindPrivate.GetSwitchValue;
         check(Get("$state1") == true, "로그인 때 켜짐이 안 켜졌다");
         check(Get("$state3") == false, "로그인 때 꺼짐이 안 꺼졌다");

@@ -405,7 +405,7 @@ function Kit.SetIsolated(isolated)
     end
 
     if (not InCombatLockdown()) then
-        DebindPrivate.UpdateBindings();
+        DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true);
     end
 end
 
@@ -457,13 +457,13 @@ function Kit.CleanupActions()
     wipe(Kit.GetTestLayer().actions);
     wipe(Kit.GetOffSpecLayer().actions);
     if (not InCombatLockdown()) then
-        DebindPrivate.UpdateBindings();
+        DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true);
     end
 end
 
 --- **A queued rebuild refills `States` wholesale**, so one going off mid-case erases the state the
---- case stood up. A direct `UpdateBindings()` needs none of this; it finishes inside the call. One
---- more frame after the queue empties: the timer callback clears the flag before it rebuilds.
+--- case stood up. A forced `UpdateBindings(kinds, nil, true)` needs none of this; it finishes inside the
+--- call. One more frame after the queue empties: the timer takes the queued reasons before it builds.
 function Kit.WaitForIdle(limit)
     Kit.WaitUntil(function()
         return not DebindPrivate.IsUpdateBindingsQueued();
@@ -472,7 +472,7 @@ function Kit.WaitForIdle(limit)
 end
 
 function Kit.ApplyBindings()
-    DebindPrivate.UpdateBindings();
+    DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true);
     Kit.WaitForIdle();
 end
 
@@ -715,7 +715,7 @@ function Kit.SetMockState(state, value)
     Kit.AddTeardown(function()
         SecureHandlerExecute(DebindPrivate.BindingDriver, Kit.MockBody(state, nil));
         if (not InCombatLockdown()) then
-            DebindPrivate.UpdateBindings();
+            DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true);
         end
     end);
     Kit.ApplyBindings();

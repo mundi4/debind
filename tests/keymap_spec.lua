@@ -50,7 +50,7 @@ return function(DebindPrivate)
             options = options,
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
     end
 
     --- The records the key came out with, or nil where it came out with none. The self and focus
@@ -305,7 +305,7 @@ return function(DebindPrivate)
         check(#group == 3, "the set did not come back together: " .. #group);
 
         DebindPrivate.SetKeyForActions(group, "F4");
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
         check(Values("F4") == "1 2 3", "the sender's order was not kept: " .. Values("F4"));
     end);
 

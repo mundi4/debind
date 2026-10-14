@@ -654,7 +654,7 @@ function DebindUI.ShowNewSwitchBox(onCreated)
             end
             -- No redraw here: `CreateSwitch` fires `OnSwitchesChanged`, and the panel rebuilds
             -- its list off that whenever it is up.
-            DebindPrivate.UpdateBindings();
+            DebindPrivate.UpdateBindings(Constants.REBUILD.SWITCHES);
         end,
         -- One less than a stored name allows, because the sigil is not typed here.
         maxLetters = 31,
@@ -1249,7 +1249,7 @@ function DebindSwitchesPanelMixin:CreateOverrideAt(layerID)
     end
     DebindPrivate.SetSwitchAnswer(name, layerKey, DebindPrivate.SWITCH_DEFAULTS.mode, nil);
 
-    DebindPrivate.UpdateBindings();
+    DebindPrivate.UpdateBindings(Constants.REBUILD.SWITCHES);
     self:PickLayer(layerID);
     self:UpdateRows();
 end
@@ -1272,7 +1272,7 @@ function DebindSwitchesPanelMixin:RemoveOverrideAt(layerID)
                     DebindPrivate.GetSwitchLayerKey(layerID))) then
                 return;
             end
-            DebindPrivate.UpdateBindings();
+            DebindPrivate.UpdateBindings(Constants.REBUILD.SWITCHES);
             if (self.layerID == layerID) then
                 self:PickLayer(WinningLayerID(name));
             else
@@ -1454,7 +1454,7 @@ function DebindSwitchesPanelMixin:SetMode(mode)
     local _, resetValue = DebindPrivate.GetSwitchAnswerAt(name, layerKey);
     DebindPrivate.SetSwitchAnswer(name, layerKey, mode, resetValue);
 
-    DebindPrivate.UpdateBindings();
+    DebindPrivate.UpdateBindings(Constants.REBUILD.SWITCHES);
     self:RefreshSettings();
     self:UpdateRows();
 end
@@ -1472,7 +1472,7 @@ function DebindSwitchesPanelMixin:SetStartValue(startKey)
         resetValue = false;
     end
     DebindPrivate.SetSwitchAnswer(name, layerKey, Constants.SWITCH_MODES.MANUAL, resetValue);
-    DebindPrivate.UpdateBindings();
+    DebindPrivate.UpdateBindings(Constants.REBUILD.SWITCHES);
     self:RefreshSettings();
     self:UpdateRows();
 end
@@ -1490,7 +1490,7 @@ function DebindSwitchesPanelMixin:OnRenameClick()
         -- **The name it was filed under, not the one that was typed.** `RenameSwitch` folds the
         -- case, and the column would otherwise go on pointing at a name nothing defines.
         self.selectedName = renamed;
-        DebindPrivate.UpdateBindings();
+        DebindPrivate.UpdateBindings(Constants.REBUILD.SWITCHES);
     end);
 end
 
@@ -1517,7 +1517,7 @@ function DebindSwitchesPanelMixin:OnExprCommitted()
     if (not DebindPrivate.SetSwitchExpression(name, layerKey, value)) then
         return;
     end
-    DebindPrivate.UpdateBindings();
+    DebindPrivate.UpdateBindings(Constants.REBUILD.SWITCHES);
     self:RefreshSettings();
     self:UpdateRows();
 end
@@ -1602,7 +1602,7 @@ local function ShowSwitchMergeMenu(name, others)
         for _, other in ipairs(others) do
             rootDescription:CreateButton(other, function()
                 DebindPrivate.MergeSwitch(name, other);
-                DebindPrivate.UpdateBindings();
+                DebindPrivate.UpdateBindings(Constants.REBUILD.SWITCHES);
             end);
         end
     end);
@@ -1627,7 +1627,7 @@ StaticPopupDialogs["DEBIND_SWITCH_DELETE"] = {
     end,
     OnButton1 = function(_, data)
         DebindPrivate.DeleteSwitch(data.name);
-        DebindPrivate.UpdateBindings();
+        DebindPrivate.UpdateBindings(Constants.REBUILD.SWITCHES);
     end,
     OnButton2 = function(_, data)
         ShowSwitchMergeMenu(data.name, data.others);

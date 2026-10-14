@@ -1,7 +1,8 @@
 --- **Every action in the profile has to be one that could be saved or exported at this moment.**
 --- The writers keep that shape rather than leaving it to a clean-up. This net looks at every stored
---- list (`EachStoredList`) right before each `UpdateBindings` and each `SanitizeLoadedLayers` (the
---- load, the import at login, the logout), and at what each writer hands `SanitizeWrittenActions`,
+--- list (`EachStoredList`) right before each `UpdateBindings`, at each rebuild that ran, right
+--- before each `SanitizeLoadedLayers` (the load, the import at login, the logout), and at what each
+--- writer hands `SanitizeWrittenActions`,
 --- which is where a writer that relied on the clean-up shows: each test stands its own profile up,
 --- so by the end of a spec only the last test's few actions are left to look at.
 ---
@@ -335,18 +336,33 @@ local function Findings(DebindPrivate, DebindStorage)
 end
 M.Findings = Findings;
 
-local function Sweep(DebindPrivate, DebindStorage, where, report)
-    local findings = Findings(DebindPrivate, DebindStorage);
+local function Sweep(DebindPrivate, DebindStorage, where, report, find)
+    local findings = find(DebindPrivate, DebindStorage);
     if (#findings > 0) then
         local frame = SpecFrame();
         for _, finding in ipairs(findings) do
-            report(("%s, before %s: %s"):format(frame, where, finding));
+            report(("%s, %s: %s"):format(frame, where, finding));
         end
     end
 end
 
---- Puts the net in front of the three calls. `report` is handed each finding once.
-function M.Install(DebindPrivate, DebindStorage, report)
+--- Puts the net on four doors: the load's sanitizing, each request for a rebuild, each rebuild that
+--- ran, and what a writer hands in. `report` is handed each finding once. `find` stands in for
+--- `Findings`, for the spec that tests the net itself.
+---
+--- **A request and the end of a build, both.** A forced or synchronous build is swept at its
+--- request, ahead of the build, so one that raises is preceded by the finding naming the shape.
+--- A queued build reaches the build from a timer and never through `UpdateBindings` again, so it is
+--- swept at its end; the build writes no stored action (nothing under `Debind.lua`, `Rebuild/`,
+--- `UpdateBindings.lua`, `ActionBindings.lua` or `Solver.lua` does), so the lists there are the
+--- ones it read.
+---
+--- **Not covered: a queued build that raises over a shape written after its request**, by a write
+--- that asked for no rebuild. Every such write goes through `SanitizeWrittenActions`, the fourth
+--- door: the window's edits (`ActionsChanged`), the switch rename and merge, and an import placed
+--- without approval (`PlaceArrivedActions`, which asks for no rebuild).
+function M.Install(DebindPrivate, DebindStorage, report, find)
+    find = find or Findings;
     local reported = {};
     local function once(message)
         if (not reported[message]) then
@@ -354,13 +370,21 @@ function M.Install(DebindPrivate, DebindStorage, report)
             report(message);
         end
     end
-    for _, name in ipairs({ "UpdateBindings", "SanitizeLoadedLayers" }) do
-        local original = DebindPrivate[name];
-        DebindPrivate[name] = function(...)
-            Sweep(DebindPrivate, DebindStorage, name, once);
-            return original(...);
-        end;
-    end
+    local sanitizeLoaded = DebindPrivate.SanitizeLoadedLayers;
+    DebindPrivate.SanitizeLoadedLayers = function(...)
+        Sweep(DebindPrivate, DebindStorage, "before SanitizeLoadedLayers", once, find);
+        return sanitizeLoaded(...);
+    end;
+    local updateBindings = DebindPrivate.UpdateBindings;
+    DebindPrivate.UpdateBindings = function(...)
+        Sweep(DebindPrivate, DebindStorage, "before UpdateBindings", once, find);
+        return updateBindings(...);
+    end;
+    -- A table of its own per net: the callbacks are filed by owner, and a second net filed under a
+    -- shared one would take the first one's place.
+    DebindPrivate.RegisterCallback({}, "OnBindingsUpdated", function()
+        Sweep(DebindPrivate, DebindStorage, "at a rebuild", once, find);
+    end);
 
     -- **The writers' own entry point sanitizes what it is handed**, so the sweeps above would only
     -- ever meet what it already fixed, and a writer that left a shape nothing stores would pass.

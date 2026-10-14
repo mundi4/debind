@@ -19,7 +19,7 @@ Bench.OnAsk(KEY, Override);
 
 local function SetOverride(value)
     Bench.Settings(KEY).override = value;
-    Bench.debind.QueueUpdateBindings();
+    Bench.debind.UpdateBindings(Bench.debind.Constants.REBUILD.OPTIONS);
     Bench.Refresh(KEY);
 end
 

@@ -147,7 +147,7 @@ return function(DebindPrivate)
         DebindPrivate.InitDB();
 
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild was refused");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild was refused");
 
         if (not interp) then
             interp = restricted.new(DebindPrivate, shim.world);

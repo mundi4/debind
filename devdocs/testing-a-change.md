@@ -301,8 +301,8 @@ that up for the sake of a few tests.
 **Almost nothing here needs a wait, and there is no fixed-duration one left in the kit.** This
 section used to say the opposite — that nothing lands in the frame you asked for it, so when in
 doubt spend 0.4s — and it was wrong on three of its four counts. `CallMethod` is called rather
-than queued, restricted `SetBindingClick` binds the key on the spot, and a direct
-`UpdateBindings()` runs its own state pass before it returns. The full map is
+than queued, restricted `SetBindingClick` binds the key on the spot, and a forced
+`UpdateBindings(kinds, nil, true)` runs its own state pass before it returns. The full map is
 [reading-back-what-you-just-set.md](reading-back-what-you-just-set.md); read it before adding a
 wait.
 
@@ -312,7 +312,7 @@ actually costs rather than a flat sum:
 | | waits for |
 |---|---|
 | `WaitUntil(pred, limit)` | the primitive. Asks `pred` **before** the first yield, so an already-true condition costs nothing |
-| `WaitForIdle()` | a **queued** rebuild (`QueueUpdateBindings` -> next frame), plus one frame for the one that just ran |
+| `WaitForIdle()` | a **queued** rebuild (`UpdateBindings` with kinds that wait -> next frame), plus one frame for the one that just ran |
 | `WaitForWinner()` / `WaitForEvalAnswer()` | a snippet's answer. Already there in practice; the wait is what turns "no answer at all" into a bounded failure |
 | `WaitForHoverSlot(filled)` | the hover mirror. Free after `HoverEnter`/`HoverLeave`, which run the real snippets before they return |
 

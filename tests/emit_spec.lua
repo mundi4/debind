@@ -114,7 +114,7 @@ return function(DebindPrivate, _, ctx)
         DebindPrivate.BuildKeyMap();
 
         local mark = frames.mark();
-        local built = DebindPrivate.UpdateBindings();
+        local built = DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
         local entries = frames.since(mark);
 
         check(built == true, "UpdateBindings declined to build");

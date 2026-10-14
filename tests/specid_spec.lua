@@ -98,7 +98,7 @@ return function(DebindPrivate)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
     end
 
     --- The first action `Bind` put in General, as it is stored.
@@ -279,6 +279,8 @@ return function(DebindPrivate)
         SetSpec(2);
         check(frames.fireEvent("ACTIVE_PLAYER_SPECIALIZATION_CHANGED") > 0,
             "nobody is listening for the specialization change");
+        -- The rebuild waits a frame for the spell book (`UpdateBindings.lua`'s `LATE`).
+        frames.drainTimers();
 
         check(Values("F1") == "774", "after the change the key held " .. Values("F1"));
     end);

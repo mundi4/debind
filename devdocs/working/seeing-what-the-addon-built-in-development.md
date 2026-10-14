@@ -172,11 +172,9 @@
 
 ### 3-5. 비보안 쪽
 
-- **리빌드가 왜, 몇 번 일어났나.** `QueueUpdateBindings()`(`Debind.lua:450-455`)와 `UpdateBindings()`(`UpdateBindings.lua:706`)는
-  인자를 받지 않는다. 그래서 계기가 남지 않는다. 직접 부르는 곳과 예약하는 곳이 합쳐서 40곳이 넘는다(`Events.lua`,
-  `SettingsTab.lua`, `SwitchesUI.lua`, `DebindUI.lua`, `Profile.lua:2595`, `Flyout.lua:490`). 횟수도 시각도 남지 않는다.
-  - 스펙 때문에 거부된 리빌드는 흔적이 없다(`UpdateBindings.lua:708-716`).
-  - 스펙이 nil이면 0.05초마다 다시 묻는데, 상한도 로그도 없다(`Events.lua:338-342`).
+- **리빌드가 왜, 몇 번 일어났나.** 부르는 곳은 모두 `UpdateBindings(kinds, scope)`로 무엇이 바뀌었는지 넘긴다
+  (`Constants.REBUILD`). 빌드가 떼어 간 묶음은 벤치에 보고되고(`rebuildTaken`), 벤치의 Rebuild 절이 마지막 빌드의 것을
+  "Built for"로 보인다. 지난 스무 번의 시간은 남지만, 무엇 때문이었는지는 마지막 하나만 남는다.
 - **프레임 등록 거부.** `ccframes[f] = false`로만 남고 이유는 없다(`FrameRegistry.lua:989-1006`). 블랙리스트로 빠진 것은 그것도
   없다(`:952-959`). 등록 sweep의 `pcall`은 오류를 삼킨다(`FrameRegistry.lua:1309`, `1386`, `1398`, `1450`; `ClickCastTable.lua:73`,
   `159`, `367`).

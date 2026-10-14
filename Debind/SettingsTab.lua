@@ -211,7 +211,7 @@ local function Build()
             else
                 Options().selfCast = false;
             end
-            DebindPrivate.QueueUpdateBindings();
+            DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
         end);
     Checkbox(FOCUS_CAST_KEY_TEXT,
         CastKeyTooltip(FOCUS_CAST_KEY_TEXT, "FOCUS_CAST_KEY_DESC", "CURRENT_FOCUS_CAST_KEY", "FOCUSCAST"),
@@ -222,7 +222,7 @@ local function Build()
             else
                 Options().focusCast = false;
             end
-            DebindPrivate.QueueUpdateBindings();
+            DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
         end);
     local hoverCastChoices = {
         { value = "unitframe", label = L["POINTED_UNIT_CAST_FRAMES"], tooltip = L["POINTED_UNIT_CAST_FRAMES_DESC"] },
@@ -239,7 +239,7 @@ local function Build()
             else
                 Options().hoverCastMode = nil;
             end
-            DebindPrivate.QueueUpdateBindings();
+            DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
         end);
     end, hoverCastChoices);
     HelpLink(L["HELP_HOVER_CAST_TITLE"], "hover-cast");
@@ -259,7 +259,7 @@ local function Build()
             else
                 Options().giveBackWhenNoActionRuns = nil;
             end
-            DebindPrivate.QueueUpdateBindings();
+            DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
         end);
     end, noActionChoices);
 
@@ -295,7 +295,7 @@ local function Build()
             else
                 Options().giveBackInPetBattle = false;
             end
-            DebindPrivate.QueueUpdateBindings();
+            DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
         end);
     end, actionButtonChoices);
 
@@ -307,7 +307,7 @@ local function Build()
             else
                 Options().giveBackInBindingContext = false;
             end
-            DebindPrivate.QueueUpdateBindings();
+            DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
         end);
     HelpLink(L["HELP_KEYS_GIVEN_BACK_TITLE"], "keys-given-back");
 
@@ -330,7 +330,7 @@ local function Build()
                 elseif (excluded) then
                     excluded[unit] = nil;
                 end
-                DebindPrivate.QueueUpdateBindings();
+                DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
             end);
     end
 
@@ -357,7 +357,7 @@ local function Build()
                     stored = false;
                 end
                 Options().unitframeUseMouseDown = stored;
-                DebindPrivate.QueueUpdateBindings();
+                DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
             end);
         end);
 
@@ -446,7 +446,7 @@ local function Build()
             return;
         end
         Options().stateDriverPeriod = stored;
-        DebindPrivate.QueueUpdateBindings();
+        DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
     end
     -- **Only where the mouse lets go.** A drag down to 0.05 passes 0 on the way, and so can a press
     -- on the track before the drag that follows it; a rebuild run on either would write 0, taking
@@ -513,7 +513,7 @@ local function ResetToDefaults()
     wipe(options.frameBlacklist.blizzard);
     wipe(options.frameBlacklist.addons);
     options.frameBlacklist.other = nil;
-    DebindPrivate.QueueUpdateBindings();
+    DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
     Refresh();
 end
 

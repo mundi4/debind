@@ -564,7 +564,7 @@ local function DeleteElementData(elementData)
 	local key, arrivalID = elementData.action.key, elementData.action.arrivalID;
 	layer:Remove(elementData.action);
 	layer:RenumberKeyGroup(key, arrivalID);
-	DebindPrivate.UpdateBindings();
+	DebindPrivate.UpdateBindings(Constants.REBUILD.ACTIONS);
 
 	-- 목록을 프로필에서 다시 만든다. 예전에는 provider에서 그 행만 빼고 index를 다시 매겼는데,
 	-- 그러면 한 키의 마지막 행을 지웠을 때 그룹 헤더가 홀로 남는다. 게다가 그 index는 배열
@@ -622,7 +622,7 @@ local function DeleteActions(actions)
 	end
 
 	if (removed) then
-		DebindPrivate.UpdateBindings();
+		DebindPrivate.UpdateBindings(Constants.REBUILD.ACTIONS);
 		DebindLayerPanel:Refresh(true);
 	end
 

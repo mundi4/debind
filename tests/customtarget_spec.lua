@@ -48,7 +48,7 @@ return function(DebindPrivate)
     };
     DebindPrivate.InitDB();
     shim.world.spells[585] = { name = "Renew" };
-    check(DebindPrivate.UpdateBindings() == true, "the rebuild was refused");
+    check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild was refused");
     local interp = restricted.new(DebindPrivate, shim.world);
 
     --- Two people, each with a second name the header has to join: the reader, and one other.
@@ -448,7 +448,7 @@ return function(DebindPrivate)
         check(custom1() == "player", "premise: the target never took");
 
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild was refused");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild was refused");
         interp:replay(frames.since(mark));
         check(custom1() == "player", ("after a rebuild @custom1 is %s"):format(tostring(custom1())));
     end);

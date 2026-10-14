@@ -73,7 +73,7 @@ return function(DebindPrivate, DebindStorage, harness)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
     end
 
     --- What the key's action casts, twice over: the value its record carries and the `*spell-` on
@@ -128,7 +128,7 @@ return function(DebindPrivate, DebindStorage, harness)
 
         installWorld(3);
         shim.world.spellbook[78674] = true;
-        check(DebindPrivate.UpdateBindings() == true, "the second rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the second rebuild declined");
         ExpectCast("F1", "Starsurge(Balance)");
     end);
 

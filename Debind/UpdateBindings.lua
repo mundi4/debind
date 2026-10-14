@@ -10,6 +10,7 @@ local dump                               = DebindPrivate.dump;
 local format, tostring                   = format, tostring;
 local wipe, ipairs, pairs                = wipe, ipairs, pairs;
 local InCombatLockdown                   = InCombatLockdown;
+local band, bor, bnot                    = bit.band, bit.bor, bit.bnot;
 
 local GetModifierIndex   = DebindPrivate.GetModifierIndex;
 
@@ -64,31 +65,13 @@ local _plan              = { events = {}, units = {} };
 local _sortedA           = {};
 
 
---- May a rebuild run at all, and if not, which "no" is it?
----
---- **Two refusals, and they are not the same kind.** Combat is a lockdown we come back from -- the
---- caller records that a rebuild is owed and `PLAYER_REGEN_ENABLED` pays it. An unknown
---- specialization is a window that closes on its own, and there is nothing to remember.
----
---- **Not knowing the specialization means not building, not building without it.**
---- `EnumerateProfileLayers` takes nil and passes it on as 0 (its comment: insurance against dying
---- on the path that reads the XML), but that answer is **the list with both specialization layers
---- missing**. Somewhere that draws a list it ends in showing less; here it becomes real key
---- overrides, and **a lower priority action takes the key.** Quietly.
----
---- Not building is the safe side because the window shuts by itself:
---- `Events.ACTIVE_PLAYER_SPECIALIZATION_CHANGED` sees the nil, calls itself again 0.05s later, and
---- that path comes back through here. Until then there are no bindings, and that beats wrong ones.
----
---- **A character with no specialization does not land here.** What this API hands one that has not
---- picked yet is an out of range index rather than nil (`EnumerateProfileLayers`), so nil means
---- "not known yet" and nothing else.
+--- May a rebuild run at all, and if not, which "no" is it? **Combat is the only one**: the caller
+--- records that a rebuild is owed and `PLAYER_REGEN_ENABLED` pays it. The specialization is never
+--- unknown here: the client documents it as never nil, and the login builds after it is final
+--- (`what-the-game-has-ready-at-login.md`).
 local function CanBuildBindings()
     if (InCombatLockdown()) then
         return false, "combat";
-    end
-    if (C_SpecializationInfo.GetSpecialization() == nil) then
-        return false, "spec";
     end
     return true;
 end
@@ -690,6 +673,15 @@ local function FinishBindingUpdate()
 
     DebindPrivate.ApplyOptions();
 
+    -- **A foreign period a fight held off is the rebuild's to settle**, now that its own period is
+    -- written: one it took off owes nothing, and one it kept 0 for is reverted here. Every build
+    -- runs out of a lockdown, so this is the first chance after a fight (`Events.lua`).
+    DebindPrivate.StateDriverPeriod.OutOfCombat();
+
+    -- **For what reads this build's results**: which rows run, which keys are handled, the switch
+    -- values. It comes a frame after most edits, and not until the fight ends during one, so a
+    -- screen that only needs to know the profile moved is late on it. The ones listening for that
+    -- do so because the profile has no signal of its own (`giving-every-rebuild-a-reason.md` 2-6).
     DebindPrivate.callbacks:Fire("OnBindingsUpdated");
 
     if (DEBUG) then
@@ -703,21 +695,16 @@ local function FinishBindingUpdate()
     end
 end
 
-function DebindPrivate.UpdateBindings()
+local function BuildBindings()
     local ok, why = CanBuildBindings();
     if (not ok) then
-        -- **Only combat is owed a retry.** An unknown specialization asks itself again from
-        -- `Events.lua`, so there is nothing here to remember about it.
-        if (why == "combat") then
-            DebindPrivate.updateBindingsSuspended = true;
-            DebindPrivate.callbacks:Fire("OnBindingsSuspended");
-        end
-        -- The bench is told either way: a refusal for the specialization leaves no other trace.
+        DebindPrivate.updateBindingsSuspended = true;
+        DebindPrivate.callbacks:Fire("OnBindingsSuspended");
         local Bench = DebindPrivate.Bench;
         if (Bench) then
             Bench.Report("rebuildRefused", why);
         end
-        return;
+        return false;
     end
 
     local Bench = DebindPrivate.Bench;
@@ -736,6 +723,206 @@ function DebindPrivate.UpdateBindings()
     end
 
     return true;
+end
+
+local REBUILD = Constants.REBUILD;
+
+--- Every kind `Constants.REBUILD` has, which is what a request is checked against.
+local ALL = 0;
+for _, kind in pairs(REBUILD) do
+    ALL = bor(ALL, kind);
+end
+
+--- **Built before the call returns: the edits.** Everything else waits for the next frame, so a
+--- burst of requests -- several in one frame, or another addon calling a hooked function as often
+--- as it likes -- builds once. **Not the first call of a burst now and the rest later**: the first
+--- call is where the state is least finished. An addon re-setting its overrides clears them first
+--- and sets them right after, so a build on the clear sees a free key and takes it;
+--- `UPDATE_BINDINGS` comes at login while the cast keys still read NONE; `UPDATE_MACROS` comes on a
+--- half-typed name.
+local SYNC = bor(REBUILD.ACTIONS, REBUILD.SWITCHES);
+
+--- **A value that may arrive after the event**, so only the queued build, a frame later, reads it.
+--- A build that runs in between -- a forced or synchronous one, or the one before the lockdown --
+--- leaves the request standing; for every other kind it has read what the request was waiting
+--- for, and the queued build is dropped. A frame has been enough so far; that is an observation,
+--- not a measurement.
+---
+--- - `GAME_BINDINGS`: at login `UPDATE_BINDINGS` comes several times while the cast keys move from
+---   NONE to their final values (`handing-the-rest-of-a-key-to-the-game.md`).
+--- - `TALENTS`, `SPELLS`: the spell book catches up after a talent or specialization change
+---   (`SpellPicker.lua`'s `OnEvent`), and after a level up.
+---
+--- **Each is a whole-profile kind**: which actions such a change reaches cannot be told before the
+--- build (`giving-every-rebuild-a-reason.md` 2-8), so one put back carries no scope.
+local LATE = bor(REBUILD.TALENTS, REBUILD.SPELLS, REBUILD.GAME_BINDINGS);
+local NOT_LATE = bnot(LATE);
+
+--- What a scope may name, each a set. **Carried, not read**: every build is still a whole one.
+local SCOPE_FIELDS = { keys = true, switches = true, flyouts = true, macros = true };
+
+--- The requests since the last build took them: the kinds OR-ed, the scopes as one union, and
+--- `_full` once any request named no scope -- a union of the rest alone would lose that one.
+local _kinds = 0;
+local _scope = {};
+local _full = false;
+local _timerArmed = false;
+
+local function Request(kinds, scope)
+    _kinds = bor(_kinds, kinds);
+    if (scope == nil) then
+        _full = true;
+    end
+    if (_full) then
+        return;
+    end
+    for field, set in pairs(scope) do
+        local into = _scope[field];
+        if (not into) then
+            into = {};
+            _scope[field] = into;
+        end
+        for name in pairs(set) do
+            into[name] = true;
+        end
+    end
+end
+
+local function IsKinds(kinds)
+    return type(kinds) == "number" and kinds > 0 and kinds % 1 == 0 and band(kinds, ALL) == kinds;
+end
+
+local function IsScope(scope)
+    if (scope == nil) then
+        return true;
+    end
+    if (type(scope) ~= "table") then
+        return false;
+    end
+    for field, set in pairs(scope) do
+        if (not SCOPE_FIELDS[field] or type(set) ~= "table") then
+            return false;
+        end
+    end
+    return true;
+end
+
+--- **The requests are taken before the build, not cleared after it.** One made while it runs or
+--- after it changed something the build has not read, and it has to stay.
+---
+--- **A refusal drops what it took, late values with the rest.** It owes the rebuild through
+--- `updateBindingsSuspended`, and that one is `EVERYTHING`. Kept, the requests would have the timer
+--- spin through the whole fight.
+local function BuildPending(fromTimer)
+    local kinds, scope = _kinds, (not _full) and _scope or nil;
+    _kinds, _scope, _full = 0, {}, false;
+    local built = BuildBindings();
+    local Bench = DebindPrivate.Bench;
+    if (Bench) then
+        Bench.Report("rebuildTaken", kinds, scope, built);
+    end
+    if (built and not fromTimer) then
+        local late = band(kinds, LATE);
+        if (late ~= 0) then
+            Request(late, nil);
+        end
+    end
+    return built;
+end
+
+--- **Only late values held through a fight are left alone.** The build before the lockdown put
+--- them back, and refused here they would raise the notice that something the reader changed waits
+--- for the fight, which nobody did. They stay queued, and the end of the fight builds them
+--- (`RebuildAfterCombat`). Not armed again from here: only a request or a build out of a lockdown
+--- arms it, so this cannot spin through the fight.
+local function OnTimer()
+    _timerArmed = false;
+    if (_kinds == 0) then
+        return;
+    end
+    if (InCombatLockdown() and band(_kinds, NOT_LATE) == 0) then
+        return;
+    end
+    BuildPending(true);
+end
+
+local function ArmTimer()
+    if (_kinds ~= 0 and not _timerArmed) then
+        _timerArmed = true;
+        C_Timer.After(0, OnTimer);
+    end
+end
+
+--- Asks for a rebuild: `kinds` says what changed (`Constants.REBUILD`, OR-ed), `scope` where, nil
+--- for the whole profile. Returns true when it built, false when the build was refused, and nil
+--- when it was queued.
+---
+--- **Only `SYNC` builds before this returns, and in a fight nothing does**: the build is refused
+--- and owed until it ends, and `OnBindingsUpdated` waits with it. So a caller never takes the line
+--- after this one for a finished build; what has to follow the build listens for that signal.
+---
+--- `forceSync` builds now whatever was asked for. It does not drop what other callers queued: what
+--- is settled is settled by the build, not by who asked for it.
+function DebindPrivate.UpdateBindings(kinds, scope, forceSync)
+    if (not IsKinds(kinds) or not IsScope(scope)) then
+        -- A user's build does not stop the edit that asked. Not knowing what changed, it builds
+        -- everything, a frame later; the development one says which caller got it wrong.
+        if (DEBUG) then
+            error(format("UpdateBindings: %s is not a rebuild kind with a scope",
+                tostring(kinds)), 2);
+        end
+        kinds, scope = REBUILD.EVERYTHING, nil;
+    end
+    Request(kinds, scope);
+    local built;
+    if (forceSync or band(kinds, SYNC) ~= 0) then
+        built = BuildPending(false);
+    end
+    ArmTimer();
+    return built;
+end
+
+--- A rebuild will run on the next frame. **It refills `States` wholesale**, so anything read from
+--- there now is about to change.
+---
+--- **Late values held through a fight do not count** (`OnTimer`): they are queued, but nothing
+--- builds until the fight ends. The kit's runner waits on this before a case, and a run started in
+--- a fight would otherwise wait it out. One frame is the exception: a timer armed before the build
+--- in `PLAYER_REGEN_DISABLED` is still armed until it runs in the first locked frame and finds
+--- only those, so until then this answers true.
+function DebindPrivate.IsUpdateBindingsQueued()
+    return _timerArmed and _kinds ~= 0;
+end
+
+--- **The last moment before the lockdown**: in `PLAYER_REGEN_DISABLED` the lockdown has not begun,
+--- and from the next event of the same frame it has (`trimming-the-tail-key-beat.md`, the
+--- `Probe_CombatPush` measurement), so a queued rebuild would otherwise wait out the fight. A login
+--- into a fight is built here too: its `PLAYER_REGEN_DISABLED` comes in the login's own frame,
+--- before the lockdown (`what-the-game-has-ready-at-login.md`).
+---
+--- Once, here and not in the hooks: a request another addon's handler makes after ours waits out
+--- the fight, because building on every one of its calls would build as many times as it calls.
+--- Not armed again for what it puts back: the next frame is locked.
+function DebindPrivate.BuildQueuedBeforeCombat()
+    if (_kinds ~= 0) then
+        BuildPending(false);
+    end
+end
+
+--- The end of a fight: the rebuild a refusal owed, or the late values held through it. Answers
+--- whether a build is coming.
+---
+--- **Queued, not built here.** The next frame is still out of a fight, and one that starts inside
+--- it is built for by `PLAYER_REGEN_DISABLED`; building here would only move the same build a
+--- frame earlier and make every caller of this handler wait for it.
+function DebindPrivate.RebuildAfterCombat()
+    if (DebindPrivate.updateBindingsSuspended) then
+        DebindPrivate.updateBindingsSuspended = nil;
+        DebindPrivate.UpdateBindings(REBUILD.EVERYTHING);
+    else
+        ArmTimer();
+    end
+    return _kinds ~= 0;
 end
 
 --- The steps that answer without doing anything.

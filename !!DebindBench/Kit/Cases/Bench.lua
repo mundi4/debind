@@ -184,7 +184,7 @@ RegisterTest("Bench: opening the settings tab under a period override writes not
             if DebindPrivate.Options.stateDriverPeriod ~= stored then
                 DebindPrivate.Options.stateDriverPeriod = stored
             end
-            DebindPrivate.QueueUpdateBindings()
+            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.OPTIONS)
         end)
         -- **The real `Chosen` for this case.** A run swaps in `PeriodKit`'s, which never asks the
         -- bench, and a slider set up from that would be shown the kit's period, not the override.

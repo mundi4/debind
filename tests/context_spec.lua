@@ -282,10 +282,84 @@ return function(DebindPrivate)
             { type = Constants.SPELL, value = 774, key = "F6", seq = 2,
                 conditions = { specs = otherSpec } },
         }, { giveBackWhenNoActionRuns = false });
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
         check(DebindPrivate.IsKeyOurs("F6"), "the key nobody claimed was not held");
         check(DebindPrivate.IsKeyOurs("F5"), "the yielded key was not held");
 
+        Reset();
+    end);
+
+    ---------------------------------------------------------------------------
+    -- What a fight held back
+    ---------------------------------------------------------------------------
+
+    local frames = require("wow_frames");
+
+    --- How many times the claimed keys crossed since `mark`.
+    local function Crossings(mark)
+        local n = 0;
+        for _, e in ipairs(frames.since(mark)) do
+            if (e.kind == "Execute" and type(e.body) == "string" and e.body:find("^wipe%(ContextKeys%)")) then
+                n = n + 1;
+            end
+        end
+        return n;
+    end
+
+    --- The editor opening in a fight: the claimed keys are worked out, and their crossing waits.
+    local function EditorOpensInFight()
+        World(
+            { { action = "HOUSING_MODE_DECOR", keys = { "F5" } } },
+            { HOUSING_MODE_DECOR = HOUSING },
+            {});
+        Profile({ { type = Constants.SPELL, value = 585, key = "F5", seq = 1 } });
+        shim.world.inCombat = true;
+        shim.world.activeBindingContexts = { [HOUSING] = true };
+        check(frames.fireEvent("HOUSE_EDITOR_MODE_CHANGED") > 0, "nobody is listening for the editor");
+        frames.drainTimers();
+    end
+
+    local loggedIn = false;
+    local function LogIn()
+        if (not loggedIn) then
+            loggedIn = true;
+            DebindPrivate.ShowMigrationDialogIfPending =
+                DebindPrivate.ShowMigrationDialogIfPending or function() end;
+            check(frames.fireEvent("PLAYER_LOGIN") > 0, "nothing is listening for PLAYER_LOGIN");
+        end
+        frames.drainTimers();
+    end
+
+    -- **The rebuild owed after the fight carries them over itself** (`ApplyGiveBack`), so the end of
+    -- the fight does not hand them over a frame ahead of it: that would be the same crossing and the
+    -- same pass over every key we hold, twice.
+    test("claimed keys held by a fight cross once, with the rebuild owed after it", function()
+        LogIn();
+        EditorOpensInFight();
+        DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
+        frames.drainTimers();
+        check(DebindPrivate.updateBindingsSuspended, "bad premise: nothing is owed after the fight");
+        shim.world.inCombat = false;
+
+        local mark = frames.mark();
+        frames.fireEvent("PLAYER_REGEN_ENABLED");
+        frames.drainTimers();
+        check(Crossings(mark) == 1, "the claimed keys crossed " .. Crossings(mark) .. " times");
+        check(DebindPrivate.IsKeyYielded("F5"), "F5 is not yielded after the fight");
+        Reset();
+    end);
+
+    test("claimed keys held by a fight cross at its end where nothing is rebuilt", function()
+        LogIn();
+        EditorOpensInFight();
+        check(not DebindPrivate.updateBindingsSuspended, "bad premise: a rebuild is owed");
+        shim.world.inCombat = false;
+
+        local mark = frames.mark();
+        frames.fireEvent("PLAYER_REGEN_ENABLED");
+        check(Crossings(mark) == 1, "the claimed keys crossed " .. Crossings(mark) .. " times");
+        frames.drainTimers();
+        check(Crossings(mark) == 1, "the claimed keys crossed again: " .. Crossings(mark));
         Reset();
     end);
 

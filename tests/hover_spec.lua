@@ -79,7 +79,7 @@ return function(DebindPrivate, _, ctx)
         DebindPrivate.InitDB();
 
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings() == true, "리빌드가 거절됐다");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "리빌드가 거절됐다");
 
         if (not interp) then
             interp = restricted.new(DebindPrivate, shim.world);
@@ -340,7 +340,7 @@ return function(DebindPrivate, _, ctx)
             "setup: entering the frame did not fill the hover slot");
 
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
         i:replay(frames.since(mark));
 
         check(i.env.States.unitframe ~= nil, "the rebuild emptied the hover slot under a still cursor");

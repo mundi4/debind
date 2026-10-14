@@ -1302,9 +1302,9 @@ function DebindPrivate.ApplySwitchResets()
             -- left to `SetSwitchValue`: the field is written here rather than through it, because
             -- a reset must not become the value this character remembers (§4-9), and the
             -- restricted side's report of the same value turns back at that function's echo
-            -- guard. Nor is the tab's own specialization event enough - a rebuild can be put off
-            -- 0.05s waiting for the new specialization to be readable (`Events.lua`), and by then
-            -- the tab has already redrawn.
+            -- guard. Nor is the tab's own specialization event enough - the rebuild this runs in
+            -- waits a frame after that event (`UpdateBindings.lua`'s `LATE`), and by then the tab
+            -- has already redrawn.
             if (_switchValues[name] ~= was) then
                 DebindPrivate.switchValueSerial = DebindPrivate.switchValueSerial + 1;
             end
@@ -2115,11 +2115,12 @@ function DebindPrivate.BindDerivedTables()
     general[0] = general[0] or {};
     DebindPrivate.Switches = general[0];
 
-    -- **The value is not computed here any more.** Which answer a switch is giving depends on the
-    -- character and the specialization now (§4-6), so the same calculation has to run again every
-    -- time either of those moves - and a load is only the first of those times.
+    -- **Forgotten here, applied by the next rebuild** (`CollectBindingContext`). Which answer a
+    -- switch gives depends on the specialization (section 4-6 of `redesigning-custom-states.md`),
+    -- and at the load it is not final yet (`what-the-game-has-ready-at-login.md`). Every path here
+    -- is followed by one: the login's, or none at all for a profile `StandDown` handed out, which
+    -- holds no switch.
     ForgetAppliedAnswers();
-    DebindPrivate.ApplySwitchResets();
 end
 
 --- A person changed a switch, **and what the character remembers of it moves with it** -- where
@@ -2634,7 +2635,7 @@ end
 --- are built again, once for the whole set.
 function DebindPrivate.ActionsChanged(actions)
     DebindPrivate.SanitizeWrittenActions(actions);
-    DebindPrivate.UpdateBindings();
+    DebindPrivate.UpdateBindings(Constants.REBUILD.ACTIONS);
 end
 
 --- Drops empty lists and the tables left holding nothing from one `pendingActions[guid]` share.
@@ -2755,20 +2756,20 @@ function DebindPrivate.GetLayerID(spec, isCharacterSpecific)
     end
 end
 
---- 어느 특성의 세계를 훑을지 고를 수 있다. spec을 주면 **그 특성일 때 활성인 레이어**를
---- 돌려준다 - 발동 순서는 순수 계산이라 지금 그 특성이 아니어도 답이 나온다. 생략하면
---- 현재 특성이다.
+--- The world of which specialization to walk can be chosen. Given `spec`, it hands back **the layers
+--- active in that specialization** - the firing order is pure calculation, so it answers whether
+--- or not the character is in that specialization now. Left out, it is the current one.
 ---
---- 실제 바인딩을 만드는 쪽(Debind.lua의 BuildKeyMap)은 **반드시 생략해서** 부를 것.
---- 거기에 다른 특성을 넣으면 지금 쓰지도 않는 바인딩이 실제로 걸린다.
---- **특성이 없는 것은 정상이고, 그 답은 nil이 아니다.** `GetSpecialization()`은 아직 특성을
---- 못 고른 캐릭터에게 **범위 밖 인덱스**를 준다(4특성 직업이면 5). 아래 `spec <= NUM_SPECS`가
---- 그걸 거르는 자리다 - 특성 레이어 둘이 빠지고 나머지는 그대로 나오는 것이 맞는 세계다.
+--- The side that builds the real bindings (`BuildKeyMap` in `Debind.lua`) **must leave it out**.
+--- Another specialization there puts bindings on the keys that the character is not using.
+--- **Having no specialization is normal, and its answer is not nil.** `GetSpecialization()` hands a
+--- character that has not picked one **an out of range index** (5 for a four-specialization
+--- class). `spec <= NUM_SPECS` below filters it out - the two specialization layers drop and the
+--- rest come out as they are, which is the right world.
 ---
---- `or 0`은 nil 쪽 보험이다. API 문서는 이 함수를 non-nilable로 적어두었지만 `Events.lua`가
---- 로그인 직후 nil을 보고 재시도하고 있으므로(ACTIVE_PLAYER_SPECIALIZATION_CHANGED) 실제로
---- nil이 오는 창이 있다고 보는 편이 맞다. 여기는 **XML을 읽는 길**에서도 불리므로
---- (`DebindResultPanelMixin:OnLoad`) 그 창에 걸리면 창을 열기도 전에 터진다.
+--- `or 0` is insurance only: the API documents this as never nil, and no login has shown one
+--- (`what-the-game-has-ready-at-login.md`). This is also reached on **the path that reads the
+--- XML** (`DebindResultPanelMixin:OnLoad`), where a nil would raise before the window ever opened.
 function DebindPrivate.EnumerateProfileLayers(spec)
     if (spec == nil) then
         spec = C_SpecializationInfo.GetSpecialization() or 0;

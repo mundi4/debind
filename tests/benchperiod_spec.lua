@@ -71,7 +71,7 @@ return function(DebindPrivate, _, ctx)
         Forget();
         frames.drainTimers();
         -- What a test left on the manager goes back to the stored period, with the bench gone.
-        DebindPrivate.UpdateBindings();
+        DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
         if (not ok) then
             error(err, 0);
         end
@@ -87,7 +87,7 @@ return function(DebindPrivate, _, ctx)
 
     test("an override reaches the manager through a rebuild, and the stored period stays", function()
         WithBench(function()
-            DebindPrivate.UpdateBindings();
+            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
             check(manager:GetAttribute("updatetime") == STORED, "the stored period was not on the manager first");
 
             SlashCmdList.DEBBENCH("period 0.05");
@@ -105,7 +105,7 @@ return function(DebindPrivate, _, ctx)
     -- rebuilds. The other features' globals stay where they are.
     test("forget puts one feature back, rebuilds, and leaves the others", function()
         WithBench(function(_, printed)
-            DebindPrivate.UpdateBindings();
+            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
             check(rawget(_G, "DebindBench_rebuild") ~= nil, "setup: the rebuild record was never written");
             SlashCmdList.DEBBENCH("period 0.05");
             RunQueued();
@@ -123,7 +123,7 @@ return function(DebindPrivate, _, ctx)
 
     test("forget with no name, or a name nothing saves under, lists the names and forgets nothing", function()
         WithBench(function(bench, printed)
-            DebindPrivate.UpdateBindings();
+            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
             local names = table.concat(bench.SavedNames(), ", ");
             for _, line in ipairs({ "forget", "forget nosuchfeature" }) do
                 SlashCmdList.DEBBENCH(line);
@@ -160,7 +160,7 @@ return function(DebindPrivate, _, ctx)
     -- reader stored.
     test("an override of the default takes the stored period off the manager", function()
         WithBench(function()
-            DebindPrivate.UpdateBindings();
+            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
             SlashCmdList.DEBBENCH("period " .. DEFAULT);
             RunQueued();
             check(manager:GetAttribute("updatetime") == DEFAULT, "the manager runs on " .. tostring(manager:GetAttribute("updatetime")));

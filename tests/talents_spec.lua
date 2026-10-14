@@ -332,7 +332,7 @@ return function(DebindPrivate, _, harness)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
     end
 
     local function Values(key)
@@ -485,7 +485,7 @@ return function(DebindPrivate, _, harness)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
 
         local stored = FirstStoredAction();
         check(DebindPrivate.GetBindingIssue(stored, "talents")
@@ -509,7 +509,7 @@ return function(DebindPrivate, _, harness)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
 
         local stored = FirstStoredAction();
         check(DebindPrivate.GetBindingIssue(stored, "talents") == nil,
@@ -535,7 +535,7 @@ return function(DebindPrivate, _, harness)
         check(Values("F1") == "<none>", "the key came out with " .. Values("F1"));
 
         shim.world.traits.nodes[2].entryIDsWithCommittedRanks = { 12 };
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
         check(Values("F1") == "585", "the key came out with " .. Values("F1"));
     end);
 

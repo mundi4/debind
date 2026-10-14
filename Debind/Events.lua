@@ -1,5 +1,6 @@
 local ADDON_NAME, DebindPrivate = ...;
 local L                           = DebindPrivate.L;
+local REBUILD                     = DebindPrivate.Constants.REBUILD;
 
 local dump                        = DebindPrivate.dump;
 local EventFrame                  = CreateFrame("Frame");
@@ -65,13 +66,13 @@ local function HookBindingSources()
 
     hooksecurefunc("SetModifiedClick", function(action)
         if (action == "SELFCAST" or action == "FOCUSCAST") then
-            DebindPrivate.QueueUpdateBindings();
+            DebindPrivate.UpdateBindings(REBUILD.CAST_CHORDS);
         end
     end);
 
     local function OnOverride(owner, _, key)
         if (owner ~= DebindPrivate.BindingDriver and DebindPrivate.IsCastChordCandidate(key)) then
-            DebindPrivate.QueueUpdateBindings();
+            DebindPrivate.UpdateBindings(REBUILD.CAST_CHORDS);
         end
     end
     hooksecurefunc("SetOverrideBinding", OnOverride);
@@ -81,7 +82,7 @@ local function HookBindingSources()
     hooksecurefunc("SetOverrideBindingMacro", OnOverride);
     hooksecurefunc("ClearOverrideBindings", function(owner)
         if (owner ~= DebindPrivate.BindingDriver and DebindPrivate.CastChordsYielded()) then
-            DebindPrivate.QueueUpdateBindings();
+            DebindPrivate.UpdateBindings(REBUILD.CAST_CHORDS);
         end
     end);
 end
@@ -107,10 +108,8 @@ function Events.PLAYER_LOGIN()
         return;
     end
 
-    -- **Everything that happens here must be synchronous.** UpdateBindings below has to be up in
-    -- the same tick as PLAYER_LOGIN for the addon to survive a reconnect into a boss encounter
-    -- (see the comment on ACTIVE_PLAYER_SPECIALIZATION_CHANGED). If importing the old
-    -- SavedVariables fails it simply falls through - it has no right to delay bindings.
+    -- If importing the old SavedVariables fails it simply falls through - it has no right to delay
+    -- bindings.
     if (DebindPrivate.RunLegacyMigration()) then
         -- Order matters. The import swaps out the `options`/`switches` tables wholesale, so
         -- rebind the references **first**, then re-read the layers.
@@ -126,6 +125,10 @@ function Events.PLAYER_LOGIN()
     RefreshIdentity();
 
     EventFrame:RegisterEvent("PLAYER_LOGOUT");
+    -- **A login into a fight is built by this one**, before the lockdown, and nothing else builds
+    -- it until the fight ends (`BuildQueuedBeforeCombat`). It comes later in this same frame, so
+    -- it has to be registered here, in this handler, and not on a timer.
+    EventFrame:RegisterEvent("PLAYER_REGEN_DISABLED");
     EventFrame:RegisterEvent("PLAYER_REGEN_ENABLED");
     EventFrame:RegisterEvent("TRAIT_CONFIG_UPDATED");
     EventFrame:RegisterEvent("PLAYER_PVP_TALENT_UPDATE");
@@ -145,7 +148,11 @@ function Events.PLAYER_LOGIN()
     DebindPrivate.AttachPackHooks();
     -- Ahead of the rebuild below, whose own pass judges a tail key on it.
     DebindPrivate.SeedPetBattle();
-    Events.ACTIVE_PLAYER_SPECIALIZATION_CHANGED();
+    -- **Queued like any other**: everything a build reads is final by now, and before it the
+    -- specialization, the talents and the known spells are not (`what-the-game-has-ready-at-login.md`).
+    -- Out of a fight the next frame builds it; into one, `PLAYER_REGEN_DISABLED` does, still in this
+    -- frame. Not `TALENTS`, which would wait for a value and be owed again after the fight.
+    DebindPrivate.UpdateBindings(REBUILD.EVERYTHING);
 
     -- The version rides on the front of a line that was already printed, rather than taking a line
     -- of its own. It is here so that a bug report can carry it without anyone having to ask.
@@ -185,8 +192,8 @@ function Events.PLAYER_LOGIN()
     --- `InCombatLockdown()` true arrives **before the first `OnUpdate` of the session**. There is
     --- 160ms between this event and lockdown and not one frame in it, so every delay lands after
     --- lockdown, and a frame claimed under lockdown waits for the fight to end. Reconnecting into
-    --- an encounter is the login where the bindings matter most, and it is the same reason this
-    --- function is synchronous (see `ACTIVE_PLAYER_SPECIALIZATION_CHANGED`).
+    --- an encounter is the login where the bindings matter most. The rebuild above is not under
+    --- this rule: `PLAYER_REGEN_DISABLED` builds it in the same window.
     ---
     --- **`PLAYER_ENTERING_WORLD` catches what this one is too early for.** It is a separate event,
     --- so it is dispatched after every addon's handler for this one, and it measured 156ms later
@@ -224,12 +231,12 @@ end
 
 function Events.TRAIT_CONFIG_UPDATED(_, configID)
     if (configID == C_ClassTalents.GetActiveConfigID()) then
-        DebindPrivate.QueueUpdateBindings();
+        DebindPrivate.UpdateBindings(REBUILD.TALENTS);
     end
 end
 
 function Events.PLAYER_PVP_TALENT_UPDATE()
-    DebindPrivate.QueueUpdateBindings();
+    DebindPrivate.UpdateBindings(REBUILD.TALENTS);
 end
 
 --- **A spell learned is an input to the build, and `SPELLS_CHANGED` is too frequent to watch for
@@ -242,11 +249,11 @@ end
 --- camelot at a trainer (`LEARNED_SPELL_IN_SKILL_LINE`, seen there on 70009 by the probe). A level up
 --- that teaches several spells still rebuilds once, on the next frame.
 function Events.PLAYER_LEVEL_UP()
-    DebindPrivate.QueueUpdateBindings();
+    DebindPrivate.UpdateBindings(REBUILD.SPELLS);
 end
 
 function Events.LEARNED_SPELL_IN_SKILL_LINE()
-    DebindPrivate.QueueUpdateBindings();
+    DebindPrivate.UpdateBindings(REBUILD.SPELLS);
 end
 
 function Events.PLAYER_REGEN_ENABLED()
@@ -284,20 +291,29 @@ function Events.PLAYER_REGEN_ENABLED()
     -- **Ahead of the rebuild**, whose own pass judges a tail key on it, as at login.
     DebindPrivate.FlushPetBattle();
 
-    if (DebindPrivate.updateBindingsSuspended) then
-        DebindPrivate.updateBindingsSuspended = nil;
-        DebindPrivate.UpdateBindings();
-    end
+    local rebuilding = DebindPrivate.RebuildAfterCombat();
 
+    -- **Both of these are the rebuild's own when one is coming.**
+    --
     -- A binding context that opened or closed during the fight could not reach the restricted side
-    -- either. **After the rebuild above**, which bakes the same set and leaves nothing owed.
-    DebindPrivate.FlushContextKeys();
+    -- either. The rebuild carries the claimed keys over itself (`ApplyGiveBack`); handed over here
+    -- as well, the same crossing and the same pass over every key we hold would run twice.
+    --
+    -- The rebuild settles a foreign period held off during the fight after it has written its own
+    -- (`FinishBindingUpdate`). Ahead of it, that period would be reverted to a 0 the rebuild is
+    -- about to take off, and the first revert puts on a wrap that never comes off.
+    if (not rebuilding) then
+        DebindPrivate.FlushContextKeys();
+        DebindPrivate.StateDriverPeriod.OutOfCombat();
+    end
+end
 
-    DebindPrivate.StateDriverPeriod.OutOfCombat();
+function Events.PLAYER_REGEN_DISABLED()
+    DebindPrivate.BuildQueuedBeforeCombat();
 end
 
 function Events.UPDATE_BINDINGS()
-    DebindPrivate.QueueUpdateBindings();
+    DebindPrivate.UpdateBindings(REBUILD.GAME_BINDINGS);
 end
 
 --- **A `MACRO` action naming a macro that does not exist is now left out of the build entirely**
@@ -312,44 +328,18 @@ end
 --- Queued rather than immediate. Renaming a macro fires this per keystroke in the macro editor and
 --- there is nothing to be first for.
 function Events.UPDATE_MACROS()
-    DebindPrivate.QueueUpdateBindings();
+    DebindPrivate.UpdateBindings(REBUILD.MACROS);
 end
 
--- **Keep this function synchronous.** PLAYER_LOGIN calls it directly and it calls
--- `UpdateBindings` directly, so bindings come up in the **same tick** as PLAYER_LOGIN. They have
--- to be there before the server re-applies combat on a reconnect into an encounter, which is why
--- this must not be switched to `QueueUpdateBindings` (next frame).
---
--- The retry branch below is the only thing that can break that guarantee, and it does not fire at
--- max level - `GetSpecialization()` already answers when the addon's files load, earlier than
--- ADDON_LOADED.
---
--- **It has no upper bound on purpose.** What it waits for is the login window before the
--- character's specialization data has been built, and a client where that never arrives is one
--- where tens of thousands of addons have stopped too - so there is no failure here worth trading
--- for. A bound would only turn "the bindings came up a little late" into "the bindings never came
--- up".
---
--- Nothing else reaches this branch. A character who has not chosen a specialization yet is on the
--- initial one rather than on none, so `GetSpecialization()` answers for them as well; Blizzard asks
--- `IsPlayerInitialSpec()` for that state and never a nil from here.
 function Events.ACTIVE_PLAYER_SPECIALIZATION_CHANGED()
-    local spec = C_SpecializationInfo.GetSpecialization();
-    if (not spec) then
-        C_Timer.After(0.05, function()
-            Events.ACTIVE_PLAYER_SPECIALIZATION_CHANGED();
-        end);
-        return;
-    end
-
-    DebindPrivate.UpdateBindings();
+    DebindPrivate.UpdateBindings(REBUILD.TALENTS);
 end
 
 function Events.CVAR_UPDATE(_, name, value)
     if (name == "ActionButtonUseKeyDown") then
         -- The click edge too, where the reader left that one to the game (`ApplyOptions`).
         DebindPrivate.ApplyOptions("unitframeUseMouseDown");
-        DebindPrivate.QueueUpdateBindings();
+        DebindPrivate.UpdateBindings(REBUILD.CVAR);
     elseif (name == "empowerTapControls") then
         -- **No rebuild.** What this answers is read at the press, so nothing baked moves with it
         -- (`ApplyOptions`).

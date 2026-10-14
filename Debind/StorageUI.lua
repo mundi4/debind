@@ -1934,7 +1934,7 @@ end
 function DebindStoragePanelMixin:OnImportSwitchesClicked()
     local count = Store().ImportSwitches(self.switchItems or {});
     if (count > 0) then
-        DebindPrivate.UpdateBindings();
+        DebindPrivate.UpdateBindings(Constants.REBUILD.SWITCHES);
         DebindPrivate.DisplayMessage(format(LLL["STORAGE_SWITCHES_IMPORTED"], CountText("switches", count)));
         DebindFrame:NotifyProfileChanged();
     end
