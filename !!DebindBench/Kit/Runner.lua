@@ -272,6 +272,15 @@ local function Step()
         end
 
         pcall(Kit.CleanupActions);
+        -- **After the cleanup**, so whatever answers on a key the case declared is somebody else's,
+        -- unless the cleanup's rebuild was refused (in combat) and left the case before's bindings,
+        -- which `Kit.KeysFree` names as ours. Raised here, it would raise again every frame.
+        local asked, ready, taken = pcall(Kit.StartCase, test);
+        if (not asked or not ready) then
+            Record(name, asked and "fail" or "error", asked and taken or ("StartCase raised: " .. tostring(ready)));
+            NextCase();
+            return true;
+        end
         -- From here, so the cleanup before it is not the case's. A case that crosses a reload is run
         -- again from the top afterwards, and its time is that last run's.
         run.started = debugprofilestop();

@@ -405,6 +405,7 @@ local specs = {
     { name = "macroparse", path = root .. "/macroparse_spec.lua" },
     { name = "eval", path = root .. "/eval_spec.lua" },
     { name = "castchord", path = root .. "/castchord_spec.lua" },
+    { name = "kitkeys", path = root .. "/kitkeys_spec.lua" },
     { name = "judgment", path = root .. "/judgment_spec.lua", slow = true },
     { name = "judgmentloop", path = root .. "/judgmentloop_spec.lua" },
     { name = "keymap", path = root .. "/keymap_spec.lua" },

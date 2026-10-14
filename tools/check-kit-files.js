@@ -13,6 +13,12 @@
 //
 // So both are asked here. A name has to be put on `Kit` by the file reading it or by one the TOC
 // loads before it, because most of the reads happen while the file loads.
+//
+// A third is a rule rather than a mistake that raises: a case reads what a key answers through
+// `Kit.KeyAnswer`, which holds it to the keys the case declared, never through `GetBindingAction` or
+// `GetBindingByKey` itself, and no kit file but the harness names them.
+// A key nothing checked answers with whatever the tester or another addon put there, and the case's
+// verdict then depends on whose client it runs on (`Harness.lua`, `TEST_KEYS`).
 
 const fs = require("fs");
 const path = require("path");
@@ -50,6 +56,15 @@ for (const file of kitFiles) {
     }
     const code = stripComments(fs.readFileSync(full, "utf8"));
 
+    // **The name, not only a call**: a local alias or `_G["GetBindingAction"]` reads the same. Every kit
+    // file but the harness, whose `KeysFree`, `CastChordsFree` and `KeyAnswer` are the reads.
+    if (file !== "Kit/Harness.lua") {
+        for (const m of code.matchAll(/\b(GetBindingAction|GetBindingByKey)\b/g)) {
+            const line = code.slice(0, m.index).split("\n").length;
+            problems.push(`${file}:${line}: names ${m[1]}; a case reads a key through Kit.KeyAnswer, which holds it to the keys it declared.`);
+        }
+    }
+
     const here = new Set();
     for (const m of code.matchAll(/^[ \t]*(?:function[ \t]+Kit\.(\w+)|Kit\.(\w+)[ \t]*=[^=])/gm)) {
         here.add(m[1] || m[2]);
@@ -72,4 +87,4 @@ if (problems.length > 0) {
     }
     process.exit(1);
 }
-console.log(`All ${kitFiles.length} kit files are in the TOC, and every name read off Kit was put there first.`);
+console.log(`All ${kitFiles.length} kit files are in the TOC, every name read off Kit was put there first, and no case reads a key past Kit.KeyAnswer.`);
