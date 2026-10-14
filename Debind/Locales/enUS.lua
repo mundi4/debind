@@ -2206,8 +2206,7 @@ L["IMPORT_COMMITTED_SKIPPED"] = "%s of them |4was:were; left out - another class
 -- would send them looking. %1$s is the names joined with commas, %2$s the tab that brings them in
 -- (`STORAGE_TAB_SWITCHES`), passed rather than retyped so a rename of the tab carries this along.
 L["IMPORT_COMMITTED_MISSING_SWITCHES"] = "Some of them use Switches you do not have: %1$s. Those do nothing until a Switch by that name exists - the %2$s tab here can bring them in."
--- The right-click menu on an action in the preview. **Taking things out is the only edit an entry
--- has**, so these two are the whole menu.
+-- The right-click menu on an action in the preview: these two deletes and `STORAGE_VIEW_MACRO_TEXT`.
 --
 -- "This action" rather than the action's name: the row is under the cursor and the menu is over
 -- it, so naming it again would be the menu reading the screen back.
@@ -2221,6 +2220,11 @@ L["STORAGE_DELETE_SELECTED"] = "Delete %d selected"
 --
 -- **Not "make it again"**: a pasted snapshot is somebody else's and cannot be made again here.
 L["STORAGE_DELETE_SELECTED_CONFIRM"] = "Take |cnHIGHLIGHT_FONT_COLOR:%s|r out of this snapshot? This cannot be undone."
+-- Why a menu item above is disabled, under its label. %s is the live row's name (`STORAGE_LIVE_TITLE`).
+L["STORAGE_MENU_NOT_ON_LIVE"] = "Cannot delete from %s."
+-- %s is the type's name (`TYPE_MACROTEXT`).
+L["STORAGE_MENU_NOT_MACRO"] = "This action is not a %s."
+L["STORAGE_NOTHING_SELECTED"] = "Nothing is selected."
 -- The door that makes a row out of what this character has right now, beside the one that makes a
 -- row out of a code somebody sent.
 --
@@ -2258,20 +2262,24 @@ L["STORAGE_CREATE_FROM_ACCOUNT"] = "From This Account"
 -- own words** (owner, 2026-10-14, 6절 has the names turned down): a snapshot is taken from This
 -- Account, and this row is This Account itself.
 L["STORAGE_LIVE_TITLE"] = "This Account"
--- Its tooltip: what it is, that it is read-only, what the two buttons make of it, and where a
--- snapshot of it comes from.
-L["STORAGE_LIVE_DESC_WHAT"] = "The whole account's current profile. Not a snapshot."
-L["STORAGE_LIVE_DESC_READONLY"] = "Read-only. Edit actions on their own character."
--- `%s` is the add button's label (`STORAGE_ADD`).
-L["STORAGE_LIVE_DESC_VERBS"] = "%s copies the ticked actions to this character. A share code holds them as of when it is made."
--- `%1$s` and `%2$s` are the [+] button (`STORAGE_CREATE`) and its menu item (`STORAGE_CREATE_FROM_ACCOUNT`).
-L["STORAGE_LIVE_DESC_SNAPSHOT"] = "To keep a snapshot of it: %1$s > %2$s."
+-- Its tooltip. The row changes with what it shows, so it is no backup to go back to after trying
+-- things out, and the reader who would reach for it as one is told how to make one.
+--
+-- "Data", because the row holds Switches and account-wide settings as well as actions. "The whole
+-- account's", not "account data": "Account" is the first tab's layer. Not "Debind's data": the
+-- snapshots below are Debind's too. %s is the [+] menu's item (`STORAGE_CREATE_FROM_ACCOUNT`).
+L["STORAGE_LIVE_DESC"] = "This row always shows the whole account's data as it is now, so it cannot be used as a backup. To make a backup, save it as a snapshot. Click |TInterface\\PaperDollInfoFrame\\Character-Plus:0|t at the top and choose %s."
 L["STORAGE_SNAPSHOTS_HEADER"] = "Saved Snapshots"
-L["STORAGE_LIVE_MARK_TOOLTIP"] = "The whole account's current profile. Cannot be deleted."
--- A preview row's menu item for a Custom Macro, live row and snapshot alike (2-5).
-L["STORAGE_COPY_MACRO_TEXT"] = "Copy macro text"
--- The copy dialog's title for it, in `EXPORT_COPY_TITLE`'s shape: what to copy, then the keys.
-L["STORAGE_COPY_MACRO_TITLE"] = "Copy this macro text (Ctrl-C)"
+L["STORAGE_LIVE_MARK_TOOLTIP"] = "The whole account's current data. Cannot be deleted."
+-- A preview row's menu item, opening a Custom Macro's text in the copy dialog. "View", not "Copy":
+-- the copying is the reader's, in that dialog.
+L["STORAGE_VIEW_MACRO_TEXT"] = "View macro text"
+-- The copy dialog's title for it. What is shown first, since the reader came to view it; the keys
+-- stay, because the client copies with a button and an addon is not allowed to (`CopyToClipboard`).
+L["STORAGE_MACRO_TEXT_TITLE"] = "Macro text (Ctrl-C to copy)"
+-- Under the box. It stays editable, as the share code's box does (`DebindCopyFrameMixin:OnLoad`), and
+-- an edit there reaches no macro.
+L["STORAGE_MACRO_TEXT_NOT_SAVED"] = "Changes here are not saved."
 -- Says "Share Code" because `STORAGE_COPY` does, and the two are the same code going opposite ways.
 -- **No ellipsis**, though it opens a box rather than making the row: in a menu one reads as a
 -- submenu behind the item (소유자, 2026-09-24).

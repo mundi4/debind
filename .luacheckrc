@@ -289,6 +289,7 @@ globals = {
 	"StaticPopup_ShowCustomGenericInputBox",
 	"StaticPopup_FindVisible",
 	"StaticPopup_Hide",
+	"StaticPopup_ForEachShownDialog",
 	"StaticPopup_IsCustomGenericConfirmationShown",
 	"StaticPopup_StandardEditBoxOnEscapePressed",
 	"PanelTemplates_SelectTab",

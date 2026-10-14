@@ -93,8 +93,6 @@ end
 DebindUI.SetInstructionTooltip = MenuKit.SetInstructionTooltip;
 local SetInstructionTooltip = MenuKit.SetInstructionTooltip;
 
-local SetErrorTooltip = MenuKit.SetErrorTooltip;
-
 --- The destination list every "where does this go" menu reads. Move, copy, and the picker's
 --- "add to" all take the same one - two copies drift the day a tab is added.
 ---
@@ -1075,7 +1073,6 @@ ActionMenu.USE_CHECKED_VALUE         = USE_CHECKED_VALUE;
 ActionMenu.range                     = range;
 ActionMenu.GetTabList                = GetTabList;
 ActionMenu.SetInstructionTooltip     = SetInstructionTooltip;
-ActionMenu.SetErrorTooltip           = SetErrorTooltip;
 
 ActionMenu.AllActions                = AllActions;
 ActionMenu.AnyAction                 = AnyAction;

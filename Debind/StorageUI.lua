@@ -4,6 +4,7 @@ local LLL           = DebindPrivate.L;
 local DebindUI      = DebindPrivate.DebindUI;
 local Constants     = DebindPrivate.Constants;
 local CountText     = DebindPrivate.CountText;
+local MenuKit       = DebindPrivate.MenuKit;
 
 --- The addon that keeps the store, parked here when it loads (`EnsureStore` in `DebindUI.lua`).
 ---
@@ -378,7 +379,7 @@ function DebindStorageEntryRowMixin:Init(elementData)
     -- asks the same way before deleting an action, and for the same reason -- there is no undo,
     -- which is what separates these two from move and copy.
     self.DeleteButton:SetScript("OnClick", function()
-        StaticPopup_ShowCustomGenericConfirmation({
+        DebindUI.ShowConfirmation({
             text = LLL["IMPORT_DELETE_CONFIRM"],
             text_arg1 = EntryLabel(entry),
             callback = function()
@@ -522,10 +523,14 @@ local LIVE_ENTRY = {};
 --- The header over the snapshots, under the live row: the click binding UI's (`ClickBindingHeaderTemplate`).
 local SNAPSHOTS_HEADER_HEIGHT = 22;
 
+local function LiveTitleText()
+    return BLUE_FONT_COLOR:WrapTextInColorCode(LLL["STORAGE_LIVE_TITLE"]);
+end
+
 DebindStorageLiveRowMixin = {};
 
 function DebindStorageLiveRowMixin:Init()
-    self.Name:SetText(BLUE_FONT_COLOR:WrapTextInColorCode(LLL["STORAGE_LIVE_TITLE"]));
+    self.Name:SetText(LiveTitleText());
     local view = DebindStoragePanel:LiveView();
     local entry = { payload = view };
     self.Counts:SetText(EntryCounts(entry, Store().DescribePayload(view)));
@@ -549,20 +554,11 @@ function DebindStorageLiveRowMixin:OnClick()
     DebindStoragePanel:SelectEntry(not DebindStoragePanel:IsLive() and LIVE_ENTRY or nil);
 end
 
---- **Said hard** (2-3), since the row it sits beside is the one "From This Account" makes and the
---- two look alike from a distance: what this is, that nothing here edits, what the two verbs do,
---- and where a copy that stays put comes from.
 function DebindStorageLiveRowMixin:OnEnter()
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
     GameTooltip_SetTitle(GameTooltip, LLL["STORAGE_LIVE_TITLE"]);
-    GameTooltip_AddNormalLine(GameTooltip, LLL["STORAGE_LIVE_DESC_WHAT"], true);
-    GameTooltip_AddBlankLineToTooltip(GameTooltip);
-    GameTooltip_AddNormalLine(GameTooltip, LLL["STORAGE_LIVE_DESC_READONLY"], true);
-    GameTooltip_AddBlankLineToTooltip(GameTooltip);
-    GameTooltip_AddNormalLine(GameTooltip, format(LLL["STORAGE_LIVE_DESC_VERBS"], LLL["STORAGE_ADD"]), true);
-    GameTooltip_AddBlankLineToTooltip(GameTooltip);
-    GameTooltip_AddNormalLine(GameTooltip, format(LLL["STORAGE_LIVE_DESC_SNAPSHOT"],
-        LLL["STORAGE_CREATE"], LLL["STORAGE_CREATE_FROM_ACCOUNT"]), true);
+    GameTooltip_AddNormalLine(GameTooltip, format(LLL["STORAGE_LIVE_DESC"],
+        LLL["STORAGE_CREATE_FROM_ACCOUNT"]), true);
     GameTooltip:Show();
 end
 
@@ -599,7 +595,7 @@ function DebindStoragePreviewRowMixin:Init(elementData)
     self.Name:SetText(name or "");
     DebindUI.SetActionIcon(self.Icon, icon);
     -- The key view's header already says the key, so the right-hand column says the layer instead
-    -- (`grouping-the-storage-preview-by-key.md` 3절).
+    -- (`grouping-the-storage-preview-by-key.md` section 3).
     local maxWidth;
     if (elementData.layerText) then
         maxWidth = PREVIEW_LAYER_TEXT_WIDTH;
@@ -617,77 +613,92 @@ function DebindStoragePreviewRowMixin:UpdateSelectionDisplay()
     self.Check:SetChecked(DebindStoragePanel.selected[self.elementData.action] == true);
 end
 
---- Whether a Custom Macro's text can be copied off this row (`showing-live-bindings-in-storage.md`
---- 2-5): the body is the action's `value`, and a snapshot carries it as the profile does.
+--- Whether this row has a Custom Macro's text to view (`showing-live-bindings-in-storage.md` 2-5):
+--- the body is the action's `value`, and a snapshot carries it as the profile does.
 local function HasMacroText(action)
     return action.type == Constants.MACROTEXT and type(action.value) == "string";
 end
 
---- The row's menu: copying a Custom Macro's text, and on a stored entry taking things out of it,
---- which is the only edit an entry has (12절). **The live row has no delete** (1절 of
---- `showing-live-bindings-in-storage.md`): its rows are the profile's own actions.
+--- The row's menu: viewing a Custom Macro's text, and taking actions out of a stored entry, which is
+--- the only edit an entry has (section 12 of `building-export-import.md`).
 ---
---- **Copying is on both rows** (owner, 2-5): taking a macro's text out of a snapshot is the same use,
---- and one row having it and the other not is a difference the reader would have to learn.
+--- **Every row gets every item, disabled where it does not apply**: the deletes on the live row,
+--- whose rows are the profile's own actions (section 1 of `showing-live-bindings-in-storage.md`),
+--- and the macro text on anything but a Custom Macro. An item that comes and goes with the row is
+--- one the reader never learns is there.
 ---
 --- **Two delete items, because the tick set is not always what the reader means.** Ticking is what goes
 --- out, and it starts as everything -- so the set is a poor stand-in for "this one", and an entry
 --- opened and right-clicked would offer to delete all of it under a count nobody chose.
 ---
---- **One action never asks; two or more do** (2026-08-22, 소유자). A menu is enough hands not to
---- arrive at by accident, which is the whole of the case for one; what it is not enough of is a
---- second look at a number the reader did not choose. Ticking starts as everything, so the count on
---- that second item is usually the whole entry.
----
---- That is the line 4절 drew between [accept all] and [reject all], from the same reading: a label
---- carrying a count is warning enough only while the count is small.
+--- **One action never asks; two or more do.** A menu is enough hands not to arrive at by accident,
+--- which is the whole of the case for one; what it is not enough of is a second look at a number the
+--- reader did not choose. Ticking starts as everything, so the count on that second item is usually
+--- the whole entry. That is the line section 4 of `building-export-import.md` drew between
+--- [accept all] and [reject all]: a label carrying a count is warning enough only while the count is
+--- small.
 local function SetupPreviewRowMenu(_, rootDescription, action)
-    if (HasMacroText(action)) then
-        rootDescription:CreateButton(LLL["STORAGE_COPY_MACRO_TEXT"], function()
-            DebindCopyFrame:ShowText(action.value, LLL["STORAGE_COPY_MACRO_TITLE"]);
-        end);
-    end
-    if (DebindStoragePanel:IsLive()) then
-        return;
-    end
-
-    rootDescription:CreateButton(LLL["STORAGE_DELETE_ACTION"], function()
-        DebindStoragePanel:DeleteActions({ [action] = true });
+    local view = rootDescription:CreateButton(LLL["STORAGE_VIEW_MACRO_TEXT"], function()
+        DebindCopyFrame:ShowText(action.value, LLL["STORAGE_MACRO_TEXT_TITLE"],
+            LLL["STORAGE_MACRO_TEXT_NOT_SAVED"]);
     end);
+    if (not HasMacroText(action)) then
+        MenuKit.SetBlocked(view, format(LLL["STORAGE_MENU_NOT_MACRO"], LLL["TYPE_MACROTEXT"]));
+    end
 
-    local selected = DebindStoragePanel.selected;
-    local count = 0;
-    for _ in pairs(selected) do
-        count = count + 1;
+    -- A delete straight from the menu can take actions a standing confirmation counted, which would
+    -- then ask about a number it no longer deletes.
+    local function DeleteNow(actions)
+        DebindUI.HideConfirmations("DebindDeleteEntryActions");
+        DebindStoragePanel:DeleteActions(actions);
+    end
+
+    local live = DebindStoragePanel:IsLive();
+    local notOnLive = live and format(LLL["STORAGE_MENU_NOT_ON_LIVE"], LiveTitleText());
+    local deleteOne = rootDescription:CreateButton(LLL["STORAGE_DELETE_ACTION"], function()
+        DeleteNow({ [action] = true });
+    end);
+    if (live) then
+        MenuKit.SetBlocked(deleteOne, notOnLive);
+    end
+
+    -- A copy, not the live tick set: the reader can tick more while the confirmation stands, and Yes
+    -- would then delete what nobody counted. Picking another entry takes the confirmation down
+    -- (`SelectEntry`).
+    local chosen, count = {}, 0;
+    for _, listed in ipairs(DebindStoragePanel:EnumerateListedActions()) do
+        if (DebindStoragePanel.selected[listed]) then
+            chosen[listed] = true;
+            count = count + 1;
+        end
     end
 
     local description = rootDescription:CreateButton(
         format(LLL["STORAGE_DELETE_SELECTED"], count), function()
             if (count < 2) then
-                DebindStoragePanel:DeleteActions(selected);
+                DeleteNow(chosen);
                 return;
             end
-            StaticPopup_ShowCustomGenericConfirmation({
+            DebindUI.ShowConfirmation({
                 text = LLL["STORAGE_DELETE_SELECTED_CONFIRM"],
                 text_arg1 = CountText("actions", count),
-                callback = function() DebindStoragePanel:DeleteActions(selected); end,
+                callback = function() DebindStoragePanel:DeleteActions(chosen); end,
                 acceptText = YES,
                 cancelText = NO,
                 showAlert = true,
                 referenceKey = "DebindDeleteEntryActions",
             });
         end);
-    -- Nothing ticked is not an error to explain, it is an item with nothing to act on.
-    description:SetEnabled(count > 0);
+    if (live) then
+        MenuKit.SetBlocked(description, notOnLive);
+    elseif (count == 0) then
+        MenuKit.SetBlocked(description, LLL["STORAGE_NOTHING_SELECTED"]);
+    end
 end
 
 function DebindStoragePreviewRowMixin:OnClick(button)
     if (button == "RightButton") then
-        -- A live row with no macro text has nothing to offer, and an empty menu reads as broken.
-        local action = self.elementData.action;
-        if (not DebindStoragePanel:IsLive() or HasMacroText(action)) then
-            MenuUtil.CreateContextMenu(self, SetupPreviewRowMenu, action);
-        end
+        MenuUtil.CreateContextMenu(self, SetupPreviewRowMenu, self.elementData.action);
         return;
     end
 
@@ -1248,9 +1259,7 @@ local function SetupCreateMenu(_, rootDescription)
     if (DebindPrivate.CliqueDetected and _G.CliqueDB3) then
         AddCliqueProfiles(clique);
     else
-        -- The error line, which is what the action menus give a greyed item (`CreateBlockedMenuItem`).
-        clique:SetEnabled(false);
-        DebindPrivate.MenuKit.SetErrorTooltip(clique, LLL["STORAGE_CREATE_FROM_CLIQUE_UNAVAILABLE"]);
+        MenuKit.SetBlocked(clique, LLL["STORAGE_CREATE_FROM_CLIQUE_UNAVAILABLE"]);
     end
 end
 
@@ -1332,6 +1341,7 @@ function DebindStoragePanelMixin:OnLoad()
     -- The template's own `OnEnter` shows a disabled button's tooltip (`DisabledTooltipButtonMixin`),
     -- and only reaches a disabled button that is let take the cursor.
     self.Preview.CopyButton:SetMotionScriptsWhileDisabled(true);
+    self.Preview.AddButton:SetMotionScriptsWhileDisabled(true);
     self.Preview.SelectAllCheck:SetScript("OnClick", function() self:OnSelectAllClicked(); end);
 
     NormalizeCheckMark(self.Preview.SelectAllCheck);
@@ -1530,11 +1540,12 @@ end
 --- (`OnShow`), and cutting actions out of the entry that is showing is not either
 --- (`RebuildPreviewLayers`).
 function DebindStoragePanelMixin:SelectEntry(entry)
-    -- The add dialog answers for the entry that was picked when it opened (소유자, 2026-09-24), and
-    -- the name dialog goes with it, unsaved (소유자, 2026-09-29).
+    -- What answers for the entry that was picked goes with it: the add dialog, the name dialog with
+    -- its edits unsaved, and a confirmation to take ticked actions out of it.
     if (entry ~= self.selectedEntry) then
         DebindAddFrame:CloseDialog();
         DebindEntryTextFrame:CloseDialog();
+        DebindUI.HideConfirmations("DebindDeleteEntryActions");
     end
     self.selectedEntry = entry;
     wipe(self.selected);
@@ -1966,62 +1977,57 @@ function DebindStoragePanelMixin:UpdateSelectionState()
     -- **Both read the same number**, which is the point of the tick being on the action: one writes
     -- a string and the other writes into the profile, and what they take is the same set.
     --
-    -- **Greyed out rather than taken away** (2026-08-23, 소유자). They used to go with the column,
-    -- on the grounds that nothing picked means an empty right column; a control that disappears
-    -- takes with it the answer to "what can I do here", which is what the reader is asking on the
-    -- screen where nothing is picked yet.
-    self.Preview.AddButton:SetEnabled(selectedCount > 0);
-    -- **Another addon's data does not go out as a string** (`ExportEntry`), and a grey button with
-    -- no reason reads as broken.
+    -- **Greyed out rather than taken away, and saying why.** A control that disappears takes with it
+    -- the answer to "what can I do here", which is what the reader is asking on the screen where
+    -- nothing is picked yet; a grey one with no reason reads as broken.
+    local nothing = selectedCount == 0 and LLL["STORAGE_NOTHING_SELECTED"] or nil;
+    self.Preview.AddButton:SetDisabledState(nothing ~= nil, nothing);
+    -- **Another addon's data does not go out as a string** (`ExportEntry`), and that reason comes
+    -- first: ticking something would not turn this button on.
     local entry = self.selectedEntry;
     local foreign = entry ~= nil and Store().IsForeignPayload(entry.payload);
     self.Preview.CopyButton:SetDisabledState(selectedCount == 0 or foreign,
-        foreign and format(LLL["STORAGE_COPY_FOREIGN"], LLL["STORAGE_ADD"]) or nil);
+        foreign and format(LLL["STORAGE_COPY_FOREIGN"], LLL["STORAGE_ADD"]) or nothing);
 end
 
---- A string already on screen describes a set that no longer exists, so it goes. **So does the add
---- dialog**: whether it asks about specializations was read off the ticks it opened on, and a
---- question it left out would be answered by a default the reader never saw.
+--- A share code already on screen describes a set that no longer exists, so it goes. **So does the
+--- add dialog**: whether it asks about specializations was read off the ticks it opened on, and a
+--- question it left out would be answered by a default the reader never saw. A macro's text in the
+--- copy dialog is not made from the ticks, and stays.
 ---
 --- **Not in `UpdateSelectionState`.** That runs for collapsing too, and collapsing changes nothing
 --- about what would go out -- dropping the string there would contradict the rule the collapse
 --- makes two functions away.
 local function DropStaleDialogs()
-    DebindCopyFrame:CloseDialog();
+    if (DebindCopyFrame.holdsShareCode) then
+        DebindCopyFrame:CloseDialog();
+    end
     DebindAddFrame:CloseDialog();
 end
 --- Cuts a set of actions out of the entry that is showing, and draws what is left.
 ---
---- **The set is copied before anything is removed.** The usual caller hands over `self.selected`
---- itself, and the tick set is cleared of what went, so without the copy that loop would be
---- emptying the table it is walking.
----
---- **What the reader set up survives the cut** (2026-08-22, 소유자). Only the actions that are gone
---- leave the tick set. What is collapsed, where the column is scrolled to and what is still ticked
---- are all answers they gave, and re-picking the entry, which is how this used to redraw, took all
---- three back. The tick set is the sharp one: it is what `Copy` and `Add` read, so handing it back
---- as everything makes the next press send what nobody picked.
+--- **What the reader set up survives the cut.** Only the actions that are gone leave the tick set.
+--- What is collapsed, where the column is scrolled to and what is still ticked are all answers they
+--- gave, and re-picking the entry would take all three back. The tick set is the sharp one: it is
+--- what `Copy` and `Add` read, so handing it back as everything makes the next press send what
+--- nobody picked.
 ---
 --- A layer that has just lost its last action goes with it, so the headers cannot outlive their
 --- rows (`RemoveEntryActions`).
 function DebindStoragePanelMixin:DeleteActions(actions)
     local entry = self.selectedEntry;
-    -- The live row's actions are the profile's, and nothing on it edits (1절 of
-    -- `showing-live-bindings-in-storage.md`); its menu offers no delete, and this holds behind it.
+    -- The live row's actions are the profile's, and nothing on it edits (section 1 of
+    -- `showing-live-bindings-in-storage.md`). Its menu shows the delete items disabled
+    -- (`SetupPreviewRowMenu`), and this holds behind them.
     if (not entry or entry == LIVE_ENTRY) then
         return;
     end
 
-    local doomed = {};
-    for action in pairs(actions) do
-        doomed[action] = true;
-    end
-
-    if (Store().RemoveEntryActions(entry, doomed) == 0) then
+    if (Store().RemoveEntryActions(entry, actions) == 0) then
         return;
     end
 
-    for action in pairs(doomed) do
+    for action in pairs(actions) do
         self.selected[action] = nil;
     end
 
@@ -2237,7 +2243,7 @@ function DebindStoragePanelMixin:OnCopyClicked()
         return;
     end
 
-    DebindCopyFrame:ShowText(str);
+    DebindCopyFrame:ShowShareCode(str);
 end
 
 
@@ -2726,8 +2732,11 @@ end
 
 DebindCopyFrameMixin = {};
 
+local COPY_NOTE_HEIGHT = 18;
+
 function DebindCopyFrameMixin:OnLoad()
     self:InitDialog(LLL["EXPORT_COPY_TITLE"]);
+    self.baseHeight = self:GetHeight();
     self.CloseDialogButton:SetScript("OnClick", function() self:CloseDialog(); end);
 
     local editBox = self.Output.EditBox;
@@ -2749,11 +2758,22 @@ end
 ---
 --- `title` names what is in it, a share code where nil. **A macro's text is not one** (2-5 of
 --- `showing-live-bindings-in-storage.md`), and under a share code's title it reads as one to paste
---- back in as a snapshot.
-function DebindCopyFrameMixin:ShowText(text, title)
+--- back in as a snapshot. `note` is a line under the box, or nil for none.
+function DebindCopyFrameMixin:ShowText(text, title, note)
+    self.holdsShareCode = false;
     self.Title:SetText(title or LLL["EXPORT_COPY_TITLE"]);
+    self.Note:SetText(note or "");
+    self.Note:SetShown(note ~= nil);
+    self:SetHeight(self.baseHeight + (note and COPY_NOTE_HEIGHT or 0));
     self.Output.EditBox:SetText(text);
     self:Show();
     self.Output.EditBox:SetFocus();
     self.Output.EditBox:HighlightText();
+end
+
+--- A share code: the one thing this dialog shows that is made from the ticks, and so the one a tick
+--- change takes down (`DropStaleDialogs`).
+function DebindCopyFrameMixin:ShowShareCode(str)
+    self:ShowText(str);
+    self.holdsShareCode = true;
 end

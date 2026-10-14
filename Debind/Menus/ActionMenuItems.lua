@@ -35,7 +35,6 @@ local SetHoverCastMode               = ActionMenu.SetHoverCastMode;
 local NormalCastIsOn                 = ActionMenu.NormalCastIsOn;
 local ToggleNormalCast               = ActionMenu.ToggleNormalCast;
 local SetInstructionTooltip          = ActionMenu.SetInstructionTooltip;
-local SetErrorTooltip                = ActionMenu.SetErrorTooltip;
 
 
 --- An item that stands only to say it cannot be taken, and why.
@@ -46,8 +45,7 @@ local SetErrorTooltip                = ActionMenu.SetErrorTooltip;
 --- is the same shape this menu already uses for a blocked destination.
 local function CreateBlockedMenuItem(rootDescription, text, reason)
     local description = rootDescription:CreateButton(text);
-    description:SetEnabled(false);
-    SetErrorTooltip(description, reason);
+    MenuKit.SetBlocked(description, reason);
     return description;
 end
 
@@ -913,8 +911,7 @@ local function CreateMoveCopyMenu(rootDescription, isCopy, fromLayerID, applyFun
         -- 세워 두는 이유는 목록이 두 메뉴에서 **같은 모양**이어야 해서다 - 한 줄이 빠지면
         -- 나머지가 한 칸씩 올라와, 같은 탭이 이동과 복사에서 다른 높이에 선다.
         if (isSameLayer and not isCopy) then
-            description:SetEnabled(false);
-            SetErrorTooltip(description, LLL["MOVE_TO_CURRENT_LAYER_BLOCKED"]);
+            MenuKit.SetBlocked(description, LLL["MOVE_TO_CURRENT_LAYER_BLOCKED"]);
         end
     end
 end
@@ -947,11 +944,10 @@ local function CreateOrderMenuItems(rootDescription, ctx)
         end);
 
         local neighbor, blocked = DebindPrivate.ComputeOrderSwapForAction(action, direction);
-        description:SetEnabled(neighbor ~= nil);
         if (neighbor) then
             SetInstructionTooltip(description, LLL[descKey]);
         else
-            SetErrorTooltip(description, LLL["ORDER_BLOCKED_" .. blocked]);
+            MenuKit.SetBlocked(description, LLL["ORDER_BLOCKED_" .. blocked]);
         end
     end
 
