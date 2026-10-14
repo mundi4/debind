@@ -1,6 +1,6 @@
 # 고칠 것
 
-> 상태: 열린 항목은 20, 22, 26, 27이다. 다음 결함이 올 자리라 비어도 `working/`에 둔다.
+> 상태: 열린 항목은 20, 22, 26, 27, 28, 29이다. 다음 결함이 올 자리라 비어도 `working/`에 둔다.
 > 23(예약된 리빌드가 있는데 직접 리빌드하면 예약분이 한 번 더 돎)은 2026-10-14에 작업 문서
 > `giving-every-rebuild-a-reason.md`로 옮겼다(`debind-0c`).
 > 21(리로드를 건너는 킷 실행이 테스터의 `hoverCastMode`를 저장함), 24(킷을 두고 문서와 주석이 코드와 어긋남), 25(킷이 돌 때마다
@@ -109,4 +109,33 @@
 **짐작:** `--@debug@` 블록을 잘라 내는 일이 애드온을 읽을 때마다 돌고, 스펙마다 애드온을 새로 읽는다. 확인하지 않았다.
 
 **고치는 길:** 먼저 어디서 시간이 드는지 잰다. 짐작이 맞으면 파일마다 잘라 낸 결과를 한 번만 만들어 두고 다시 쓴다.
-
+
+## 28. 전문화가 nil일 때를 대비한 보험이 절반만 걷혔다
+
+찾은 곳: 리빌드 이유 커밋 1(`57c646d`)을 새 CLAUDE.md의 "쉬운 길" 기준으로 다시 본 자리(2026-10-14, `debind-04`).
+
+**지금:** 그 커밋이 `CanBuildBindings`의 `"spec"` 거절과 `Events.ACTIVE_PLAYER_SPECIALIZATION_CHANGED`의 0.05초 재시도를
+걷었다. `GetSpecialization()`은 API 문서에서 nil을 주지 않고(`Nilable = false`), 첫 로그인과 전투 중 재접속을 잰 프로브도
+nil을 본 적이 없다(`what-the-game-has-ready-at-login.md`). 빌드는 이제 이 전제 위에 서 있다. 그런데 같은 보험이 다른 자리에
+남아 있어서, 한쪽은 nil이 없다고 전제하고 다른 쪽은 nil에 대비한다.
+
+- `or 0`: `Profile.lua`의 `ActiveOverrideLayers`, `EnumerateProfileLayers`, `EnumerateAllProfileLayers`, `Spells.lua`의
+  `EnsureWalked`, `Conditions/Talents.lua`의 메뉴 이름.
+- nil 갈래: `Conditions/Specs.lua`의 `SpecConditionHolds`(nil이면 false), `SpecSpells.lua`의 `CurrentEntry`(`index and`).
+- `EnumerateProfileLayers`의 머리주석이 `or 0`을 남긴 이유로 XML을 읽는 길(`DebindResultPanelMixin:OnLoad`)을 든다. 그 길도
+  첫 로그인에서 nil이 아니라 1을 받는다(29).
+
+**고치는 길:** 보험을 모두 걷거나, 남길 자리마다 nil이 오는 경우를 따로 세운다. 어느 쪽이든 한 가지 전제로 맞춘다.
+
+## 29. 결과 열이 `PLAYER_LOGIN` 전에 전문화를 읽는다
+
+찾은 곳: 28과 같다.
+
+**지금:** `DebindUI.xml`이 읽힐 때 결과 열(`DebindResultPanel`)의 `OnLoad`가 `Refresh` → `RefreshKeyboard` →
+`BuildKeyboardElements` → `EnumerateAllProfileLayers()`를 부르고, 이 함수가 `GetSpecialization()`을 읽는다. 첫 로그인에서 그
+값은 `PLAYER_LOGIN` 전까지 1이다(`what-the-game-has-ready-at-login.md`). 프로필도 아직 올라오기 전이라 지금은 순서에만 쓰이고
+화면에 남지 않는다. 다만 소유자가 정한 "`PLAYER_LOGIN` 전에는 게임 상태를 읽지 않는다"(`giving-every-rebuild-a-reason.md`
+2-5)에 어긋나는 자리로 남아 있다. 같은 규칙으로 커밋 1이 `BindDerivedTables`의 `ApplySwitchResets`를 뺐고, 그 자리를 지키는
+스펙(`switch_spec`의 "loading the profile asks nothing the login has not settled")은 `InitDB`만 본다.
+
+**고치는 길:** 결과 열이 로드 때 그리지 않고 로그인 뒤 첫 갱신을 기다린다. 다른 UI 파일의 `OnLoad`도 같은 눈으로 훑는다.
