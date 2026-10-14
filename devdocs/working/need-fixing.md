@@ -1,6 +1,8 @@
 # 고칠 것
 
-> 상태: 열린 항목은 20, 22, 23, 26, 27이다. 다음 결함이 올 자리라 비어도 `working/`에 둔다.
+> 상태: 열린 항목은 20, 22, 26, 27이다. 다음 결함이 올 자리라 비어도 `working/`에 둔다.
+> 23(예약된 리빌드가 있는데 직접 리빌드하면 예약분이 한 번 더 돎)은 2026-10-14에 작업 문서
+> `giving-every-rebuild-a-reason.md`로 옮겼다(`debind-0c`).
 > 21(리로드를 건너는 킷 실행이 테스터의 `hoverCastMode`를 저장함), 24(킷을 두고 문서와 주석이 코드와 어긋남), 25(킷이 돌 때마다
 > 톱니바퀴 아이콘이 밀림)는 2026-10-13에 DebindDev를 `!!DebindBench/Kit/`로 대체하면서 뺐다(`debind-ce`,
 > `building-the-dev-tool-base.md` 6단계). 21은 킷이 `Options`에 쓰지 않고 `AccountHoverCastMode`를 바꿔치기한다. 24의 항목들은
@@ -83,88 +85,6 @@
 `Debind/`, `DebindDev/`, `tests/` 전체에서 찾았다. emit 골든 둘에는 쓰는 줄이 그대로 찍혀 있으므로, 지우면 골든도 같이 움직인다.
 
 **고치는 길:** 셋 다 지운다. `OldStates`는 리빌드마다 드는 복사 비용도 같이 사라진다.
-
-## 23. 예약된 리빌드가 있는데 직접 리빌드하면 예약분이 한 번 더 돈다
-
-찾은 곳: 21과 같다.
-
-**지금:** `QueueUpdateBindings`는 `updateBindingsQueued`를 세우고 다음 프레임에 `UpdateBindings`를 부른다(`Debind.lua:450-455`).
-`UpdateBindings`를 직접 부르는 곳(`Profile.lua`의 `ActionsChanged`, `DebindUI.lua`, `SwitchesUI.lua`, `StorageUI.lua`,
-`Events.lua:289`, `:345`)은 그 플래그를 지우지 않는다(`UpdateBindings.lua:706-739`). 그래서 같은 프레임에 예약과 직접 호출이
-겹치면, 직접 호출이 이미 지은 것을 다음 프레임에 한 번 더 짓는다. 결과는 같고 리빌드 한 번의 비용이 더 든다.
-
-**직접 빌드가 예약을 무르게 하는 길은 버렸다(2026-10-14, 소유자).** 예약은 한 프레임의 변경을 모으려고도 걸지만, 이벤트보다
-늦게 들어오는 값을 기다리려고도 걸 수 있다. 그런 예약을 같은 프레임의 직접 빌드가 무르면, 직접 빌드는 옛 값으로 짓고 새 값을
-읽을 빌드는 사라진다. 후보는 `TRAIT_CONFIG_UPDATED`(`SpellPicker.lua`의 `OnEvent` 주석: 특성 변경은 주문서를 비동기로 갱신한다),
-`PLAYER_LEVEL_UP`(`IsFixed`가 `UnitLevel("player")`을 읽는다), `LEARNED_SPELL_IN_SKILL_LINE`이다. 전문화를 바꾸면
-`ACTIVE_PLAYER_SPECIALIZATION_CHANGED`의 직접 빌드와 `TRAIT_CONFIG_UPDATED`의 예약이 겹칠 수 있다. 다음 프레임에 지어서 옛 값을
-읽은 일은 관찰된 적이 없으니(소유자) 이벤트 시점에 값이 이미 들어와 있을 수 있지만, 잰 것은 아니다.
-
-**고치는 길(2026-10-14, 소유자와 정함, 구현 전):** 부르는 쪽이 리빌드의 이유를 넘기고, 동기로 지을지 예약할지와 직접 빌드가
-예약을 지울 수 있는지는 그 이유가 정한다.
-
-- **진입점은 `UpdateBindings(reason, forceSync)` 하나다.** `QueueUpdateBindings`는 없어진다. 실제로 짓는 본문(지금의
-  `UpdateBindings` 몸통)은 안쪽에 두고 밖으로 내보내지 않는다. 타이머, 동기 이유, 아래의 당김이 모두 그 본문을 부른다.
-- **`reason` 표의 한 줄이 셋을 답한다.** `delay`(`nil`은 동기, `0`은 다음 프레임), `settledBySync`(그 사이에 동기 빌드가 끝까지
-  돌면 이 요청이 채워졌는가), 그리고 이름 자체다. 벤치가 리빌드마다 이유를 기록하면 다른 애드온이 리빌드를 얼마나 일으키는지가
-  보인다. `delay`를 부르는 쪽이 넘기지 않는 것은, 같은 이유에 다른 값을 넣는 곳이 생기지 않게 하려는 것이다.
-- **`reason`은 빠뜨릴 수 없다.** 빠뜨리면 DEBUG에서 오류를 낸다. 동기로 대신 지으면 빠뜨린 곳이 조용히 동기가 되고, 이유 없는
-  리빌드가 벤치 기록에 남는다.
-- **`forceSync`는 표를 보지 않고 지금 짓는다.** 킷과 스펙처럼 동기 완료를 전제로 부르는 곳이 쓴다(`UpdateBindings("test", true)`).
-  지은 뒤에는 다른 동기 빌드와 같이 `settledBySync`인 이유만 지운다. 지금 지으라는 뜻이지 남의 예약을 지우라는 뜻이 아니다.
-  전투 중의 거절(`CanBuildBindings`)은 `forceSync`로도 넘지 못한다. 그때는 `false`를 돌려주고 `combat` 이유로 남긴다
-  (`updateBindingsSuspended`가 그 이유 하나로 들어간다).
-- **반환값은 "지금 지었다"일 때만 `true`다.** 예약된 호출은 `nil`이다. 반환값을 읽는 곳(스펙의 `UpdateBindings() == true`,
-  벤치 `Rebuilds.lua`, `emit_spec`)은 `forceSync`로 부른다.
-- **요청은 이유의 집합으로 쌓이고, 빌드는 직전에 집합을 통째로 떼어 간다.** 빌드가 끝나면 떼어 간 것 가운데
-  `settledBySync`가 아닌 이유만 되돌린다. 빌드가 도는 동안이나 끝난 뒤에 들어온 요청은 새 집합에 쌓이므로 지워지지 않는다.
-  같은 프레임인지는 묻지 않는다. 빌드보다 먼저 왔는지 뒤에 왔는지가 판단의 전부이고, 떼어 가는 순간이 그것을 가른다. 전투로
-  거절되면 떼어 간 것을 모두 되돌리고 `combat`을 더한다. 타이머 콜백과 전투 시작의 당김은 같은 빌드를 부르고, 집합이 비어
-  있으면 그냥 돌아간다. `IsUpdateBindingsQueued`는 "집합이 비어 있지 않다"가 되어, 킷과 스펙이 읽는 뜻이 그대로다.
-- **이유마다 다른 마감은 넣지 않는다.** 지금 표에 `delay`가 0보다 큰 이유가 없다. 그런 이유가 생기면, 늦은 이유 때문에 이른
-  이유(UI 편집)까지 늦어지지 않게 마감마다 따로 짓는 것으로 넣는다.
-
-**지금 부르는 곳의 이유:**
-
-| 이유 | `delay` | `settledBySync` | 근거 |
-|---|---|---|---|
-| 로그인, 전문화 변경(`Events.lua:345`) | 동기 | - | 같은 틱에 지어야 한다(`Events.lua`의 주석) |
-| 전투 뒤 재시도(`Events.lua:289`) | 동기 | - | 바로 뒤의 `FlushContextKeys`가 빌드 뒤에 돌아야 한다 |
-| 액션 편집(`ActionsChanged`, `DebindUI.lua`의 행 지우기 둘), 스위치 편집(`SwitchesUI.lua` 9곳, `StorageUI.lua`의 스위치 가져오기), 설정(`SettingsTab.lua`), `Flyout.lua`, 벤치 | 0 | 예 | 값을 먼저 쓰고 부른다 |
-| override 훅, `SetModifiedClick` 훅, `UPDATE_MACROS`, `CVAR_UPDATE` | 0 | 예 | 바깥의 연속 호출은 동기로 이어져서, 우리 동기 빌드가 그 사이에 끼어들 수 없다 |
-| `UPDATE_BINDINGS` | 0 | 아니요 | 로그인 때 여러 번 오고 그 사이에 값이 움직인다(`handing-the-rest-of-a-key-to-the-game.md`). 그 사이에 로그인의 동기 빌드가 돈다 |
-| `TRAIT_CONFIG_UPDATED`, `PLAYER_PVP_TALENT_UPDATE`, `PLAYER_LEVEL_UP`, `LEARNED_SPELL_IN_SKILL_LINE` | 0 | 아니요 | 위의 늦게 오는 값. 다음 프레임이면 충분하다는 것은 관찰이지 측정이 아니다 |
-
-액션 편집과 스위치 편집이 지금의 직접 호출에서 예약으로 바뀐다. 창이 읽는 빌드 결과(`IsUnreachableAction`, `IsKeyHandled`,
-`GetSwitchValue`)는 한 프레임 동안 옛 값을 보이다가, 다음 프레임에 각 패널의 `OnBindingsUpdated`와 스위치 탭의
-`switchValueSerial` 루프가 다시 그린다. 행의 순서와 묶음은 프로필에서 읽으므로 그 한 프레임에도 맞다.
-
-**전투 시작:** 우리 `PLAYER_REGEN_DISABLED` 핸들러에서 예약이 있으면 한 번 짓는다. 그 핸들러 안에서는 아직 잠기지 않는다
-(`reading-back-what-you-just-set.md`). 지금은 예약한 프레임과 다음 프레임 사이에 전투가 시작되면 예약분이 전투 뒤로 밀리는데,
-이것이 막힌다. `settledBySync`가 아닌 이유는 남겨서 전투 뒤에 다시 짓게 하고, 나머지는 지워서 타이머가 전투 중에 돌아 거절되는
-일을 막는다.
-
-- **당김은 우리 핸들러에서 한 번뿐이다.** 그 뒤에 걸린 예약은 잠기기 전에 돌 길이 없다. 같은 프레임의 다음 이벤트부터 잠기고
-  (`trimming-the-tail-key-beat.md`의 `Probe_CombatPush` 측정), 타이머는 다음 프레임에 돈다. 다른 애드온이 자기
-  `PLAYER_REGEN_DISABLED` 핸들러에서 override를 바꾸고 그 핸들러가 우리 것보다 뒤에 돌면, 그 변경은 지금처럼 전투 뒤에 지어진다.
-  핸들러 순서는 우리가 정하지 못한다.
-- **다른 애드온이 일으키는 리빌드는 모두 예약이다(소유자).** 그쪽이 몇 번 부를지는 그쪽이 정하므로, 훅에서 지으면 그 횟수만큼
-  전체 리빌드가 돈다. 바깥 애드온이 닿는 `Public.lua`, `FrameRegistry.lua`, `DebindCliqueFake/`에는 리빌드를 부르는 곳이 없다.
-- **"첫 호출은 지금 짓고 두 번째부터 예약"도 받지 않았다.** 우리를 부르는 길에서 첫 호출은 상태가 가장 덜 끝난 순간이다. override
-  훅의 `ClearOverrideBindings`는 다른 애드온이 조합키를 쥐고 있을 때만 예약을 걸고, 그 애드온은 곧바로 `SetOverrideBinding`으로
-  다시 건다. 첫 호출에서 지으면 빈 키로 보고 우리 조합키를 건다. 전투 시작에 그러면 다음 예약이 거절되므로 그 상태로 전투를 난다.
-  `UPDATE_BINDINGS`는 로그인 때 NONE에서 최종값으로 움직이는 중에, `UPDATE_MACROS`는 이름을 반쯤 친 중에 첫 호출이 온다.
-
-**조사한 것:**
-
-- 예약을 건 뒤에 상태를 바꾸는 곳은 없다. 예약하는 28곳의 바로 뒤를 다 봤다.
-- 바깥 코드의 연속 호출(`ClearOverrideBindings` 다음 `SetOverrideBinding` 여럿, `SetModifiedClick` 여럿)은 첫 호출의 예약에
-  나머지를 맡긴다. 이 훅들은 예약으로 남고, 전투 시작의 당김은 동기로 이어지는 호출 사이에 끼어들 수 없다.
-- 빌드가 스스로 예약을 다시 거는 길은 없다. 빌드가 부르는 `ClearOverrideBindings`는 드라이버 것이라 훅이 거르고, 누를 때
-  도는 `SetCVar`(`Rebuild/ButtonAttributes.lua`)는 `CAST_AUTOMATIC_ROWS`만 쓴다.
-- 예약으로 바뀌는 UI 길을 지나간 뒤 빌드 결과를 같은 프레임에 읽는 헤드리스 스펙과 킷 케이스는 없다. 결과를 읽는 곳은 모두 그 직전에 직접
-  빌드한다(`Rebuild`, `Bind`, 킷의 `ApplyBindings`). 예약 플래그를 읽는 킷(`Runner.lua`, `Harness.lua`)과
-  `benchperiod_spec.lua`도 예약의 뜻이 그대로이므로 영향이 없다.
 
 ## 26. 카멜롯 주문 도구가 기록이 적은 계정을 읽을 수 있다
 
