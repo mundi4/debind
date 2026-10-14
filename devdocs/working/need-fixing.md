@@ -1,6 +1,6 @@
 # 고칠 것
 
-> 상태: 열린 항목은 20, 22, 26, 27, 28, 29이다. 다음 결함이 올 자리라 비어도 `working/`에 둔다.
+> 상태: 열린 항목은 20, 22, 26, 27, 28, 29, 30, 31, 32, 33이다. 다음 결함이 올 자리라 비어도 `working/`에 둔다.
 > 23(예약된 리빌드가 있는데 직접 리빌드하면 예약분이 한 번 더 돎)은 2026-10-14에 작업 문서
 > `giving-every-rebuild-a-reason.md`로 옮겼다(`debind-0c`).
 > 21(리로드를 건너는 킷 실행이 테스터의 `hoverCastMode`를 저장함), 24(킷을 두고 문서와 주석이 코드와 어긋남), 25(킷이 돌 때마다
@@ -53,7 +53,9 @@
 > (세션 ID `06c810c6-7166-45fe-8523-7772054e44c7`). 23은 `debind-0c`
 > (세션 ID `e002ef3e-7d82-4ad9-9c5f-058cf101fabc`)가 고쳐 썼다. 26은 `debind-22`
 > (세션 ID `7c60baa5-ae9a-43d2-b936-9fbbec3b4a93`). 27은 `debind-57`
-> (세션 ID `aecb00ec-86ac-42bd-a8f0-a5e8e03f5d9c`).
+> (세션 ID `aecb00ec-86ac-42bd-a8f0-a5e8e03f5d9c`). 30·31은 `debind-0c`(각 항목의 "찾은 곳"). 32는 `debind-54`
+> (세션 ID `0c9f1838-cc2c-4275-9a92-5d0be0aaf8dc`). 33은 `debind-6e` (세션 ID `f3689bad-5c73-4c36-8b20-43fe8b0920d8`).
+> 30~33은 리빌드 이유 작업 트리(`worktree-update-bindings-reasons`)에서 찾았고, 그 작업이 멈춘 뒤 `main`에 해당하는 형태로 옮겼다.
 
 다른 일을 하다 찾은 결함이다. 그 일의 범위가 아니라 여기 따로 둔다.
 
@@ -139,3 +141,97 @@ nil을 본 적이 없다(`what-the-game-has-ready-at-login.md`). 빌드는 이�
 스펙(`switch_spec`의 "loading the profile asks nothing the login has not settled")은 `InitDB`만 본다.
 
 **고치는 길:** 결과 열이 로드 때 그리지 않고 로그인 뒤 첫 갱신을 기다린다. 다른 UI 파일의 `OnLoad`도 같은 눈으로 훑는다.
+
+## 30. 키 그룹을 짓는 규칙이 두 벌 적혀 있다
+
+찾은 곳: 리빌드 이유 커밋 2에서 왼쪽 열이 빌드 결과를 무엇까지 읽는지 끝까지 따라간 자리(2026-10-14, `debind-0c [f09e9e]`,
+`debind-0c [548058]`이 의견을 냈다).
+
+**지금:** 키 그룹을 세우는 곳이 셋이다. 왼쪽 열(`BuildKeyboardElements`가 그룹을 정렬하고 `CollectActionsForKey`·`MakeRow`가
+행을 짓는다), 오른쪽 목록의 키 정렬(`CompareByKey`), 저장소 탭의 키 보기(`BuildPreviewKeyGroups`, `MakeOrderRecord`와
+`CompareByKey`). 그룹의 순서 규칙(도착분은 내 것 뒤, 키 순서는 `CompareKeys`, 도착 번호 순, 키 없는 것은 맨 뒤 이름순)이
+`BuildKeyboardElements`의 정렬과 `CompareByKey`에 따로 적혀 있다. 한쪽만 고치면 왼쪽 열과 저장소가 같은 키를 다른 차례로 세운다.
+
+**고치는 길(소유자):** 그룹을 짓는 함수 하나가 세계를 인자로 받는다. 지금 이 캐릭터의 살아 있는 세계와 그 밖(다른 전문화, 다른
+캐릭터의 칸, 받은 문자열)을 가른다. 그 밖의 세계에서는 "지금 이 세계에서 도는가"를 묻는 판정(`unreachable`, `noSpell`)을 묻지
+않는다. 인자가 가르는 것은 그것뿐이다. `MakeRow`가 이미 `offWorld`로 그 둘을 건너뛴다.
+
+## 31. 창 밖의 화면이 창에 자기 상태를 직접 밀어 넣는다
+
+찾은 곳: 리빌드 이유 커밋 2에서 신호를 발행·구독으로 정리하며, 창 밖의 파일이 창의 패널을 부르는 자리를 모두 훑은 자리(2026-10-14,
+`debind-0c [548058]`이 훑고 `debind-0c [f09e9e]`가 확인했다).
+
+**지금:** 둘이 "무엇을 하라"는 명령이 아니라 "내가 이렇게 됐다"는 통지인데, 받는 쪽을 직접 부른다.
+
+- `SpellPicker.lua`의 `UpdateReplaceState`가 `DebindFrame.OverviewPanel.PortraitRow.AddPortrait:SetSelectedState(...)`로 창의 [+]
+  버튼에 자기가 떠 있는지와 바꾸기 모드인지를 넣는다.
+- `SettingsTab.lua`의 패널 `OnShow`/`OnHide`가 창의 `Bg`와 `TopTileStreaks`를 숨기고 보인다.
+
+**고치는 길:** 선택 창은 자기 상태가 바뀐 것을 발행하고 [+] 버튼이 구독한다. 창의 장식은 어느 탭이 서 있는지 아는 창이 탭을 고를 때
+스스로 정한다. 신호를 모아 둘 코어 레지스트리는 `giving-every-rebuild-a-reason.md` 3절의 설계다.
+
+## 32. 스위치 이름을 바꾸면 오른쪽 칸이 고른 레이어를 잃는다
+
+찾은 곳: 리빌드 이유 커밋 2a의 네 번째 리뷰(2026-10-15, `debind-54`, `debind-0c [548058]`이 의견을 냈다). 2a가 만든 것이 아니라는
+것을 `debind-79`가 `main`의 코드로 확인했다.
+
+**지금:** 스위치 탭에서 레이어를 고른 채 이름을 바꾸면, 오른쪽 칸이 고른 레이어를 잃는다. `RenameSwitch`가 그 자리에서
+`OnSwitchesChanged`를 쏘고, 패널이 목록을 다시 짓는다(`RefreshRows`). `ResolveSelection`이 옛 이름이 없어진 것을 보고 다음 이름으로
+옮기며(`SetSelection`) `layerID`를 그 스위치의 이긴 레이어로 바꾼다. 그 뒤 `OnRenameClick`의 콜백은 `selectedName`만 새 이름으로
+되돌려, `layerID`는 다른 스위치의 이긴 레이어에 남는다.
+
+`RenameSwitch`를 부르는 곳은 `ShowRenameSwitchBox` 하나다. `MergeSwitch`를 부르는 곳은 삭제 확인 창의 병합 메뉴 하나이고, 지는
+쪽이 지워지면 같은 `ResolveSelection`이 정렬상 다음 이름으로 옮긴다.
+
+**고치는 길:** 목록을 다시 짓기 전에 `selectedName`이 새 이름으로 옮겨져 있어야 한다. 그러면 `ResolveSelection`이 새 이름을 찾고
+`layerID`를 건드리지 않는다. 병합 뒤에 이긴 쪽으로 갈지는 이 항목을 고칠 때 소유자가 정한다.
+
+## 33. 단축키 지정 모드가 [완료] 말고도 커밋으로 끝나고, 모드 중에도 다른 문이 배치를 쓴다
+
+찾은 곳: 리빌드 이유 커밋 2a의 네 번째 리뷰를 고치다가, 모드 중에 배치(`key`, `seq`, `arrivalID`)를 쓰는 길을 모두 훑은
+자리(2026-10-15, `debind-6e`. `debind-0c [548058]`과 `debind-54`가 확인했다).
+
+**지금:**
+
+- 커밋으로 끝나는 길이 넷이다. 오버레이의 [완료], 초상화 줄의 토글 다시 누르기(`ToggleBindMode`), X 버튼이나 창 토글
+  명령(`Public.lua`)으로 창 닫기(`CloseWindow` -> `OnHide` -> `SetBindingMode(false)`), 스펠 피커 검색창에 포커스 주기
+  (`CancelKeyCapture`). 마지막은 이름과 달리 커밋이다. `HandleEscape`에서 같은 실수를 이미 한 번 고쳤다.
+- 되돌리며 끝나는 길은 오버레이의 [취소]와 ESC(`HandleEscape` -> `CancelBindMode`) 둘이다.
+- 오버뷰를 떠나도(`SelectPanel`, 패널 탭과 설정 버튼) 모드가 끝나지 않는다. 그 사이 저장소 탭의 [추가 후 수락]이 키를
+  쓴다(`ApproveArrivals` -> `SetKeyForActions`).
+- 모드 중에도 열려 있는 문이 셋이다.
+  - 키 머리글의 우클릭 메뉴. `DebindKeyHeaderMixin:OnClick`이 선택만 건너뛰고 메뉴는 연다. 키 주기, 키 풀기, 받기, 거절이 다 된다.
+    `DebindUI.xml`의 BindModePortrait 주석은 모드 동안 우클릭 메뉴가 멈춘다고 적었다.
+  - 들어가기 전부터 떠 있던 확인 창. `SetBindingMode(true)`는 `CloseActionWindows`만 부르므로 삭제, 중복 제거, 거절 확인 창과
+    `DEBIND_UNBIND_SCATTERS`, `DEBIND_KEY_GROUP_CONFLICT`, `DEBIND_APPROVE_ALL_OCCUPIED`에 모드 중에 답할 수 있다.
+  - 추가 모드의 스펠 피커. 들어갈 때 닫히지 않고(`CloseActionWindows`는 바꾸기 모드만 닫는다) [+]로 모드 중에도 열린다.
+
+**고치는 길(소유자):** 블리자드의 빠른 단축키 지정과 같은 규칙이다. 그쪽은 [확인]만 저장하고, ESC는 `LoadBindings`로
+되돌린다(`QuickKeybind.lua`).
+
+- [완료]만 커밋한다. 그 밖에 모드가 끝나는 길은 전부 되돌린다. 오버뷰를 떠나는 것과 창을 닫는 것도 그렇다.
+- 모드 중에 토글을 다시 누르면 아무것도 하지 않는다.
+- 스펠 피커는 모드에 들어갈 때 닫고, 모드 중에는 열리지 않는다. `CancelKeyCapture`를 부르는 곳이 피커 하나라 그 함수도 없어진다.
+- 되돌리는 것은 배치뿐이라 지운 액션은 돌아오지 않는다. 그래서 액션을 지우는 문(머리글 메뉴의 거절, 떠 있던 삭제·중복 제거·거절
+  확인 창)은 모드 중에 닫혀 있어야 "되돌리면 들어올 때 그대로"가 성립한다.
+
+**고칠 때 놓치기 쉬운 것:**
+
+- 모드를 끝내는 호출은 `SetBindingMode(false)`가 넷(창의 `OnHide`, [완료]의 XML `OnClick`, `ToggleBindMode`, `CancelKeyCapture`)이고
+  `CancelBindMode`가 둘([취소]의 XML `OnClick`, `HandleEscape`)이다. 하나라도 남으면 그 길이 커밋으로 남는다.
+- 오버뷰를 떠나는 문은 패널 탭(`DebindPanelTabMixin:OnClick`)과 톱니바퀴(`DebindOptionsButtonMixin:ToggleSettings`) 둘이다.
+  다른 `SelectPanel` 호출은 전부 오버뷰로 들어오는 쪽이다.
+- **다른 애드온의 `CloseSpecialWindows`가 창을 쓸어 내리는 것은 떠나는 것이 아니다.** `OnHide`가 `closeAt`으로 가려 창을 다시 세우고
+  모드를 그대로 둔다. kit의 `Escape.lua`가 이것을 지킨다. 창이 숨는 것을 모두 되돌림으로 바꾸면 스펠북을 여는 것만으로 모드가 풀린다.
+- 모드 중에 배치를 쓰지 않는 것으로 확인한 길이다. 다시 훑지 않아도 된다. 드롭과 스펠 피커·아이콘 선택기의 추가는 키 없는 액션을
+  만든다(카탈로그의 `props`는 이름, 아이콘, 유닛뿐이다). 오른쪽 열은 `BindOverlay`가 덮고, [Pending]은 모드 중에 꺼지며
+  (`IsCapturingKey`), 행의 클릭과 키는 모드가 먹는다. 스위치 탭(이름 바꾸기, 병합, 삭제)과 설정 탭은 배치를 쓰지 않는다.
+- 지금의 규칙을 적은 곳은 같이 고쳐야 한다. `SetBindingMode`의 "여기로 오는 것은 전부 커밋이다", 창 `OnHide`의 "Bind mode
+  ended and took `bindEdits` with it", `DebindUI.xml`의 [완료]·[취소] 주석, 핸들러가 없어지는 스펠 피커 `OnEditFocusGained`의 주석이다.
+- 되돌리기는 모드 중에 편집한 액션만 되돌린다(`bindEdits`). 키를 빼면(ESC) 떠나는 그룹이, 키를 주면 들어가는 그룹이 다시
+  매겨지므로, 이웃의 번호까지 들어올 때 그대로 돌려놓아야 한다. 모드에 들어갈 때 모든 레이어의 배치를 찍어 두고 되돌리는 설계가 리빌드 이유 작업 트리
+  (`worktree-update-bindings-reasons`)의 `SnapshotKeyPlacements`에 있다.
+- 토글은 툴팁이 모드 중에 `BIND_MODE_STOP`("Done")을 보인다(`UpdateBindModeButton`). 누르면 아무것도 안 하게 되면 이 글이 거짓이 된다.
+  `BIND_MODE_DESC`는 "Selecting and the right-click menu pause while it is on"이라 약속하는데, 머리글 메뉴가 그것을 어긴다.
+- kit의 `Menus.lua`("the portrait toggle turns the mode on and off")는 토글로 모드를 끄는 것을 잰다. 케이스 여럿이 정리
+  (`AddTeardown`)에 `SetBindingMode(false)`를 쓰는데, 이 호출의 뜻이 바뀌면 정리가 커밋이 되는지 되돌림이 되는지 다시 봐야 한다.
