@@ -189,11 +189,20 @@ What a run carries across a reload and the last report live in `DebindBench_test
 only the test's layer, so a record a test looks up cannot be one of the tester's. That swap lives
 in memory, dies with the session, and is the **runner's** to undo rather than a test's.
 
-**The game's own binding table is never written to.** A run reads it once and says which of the
-tester's keys sit on the shapes the kit uses (a modifier and a function key), then leaves them
-alone. `GetBindingAction(KEY, true)` answers with our override while one stands, so a stray binding
-of theirs can only make an assertion fail where it should have passed — never pass where it should
-have failed.
+**The game's own binding table is never written to, so a case asserting what a key answers uses a
+key nothing else holds.** `GetBindingAction(KEY, true)` answers with everything on the key at once:
+the tester's saved binding wherever our override is off, another addon's override where it was set
+later at the same priority, and whatever a self or focus chord is left to. Such a case declares the
+keys it binds (`keys` on `RegisterTest`, taken from `Kit.TEST_KEYS`), and the runner fails it before
+it runs, naming the binding, where anything already answers on one (`Kit.StartCase`). The runner has
+emptied the test layer by then; where its rebuild was refused in combat, the case before's binding
+still stands, and the failure names it as ours. A case reading a self or focus chord also fails,
+once it has bound the key, where one of the chords it reads is held by another binding
+(`Kit.CastChordsFree`). The case reads only the keys it declared and the chords found free, through
+`Kit.KeyAnswer`, which refuses anything else, and `static` holds every kit file but the harness to
+that. It fails rather than skips because a skip goes unseen among the kit's other skips, and a test
+key is something the tester can free. What this does not cover is an override another addon puts on
+a test key during the case.
 
 **That rule is written in blood.** The kit used to unbind every key at the start of a run and put
 them back with `LoadBindings`, on the grounds that nothing writes bindings to disk until somebody

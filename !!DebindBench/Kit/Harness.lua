@@ -39,10 +39,30 @@ Kit.tests = {};
 Kit.testOrder = {};
 
 --- `opts`: `description`, `run(phase)`, and optionally `applies()` (asked just before the run; false
---- plus a reason skips it), `crossesReload`, `timeout` in seconds.
+--- plus a reason skips it), `crossesReload`, `timeout` in seconds, and `keys`, the keys whose answer
+--- the case reads (`StartCase`).
+---
+--- **Any other option is refused**: a misspelled `keys` would declare nothing, and the case would
+--- start with its key never asked about.
+local CASE_OPTIONS = { description = true, run = true, applies = true, crossesReload = true, timeout = true, keys = true };
+
 function Kit.RegisterTest(name, opts)
     if (Kit.tests[name]) then
         error("two kit cases are named " .. name, 2);
+    end
+    for option in pairs(opts) do
+        if (not CASE_OPTIONS[option]) then
+            error(format("kit case %s has an option the kit does not know: %s", name, tostring(option)), 2);
+        end
+    end
+    if (opts.keys ~= nil) then
+        local valid = type(opts.keys) == "table";
+        for _, key in ipairs(valid and opts.keys or {}) do
+            valid = valid and type(key) == "string";
+        end
+        if (not valid) then
+            error(format("kit case %s: keys is a list of key names", name), 2);
+        end
     end
     Kit.tests[name] = opts;
     Kit.testOrder[#Kit.testOrder + 1] = name;
@@ -189,36 +209,102 @@ end
 --- **Nothing here writes to the game's binding table, and nothing may**: `SettingsPanelMixin:OnHide`
 --- calls `SaveBindings` unconditionally, so any change the kit made there would be saved over the
 --- tester's own by a case that closes the settings panel (`testing-a-change.md`, "What a run does to
---- the session"). So a clash is reported and left alone. While our override stands
---- `GetBindingAction(key, true)` answers with it, so a stray binding of the tester's can only turn a
---- pass red, never a failure green.
-local function LooksLikeATestKey(key)
-    if (type(key) ~= "string") then
-        return false;
-    end
-    if (strfind(key, "BUTTON%d+$")) then
-        return true;
-    end
-    return strfind(key, "F%d+$") ~= nil and (strfind(key, "^CTRL%-") or strfind(key, "^ALT%-")) ~= nil;
-end
+--- the session").
+---
+--- **So a case that reads what a key answers declares the keys it binds (`keys` on `RegisterTest`),
+--- reads only those through `KeyAnswer`, and fails where anything else holds them**: the runner asks
+--- `StartCase` of the keys before the case runs, and a case reading a self or focus chord asks
+--- `CastChordsFree` once it has bound the key. What `GetBindingAction(key, true)` answers is everything
+--- on the key at once: the tester's saved binding shows wherever our override is off, another addon's
+--- override answers over ours when it was set later at the same priority
+--- (`handing-the-rest-of-a-key-to-the-game.md`, section 6-5), and a self or focus chord is left to
+--- whatever a press of it lands on. On a key nothing else holds, the answer is Debind's alone.
+---
+--- **Fails, not skips**: the kit already skips cases for what a tester may not have, such as Clique,
+--- and a skip goes unseen among those. A test key is something the tester can free.
+---
+--- `TEST_KEYS` are the keys such a case binds. Their CTRL chords are the stance bar's on a client that
+--- kept those bindings (`CTRL-F6`, `CTRL-F7`), and a chord case reaches them only where a cast key is
+--- on CTRL, which the client's own defaults (ALT, and none) are not.
+Kit.TEST_KEYS = { "F6", "F7" };
 
-local function ReportOverlappingBindings()
-    local clashes = {};
-    for i = 1, GetNumBindings() do
-        local command = GetBinding(i);
-        if (command) then
-            local keys = { GetBindingKey(command) };
-            for j = 1, #keys do
-                if (LooksLikeATestKey(keys[j])) then
-                    clashes[#clashes + 1] = format("%s (%s)", keys[j], command);
-                end
-            end
+--- The keys the running case declared, and the chords of them `CastChordsFree` found free: the only
+--- ones `KeyAnswer` reads.
+local readable = {};
+
+--- True where nothing answers on `keys`, false and which binding does otherwise. A key the last
+--- rebuild still holds is ours, left by a cleanup whose rebuild was refused, and is named as such
+--- rather than blamed on anybody else.
+function Kit.KeysFree(keys)
+    for _, key in ipairs(keys) do
+        if (DebindPrivate.IsKeyOurs(key)) then
+            return false, format("Debind still holds %s: the cleanup before this case did not rebuild", key);
+        end
+        local answer = GetBindingAction(key, true) or "";
+        if (answer ~= "") then
+            return false, format("%s is bound to %s here; this case needs it free", key, answer);
         end
     end
-    if (#clashes > 0) then
-        Bench.Print(format("%d of your own bindings sit on keys the kit reads: %s. Nothing was changed; an assertion that expects one of them unbound will fail.",
-            #clashes, table.concat(clashes, ", ")));
+    return true;
+end
+
+--- The runner's question as a case starts, after its cleanup: true where the case's declared `keys`
+--- are free, false and why otherwise. From here the case reads those keys and nothing else.
+function Kit.StartCase(test)
+    wipe(readable);
+    local keys = test.keys or {};
+    for _, key in ipairs(keys) do
+        readable[key] = true;
     end
+    return Kit.KeysFree(keys);
+end
+
+local _chordMods = {};
+
+--- `key` with `mod` added, spelled the way the client spells a binding (`JoinKeyModifiers`), which
+--- is the only spelling `GetBindingAction` answers for.
+function Kit.ChordOf(key, mod)
+    local base = DebindPrivate.SplitKeyModifiers(key, _chordMods);
+    if (_chordMods[mod]) then
+        error(format("Kit.ChordOf: %s already holds %s", key, tostring(mod)), 2);
+    end
+    _chordMods[mod] = true;
+    return DebindPrivate.JoinKeyModifiers(_chordMods, base);
+end
+
+--- True where none of `key`'s chords with one of `mods` added, the self or focus chords a case reads,
+--- is held by another binding; false and which binding does otherwise. **Asked once the case has bound
+--- `key`.**
+---
+--- **One modifier over `key` is what lets a chord's own answer decide.** A press of it that finds no
+--- binding of its own drops that modifier and lands on `key`, which is ours, so the rebuild leaves it
+--- only where something else is bound on it (`CastChords.lua`, `LandingOf`). Only the chords the case
+--- reads are asked: one it never reads has nothing riding on it. A last rebuild that did not bind
+--- `key` is not the case's own, and its chords say nothing about this case.
+function Kit.CastChordsFree(key, mods)
+    if (not DebindPrivate.IsKeyOurs(key)) then
+        return false, format("the last rebuild did not bind %s, so its chords cannot be asked of it", key);
+    end
+    for _, mod in ipairs(mods) do
+        local chord = Kit.ChordOf(key, mod);
+        local answer = GetBindingAction(chord, true) or "";
+        if (answer ~= "" and not Kit.IsOurClick(answer)) then
+            return false, format("%s is bound to %s here; this case needs it free", chord, answer);
+        end
+    end
+    for _, mod in ipairs(mods) do
+        readable[Kit.ChordOf(key, mod)] = true;
+    end
+    return true;
+end
+
+--- What `key` answers, for a case to assert on. **Only a key the running case declared, or a chord
+--- `CastChordsFree` found free**, so a case cannot read anything nothing checked.
+function Kit.KeyAnswer(key)
+    if (not readable[key]) then
+        error(format("Kit.KeyAnswer: %s is not a key this case declared, or a chord CastChordsFree found free", key), 2);
+    end
+    return GetBindingAction(key, true) or "";
 end
 
 --- What the run swapped out, to put back. nil while no run is isolated.
@@ -256,8 +342,6 @@ local PeriodKit = Kit.PeriodKit;
 --- the reader's own.
 function Kit.SetIsolated(isolated)
     if (isolated and not swapped) then
-        pcall(ReportOverlappingBindings);
-
         swapped = {
             enumerate = DebindPrivate.EnumerateProfileLayers,
             enumerateAll = DebindPrivate.EnumerateAllProfileLayers,

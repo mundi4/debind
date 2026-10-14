@@ -19,6 +19,7 @@ local EvalClickTimeKey = Kit.EvalClickTimeKey
 local LastWinner = Kit.LastWinner
 local WaitForWinner = Kit.WaitForWinner
 local ReadSecureState = Kit.ReadSecureState
+local KeyAnswer = Kit.KeyAnswer
 
 -----------------------------------------------------------
 -- Test Cases: Binding Issue Detection
@@ -115,9 +116,10 @@ RegisterTest("Switch toggle flips the value", {
 -- write calls the handler**.
 RegisterTest("Switch condition on a name outside the five", {
     description = "A name outside $state1..5 stands as a condition, and nothing goes out where there is no definition",
+    keys = { Kit.TEST_KEYS[1] },
     run = function()
         local KEY = "CTRL-SHIFT-F10"
-        local UNDEFINED_KEY = "CTRL-SHIFT-F11"
+        local UNDEFINED_KEY = Kit.TEST_KEYS[1]
         local MODES = Constants.SWITCH_MODES
 
         if InCombatLockdown() then
@@ -183,7 +185,7 @@ RegisterTest("Switch condition on a name outside the five", {
         -- **The key is still ours**, since the action is on a live layer (`Debind.lua`'s
         -- `KeysOnLiveLayers`) and `HoldUnmatchedKeys` is on, so what is asked is the press and not
         -- whether the key is bound.
-        local whenUndefined = GetBindingAction(UNDEFINED_KEY, true) or ""
+        local whenUndefined = KeyAnswer(UNDEFINED_KEY)
         if not IsOurClick(whenUndefined) then
             return Fail(format(
                 "an action on an undefined name handed its key back: %q", whenUndefined))
@@ -238,9 +240,9 @@ RegisterTest("Spec condition: the specialization the character is on decides the
         end
         return true
     end,
+    keys = { Kit.TEST_KEYS[1], Kit.TEST_KEYS[2] },
     run = function()
-        local INSIDE = "CTRL-SHIFT-F6"
-        local OUTSIDE = "CTRL-SHIFT-F7"
+        local INSIDE, OUTSIDE = Kit.TEST_KEYS[1], Kit.TEST_KEYS[2]
 
         if InCombatLockdown() then
             return Fail("rebuilds are deferred in combat, so nothing can be judged")
@@ -292,7 +294,7 @@ RegisterTest("Spec condition: the specialization the character is on decides the
         InsertAction({ type = Constants.SPELL, value = 585, key = OUTSIDE, specs = Narrowed(others) })
         ApplyBindings()
 
-        local inside = GetBindingAction(INSIDE, true) or ""
+        local inside = KeyAnswer(INSIDE)
         if not IsOurClick(inside) then
             return Fail(format("the mask holds %d and the key is %q", spec, inside))
         end
@@ -303,7 +305,7 @@ RegisterTest("Spec condition: the specialization the character is on decides the
         end
 
         -- With the option on, as the kit runs it, the key whose only action is left out is not held.
-        local outside = GetBindingAction(OUTSIDE, true) or ""
+        local outside = KeyAnswer(OUTSIDE)
         if IsOurClick(outside) then
             return Fail(format("the mask leaves %d out and the key was held with the option on: %q",
                 spec, outside))
@@ -311,7 +313,7 @@ RegisterTest("Spec condition: the specialization the character is on decides the
 
         HoldUnmatchedKeys()
         ApplyBindings()
-        outside = GetBindingAction(OUTSIDE, true) or ""
+        outside = KeyAnswer(OUTSIDE)
         if not IsOurClick(outside) then
             return Fail(format("the mask leaves %d out and the key was handed back: %q", spec, outside))
         end

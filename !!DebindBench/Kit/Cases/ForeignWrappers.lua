@@ -89,11 +89,17 @@ end
 
 --- The other addon's header. Its pre bodies bind a key of its own and write a global into its own
 --- managed environment, which is the pair of things a replay could get wrong: the key says the
---- body ran, and the environment says it ran in the right one.
-local FAKE_ENTER = [[
+--- body ran, and the environment says it ran in the right one. The key is a test key, so what it
+--- answers is that body's binding and nobody else's (`Kit.KeyAnswer`).
+local FAKE_KEY = Kit.TEST_KEYS[1]
+local FAKE_ENTER = format([[
     fake_hovered = self
-    control:SetBindingClick(true, "SHIFT-F", self:GetName(), "fake")
-]]
+    control:SetBindingClick(true, %q, self:GetName(), "fake")
+]], FAKE_KEY)
+local FAKE_CLEAR = format([[
+    fake_hovered = nil
+    self:ClearBinding(%q)
+]], FAKE_KEY)
 
 --- Reads `fake_hovered` out of the fake header's **own** environment. Asked there rather than of
 --- anything of ours: a value in one of our tables would not say whose environment ran the body,
@@ -122,6 +128,7 @@ end
 -- the hover slot on the way out and theirs binds their own key, in that order.
 RegisterTest("Foreign wrappers: their leave and our hover both work on one frame", {
     description = "With another addon's wrap over ours, its leave and our hover both work",
+    keys = { FAKE_KEY },
     run = function()
         if InCombatLockdown() then
             return Fail("wrapping a protected frame is blocked in combat")
@@ -133,10 +140,7 @@ RegisterTest("Foreign wrappers: their leave and our hover both work on one frame
         local header = FakeHeader()
         SecureHandlerWrapScript(frame, "OnLeave", header, FAKE_ENTER)
         AddTeardown(function()
-            SecureHandlerExecute(header, [[
-                fake_hovered = nil
-                self:ClearBinding("SHIFT-F")
-            ]])
+            SecureHandlerExecute(header, FAKE_CLEAR)
         end)
 
         RunWrappedEnter(frame)
@@ -147,9 +151,9 @@ RegisterTest("Foreign wrappers: their leave and our hover both work on one frame
 
         RunWrappedLeave(frame)
 
-        local bound = GetBindingAction("SHIFT-F", true) or ""
+        local bound = Kit.KeyAnswer(FAKE_KEY)
         if bound ~= "CLICK " .. frame:GetName() .. ":fake" then
-            return Fail(format("their body did not bind SHIFT-F (got %q)", bound))
+            return Fail(format("their body did not bind %s (got %q)", FAKE_KEY, bound))
         end
         if FakeHovered() ~= frame:GetName() then
             return Fail(format("their body ran somewhere else: fake_hovered=%s",
@@ -268,10 +272,7 @@ RegisterTest("Foreign wrappers: an unwrap nobody follows with a wrap stops their
         local header = FakeHeader()
         SecureHandlerWrapScript(frame, "OnLeave", header, FAKE_ENTER)
         AddTeardown(function()
-            SecureHandlerExecute(header, [[
-                fake_hovered = nil
-                self:ClearBinding("SHIFT-F")
-            ]])
+            SecureHandlerExecute(header, FAKE_CLEAR)
         end)
 
         -- Their body has to be reachable first, or "it stopped" is not a measurement.

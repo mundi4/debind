@@ -248,18 +248,20 @@ RegisterTest("Click bakes the deferred macro body", {
 RegisterTest("Self and focus cast: the chord's own binding picks the twin at the press", {
     description = "A chord built from the game's Self Cast and Focus Cast settings is bound to our button, and that button's name picks the self or focus twin",
     -- **The premise is the tester's game options, which a test may not write** (the binding table
-    -- rule in `Harness.lua`). Without two different cast keys there is nothing to assert, so
-    -- the run is skipped with what the options hold rather than failed.
+    -- rule in `Harness.lua`), and the settings tab's Self and Focus Cast Keys. Without two different
+    -- cast keys there is nothing to assert, so the run is skipped with what they hold rather than
+    -- failed. Asked of `CastKeyModifiers`, which is what the rebuild binds the chords with.
     applies = function()
-        local selfMod, focusMod = GetModifiedClick("SELFCAST"), GetModifiedClick("FOCUSCAST")
-        if selfMod == "NONE" or focusMod == "NONE" or selfMod == focusMod then
-            return false, format("needs two different cast keys in the game's options; it has SELFCAST %s, "
-                .. "FOCUSCAST %s", tostring(selfMod), tostring(focusMod))
+        local selfMod, focusMod = DebindPrivate.CastKeyModifiers()
+        if not selfMod or not focusMod or selfMod == focusMod then
+            return false, format("needs two different cast keys, on in the settings tab and set in the game's "
+                .. "options; the rebuild has self %s, focus %s", tostring(selfMod), tostring(focusMod))
         end
         return true
     end,
+    keys = { Kit.TEST_KEYS[1] },
     run = function()
-        local KEY = "NUMPADDIVIDE"
+        local KEY = Kit.TEST_KEYS[1]
 
         if InCombatLockdown() then
             return Fail("nothing can be rebaked in combat")
@@ -268,12 +270,14 @@ RegisterTest("Self and focus cast: the chord's own binding picks the twin at the
         local probesOk, perr = EnableProbes()
         if not probesOk then return Fail(perr) end
 
-        local selfMod, focusMod = GetModifiedClick("SELFCAST"), GetModifiedClick("FOCUSCAST")
+        local selfMod, focusMod = DebindPrivate.CastKeyModifiers()
 
         -- **No target picked**, since a held key moves nothing else. The original then settles on no
         -- unit at all, so its row reads the winner's own `unit` rather than what the press reported.
         InsertAction({ type = Constants.SPELL, value = 585, key = KEY })
         ApplyBindings()
+        local free, taken = Kit.CastChordsFree(KEY, { selfMod, focusMod })
+        if not free then return Fail(taken) end
 
         local records = GetKeyBindings(KEY)
         if not records or #records ~= 3 then
@@ -284,15 +288,11 @@ RegisterTest("Self and focus cast: the chord's own binding picks the twin at the
         local clickFrame = DebindPrivate.DefaultClickFrame:GetName()
         local seen = {}
         for _, case in ipairs({
-            { Constants.CASTMOD_SELF, "player", selfMod .. "-" .. KEY },
-            { Constants.CASTMOD_FOCUS, "focus", focusMod .. "-" .. KEY },
+            { Constants.CASTMOD_SELF, "player", Kit.ChordOf(KEY, selfMod) },
+            { Constants.CASTMOD_FOCUS, "focus", Kit.ChordOf(KEY, focusMod) },
             { Constants.CASTMOD_NONE, nil, KEY },
         }) do
-            if GetBindingAction(case[3]) ~= "" and case[1] ~= Constants.CASTMOD_NONE then
-                return Fail(format("the premise is gone: the game has %s bound to %s", case[3],
-                    GetBindingAction(case[3])))
-            end
-            local bound = GetBindingAction(case[3], true) or ""
+            local bound = Kit.KeyAnswer(case[3])
             local button = strmatch(bound, "^CLICK " .. clickFrame .. ":(.+)$")
             if not button then
                 return Fail(format("%s is bound to %q, not to our button", case[3], bound))

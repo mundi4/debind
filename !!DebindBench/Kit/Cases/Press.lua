@@ -26,27 +26,25 @@ local EvalClickTimeKey = Kit.EvalClickTimeKey
 -- thing the decision reads.
 RegisterTest("Cast chord: another addon's override on it is left to that addon", {
     description = "With an override of another owner on the focus chord, the rebuild does not bind that chord",
+    -- **The focus modifier the rebuild binds with**, which is the game's only where the settings tab
+    -- has the Focus Cast Key on (`CastKeyModifiers`).
     applies = function()
-        if not DebindPrivate.FocusCastEnabled() then
-            return false, "Focus Cast Key is off"
-        end
-        local mod = GetModifiedClick("FOCUSCAST")
-        if mod ~= "ALT" and mod ~= "CTRL" and mod ~= "SHIFT" then
-            return false, "the game has no focus cast modifier"
-        end
-        if GetBindingAction(mod .. "-F11") ~= "" then
-            return false, mod .. "-F11 is bound in the game, so the chord is left either way"
+        local _, focusMod = DebindPrivate.CastKeyModifiers()
+        if not focusMod then
+            return false, "no Focus Cast Key: off in the settings tab, or not ALT, CTRL or SHIFT in the game"
         end
         return true
     end,
+    keys = { Kit.TEST_KEYS[1] },
     run = function()
-        local KEY = "F11"
+        local KEY = Kit.TEST_KEYS[1]
 
         if InCombatLockdown() then
             return Fail("a rebuild is refused in combat, so nothing would be bound")
         end
 
-        local chord = GetModifiedClick("FOCUSCAST") .. "-" .. KEY
+        local _, focusMod = DebindPrivate.CastKeyModifiers()
+        local chord = Kit.ChordOf(KEY, focusMod)
         local target = _G.DebindTestOverrideTarget or CreateFrame("Button", "DebindTestOverrideTarget")
         local owner = CreateFrame("Frame")
         AddTeardown(function()
@@ -55,7 +53,9 @@ RegisterTest("Cast chord: another addon's override on it is left to that addon",
 
         InsertAction({ type = Constants.SPELL, value = 585, key = KEY })
         ApplyBindings()
-        local bound = GetBindingAction(chord, true) or ""
+        local free, taken = Kit.CastChordsFree(KEY, { focusMod })
+        if not free then return Fail(taken) end
+        local bound = Kit.KeyAnswer(chord)
         if not IsOurClick(bound) then
             return Fail(format("with nothing else on it %s answers %q, it should be our button",
                 chord, bound))
@@ -63,7 +63,7 @@ RegisterTest("Cast chord: another addon's override on it is left to that addon",
 
         SetOverrideBindingClick(owner, false, chord, target:GetName())
         ApplyBindings()
-        bound = GetBindingAction(chord, true) or ""
+        bound = Kit.KeyAnswer(chord)
         if bound ~= "CLICK " .. target:GetName() .. ":LeftButton" then
             return Fail(format("with another owner's override %s answers %q", chord, bound))
         end

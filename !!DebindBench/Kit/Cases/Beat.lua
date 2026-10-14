@@ -29,6 +29,8 @@ local CreateTestUnitFrame = Kit.CreateTestUnitFrame
 local SetFrameUnit = Kit.SetFrameUnit
 local HoverEnter = Kit.HoverEnter
 local HoverLeave = Kit.HoverLeave
+local KeyAnswer = Kit.KeyAnswer
+local KEY_A, KEY_B = Kit.TEST_KEYS[1], Kit.TEST_KEYS[2]
 
 -----------------------------------------------------------
 -- Test Cases: Secure Handler Health
@@ -159,8 +161,9 @@ end
 -- binding anything would read as the quietest possible pass.
 RegisterTest("The driver is off Blizzard's beat", {
     description = "With giveBackWhenNoActionRuns off and no tail, the beat attribute is never written and the unit watch stays off, and the key still binds; a tail brings the beat",
+    keys = { KEY_A },
     run = function()
-        local KEY = "CTRL-SHIFT-F11"
+        local KEY = KEY_A
         local SWITCH = "$pollbeat"
 
         if InCombatLockdown() then
@@ -190,7 +193,7 @@ RegisterTest("The driver is off Blizzard's beat", {
             return Fail("something registered the unit watch on the driver")
         end
 
-        local bound = GetBindingAction(KEY, true) or ""
+        local bound = KeyAnswer(KEY)
         if not IsOurClick(bound) then
             return Fail(format("the key did not bind (%q)", bound))
         end
@@ -552,8 +555,9 @@ RegisterTest("Period: 0 comes and goes, and holds against a foreign period", {
 -- `SetBinding` and `ClearBinding` take.
 RegisterTest("Tail: the beat takes the key and hands it back to the command", {
     description = "A key holding a command under a combat action follows the injected combat on the beat alone",
+    keys = { KEY_A },
     run = function()
-        local KEY = "CTRL-SHIFT-F12"
+        local KEY = KEY_A
         local COMMAND = "TOGGLEWORLDMAP"
 
         if InCombatLockdown() then
@@ -571,7 +575,7 @@ RegisterTest("Tail: the beat takes the key and hands it back to the command", {
 
         -- Ends in a rebuild, whose own pass judges the key at peace.
         SetMockState("combat", false)
-        local bound = GetBindingAction(KEY, true) or ""
+        local bound = KeyAnswer(KEY)
         if bound ~= COMMAND then
             return Fail(format("at peace the key answers %q, it should be the command", bound))
         end
@@ -579,17 +583,17 @@ RegisterTest("Tail: the beat takes the key and hands it back to the command", {
         -- **Written past `SetMockState`, which ends in a rebuild.** A rebuild judges every tail key
         -- itself, so only a value moved with none behind it is one the beat has to carry.
         SecureHandlerExecute(DebindPrivate.BindingDriver, MockBody("combat", true))
-        local moved, why = WaitOnBeat(function() return IsOurClick(GetBindingAction(KEY, true)) end)
+        local moved, why = WaitOnBeat(function() return IsOurClick(KeyAnswer(KEY)) end)
         if not moved then
             return Fail(why or format("no beat took the key in combat, it answers %q",
-                GetBindingAction(KEY, true) or ""))
+                KeyAnswer(KEY)))
         end
 
         SecureHandlerExecute(DebindPrivate.BindingDriver, MockBody("combat", false))
-        moved, why = WaitOnBeat(function() return GetBindingAction(KEY, true) == COMMAND end)
+        moved, why = WaitOnBeat(function() return KeyAnswer(KEY) == COMMAND end)
         if not moved then
             return Fail(why or format("no beat handed the key back at peace, it answers %q",
-                GetBindingAction(KEY, true) or ""))
+                KeyAnswer(KEY)))
         end
 
         return Pass("the beat took the key in combat and handed it back to the command")
@@ -605,8 +609,9 @@ RegisterTest("Tail: the beat takes the key and hands it back to the command", {
 -- under 0 that and the cursor leaving reach the beat the same way.
 RegisterTest("Tail: under a period of 0 the beat follows the cursor on a unit frame", {
     description = "With the period at 0, entering and leaving a unit frame bind nothing by themselves, and the beat takes the key over the friendly frame, lets it go when its unit goes and comes back, and lets it go when the cursor leaves",
+    keys = { KEY_A },
     run = function()
-        local KEY = "CTRL-SHIFT-F12"
+        local KEY = KEY_A
 
         if InCombatLockdown() then
             return Fail("a rebuild is refused in combat, so nothing would be bound")
@@ -627,7 +632,7 @@ RegisterTest("Tail: under a period of 0 the beat follows the cursor on a unit fr
 
         local frame, err = CreateTestUnitFrame("player", "group")
         if not frame then return Fail(err) end
-        local function Ours() return IsOurClick(GetBindingAction(KEY, true)) end
+        local function Ours() return IsOurClick(KeyAnswer(KEY)) end
         if Ours() then
             return Fail("with no frame under the cursor the key is held")
         end
@@ -677,8 +682,9 @@ RegisterTest("Tail: under a period of 0 the beat follows the cursor on a unit fr
 -- without it, a key that something other than `giveBackWhenNoActionRuns` let go passes.
 RegisterTest("Key given back: a lone conditional action lets its key go and takes it back", {
     description = "A key whose only action is a combat one is let go at peace and taken in combat, twice, on the beat alone, and held at peace with giveBackWhenNoActionRuns off",
+    keys = { KEY_A },
     run = function()
-        local KEY = "CTRL-SHIFT-F12"
+        local KEY = KEY_A
         local driver = DebindPrivate.BindingDriver
 
         if InCombatLockdown() then
@@ -691,7 +697,7 @@ RegisterTest("Key given back: a lone conditional action lets its key go and take
 
         InsertAction({ type = Constants.SPELL, value = 585, key = KEY, combat = true })
         ApplyBindings()
-        local function Ours() return IsOurClick(GetBindingAction(KEY, true)) end
+        local function Ours() return IsOurClick(KeyAnswer(KEY)) end
 
         -- Ends in a rebuild, whose own pass judges the key at peace.
         SetMockState("combat", false)
@@ -706,7 +712,7 @@ RegisterTest("Key given back: a lone conditional action lets its key go and take
             local moved, why = WaitOnBeat(Ours)
             if not moved then
                 return Fail(format("round %d: %s", round, why or format(
-                    "no beat took the key in combat, it answers %q", GetBindingAction(KEY, true) or "")))
+                    "no beat took the key in combat, it answers %q", KeyAnswer(KEY))))
             end
             SecureHandlerExecute(driver, MockBody("combat", false))
             moved, why = WaitOnBeat(function() return not Ours() end)
@@ -719,7 +725,7 @@ RegisterTest("Key given back: a lone conditional action lets its key go and take
         ApplyBindings()
         if not Ours() then
             return Fail(format("with giveBackWhenNoActionRuns off the key is let go at peace, it answers %q",
-                GetBindingAction(KEY, true) or ""))
+                KeyAnswer(KEY)))
         end
 
         return Pass("let go at peace and taken in combat, twice, on the beat; held with giveBackWhenNoActionRuns off")
@@ -735,8 +741,9 @@ RegisterTest("Key given back: a lone conditional action lets its key go and take
 -- that moved on a beat the watch let pass.
 RegisterTest("Tail: the watch follows two state words one after the other", {
     description = "With no rebuild, combat and then stealth move a tail key through the watch, a quiet beat leaves it, and the watch's check finds no column it missed",
+    keys = { KEY_A },
     run = function()
-        local KEY = "CTRL-SHIFT-F12"
+        local KEY = KEY_A
         local COMMAND = "TOGGLEWORLDMAP"
         local driver = DebindPrivate.BindingDriver
 
@@ -755,7 +762,7 @@ RegisterTest("Tail: the watch follows two state words one after the other", {
         -- Each ends in a rebuild, whose pass judges the key with neither held.
         SetMockState("combat", false)
         SetMockState("stealth", false)
-        local function Bound() return GetBindingAction(KEY, true) or "" end
+        local function Bound() return KeyAnswer(KEY) end
         if IsOurClick(Bound()) or Bound() == COMMAND then
             return Fail(format("with neither held the key answers %q, it should be let go", Bound()))
         end
@@ -800,8 +807,9 @@ RegisterTest("Tail: the watch follows two state words one after the other", {
 -- stood. One fixed unit and one alias pointed at it, so a life held for the player moves both.
 RegisterTest("Tail: the units' watch follows a token and a life", {
     description = "With no rebuild, pointing @custom1 at the player takes its tail key, and holding the player dead lets go of both that key and one on the player, through the watch",
+    keys = { KEY_A, KEY_B },
     run = function()
-        local KEY, KEY2 = "CTRL-SHIFT-F12", "CTRL-SHIFT-F11"
+        local KEY, KEY2 = KEY_A, KEY_B
         local driver, unitWatch = DebindPrivate.BindingDriver, DebindPrivate.UnitWatch
 
         if InCombatLockdown() then
@@ -826,7 +834,7 @@ RegisterTest("Tail: the units' watch follows a token and a life", {
         ApplyBindings()
         -- Ends in a rebuild, whose pass judges both keys with the player alive.
         SetMockState("player-dead", false)
-        local function Taken(key) return IsOurClick(GetBindingAction(key, true)) end
+        local function Taken(key) return IsOurClick(KeyAnswer(key)) end
         if Taken(KEY) then
             return Fail("with @custom1 pointing at nothing its key is taken")
         end
@@ -878,8 +886,9 @@ RegisterTest("Tail: the units' watch follows a token and a life", {
 -- are still the word's: a body that fails at it raises nothing and the key stays where it was.
 RegisterTest("Tail: the form moves the key by the call", {
     description = "With no rebuild, the form held at 1 and then 2 moves a tail key through the beat's call, a quiet beat leaves it, and the watch's check finds no column it missed",
+    keys = { KEY_A },
     run = function()
-        local KEY = "CTRL-SHIFT-F12"
+        local KEY = KEY_A
         local COMMAND = "TOGGLEWORLDMAP"
         local driver = DebindPrivate.BindingDriver
 
@@ -897,7 +906,7 @@ RegisterTest("Tail: the form moves the key by the call", {
         ApplyBindings()
         -- Ends in a rebuild, whose pass judges the key in no form.
         SetMockState("form", 0)
-        local function Bound() return GetBindingAction(KEY, true) or "" end
+        local function Bound() return KeyAnswer(KEY) end
         if IsOurClick(Bound()) or Bound() == COMMAND then
             return Fail(format("in no form the key answers %q, it should be let go", Bound()))
         end
@@ -939,8 +948,9 @@ RegisterTest("Tail: the form moves the key by the call", {
 -- ends in takes the key.
 RegisterTest("Tail: flyable in combat waits behind nocombat", {
     description = "A mount key on [nocombat,flyable]: flyable turning on in combat leaves the key, and the beat combat ends in takes it, with no rebuild",
+    keys = { KEY_A },
     run = function()
-        local KEY = "CTRL-SHIFT-F12"
+        local KEY = KEY_A
         local driver = DebindPrivate.BindingDriver
 
         if InCombatLockdown() then
@@ -957,7 +967,7 @@ RegisterTest("Tail: flyable in combat waits behind nocombat", {
         SetMockState("combat", false)
         -- Ends in a rebuild, whose pass judges the key out of combat on the ground.
         SetMockState("flyable", false)
-        local function Taken() return IsOurClick(GetBindingAction(KEY, true)) end
+        local function Taken() return IsOurClick(KeyAnswer(KEY)) end
         if Taken() then
             return Fail("on the ground the key is taken")
         end
@@ -1005,8 +1015,9 @@ RegisterTest("Tail: flyable in combat waits behind nocombat", {
 -- the wake clears the first text, and the first switch flipping clears the second.
 RegisterTest("Tail: a switch set by hand moves the key through two computed switches", {
     description = "Setting a switch by hand rebinds a tail key read through two computed switches, on its wake and with no rebuild",
+    keys = { KEY_A },
     run = function()
-        local KEY = "CTRL-SHIFT-F12"
+        local KEY = KEY_A
         local COMMAND = "TOGGLEWORLDMAP"
         local HAND, FIRST, SECOND = "$tailhand", "$tailfirst", "$tailsecond"
         local MODES = Constants.SWITCH_MODES
@@ -1038,7 +1049,7 @@ RegisterTest("Tail: a switch set by hand moves the key through two computed swit
         InsertAction({ type = Constants.COMMAND, value = COMMAND, key = KEY })
         ApplyBindings()
 
-        local bound = GetBindingAction(KEY, true) or ""
+        local bound = KeyAnswer(KEY)
         if bound ~= COMMAND then
             return Fail(format("with %s unset the key answers %q, it should be the command", HAND, bound))
         end
@@ -1046,13 +1057,13 @@ RegisterTest("Tail: a switch set by hand moves the key through two computed swit
         -- **Nothing is waited on**: the attribute write runs `SetSwitch`, and its wake binds on the
         -- spot. A beat between could not stand in for it, since nothing but the wake clears the text.
         DebindPrivate.SwitchesUpdaterFrame:SetAttribute(HAND, true)
-        bound = GetBindingAction(KEY, true) or ""
+        bound = KeyAnswer(KEY)
         if not IsOurClick(bound) then
             return Fail(format("%s went on and the key answers %q, it should be ours", HAND, bound))
         end
 
         DebindPrivate.SwitchesUpdaterFrame:SetAttribute(HAND, false)
-        bound = GetBindingAction(KEY, true) or ""
+        bound = KeyAnswer(KEY)
         if bound ~= COMMAND then
             return Fail(format("%s went off and the key answers %q, it should be the command", HAND, bound))
         end
@@ -1070,9 +1081,10 @@ RegisterTest("Tail: a switch set by hand moves the key through two computed swit
 -- push it.
 RegisterTest("Tail: a pushed pet battle moves the key on its wake", {
     description = "SetPetBattle rebinds a key on Pet Battles and one on None with no beat, and SeedPetBattle puts the world's value back",
+    keys = { KEY_A, KEY_B },
     run = function()
-        local BATTLE_KEY = "CTRL-SHIFT-F12"
-        local BAR_KEY = "CTRL-SHIFT-F11"
+        local BATTLE_KEY = KEY_A
+        local BAR_KEY = KEY_B
         local COMMAND = "TOGGLEWORLDMAP"
 
         if InCombatLockdown() then
@@ -1098,7 +1110,7 @@ RegisterTest("Tail: a pushed pet battle moves the key on its wake", {
         ApplyBindings()
 
         local function Bound(key)
-            local bound = GetBindingAction(key, true) or ""
+            local bound = KeyAnswer(key)
             return IsOurClick(bound) and "ours" or bound
         end
         if Bound(BATTLE_KEY) ~= COMMAND or Bound(BAR_KEY) ~= "ours" then
