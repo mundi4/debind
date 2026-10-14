@@ -199,12 +199,14 @@ nil을 본 적이 없다(`what-the-game-has-ready-at-login.md`). 빌드는 이�
 - 되돌리며 끝나는 길은 오버레이의 [취소]와 ESC(`HandleEscape` -> `CancelBindMode`) 둘이다.
 - 오버뷰를 떠나도(`SelectPanel`, 패널 탭과 설정 버튼) 모드가 끝나지 않는다. 그 사이 저장소 탭의 [추가 후 수락]이 키를
   쓴다(`ApproveArrivals` -> `SetKeyForActions`).
-- 모드 중에도 열려 있는 문이 셋이다.
-  - 키 머리글의 우클릭 메뉴. `DebindKeyHeaderMixin:OnClick`이 선택만 건너뛰고 메뉴는 연다. 키 주기, 키 풀기, 받기, 거절이 다 된다.
-    `DebindUI.xml`의 BindModePortrait 주석은 모드 동안 우클릭 메뉴가 멈춘다고 적었다.
+- 모드 중에도 열려 있는 문이 둘이고, 확인하지 않은 것이 하나다.
   - 들어가기 전부터 떠 있던 확인 창. `SetBindingMode(true)`는 `CloseActionWindows`만 부르므로 삭제, 중복 제거, 거절 확인 창과
     `DEBIND_UNBIND_SCATTERS`, `DEBIND_KEY_GROUP_CONFLICT`, `DEBIND_APPROVE_ALL_OCCUPIED`에 모드 중에 답할 수 있다.
   - 추가 모드의 스펠 피커. 들어갈 때 닫히지 않고(`CloseActionWindows`는 바꾸기 모드만 닫는다) [+]로 모드 중에도 열린다.
+  - **확인하지 않음: 키 머리글의 우클릭 메뉴.** 코드에는 막는 검사가 없다. `DebindKeyHeaderMixin:OnClick`은 모드 중에 선택만
+    건너뛰고 메뉴를 연다. 그런데 머리글은 왼쪽 열(`DebindResultPanel`)에 서고, 모드 동안 `BindOverlay`가 그 열을 마우스째 덮는다
+    (`DebindUI.xml`, 레벨은 ScrollBox보다 10 위, `DebindResultPanelMixin:OnLoad`). 그래서 클릭이 실제로 머리글에 닿는지는 게임에서
+    확인하지 않았다. 처음 이 항목을 쓸 때는 머리글이 오른쪽 목록에 있는 줄로 잘못 알고 열린 문으로 적었다(`debind-0b`가 바로잡았다).
 
 **고치는 길(소유자):** 블리자드의 빠른 단축키 지정과 같은 규칙이다. 그쪽은 [확인]만 저장하고, ESC는 `LoadBindings`로
 되돌린다(`QuickKeybind.lua`).
@@ -212,8 +214,8 @@ nil을 본 적이 없다(`what-the-game-has-ready-at-login.md`). 빌드는 이�
 - [완료]만 커밋한다. 그 밖에 모드가 끝나는 길은 전부 되돌린다. 오버뷰를 떠나는 것과 창을 닫는 것도 그렇다.
 - 모드 중에 토글을 다시 누르면 아무것도 하지 않는다.
 - 스펠 피커는 모드에 들어갈 때 닫고, 모드 중에는 열리지 않는다. `CancelKeyCapture`를 부르는 곳이 피커 하나라 그 함수도 없어진다.
-- 되돌리는 것은 배치뿐이라 지운 액션은 돌아오지 않는다. 그래서 액션을 지우는 문(머리글 메뉴의 거절, 떠 있던 삭제·중복 제거·거절
-  확인 창)은 모드 중에 닫혀 있어야 "되돌리면 들어올 때 그대로"가 성립한다.
+- 되돌리는 것은 배치뿐이라 지운 액션은 돌아오지 않는다. 그래서 액션을 지우는 문(떠 있던 삭제·중복 제거·거절 확인 창, 그리고
+  닿는다면 머리글 메뉴의 거절)은 모드 중에 닫혀 있어야 "되돌리면 들어올 때 그대로"가 성립한다.
 
 **고칠 때 놓치기 쉬운 것:**
 
@@ -224,7 +226,7 @@ nil을 본 적이 없다(`what-the-game-has-ready-at-login.md`). 빌드는 이�
 - **다른 애드온의 `CloseSpecialWindows`가 창을 쓸어 내리는 것은 떠나는 것이 아니다.** `OnHide`가 `closeAt`으로 가려 창을 다시 세우고
   모드를 그대로 둔다. kit의 `Escape.lua`가 이것을 지킨다. 창이 숨는 것을 모두 되돌림으로 바꾸면 스펠북을 여는 것만으로 모드가 풀린다.
 - 모드 중에 배치를 쓰지 않는 것으로 확인한 길이다. 다시 훑지 않아도 된다. 드롭과 스펠 피커·아이콘 선택기의 추가는 키 없는 액션을
-  만든다(카탈로그의 `props`는 이름, 아이콘, 유닛뿐이다). 오른쪽 열은 `BindOverlay`가 덮고, [Pending]은 모드 중에 꺼지며
+  만든다(카탈로그의 `props`는 이름, 아이콘, 유닛뿐이다). 왼쪽 열(키 묶음과 순서 줄, `DebindResultPanel`)은 `BindOverlay`가 덮고, [Pending]은 모드 중에 꺼지며
   (`IsCapturingKey`), 행의 클릭과 키는 모드가 먹는다. 스위치 탭(이름 바꾸기, 병합, 삭제)과 설정 탭은 배치를 쓰지 않는다.
 - 지금의 규칙을 적은 곳은 같이 고쳐야 한다. `SetBindingMode`의 "여기로 오는 것은 전부 커밋이다", 창 `OnHide`의 "Bind mode
   ended and took `bindEdits` with it", `DebindUI.xml`의 [완료]·[취소] 주석, 핸들러가 없어지는 스펠 피커 `OnEditFocusGained`의 주석이다.
@@ -232,6 +234,6 @@ nil을 본 적이 없다(`what-the-game-has-ready-at-login.md`). 빌드는 이�
   매겨지므로, 이웃의 번호까지 들어올 때 그대로 돌려놓아야 한다. 모드에 들어갈 때 모든 레이어의 배치를 찍어 두고 되돌리는 설계가 리빌드 이유 작업 트리
   (`worktree-update-bindings-reasons`)의 `SnapshotKeyPlacements`에 있다.
 - 토글은 툴팁이 모드 중에 `BIND_MODE_STOP`("Done")을 보인다(`UpdateBindModeButton`). 누르면 아무것도 안 하게 되면 이 글이 거짓이 된다.
-  `BIND_MODE_DESC`는 "Selecting and the right-click menu pause while it is on"이라 약속하는데, 머리글 메뉴가 그것을 어긴다.
+  `BIND_MODE_DESC`는 "Selecting and the right-click menu pause while it is on"이라 약속한다. 머리글 메뉴에 클릭이 닿는다면 그것을 어긴다.
 - kit의 `Menus.lua`("the portrait toggle turns the mode on and off")는 토글로 모드를 끄는 것을 잰다. 케이스 여럿이 정리
   (`AddTeardown`)에 `SetBindingMode(false)`를 쓰는데, 이 호출의 뜻이 바뀌면 정리가 커밋이 되는지 되돌림이 되는지 다시 봐야 한다.
