@@ -4,18 +4,29 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What not to do
 
-- **Taking the easy road with the right one in plain sight.** If you cannot tell which is which,
-  do not pick — ask.
+- **Taking the easy road with the right one in plain sight.** You will not feel it as the easy
+  road: it arrives as "minimal change", "keeps the existing structure", "out of scope", "for now".
+  Those words are the signal, and so is any of these in what you are about to do: a special case
+  or a flag added beside the real path, a fallback that hides a failure, a fix at the symptom while
+  the cause sits one caller up, a caller or reader left unchanged because changing it is more work.
+  The easy road is never cheaper: the patch becomes the next review's finding, the fix for that
+  becomes the one after, and the work never leaves that loop. When a signal shows up, stop and
+  name both roads to me — what the right one would change and why you were not taking it — before
+  writing either. Do not decide alone that the difference is small.
+- **Calling an investigation finished because it feels like enough.** The moment it seems you
+  know enough to answer, or enough to start on the code, that judgement is wrong, every time. An
+  investigation is finished only when there is nothing left to look at: every caller, every reader
+  and every entry point the conclusion rests on. One that stops short of that is worth nothing.
 - **Closing something I raised as "no problem" without investigating it.** Comments and
   notes (`.zzz`, `debind-notes`) are not evidence; follow the actual code path. Having followed it,
   saying there is no problem is fine.
-- **Reasoning from a stale memory.** `memory/` is **entirely yours to keep.** Before acting on what
-  one says, check that the file, function or flag it names still exists, and fix or delete the
-  entry on the spot when it does not.
 - **Writing a test to make it pass.** An assertion transcribing what the code happens to do now,
   one that passes whatever you feed it, one loosened because it went red. A new test is handed over
   only after **you have seen it fail against the unfixed code**. When an existing test goes red,
   the code is the first suspect.
+- **Reasoning from a stale memory.** `memory/` is **entirely yours to keep.** Before acting on what
+  one says, check that the file, function or flag it names still exists, and fix or delete the
+  entry on the spot when it does not.
 
 ## What this is
 
