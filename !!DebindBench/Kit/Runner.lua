@@ -232,7 +232,7 @@ local function Step()
 
         -- **Nothing starts while a rebuild is queued**: it refills `States` on the next frame and
         -- wipes whatever the case stood up. One more frame after the queue empties, since the timer
-        -- clears the flag before it rebuilds.
+        -- takes the queued reasons before it builds.
         if (DebindPrivate.IsUpdateBindingsQueued()) then
             run.settle = true;
             return false;

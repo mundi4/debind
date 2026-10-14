@@ -77,21 +77,11 @@ return function(DebindPrivate)
     -- May it build at all
     ---------------------------------------------------------------------------
 
-    -- **Two refusals, and the caller has to tell them apart.** Combat is owed a retry and an
-    -- unknown specialization is not, so an answer that only said "no" would either leave a rebuild
-    -- unpaid or queue one nobody asked for.
-    test("combat and an unknown specialization are different refusals", function()
+    test("combat refuses a build and says so", function()
         shim.world.inCombat = true;
         local ok, why = DebindPrivate.CanBuildBindings();
         shim.world.inCombat = false;
         check(ok == false and why == "combat", "combat: " .. tostring(ok) .. "/" .. tostring(why));
-
-        local realSpec = _G.C_SpecializationInfo.GetSpecialization;
-        _G.C_SpecializationInfo.GetSpecialization = function() return nil; end
-        local ok2, why2 = DebindPrivate.CanBuildBindings();
-        _G.C_SpecializationInfo.GetSpecialization = realSpec;
-        check(ok2 == false and why2 == "spec", "spec: " .. tostring(ok2) .. "/" .. tostring(why2));
-
         check(DebindPrivate.CanBuildBindings() == true, "an ordinary world refused to build");
     end);
 

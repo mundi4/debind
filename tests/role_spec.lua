@@ -171,7 +171,7 @@ return function(DebindPrivate)
         Profile({ roleAction(Constants.ROLE_TANK) });
 
         local mark = frames.mark();
-        DebindPrivate.UpdateBindings();
+        DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
 
         local stoodUp, widened;
         local entries = frames.since(mark);
@@ -213,12 +213,12 @@ return function(DebindPrivate)
         local restricted = require("restricted");
 
         Profile({ spell({ key = "CTRL-SHIFT-F9", unit = "tank" }) });
-        check(DebindPrivate.UpdateBindings() == true, "the first rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the first rebuild declined");
         local interp = restricted.new(DebindPrivate, shim.world);
 
         local mark = frames.mark();
         Profile({ spell({ key = "CTRL-SHIFT-F9" }) });
-        check(DebindPrivate.UpdateBindings() == true, "the second rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the second rebuild declined");
 
         local ok, err = pcall(function()
             interp:replay(frames.since(mark));

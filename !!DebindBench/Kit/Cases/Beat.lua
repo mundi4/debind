@@ -60,7 +60,7 @@ RegisterTest("Secure update path", {
         AddTeardown(function()
             DebindPrivate.Switches[SWITCH] = saved
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings()
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
             end
         end)
         AddTeardown(CleanupActions)
@@ -120,14 +120,14 @@ local function TicksWithin(n)
     return n * period + 1
 end
 
---- How many rebuilds have run since the first ask. A hook on `DebindPrivate.UpdateBindings`, which a
---- queued rebuild reaches through the table as well (`Debind.lua`'s `UpdateBindingsTimerCallback`);
---- put on once, since `hooksecurefunc` cannot be taken off.
+--- How many rebuilds have run since the first ask. **Off the build's own signal, not the request**:
+--- a queued rebuild runs from a timer and never passes through `UpdateBindings` again.
 local rebuilds
+local counter = {}
 local function RebuildCount()
     if not rebuilds then
         rebuilds = 0
-        hooksecurefunc(DebindPrivate, "UpdateBindings", function() rebuilds = rebuilds + 1 end)
+        DebindPrivate.RegisterCallback(counter, "OnBindingsUpdated", function() rebuilds = rebuilds + 1 end)
     end
     return rebuilds
 end
@@ -180,7 +180,7 @@ RegisterTest("The driver is off Blizzard's beat", {
         AddTeardown(function()
             DebindPrivate.Switches[SWITCH] = saved
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings()
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
             end
         end)
         DebindPrivate.Switches[SWITCH] = { mode = Constants.SWITCH_MODES.EXPR, expr = "[combat]" }
@@ -502,7 +502,7 @@ RegisterTest("Period: 0 comes and goes, and holds against a foreign period", {
         -- chosen is the default. The events go back on through insecure calls on the wrapped
         -- manager, which is the other order an aspect could arrive in.
         choose(nil)
-        local restored, restoreErr = pcall(DebindPrivate.UpdateBindings)
+        local restored, restoreErr = pcall(DebindPrivate.UpdateBindings, Constants.REBUILD.EVERYTHING, nil, true)
         if not restored then
             return Abort("taking 0 off raised: " .. tostring(restoreErr))
         end
@@ -1037,7 +1037,7 @@ RegisterTest("Tail: a switch set by hand moves the key through two computed swit
             end
             DebindPrivate.SetRememberedSwitch(HAND, savedStored)
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings()
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
             end
         end)
         DebindPrivate.Switches[HAND] = { mode = MODES.MANUAL }

@@ -47,7 +47,7 @@ return function(DebindPrivate)
             switches = { account = { GENERAL = { [0] = switches or {} } } },
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
     end
 
     --- One row's tooltip, as text.
@@ -768,7 +768,7 @@ return function(DebindPrivate)
                 "an action that names no switch bound anyway");
 
             action.value = "$picked";
-            check(DebindPrivate.UpdateBindings() == true, "the second rebuild declined");
+            check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the second rebuild declined");
             check(DebindPrivate.KeyMap["F1"],
                 "picking a switch was not enough to make the action bind");
         end);

@@ -96,7 +96,7 @@ RegisterTest("Switches tab: the toggle on a row moves the key", {
             DebindPrivate.Switches[SWITCH] = saved
             DebindPrivate.SetRememberedSwitch(SWITCH, nil)
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings()
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
             end
         end)
         -- **`resetValue`, not `value`.** The second is derived - a rebuild recomputes it from
@@ -166,7 +166,7 @@ RegisterTest("Switches tab: the toggle turns off a switch nothing binds", {
             DebindPrivate.Switches[SWITCH] = saved
             DebindPrivate.SetRememberedSwitch(SWITCH, nil)
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings()
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
             end
         end)
         -- **`resetValue`, so it comes up on** whatever this character was left holding from an
@@ -272,7 +272,7 @@ RegisterTest("Switches tab: a new switch is made from the box, and a name typed 
                 dialog:Hide()
             end
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings()
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
             end
         end)
 
@@ -374,7 +374,7 @@ RegisterTest("Switches tab: the right column opens on the layer in force", {
             DebindPrivate.Switches[SWITCH] = saved
             DebindPrivate.SetRememberedSwitch(SWITCH, nil)
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings()
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
             end
         end)
         -- `resetValue` and not `value`, for the reason the toggle test above spells out. The
@@ -445,7 +445,7 @@ RegisterTest("Switches tab: deleting can merge into another switch", {
                 DebindPrivate.Switches[name] = definition
             end
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings()
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
             end
         end)
         DebindPrivate.Switches[LOSER] = { mode = MODES.MANUAL }

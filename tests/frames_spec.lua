@@ -1502,7 +1502,7 @@ return function(DebindPrivate)
             };
             DebindPrivate.InitDB();
             DebindPrivate.optionsAtLogin.frameBlacklist = { blizzard = {}, addons = {} };
-            check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+            check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
             check(DebindPrivate.KeyMap.BUTTON3, "setup: the click-cast binding never reached the key map");
 
             for label, frame in pairs({ plain = plain, blizzard = blizzard }) do

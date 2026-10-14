@@ -487,7 +487,7 @@ local function RebuildAll()
 	end
 
 	if (usabilityChanged) then
-		DebindPrivate.QueueUpdateBindings();
+		DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.FLYOUTS);
 	end
 end
 
@@ -615,8 +615,8 @@ end
 --- of combat only**, since it makes the openers it has not made yet.
 ---
 --- **The book is walked again on every call, not kept the way `FlyoutIcons` is.** A specialization
---- change rebuilds on the spot (`Events.ACTIVE_PLAYER_SPECIALIZATION_CHANGED`), and nothing orders
---- that ahead of or behind `SPELLS_CHANGED`: a list cleared by that event could still be the old
+--- change rebuilds (`Events.ACTIVE_PLAYER_SPECIALIZATION_CHANGED`), and nothing orders that rebuild
+--- ahead of or behind `SPELLS_CHANGED`: a list cleared by that event could still be the old
 --- specialization's at that rebuild, leaving the new one's flyouts with no opener until the next. A
 --- stale icon is a wrong picture; a stale list is a key that does nothing.
 function DebindPrivate.GetBookFlyoutOpeners(out)

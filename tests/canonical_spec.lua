@@ -117,5 +117,27 @@ return function(DebindPrivate, DebindStorage, ctx)
         assert(findings == "", findings);
     end);
 
+    -- **A build that raises is the one the net has to have spoken before.** The end of the build
+    -- never comes, so a net that only looked there would leave the raw error and no word on the
+    -- shape behind it. A second net is installed here, reporting to this case alone, and it is
+    -- handed a finding of its own rather than a bad shape planted in the profile, which the net
+    -- every spec runs under would report as a failure of this spec.
+    test("a forced build that raises is swept before it runs", function()
+        Login();
+        local said = {};
+        ctx.CanonicalInstall(DebindPrivate, DebindStorage, function(message)
+            said[#said + 1] = message;
+        end, function()
+            return { "CANONICAL-SPEC-FINDING" };
+        end);
+        local realKeyMap = DebindPrivate.BuildKeyMap;
+        DebindPrivate.BuildKeyMap = function() error("CANONICAL-SPEC-RAISES"); end
+        local ok = pcall(DebindPrivate.UpdateBindings, Constants.REBUILD.EVERYTHING, nil, true);
+        DebindPrivate.BuildKeyMap = realKeyMap;
+        assert(not ok, "bad premise: the build did not raise");
+        local findings = table.concat(said, " | ");
+        assert(findings:find("CANONICAL-SPEC-FINDING", 1, true), "the net said: " .. (findings == "" and "nothing" or findings));
+    end);
+
     return T;
 end

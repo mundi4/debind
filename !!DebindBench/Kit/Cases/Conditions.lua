@@ -51,7 +51,7 @@ RegisterTest("Switch toggle flips the value", {
             DebindPrivate.Switches["$state4"] = saved
             DebindPrivate.SetRememberedSwitch("$state4", nil)
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings()
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
             end
         end)
         -- **`resetValue` and not `value`**, which is what makes the premise below hold on a
@@ -136,7 +136,7 @@ RegisterTest("Switch condition on a name outside the five", {
             DebindPrivate.Switches["$burst"] = saved
             DebindPrivate.SetRememberedSwitch("$burst", savedStored)
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings()
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
             end
         end)
 

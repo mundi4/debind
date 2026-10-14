@@ -391,6 +391,7 @@ local specs = {
     { name = "benchjobs", path = root .. "/benchjobs_spec.lua" },
     { name = "benchwindow", path = root .. "/benchwindow_spec.lua" },
     { name = "benchperiod", path = root .. "/benchperiod_spec.lua" },
+    { name = "rebuildqueue", path = root .. "/rebuildqueue_spec.lua" },
     { name = "benchsaved", path = root .. "/benchsaved_spec.lua" },
     { name = "benchsaved/camelot", path = root .. "/benchsaved_spec.lua", client = "camelot" },
     { name = "describe", path = root .. "/describe_spec.lua" },
@@ -450,6 +451,7 @@ local canonical = dofile(root .. "/canonical.lua");
 ctx.HandMade = canonical.HandMade;
 ctx.Numbered = canonical.Numbered;
 ctx.CanonicalFindings = canonical.Findings;
+ctx.CanonicalInstall = canonical.Install;
 
 local totalPassed, totalFailures = 0, {};
 

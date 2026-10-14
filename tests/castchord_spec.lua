@@ -74,7 +74,7 @@ return function(DebindPrivate, _, ctx)
         };
         DebindPrivate.InitDB();
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
         if (not interp) then
             interp = restricted.new(DebindPrivate, shim.world);
         else
@@ -500,7 +500,7 @@ return function(DebindPrivate, _, ctx)
             { { action = "TOGGLEWORLDMAP", keys = { "ALT-F1" } } });
         LogIn();
         frames.drainTimers();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
         check(#frames.timers == 0, "a rebuild queued another");
     end);
 

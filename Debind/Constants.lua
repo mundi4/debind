@@ -49,6 +49,29 @@ Constants.ADDON_ICON                      = 133015;
 --- should resolve one out of the body (`GetMacrotextIcon`).
 Constants.QUESTION_MARK_ICON              = 134400;
 
+--- What changed, which is what a caller hands `UpdateBindings` (`giving-every-rebuild-a-reason.md`
+--- 2-1). One bit each, so requests that pile up in a frame OR into one number. **Named for the input
+--- the build reads, not for who asked**: whether it builds now or waits a frame is the build's
+--- decision, made off these in `UpdateBindings.lua`.
+---
+--- `EVERYTHING` is for a caller that cannot say what changed: the login, the build owed after a
+--- fight, a forced build from the kit, the bench and the specs.
+Constants.REBUILD = {
+    ACTIONS       = 2 ^ 0,
+    SWITCHES      = 2 ^ 1,
+    OPTIONS       = 2 ^ 2,
+    FLYOUTS       = 2 ^ 3,
+    MACROS        = 2 ^ 4,
+    -- `SetModifiedClick` and another addon's override bindings: both move which cast chord is free.
+    CAST_CHORDS   = 2 ^ 5,
+    CVAR          = 2 ^ 6,
+    -- A specialization change too: it moves the talents and, a frame later, the spell book.
+    TALENTS       = 2 ^ 7,
+    SPELLS        = 2 ^ 8,
+    GAME_BINDINGS = 2 ^ 9,
+    EVERYTHING    = 2 ^ 10,
+};
+
 --- Every class this client has: `classFile` (`"DRUID"`) -> `classID`.
 ---
 --- **The one enumeration.** The loop stood written out in three places -- the pre-rename import,

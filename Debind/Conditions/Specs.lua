@@ -315,10 +315,9 @@ end
 --- the build rather than given a state driver, a solver column and a snippet line
 --- (`.zzz/clique-savedvars.md`, the `sets.specN` row).
 ---
---- **A nil index takes the binding out, not in.** `CanBuildBindings` refuses to build at all in
---- that window (`UpdateBindings.lua`), so this is reached only by a caller that builds the key map
---- on its own, and the safe answer there is the one that binds nothing, since the alternative is
---- a key that fires the wrong action for as long as the window lasts.
+--- **A nil index takes the binding out, not in.** The client documents the index as never nil and
+--- none has been seen (`what-the-game-has-ready-at-login.md`). Should one come, the safe answer is
+--- the one that binds nothing, since the alternative is a key that fires the wrong action.
 ---
 --- **`spec` is the world being asked about, and the rebuild is not the only caller.** The window
 --- draws another specialization's order on request (`Profile.lua`'s `MakeRow`), and asking there

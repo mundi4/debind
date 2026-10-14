@@ -45,7 +45,7 @@ Bench.AddCommand("forget", "put one feature's saved state back to its first stat
     Bench.Forget(name);
     Bench.Refresh(name);
     if (Bench.debind) then
-        Bench.debind.QueueUpdateBindings();
+        Bench.debind.UpdateBindings(Bench.debind.Constants.REBUILD.EVERYTHING);
     end
     Bench.Print(format("%s is back to its first state.", name));
 end);

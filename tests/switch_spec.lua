@@ -1092,6 +1092,58 @@ return function(DebindPrivate)
             "a computed switch kept the value it had before the tables were swapped");
     end);
 
+    --- **Loading reads none of what the login has not settled yet.** On a first login the
+    --- specialization answers 1 until `PLAYER_LOGIN`, and the talents and known spells answer
+    --- nothing (`what-the-game-has-ready-at-login.md`). A switch answer resolved against that is
+    --- a wrong world, so which answer a switch gives is left to the first rebuild.
+    test("loading the profile asks nothing the login has not settled", function()
+        local asked = {};
+        local restore = {};
+        --- The net every spec runs under (`canonical.lua`) walks the layers on the load too, and
+        --- what it asks is not the addon's.
+        local function Note(what)
+            if (not debug.traceback():find("tests/canonical.lua", 1, true)) then
+                asked[#asked + 1] = what;
+            end
+        end
+        local function Watch(tbl, tblName)
+            for name, fn in pairs(tbl) do
+                if (type(fn) == "function") then
+                    restore[#restore + 1] = { tbl, name, fn };
+                    tbl[name] = function(...)
+                        Note(tblName .. "." .. name);
+                        return fn(...);
+                    end
+                end
+            end
+        end
+        Watch(_G.C_SpecializationInfo, "C_SpecializationInfo");
+        Watch(_G.C_ClassTalents, "C_ClassTalents");
+        Watch(_G.C_Traits, "C_Traits");
+        Watch(_G.C_SpellBook, "C_SpellBook");
+        local realParse = _G.SecureCmdOptionParse;
+        _G.SecureCmdOptionParse = function(...)
+            Note("SecureCmdOptionParse");
+            return realParse(...);
+        end
+
+        local ok, err = pcall(function()
+            _G.DebounceVars = nil;
+            _G.DebounceVarsPerChar = nil;
+            _G.UnitGUID = function() return ME; end
+            _G.DebindVars = Profile();
+            DebindPrivate.InitDB();
+        end);
+        for i = #restore, 1, -1 do
+            restore[i][1][restore[i][2]] = restore[i][3];
+        end
+        _G.SecureCmdOptionParse = realParse;
+        if (not ok) then
+            error(err, 0);
+        end
+        check(#asked == 0, "the load asked " .. table.concat(asked, ", "));
+    end);
+
     ---------------------------------------------------------------------------
     -- Rows waiting for their character's class (`"*"`, `reshaping-stored-layers.md` §1)
     --

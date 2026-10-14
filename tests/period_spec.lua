@@ -78,7 +78,7 @@ return function(DebindPrivate)
             switches = { account = { GENERAL = { [0] = {} } } },
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings() == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
     end
 
     --- Every `updatetime` written on the manager since `mark`, in order.
@@ -272,6 +272,50 @@ return function(DebindPrivate)
         check(Current() == DEFAULT, "0.1 came off to " .. tostring(Current()));
     end);
 
+    --- `PLAYER_REGEN_ENABLED` is registered inside the login, which a spec may fire only once.
+    local loggedIn = false;
+    --- Our hook on the manager, kept from before the wrap goes on.
+    local managerHook;
+    local function LogIn()
+        if (not loggedIn) then
+            loggedIn = true;
+            DebindPrivate.ShowMigrationDialogIfPending =
+                DebindPrivate.ShowMigrationDialogIfPending or function() end;
+            check(frames.fireEvent("PLAYER_LOGIN") > 0, "nothing is listening for PLAYER_LOGIN");
+        end
+        frames.drainTimers();
+    end
+
+    -- **The rebuild owed after a fight takes the foreign period on itself**, ahead of anything that
+    -- would put our 0 back over it. Here the reader moved the period during the fight, so that
+    -- rebuild takes 0 off: a revert ahead of it writes a 0 that lives one frame, and the first
+    -- revert of a session puts on a wrap that never comes off.
+    --
+    -- **Ahead of the next test**, which puts that wrap on for the rest of this spec.
+    test("a foreign period held through a fight goes to the rebuild after it, not back to 0 first", function()
+        Rebuild(Beating(), 0);
+        LogIn();
+        check(Period.ZeroedByUs() and not Period.Wrapped(), "bad premise: 0 is not ours, or the wrap is on");
+        managerHook = manager:GetScript("OnAttributeChanged");
+
+        shim.world.inCombat = true;
+        manager.__attributes.updatetime = 0.2;
+        managerHook(manager, "updatetime", 0.2);
+        DebindPrivate.Options.stateDriverPeriod = 0.1;
+        DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
+        frames.drainTimers();
+        check(DebindPrivate.updateBindingsSuspended, "bad premise: the change in the fight is not owed");
+        shim.world.inCombat = false;
+
+        local mark = frames.mark();
+        frames.fireEvent("PLAYER_REGEN_ENABLED");
+        frames.drainTimers();
+        local writes = UpdatetimeWrites(mark);
+        check(#writes == 1 and writes[1] == 0.1, "written after the fight: " .. table.concat(writes, ", "));
+        check(Wraps(mark) == 0, "wrapped " .. Wraps(mark) .. " times after the fight");
+        check(not Period.ZeroedByUs(), "0 still counts as ours");
+    end);
+
     -- **Somebody else's non-zero period is taken back to 0 and kept out with a wrap** while a 0 of
     -- ours stands, at once out of a lockdown. In one, only a snippet holding the manager can write
     -- it, and our writes wait for the fight to end. Once our 0 is off, theirs stays.
@@ -280,11 +324,7 @@ return function(DebindPrivate)
         local hook = manager:GetScript("OnAttributeChanged");
         check(hook, "nothing is hooked on the manager");
 
-        -- `PLAYER_REGEN_ENABLED` is registered inside the login.
-        DebindPrivate.ShowMigrationDialogIfPending =
-            DebindPrivate.ShowMigrationDialogIfPending or function() end;
-        check(frames.fireEvent("PLAYER_LOGIN") > 0, "nothing is listening for PLAYER_LOGIN");
-        frames.drainTimers();
+        LogIn();
         check(Period.ZeroedByUs(), "the login took our 0 off -- bad premise");
 
         shim.world.inCombat = true;
@@ -316,6 +356,28 @@ return function(DebindPrivate)
         manager.__attributes.updatetime = 0.1;
         hook(manager, "updatetime", 0.1);
         check(#UpdatetimeWrites(mark) == 0, "a foreign period was answered with our 0 off");
+    end);
+
+    -- **And where that rebuild keeps our 0, it reverts the foreign period itself.** Writing 0 again
+    -- over a 0 of ours is a no-op (`Apply`), so nothing else would: the period would run on for as
+    -- long as nothing rebuilds.
+    test("a foreign period held through a fight goes back to 0 where the rebuild after it keeps 0", function()
+        Rebuild(Beating(), 0);
+        LogIn();
+        check(Period.ZeroedByUs(), "bad premise: 0 is not ours");
+
+        shim.world.inCombat = true;
+        manager.__attributes.updatetime = 0.2;
+        managerHook(manager, "updatetime", 0.2);
+        DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
+        frames.drainTimers();
+        check(DebindPrivate.updateBindingsSuspended, "bad premise: the change in the fight is not owed");
+        shim.world.inCombat = false;
+
+        frames.fireEvent("PLAYER_REGEN_ENABLED");
+        frames.drainTimers();
+        check(Current() == 0, "after the fight and its rebuild: " .. tostring(Current()));
+        check(Period.ZeroedByUs(), "0 no longer counts as ours");
     end);
 
     return T;
