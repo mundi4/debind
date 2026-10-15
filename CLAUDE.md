@@ -173,6 +173,20 @@ The rest:
 **Unless told otherwise, a review covers only what this session changed.** Other sessions'
 uncommitted work can sit in the same working tree, and it is not yours to review.
 
+**A review is not where your verification happens.** I may decline to run one, and then your own
+pass is all the verification the change gets. So before a change is called finished, review it
+yourself as the reviewer would: read the whole diff again, follow every caller and reader of what
+it changed, run the checks the `testing` skill names, and see each new test fail against the
+unfixed code. Report what that pass covered. A finding a review raises that your own pass could
+have caught is your miss, not the review doing its job: say which step should have caught it.
+
+**Fixing a finding is governed by the first two rules of "What not to do".** A finding names one
+place; the defect behind it is rarely only there. Investigate it to the end before touching
+anything: where the cause sits, and every other caller, reader and entry point the same mistake
+reaches. Then, before writing the fix, tell me for each finding whether the fix you have in mind
+treats the symptom or the cause, and what the cause is. A fix at the symptom is named alongside the
+one at the cause, with why you would not take that one, and waits for me.
+
 **When a finished change looks like it needs a review, hand me `/code-review high <base>...HEAD`
 in a code fence of its own**, `<base>` already filled in, so it copies as one piece. `<base>` is
 the branch the session's worktree was made from: `main` unless it was told otherwise. Run in the
