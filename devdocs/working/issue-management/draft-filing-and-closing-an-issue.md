@@ -51,8 +51,8 @@ sequence, and that sequence will pass 9999 one day: a number is four digits or m
 four.
 
 **A number with no file in `open/` or `closed/`** belonged to an issue filed and fixed on one
-branch, whose file was deleted (see Closing one). Its record is the closed issue with the same
-number in the ledger. That is what keeps a commit message that cites it from pointing at nothing.
+branch, whose file was deleted (see Closing one), or to a filing that failed halfway (below). The
+closed ledger issue with that number is all that is left of it.
 
 ## Filing one
 
@@ -66,6 +66,16 @@ Search `open/` and `closed/` for the same defect first. Then:
   `--number` takes only a number GitHub handed out; never make one up.
 
 If GitHub cannot be reached, nothing is created. Report the defect to the owner in conversation.
+
+`issue:new` checks the slug, and that no file in `open/` or `closed/` already has it, before it
+asks GitHub for a number. If writing the file still fails after the GitHub issue exists, the
+script closes that issue as not planned with a comment saying why (in a cloud session it prints the
+number to close, and you close it). An open ledger issue with no file is never left behind.
+
+**In a cloud session nothing checks the number you pass to `--number`.** Pass the number from the
+create call you just made, in the same turn; never one copied from elsewhere. Two files with one
+number on two branches are caught only by `check:issues` on the tree that has both, which is the
+merge.
 
 Fill in `summary`, `area` and the body with Edit; they are not passed on the command line because
 Korean text in a Windows command line is where quoting and encoding go wrong.
@@ -90,8 +100,9 @@ squash-merged branch is deleted, its commits are reachable from nowhere.
 
 ## Citing one
 
-Cite an issue as `!0021`: `!` and the number as its file name spells it (four digits or more). A
-citation ends where the digits end; `!00215` is issue 215, not issue 21.
+Cite an issue as `!0021`: `!` and the number exactly as its file name spells it (zero-padded to
+four digits, longer when the number is). A citation ends where the digits end, so `!00215` is read
+as 215, never as 21; `check:issues` then rejects it as misspelt, because 215 is spelt `!0215`.
 
 - Only in this form, never by file name or path.
 - **Write a citation bare, not in backticks.** In a `.md` file, a form inside an inline code span or
@@ -107,13 +118,19 @@ npm run issue:close -- <number> fixed|wontfix|moved [<document name>] <session n
 ```
 
 - **`fixed`, filed on this branch, and not on `main`**: the issue never existed on `main`, so the
-  file is deleted. All three must hold: the branch in `found` is the current branch, a local `main`
-  branch exists, and the file is not in it (`git cat-file -e main:<path>`). In a cloud session
-  `main` is the clone's snapshot and can lack an issue the owner's `main` has; the branch in `found`
-  is what keeps that from deleting it. When in doubt the script keeps the file, since a wrong
-  delete is worse than a kept file. No file that stays may cite a deleted issue: a comment that
-  needs the reason states the reason itself. `check:issues` fails on such a citation. A commit
-  message may cite it; the ledger keeps its record.
+  file is deleted. All of these must hold: the branch in `found` is the current branch, a local
+  `main` branch exists, the file is not in it (`git cat-file -e main:<path>`), and the script closed
+  the GitHub issue itself through `gh`. The last one means only a local session deletes. A cloud
+  session's `main` is the snapshot it cloned, and the owner may have merged this very branch into
+  the real `main` since; the branch in `found` cannot see that. So a cloud session always moves the
+  file to `closed/`. When in doubt the script keeps the file, since a wrong delete is worse than a
+  kept file.
+
+  No file that stays may cite a deleted issue: a comment that needs the reason states the reason
+  itself. `check:issues` fails on such a citation. A commit message may still cite one, and nothing
+  can correct it afterwards; what that number then leads to is the ledger issue, which holds only
+  the slug and the `filed as` line, for the owner's eyes only. The Found/Now/Fix text is gone with
+  the file. That is the price of not keeping defects that never reached `main`.
 - Otherwise the file moves to `closed/` and gets:
 
   ```markdown
@@ -137,6 +154,7 @@ file on `main` is still open, and the file is what is current.
 - missing `summary`, `area` or `found`; a `closed/` file without `resolution` or `closed`; an `open/`
   file with `resolution`
 - a malformed name, or two files with the same number
+- a citation spelt differently from its file name (`!00215`, `!215` for `0215_…`)
 - a citation (`!` and four digits or more, not followed by another digit) in a `.md` file or a Lua
   `--` comment that points at no file in `open/` or `closed/`
 - a citation anywhere in `Locales/` or the in-game help pages, strings included
@@ -145,3 +163,8 @@ Outside those two places it reads only `.md` files and Lua comments, because WoW
 `!` and a fixture string with `!` before four digits is not a citation. In `.md` files it skips
 inline code spans and fenced blocks, which hold examples. `Locales/` and the help pages are read
 whole, because a citation there would sit in the text a player reads.
+
+`check:issues` runs as part of `npm run check`, which is run before a change is reported done. CI
+does not run it: `test.yml` skips pushes that change only `.md` files or `devdocs/**`, and does not
+run `npm run check` at all. A change that only files, closes or cites issues is checked locally or
+not at all.

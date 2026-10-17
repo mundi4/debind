@@ -23,9 +23,9 @@
 바꾼 뒤 (B까지 반영한 모양):
 
 ```markdown
-- `.zzz/` is gitignored and holds only small temporary items; when one is done, it is deleted.
-  Nothing that has to stay current lives there: a defect or anything noticed but not done is an
-  issue (see Issues above).
+- `.zzz/` is gitignored and holds only scratch material for work in progress: a dump, a
+  measurement, a draft. It is deleted when no longer needed. Something to fix or to do later is
+  not scratch material; it is an issue (see Issues above).
   **The files live in `C:\Users\mundi4\source\repos\debind-zzz`, outside the repo, and every read,
   write and search goes to that absolute path.** The `.zzz` in a worktree is a symlink chained
   through the main worktree's, there so the owner can open the files in VS Code. From a worktree
@@ -50,7 +50,13 @@
 
 열린 이슈 목록은 `CLAUDE.md`가 import하지 않는다. 목록 파일이 없고, 세션 시작 훅이 출력한다(계획 3절 4단계).
 
-## C. `devdocs/`의 파일 종류 (Repo conventions의 `devdocs/` 항목, "Meta documents" 아래에 새 항목)
+## C. `devdocs/`의 파일 종류 (Repo conventions의 `devdocs/` 항목)
+
+두 곳을 고친다. 하나만 고치면 "세 종류"와 "넷째 종류"가 한 문서에 같이 남는다(리뷰 지적).
+
+첫째, 항목 첫 줄의 "`devdocs/` holds three kinds of file"을 "four kinds"로 바꾼다.
+
+둘째, "Meta documents" 아래에 새 항목을 넣는다.
 
 ```markdown
   - **Issues are a fourth kind, in `devdocs/issues/`.** One file per issue, no status header: the
