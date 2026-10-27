@@ -302,12 +302,13 @@
 			<!--
 				The Switches tab's face of the right column: a column of its own over the same rectangle, shown in place of
 				the Actions tab's, so that the Actions face's box, [View] and two verbs go out of sight with the column they
-				stand in. Its band stands empty (InitSwitchDetail).
+				stand in. It has no band of its own (InitSwitchDetail), and its bottom is the panel's, not the 35 above it
+				that the Actions face leaves for its two verbs.
 			-->
 			<Frame parentKey="SwitchDetail" inherits="DebindUIListColumnTemplate" hidden="true">
 				<Anchors>
 					<Anchor point="TOPLEFT" relativeKey="$parent.Detail" relativePoint="TOPLEFT"/>
-					<Anchor point="BOTTOMRIGHT" relativeKey="$parent.Detail" relativePoint="BOTTOMRIGHT"/>
+					<Anchor point="BOTTOMRIGHT" x="-31" y="10"/>
 				</Anchors>
 			</Frame>
 			<!--

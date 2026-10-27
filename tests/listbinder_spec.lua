@@ -994,7 +994,7 @@ return function(DebindPrivate, _, ctx)
         column.HeaderArea = newFrame("Frame");
         column.ContentArea = { ScrollBox = Box(nil, newFrame("Button")), ScrollBar = newFrame("EventFrame") };
         column.ContentArea.ScrollBox.EmptyText = newFrame("FontString");
-        function column:SetHeader() end
+        function column:SetHeader(height) self.headerHeight = height; end
         function column:SetShown(shown) self.shown = shown; end
         return column;
     end
@@ -2307,6 +2307,23 @@ return function(DebindPrivate, _, ctx)
         store:Flush();
         check(not strip.tabs[2]:IsForceDisabled(), "the Switches tab stayed grey for a snapshot of ours");
         panel.scripts.OnHide();
+    end);
+
+    -- The Switches face is a list of switches and nothing over it: no band above, and its rows stand at their
+    -- headings' edge. The Actions face keeps both (the test above).
+    test("the Storage panel's Switches face has no band over its list and sets its rows in by nothing", function()
+        local panel = StoragePanelFrame();
+        panel:OnLoad();
+        check(panel.SwitchDetail.headerHeight == nil, "the Switches face has a band of " .. tostring(panel.SwitchDetail.headerHeight));
+        check(panel.Detail.headerHeight ~= nil, "the Actions face lost its band");
+        local view = panel.SwitchDetail.ContentArea.ScrollBox.view;
+        check(view.elementIndentCalculator == nil, "the Switches face sets its rows in");
+        -- Its bottom is the panel's own, 10 up, where the Actions face's would be without the two verbs it leaves
+        -- room for (35 more).
+        local xml = assert(ctx.readFile(ctx.repoRoot .. "/DebindUI/Frames/Storage.xml"));
+        local face = xml:match('<Frame parentKey="SwitchDetail".-</Frame>');
+        check(face and face:find('<Anchor point="BOTTOMRIGHT" x="%-31" y="10"/>'),
+            "the Switches face does not reach the bottom the two verbs would have taken");
     end);
 
     test("a switch row's [Add to...] opens its list once, a layer holding the row grey and saying so on its line, General named on the others for a switch I lack, and the conditional grey with its reason", function()

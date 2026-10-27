@@ -380,16 +380,15 @@ function DebindUIStoragePanelMixin:InitDetail()
 	end);
 end
 
--- The Switches face: a header for each switch, and under an open one its rows, indented as the Actions tab's rows
--- are. Its band stands empty, so that its list starts where the Actions face's does. A header takes a press, and a
--- row only on its [Add to...], whose menu opens on that button.
+-- The Switches face: a header for each switch, and under an open one its rows. No band over the list and no
+-- indent under a header: there is no box or [View] to stand in a band, and a row's own cells (name, value,
+-- [Add to...]) take the width. A header takes a press, and a row only on its [Add to...], whose menu opens on
+-- that button.
 function DebindUIStoragePanelMixin:InitSwitchDetail()
 	local column = self.SwitchDetail;
-	column:SetHeader(HEADER_HEIGHT);
 	self.switchList = DebindUI.ListBinder.NewGrouped(column.ContentArea, {
 		header = "DebindUIStorageSwitchHeaderTemplate",
 		item = "DebindUIStorageSwitchRowTemplate",
-		indent = DETAIL_ROW_INDENT,
 	}, {
 		onPress = function(kind, item)
 			if (kind == "header") then
