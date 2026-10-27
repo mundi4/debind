@@ -1549,7 +1549,9 @@ RegisterTest("UI v2: a catalog heading's bar has the extent of a bar, not nothin
             if bar and not bad then
                 seen = seen + 1
                 local width, height = bar:GetSize()
-                if not bar:IsShown() or width ~= 484 or height ~= 26 or bar:GetTitleRegion():GetStringWidth() <= 0 then
+                -- The client answers a size in scaled pixels (483.99994 for 484), so an exact match is never met.
+                if not bar:IsShown() or math.abs(width - 484) > 0.01 or math.abs(height - 26) > 0.01
+                    or bar:GetTitleRegion():GetStringWidth() <= 0 then
                     bad = format("%s: shown %s, %sx%s", tostring(bar:GetTitleRegion():GetText()), tostring(bar:IsShown()), tostring(width), tostring(height))
                 end
             end
