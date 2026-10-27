@@ -187,13 +187,11 @@ reaches. Then, before writing the fix, tell me for each finding whether the fix 
 treats the symptom or the cause, and what the cause is. A fix at the symptom is named alongside the
 one at the cause, with why you would not take that one, and waits for me.
 
-**When a finished change looks like it needs a review, hand me `/code-review high <base>...HEAD`
-in a code fence of its own**, `<base>` already filled in, so it copies as one piece. `<base>` is
-the branch the session's worktree was made from: `main` unless it was told otherwise. Run in the
-session's own worktree, it covers exactly that session's work: its commits since it branched, plus
-its uncommitted and untracked files. A PR number as the target is ignored. From the main worktree
-it also takes in every uncommitted file there, other sessions' included; say so when handing it
-over.
+**When a finished change looks like it needs a review, hand me `/code-review high <from>...HEAD`
+in a code fence of its own**, `<from>` already filled in, so it copies as one piece. `<from>` is
+the commit just before the work under review, so a review of fixes does not take in the work an
+earlier review already read. When the work is one commit, `/code-review high <hash>` is enough. A
+PR number as the target is ignored.
 
 **A review that reports through `ReportFindings` also prints the same findings as text**, right
 after the call, in the same order: each with its file and line as a link, the defect, the failure
@@ -204,7 +202,9 @@ the extension starts rendering it, and that day this rule goes.
 
 ## Commits
 
-**Commit only when told to.** Finishing a change is not an instruction to commit it.
+**Commit only when told to.** Finishing a change is not an instruction to commit it, except in a
+worktree of your own: there the work is committed as one commit right before it is reported
+(**Other sessions share this tree**).
 
 **A commit message is fixed the moment it is written and nothing can correct it later.** So it may
 record **what happened**, and may not record **what is currently so.**
@@ -231,7 +231,8 @@ maintaining it.
 
 **Work in a worktree of your own by default.** `EnterWorktree` makes one; where it lands and what
 comes with it are in `dev-setup.md`. Unless told otherwise it branches from the local `main`, so
-call it from the main worktree: `worktree.baseRef` is `"head"`, the HEAD it is called from.
+call it from the main worktree: `worktree.baseRef` is `"head"`, the HEAD it is called from. If it
+cannot be entered, stop and tell the session that takes your questions; do not work around it.
 
 **Other sessions may be working on the same branch, in the same worktree, at the same time as
 you.** An uncommitted change you did not make is someone else's work in progress, not leftover
@@ -245,19 +246,17 @@ The name reaches nobody once that session has ended, and from then on the docume
 is, so it is written as though it already has. If an ended session really has to be asked, ask the
 owner to resume it; the ID is what they resume it by.
 
-**A prompt that hands work to another session carries four items, each on its own line.**
+**A prompt that hands work to another session carries three items, each on its own line.**
 
 - **Where it starts**: the base branch and commit the receiver's worktree is made from, `main`
   unless the work builds on another branch.
 - **Who takes its questions**: the writer named above, or, when the writer's context is too full to
   answer, the one session that will, by name and ID. One session, never two.
-- **What every commit goes through first**: the receiver hands the owner the review command as
-  **Code review** gives it, with that base, and fixes what comes back.
 - **Where it reports**: to the session that takes its questions, naming its branch, its worktree
-  path and its base along with what the review fixed. It commits only after that session approves,
-  and that approval is the instruction to commit that **Commits** asks for; a report after the
-  commit is too late. The approving session reads the diff (`git diff <base>...<branch>`) first: an
-  approval given without reading it is no review.
+  path, its base and its commit's hash. In a worktree of its own it commits right before it reports
+  and does not amend: a fix after a review is a commit of its own, so the next review starts from its
+  hash. In the main worktree it commits only after that session approves, and that approval is the
+  instruction to commit that **Commits** asks for; the approving session reads the diff first.
 
 **A prompt or message sent to another agent or session is written in English**: a review prompt, a
 copy brief, a handover prompt. A document keeps its own rules, so a work document still opens with
