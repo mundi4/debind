@@ -24,6 +24,7 @@ L["BINDING_ERROR_UNDEFINED_SWITCH"] = "Переключателя с имене�
 L["BINDING_ERROR_UNREACHABLE"] = "Эта привязка всегда перекрывается другими."
 L["BINDING_TITLE"] = "%2$s (%1$s)"
 L["CANNOT_OPEN_WITH_GAME_MENU"] = "Сначала закройте игровое меню."
+L["UI_ADDON_DISABLED"] = "Аддон Debind UI отключён. Включите его в списке аддонов, чтобы открыть окно."
 L["COMPARTMENT_TOOLTIP_LEFT_CLICK"] = "Клик, чтобы открыть Debind. Обзор привязок — это левая колонка."
 L["CONDITION_ACTIONBARS"] = "Панели действий"
 L["CONDITION_BONUSBAR"] = "Панель действий, зависящая от стойки"

@@ -170,6 +170,11 @@ local function RequestWindow(event)
 	end
 	local loaded, reason = DebindPrivate.LoadUIAddOn();
 	if (not loaded) then
+		-- Switched off in the AddOns list: the reader's own choice, so it is told and not raised.
+		if (reason == "DISABLED") then
+			DebindPrivate.DisplayMessage(LLL["UI_ADDON_DISABLED"], 1, 0, 0);
+			return
+		end
 		error("DebindUI did not load: " .. tostring(reason), 0);
 	end
 	DebindPrivate.Signals:TriggerEvent(event);
@@ -201,7 +206,10 @@ function DebindPrivate.ShowChangelogIfUnread()
 	local loaded, reason = DebindPrivate.LoadUIAddOn();
 	if (not loaded) then
 		DebindPrivate.changelogLoadFailed = true;
-		geterrorhandler()("DebindUI did not load: " .. tostring(reason));
+		-- Switched off by the reader: nothing to report, and a login is nobody's press to tell it to.
+		if (reason ~= "DISABLED") then
+			geterrorhandler()("DebindUI did not load: " .. tostring(reason));
+		end
 		return;
 	end
 	DebindPrivate.Signals:TriggerEvent(DebindPrivate.Signals.Event.OnChangelogRequested);

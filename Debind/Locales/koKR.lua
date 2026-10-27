@@ -54,6 +54,7 @@ L["BINDING_ERROR_INVALID_ACTION"] = "저장된 값이 깨져서 실행되지 않
 L["BINDING_ERROR_UNREACHABLE"] = "이 행동은 실행되지 않습니다. 어떤 경우에도 이 키의 다른 행동이 먼저 실행됩니다."
 L["BINDING_TITLE"] = "%2$s (%1$s)"
 L["CANNOT_OPEN_WITH_GAME_MENU"] = "게임 메뉴를 먼저 닫으십시오."
+L["UI_ADDON_DISABLED"] = "Debind UI 애드온이 꺼져 있습니다. 애드온 목록에서 켜면 창을 열 수 있습니다."
 L["COMPARTMENT_TOOLTIP_LEFT_CLICK"] = "클릭하면 Debind가 열립니다. 왼쪽 열이 단축키 개요입니다."
 L["CONDITION_ADVFLYABLE_NO"] = "하늘비행이 안 되는 곳에서"
 L["CONDITION_ADVFLYABLE_YES"] = "하늘비행이 되는 곳에서"

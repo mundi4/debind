@@ -126,6 +126,46 @@ return function(DebindPrivate)
         end
     end);
 
+    -- **DebindUI switched off in the AddOns list is the reader's choice, not a defect**: the door says so in
+    -- chat and raises nothing. Any other reason a load fails (a folder gone, a file that raised) stays a raise.
+    test("every door tells the reader in chat that DebindUI is turned off, and raises nothing", function()
+        if (not Constants.DEBUG) then
+            return;
+        end
+        local real = C_AddOns.LoadAddOn;
+        C_AddOns.LoadAddOn = function() return nil, "DISABLED"; end;
+        local problems = {};
+        local ok, err = pcall(function()
+            for _, door in ipairs(Doors()) do
+                local requests, raised, said;
+                requests = WindowRequests(function()
+                    raised, said = Press(door[2]);
+                end);
+                if (raised) then
+                    problems[#problems + 1] = door[1] .. " raised";
+                elseif (not said:find(DebindPrivate.L["UI_ADDON_DISABLED"], 1, true)) then
+                    problems[#problems + 1] = door[1] .. " said: " .. said;
+                elseif (requests ~= 0) then
+                    problems[#problems + 1] = door[1] .. " asked for a window that did not load";
+                end
+            end
+        end);
+        C_AddOns.LoadAddOn = real;
+        check(ok, tostring(err));
+        check(#problems == 0, table.concat(problems, "; "));
+    end);
+
+    test("a door over an addon that failed to load for any other reason still raises", function()
+        if (not Constants.DEBUG) then
+            return;
+        end
+        local real = C_AddOns.LoadAddOn;
+        C_AddOns.LoadAddOn = function() return false, "MISSING"; end;
+        local raised = Press(function() DebindPublic:ToggleUI(); end);
+        C_AddOns.LoadAddOn = real;
+        check(raised, "a missing DebindUI went through quietly");
+    end);
+
     -- `/deb overview` is typed to see the overview, so the toggle, which closes a window already up, is not
     -- what it asks for.
     test("/deb overview asks for the overview and never for the toggle", function()
@@ -361,6 +401,38 @@ return function(DebindPrivate)
         check(count == 0, "the page was asked for over an addon that did not load");
         check(#reported == 1 and reported[1]:find("MISSING", 1, true), "reported: " .. table.concat(reported, " | "));
         check(after == 0, "the number moved to " .. tostring(after));
+    end);
+
+    -- A reader who switched DebindUI off has no use for an error at every login, or for a line in chat they did not ask for.
+    test("a changelog request over a DebindUI that is turned off reports nothing and is not made again", function()
+        if (not Constants.DEBUG) then
+            return;
+        end
+        local real, loads = C_AddOns.LoadAddOn, 0;
+        local errors = require("wow_shim").world.reportedErrors;
+        local before = #errors;
+        C_AddOns.LoadAddOn = function() loads = loads + 1; return nil, "DISABLED"; end;
+        local said, raised, count;
+        WithChangelogSeen(0, function()
+            local _;
+            _, said = Press(function()
+                for _ = 1, 3 do
+                    local c, r = ChangelogRequests();
+                    count, raised = (count or 0) + c, raised or r;
+                end
+            end);
+        end);
+        C_AddOns.LoadAddOn = real;
+        DebindPrivate.changelogLoadFailed = nil;
+        local told = #errors - before;
+        while (#errors > before) do
+            table.remove(errors, before + 1);
+        end
+        check(not raised, "it raised");
+        check(count == 0, "the page was asked for over an addon that did not load");
+        check(told == 0, "the error handler was told " .. told .. " times");
+        check(said == "", "it said " .. said);
+        check(loads == 1, "the load was tried " .. loads .. " times");
     end);
 
     -- The login asks again at every zone change; an addon that did not load has not changed by the next one.
