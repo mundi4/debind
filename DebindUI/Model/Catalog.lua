@@ -154,6 +154,9 @@ local function Grouped(filtered, tab, collapsed)
 		local group = byName[name];
 		if (not group) then
 			local folded = collapsed[CollapseKey(tab, name)] == true;
+			-- The page belongs to the heading but a source only lists entries, so it rides on them: every
+			-- entry of a group names the same page or none does (catalogsources_spec), which is what keeps
+			-- the heading's (i) the same under whatever filter has hidden some of them.
 			group = { id = name, items = {}, folded = folded, info = { helpPage = entry.helpPage, collapsed = folded } };
 			byName[name] = group;
 			groups[#groups + 1] = group;

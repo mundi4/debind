@@ -27,6 +27,9 @@ Signals:GenerateCallbackEvents({
     "OnWindowRequested",
     --- `/deb overview`, through the same refusals: the window on its Overview panel, and never closed.
     "OnOverviewRequested",
+    --- The login's changelog page is owed (`ShowChangelogIfUnread`), after `DebindUI` is loaded. The
+    --- window opens nothing but the help window for it.
+    "OnChangelogRequested",
 });
 
 DebindPrivate.Signals = Signals;

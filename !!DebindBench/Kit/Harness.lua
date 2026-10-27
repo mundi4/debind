@@ -131,6 +131,10 @@ end
 local function NewRunProfile()
     local db = DebindPrivate.NewDetachedProfile();
     db.global.options = { giveBackWhenNoActionRuns = true };
+    -- A profile made right now starts at the current number (`InitDB`): a zone change in the middle of a run
+    -- asks the core for the changelog (`PLAYER_ENTERING_WORLD`), and a detached profile has no number to
+    -- be compared with.
+    db.global.changelogSeen = Constants.CHANGELOG_VERSION
     return db;
 end
 

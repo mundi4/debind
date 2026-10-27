@@ -2595,8 +2595,9 @@ function DebindPrivate.InitDB()
     db.dbver = db.dbver or Constants.DB_VERSION;
 
     --- The changelog number this account has read. A `Constants.CHANGELOG_VERSION` above it is a
-    --- page this account has not been shown (`showing-the-changelog-on-login.md`); nothing in Debind
-    --- shows the page, so the number is kept for what will.
+    --- page this account has not been shown (`showing-the-changelog-on-login.md`). The login asks for
+    --- the page while the number is behind (`ShowChangelogIfUnread`), and the help window raises it
+    --- once the page is on screen (`MarkChangelogSeen`).
     ---
     --- **A profile made right now starts at the current number; one that was already on disk
     --- starts at zero.** Whoever just installed the addon has met none of what that page lists,

@@ -9,6 +9,13 @@
 >
 > **여는 자리는 `PLAYER_ENTERING_WORLD`다.** `PLAYER_LOGIN`에서 먼저 불렀다가 2026-09-23에
 > 창 없이 번호만 올라간 로그인을 한 번 봤다. 번호도 창이 선 것을 보고 올린다.
+>
+> **2026-10-27, 창이 DebindUI로 옮겨 간 뒤.** 이 문서 안의 `DebindUI.ShowChangelogIfUnread`와
+> `DebindUI.ShowHelp`는 v1 창의 이름이다. 지금은 코어의 `ShowChangelogIfUnread`(`Public.lua`)가 번호를
+> 재고, 문이 닫는 이유(`WindowShutReason`)가 없으면 DebindUI를 올려 `OnChangelogRequested`로 페이지를
+> 청한다. 도움말 모델의 `ShowChangelog`가 그 페이지를 세우고, 번호는 도움말 창(`Frames/Help.lua`)이
+> 페이지가 화면에 선 것을 보고 코어의 `MarkChangelogSeen`으로 올린다. 개발 빌드에서만 뜬다: 배포
+> 빌드에는 창이 없다(`.pkgmeta`).
 
 ## 1. 무엇이 창을 여나 (2026-09-18, 소유자)
 

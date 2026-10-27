@@ -78,6 +78,8 @@ return function(DebindPrivate, _, ctx)
             store = { Dispatch = function(_, command) dispatched[#dispatched + 1] = command; end },
             GetName = function() return "DebindUIHelpUnderTest"; end,
             IsShown = function() return shown; end,
+            -- Shown and under a parent that is hidden (UIParent under Alt-Z) is shown and not on screen.
+            IsVisible = function(frame) return shown and not frame.parentHidden; end,
         }), DebindUIHelpMixin);
         function self:Show() shown = true; self.counts.Show = (self.counts.Show or 0) + 1; end
         function self:Hide()
@@ -263,6 +265,142 @@ return function(DebindPrivate, _, ctx)
         self:Apply(View({ scroll = 5 }));
         check(self:IsShown(), "it stayed down against a model that says it is up");
         check(Sent(dispatched) == "CloseHelp", "sent " .. Sent(dispatched));
+    end);
+
+    ---------------------------------------------------------------------------
+    -- The changelog counts as read once it is on screen
+    ---------------------------------------------------------------------------
+
+    --- Runs `fn` with the core's `MarkChangelogSeen` counting, and answers how many times it was called.
+    local function Marks(fn)
+        local real, marks = DebindUI.Core.MarkChangelogSeen, 0;
+        DebindUI.Core.MarkChangelogSeen = function() marks = marks + 1; end;
+        local ok, err = pcall(fn);
+        DebindUI.Core.MarkChangelogSeen = real;
+        check(ok, tostring(err));
+        return marks;
+    end
+
+    test("the changelog page is marked read when the draw has put it on screen, and no other page is", function()
+        check(Marks(function()
+            local self = NewFrame();
+            self:Apply(View({ topic = "changelog" }));
+            check(self:IsShown(), "the page is not on screen");
+        end) == 1, "the changelog on screen was not marked once");
+        check(Marks(function()
+            local self = NewFrame();
+            self:Apply(View({ topic = "ordering" }));
+        end) == 0, "another page was marked");
+    end);
+
+    -- The client's sweep of UISpecialFrames can take the window down on the way out of a loading screen, and a
+    -- number raised for a page nobody saw is a page nobody gets (showing-the-changelog-on-login.md).
+    test("a changelog page the client took down before it was on screen is not marked", function()
+        check(Marks(function()
+            local self = NewFrame();
+            function self:Show() end;
+            self:Apply(View({ topic = "changelog" }));
+            check(not self:IsShown(), "the premise: the window is down");
+        end) == 0, "a page that was not on screen was marked");
+    end);
+
+    test("a changelog page shown under a hidden parent is not on screen and is not marked", function()
+        check(Marks(function()
+            local self = NewFrame();
+            self.parentHidden = true;
+            self:Apply(View({ topic = "changelog" }));
+            check(self:IsShown() and not self:IsVisible(), "the premise: shown, and not on screen");
+        end) == 0, "a page nobody could see was marked");
+    end);
+
+    -- The model does not change when the parent shows again, so no draw follows: the window's own OnShow, which
+    -- the client runs inside that Show, is what finds the page on screen.
+    test("a changelog page drawn under a hidden parent is marked when the parent shows again", function()
+        check(Marks(function()
+            local self = NewFrame();
+            self.parentHidden = true;
+            self:Apply(View({ topic = "changelog" }));
+            self.parentHidden = false;
+            self:OnShow();
+        end) == 1, "the page that came on screen was not marked once");
+        check(Marks(function()
+            local self = NewFrame();
+            self.parentHidden = true;
+            self:Apply(View({ topic = "changelog" }));
+            self:OnShow();
+        end) == 0, "an OnShow with the page still off screen marked it");
+        check(Marks(function()
+            local self = NewFrame();
+            self:Apply(View({ topic = "ordering" }));
+            self:OnShow();
+        end) == 0, "an OnShow over another page marked the changelog");
+    end);
+
+    test("the reader who opens the changelog from the picker has read it, and a closed window has not", function()
+        check(Marks(function()
+            local self = NewFrame();
+            self:Apply(View({ topic = "ordering" }));
+            self:Apply(View({ topic = "changelog" }));
+        end) == 1, "the page swapped in was not marked");
+        check(Marks(function()
+            local self = NewFrame();
+            self:Apply(View({ topic = "changelog" }));
+            self:Apply({ shown = false });
+        end) == 1, "closing marked it again");
+    end);
+
+    ---------------------------------------------------------------------------
+    -- The (i) that leads to a page (DebindUIHelpLinkTemplate)
+    ---------------------------------------------------------------------------
+
+    local function NewLink(size)
+        local highlight = Stub();
+        local link = Mixin(Stub({
+            iconSize = size,
+            HelpI = Stub(),
+            highlight = highlight,
+            GetHighlightTexture = function() return highlight; end,
+        }), DebindUIHelpLinkMixin);
+        return link;
+    end
+
+    test("the (i) is its icon's size, ring and button included", function()
+        local link = NewLink(24);
+        link:OnLoad();
+        check(link.calls.SetSize[1] == 24 and link.calls.SetSize[2] == 24, "the button");
+        check(link.HelpI.calls.SetSize[1] == 24, "the icon");
+        check(link.highlight.calls.SetSize[1] == 24, "the ring");
+    end);
+
+    test("a press hands its page to the press the owner gave, and takes its tooltip down", function()
+        local link = NewLink(28);
+        local got = {};
+        link:SetPage("custom-macro", function(page) got[#got + 1] = page; end);
+        link:OnEnter();
+        check(GameTooltip:IsOwned(link) and GameTooltip.shown, "no tooltip stood for the (i)");
+        link:OnClick();
+        check(#got == 1 and got[1] == "custom-macro", "the press got " .. table.concat(got, ","));
+        check(not GameTooltip.shown, "the tooltip stayed over the page");
+    end);
+
+    test("the tooltip says the page's title and that it can be read", function()
+        local link = NewLink(28);
+        link:SetPage("ordering", function() end);
+        link:OnEnter();
+        local lines = GameTooltip.lines;
+        check(lines[1].text == DebindUI.Help.TitleOf("ordering"), "title: " .. tostring(lines[1].text));
+        check(lines[2].text == DebindPrivate.L["HELP_TIP_OPEN"], "second line: " .. tostring(lines[2].text));
+        link:OnLeave();
+        check(not GameTooltip.shown, "the tooltip stayed after the cursor left");
+    end);
+
+    test("an (i) the cursor leaves does not take down a tooltip that is another frame's", function()
+        local link, other = NewLink(28), {};
+        link:SetPage("ordering", function() end);
+        link:OnEnter();
+        GameTooltip:SetOwner(other, "ANCHOR_RIGHT");
+        link:OnLeave();
+        check(GameTooltip:IsOwned(other), "the other owner's tooltip was taken down");
     end);
 
     -- Help is read so the spec fails to load, not to run, if the model's name moves.

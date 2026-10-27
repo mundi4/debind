@@ -52,7 +52,7 @@ end
 -- What a list's binder opens a menu with: what a row of that menu hands on to be picked (the copies Copy to
 -- makes, the action Run sooner or Run later moves) reaches the store as the picks (PickActions), to be shown
 -- in the list the menu was opened from, and a row's question reaches the store as AskPopup. A row that opens
--- a window reaches it as that window's own intent.
+-- a window reaches it as that window's own intent, and a way into a help page as ShowHelp.
 local OPEN_INTENT = { keyAssign = "OpenKeyAssign", editMacro = "OpenEditMacro", convertMacro = "OpenConvertMacro",
 	replaceCatalog = "OpenReplaceCatalog" };
 
@@ -67,6 +67,11 @@ local function OpenMenuOf(window)
 			end,
 			open = function(name)
 				window.store:Dispatch({ type = OPEN_INTENT[name] });
+			end,
+			-- Shown and not toggled: the row is in a menu that closes with the press, so there is no
+			-- second press on it to close the page.
+			showHelp = function(page)
+				window.store:Dispatch({ type = "ShowHelp", name = page });
 			end,
 		});
 	end;

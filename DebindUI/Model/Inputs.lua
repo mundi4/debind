@@ -8,6 +8,7 @@ DebindUI.Inputs = Inputs;
 local SIGNALS = {
 	{ event = "OnWindowRequested", command = "ToggleWindow" },
 	{ event = "OnOverviewRequested", command = "ShowOverview" },
+	{ event = "OnChangelogRequested", command = "ShowChangelog" },
 	{ event = "OnProfileChanged", command = "ProfileChanged" },
 	{ event = "OnSpecializationChanged", command = "SpecializationChanged" },
 	{ event = "OnBindingsUpdated", command = "BindingsUpdated" },

@@ -267,5 +267,128 @@ return function(DebindPrivate)
         check(seen.door == nil, "the door was on _G during the load");
     end);
 
+    ---------------------------------------------------------------------------
+    -- The changelog at login (`showing-the-changelog-on-login.md`)
+    ---------------------------------------------------------------------------
+
+    --- Runs `fn` over a profile whose account has read the changelog up to `seen`, and puts the real one back.
+    local function WithChangelogSeen(seen, fn)
+        local real = DebindPrivate.db;
+        DebindPrivate.db = { global = { changelogSeen = seen } };
+        local ok, err = pcall(fn);
+        local after = DebindPrivate.db.global.changelogSeen;
+        DebindPrivate.db = real;
+        check(ok, tostring(err));
+        return after;
+    end
+
+    --- How many times the changelog was asked for while `ShowChangelogIfUnread` ran, and whether it raised.
+    local function ChangelogRequests()
+        local Signals, owner, count = DebindPrivate.Signals, {}, 0;
+        Signals:RegisterCallback(Signals.Event.OnChangelogRequested, function()
+            count = count + 1;
+        end, owner);
+        local ok = pcall(DebindPrivate.ShowChangelogIfUnread);
+        Signals:UnregisterCallback(Signals.Event.OnChangelogRequested, owner);
+        return count, not ok;
+    end
+
+    test("the login asks for the changelog while the account has not read this number, and only in a development build", function()
+        WithChangelogSeen(Constants.CHANGELOG_VERSION - 1, function()
+            local count, raised = ChangelogRequests();
+            check(not raised, "it raised");
+            check(count == (Constants.DEBUG and 1 or 0), "asked " .. count .. " times");
+        end);
+    end);
+
+    test("the login does not ask for a changelog the account has read, whether it read this number or a later one", function()
+        for _, seen in ipairs({ Constants.CHANGELOG_VERSION, Constants.CHANGELOG_VERSION + 1 }) do
+            WithChangelogSeen(seen, function()
+                local count, raised = ChangelogRequests();
+                check(not raised and count == 0, "read up to " .. seen .. ": asked " .. count .. " times");
+            end);
+        end
+    end);
+
+    -- The same refusal as every door, and said nothing of: a login is nobody's press.
+    test("a stood-down addon does not ask for the changelog at login, and says nothing", function()
+        for _, flag in ipairs({ "profileIsNewer", "migrationFailed" }) do
+            local restore = DebindPrivate[flag];
+            DebindPrivate[flag] = true;
+            local said, count, raised;
+            local ok, err = pcall(function()
+                WithChangelogSeen(0, function()
+                    local _;
+                    _, said = Press(function()
+                        count, raised = ChangelogRequests();
+                    end);
+                end);
+            end);
+            DebindPrivate[flag] = restore;
+            check(ok, tostring(err));
+            check(not raised and count == 0, flag .. ": asked " .. tostring(count) .. " times, raised " .. tostring(raised));
+            check(said == "", flag .. ": said " .. said);
+        end
+    end);
+
+    test("the number is raised by the one that showed the page, to this build's and never lower", function()
+        check(WithChangelogSeen(0, DebindPrivate.MarkChangelogSeen) == Constants.CHANGELOG_VERSION, "0 was not raised");
+        check(WithChangelogSeen(Constants.CHANGELOG_VERSION + 4, DebindPrivate.MarkChangelogSeen) == Constants.CHANGELOG_VERSION + 4,
+            "a number from a later build was lowered");
+    end);
+
+    -- The login's remaining work (the bench's report) comes after this in the same handler, so a failed load
+    -- is told to the error handler and does not end it.
+    test("a changelog request that finds DebindUI unable to load reports it, raises nothing, and the number stays", function()
+        if (not Constants.DEBUG) then
+            return;
+        end
+        local real = C_AddOns.LoadAddOn;
+        local errors = require("wow_shim").world.reportedErrors;
+        local before = #errors;
+        C_AddOns.LoadAddOn = function() return false, "MISSING"; end;
+        local count, raised;
+        local after = WithChangelogSeen(0, function()
+            count, raised = ChangelogRequests();
+        end);
+        C_AddOns.LoadAddOn = real;
+        DebindPrivate.changelogLoadFailed = nil;
+        local reported = {};
+        while (#errors > before) do
+            reported[#reported + 1] = table.remove(errors, before + 1);
+        end
+        check(not raised, "it raised");
+        check(count == 0, "the page was asked for over an addon that did not load");
+        check(#reported == 1 and reported[1]:find("MISSING", 1, true), "reported: " .. table.concat(reported, " | "));
+        check(after == 0, "the number moved to " .. tostring(after));
+    end);
+
+    -- The login asks again at every zone change; an addon that did not load has not changed by the next one.
+    test("a changelog request after one whose load failed is not made, and the failure is told once", function()
+        if (not Constants.DEBUG) then
+            return;
+        end
+        local real, loads = C_AddOns.LoadAddOn, 0;
+        local errors = require("wow_shim").world.reportedErrors;
+        local before = #errors;
+        C_AddOns.LoadAddOn = function() loads = loads + 1; return false, "MISSING"; end;
+        local ok, err = pcall(function()
+            WithChangelogSeen(0, function()
+                for _ = 1, 3 do
+                    ChangelogRequests();
+                end
+            end);
+        end);
+        C_AddOns.LoadAddOn = real;
+        DebindPrivate.changelogLoadFailed = nil;
+        local told = #errors - before;
+        while (#errors > before) do
+            table.remove(errors, before + 1);
+        end
+        check(ok, tostring(err));
+        check(loads == 1, "the load was tried " .. loads .. " times");
+        check(told == 1, "the failure was told " .. told .. " times");
+    end);
+
     return T;
 end

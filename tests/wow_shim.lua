@@ -1979,6 +1979,10 @@ function M.install()
     _G.CreateAtlasMarkup = function(atlasName)
         return "|A:" .. atlasName .. "|a";
     end;
+    --- Only the file can be told from it, as with the atlas above.
+    _G.CreateSimpleTextureMarkup = function(file, width, height)
+        return "|T" .. file .. ":" .. height .. ":" .. width .. "|t";
+    end;
     --- The template WowMenuAutoHideButtonTemplate a row attaches: a button with a texture, hidden until the
     --- row is hovered. Scripts and shown state are kept so a spec can press it.
     local function newAttachedButton()

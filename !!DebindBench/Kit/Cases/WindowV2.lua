@@ -1377,3 +1377,214 @@ RegisterTest("UI v2: the glow stands on the overview only", {
         return Pass("out on Switches, back on the overview")
     end,
 })
+
+--- The ways into the help window. Which page each leads to and what the menu rows hold are headless
+--- (`help_spec`, `actionmenutree_spec`, `catalogframe_spec`); what only the game answers is the
+--- client's `PLAYER_ENTERING_WORLD` load, the real buttons in their real layout, and a window shown on
+--- the frame its sweep of `UISpecialFrames` can take down.
+
+--- Waits for the help window's own store, which exists once DebindUI is loaded, however it was loaded.
+local function HelpSettled()
+    local store = DebindUIHelp.store
+    if not Kit.WaitUntil(function()
+        return store.phase == nil and not store.undrawn and #store.queue == 0
+    end) then
+        error("DebindUI's store did not run what was sent to it", 0)
+    end
+end
+
+--- The close button when the window is up, and the model told as well: a window the client's sweep took down
+--- while the model held a page leaves the model open, and a page held there is not shown again by the next
+--- request for it.
+local function CloseHelp()
+    if not DebindUIHelp then
+        return
+    end
+    if DebindUIHelp:IsShown() then
+        DebindUIHelp.CloseButton:Click()
+    end
+    DebindUIHelp.store:Dispatch({ type = "CloseHelp" })
+    HelpSettled()
+end
+
+--- Needs the game: the loading of the addon and the window a store draws.
+RegisterTest("UI v2: the login puts the changelog up once, and counts it read when it is on screen", {
+    description = "With a number behind this build's, the core loads DebindUI and the help window shows the changelog and the number is raised; closed, and asked again, it stays down",
+    run = function()
+        local global = DebindPrivate.db.global
+        local before = global.changelogSeen
+        AddTeardown(function()
+            global.changelogSeen = before
+            CloseHelp()
+        end)
+        global.changelogSeen = Constants.CHANGELOG_VERSION - 1
+        DebindPrivate.ShowChangelogIfUnread()
+        if not Kit.WaitUntil(function() return DebindUIHelp and DebindUIHelp:IsShown() end) then
+            return Fail("the help window did not come up")
+        end
+        if DebindUIHelp.topic ~= "changelog" then
+            return Fail("the window shows " .. tostring(DebindUIHelp.topic))
+        end
+        if not Kit.WaitUntil(function() return global.changelogSeen == Constants.CHANGELOG_VERSION end) then
+            return Fail("the page is on screen and the number stayed at " .. tostring(global.changelogSeen))
+        end
+        CloseHelp()
+        DebindPrivate.ShowChangelogIfUnread()
+        HelpSettled()
+        if DebindUIHelp:IsShown() then
+            return Fail("a changelog read came up again")
+        end
+        return Pass("loaded, shown, counted read once on screen, and not shown again")
+    end,
+})
+
+--- Needs the game: the number is not raised for a window the client took down before it was drawn.
+RegisterTest("UI v2: a changelog the client takes down before it is drawn is not counted read", {
+    description = "The sweep of UISpecialFrames hides the help window in the frame the request came: the number stays, and the next request shows the page",
+    run = function()
+        local global = DebindPrivate.db.global
+        local before = global.changelogSeen
+        local help
+        AddTeardown(function()
+            if help then
+                rawset(help, "Show", nil)
+            end
+            global.changelogSeen = before
+            CloseHelp()
+        end)
+        global.changelogSeen = Constants.CHANGELOG_VERSION - 1
+        -- A first request, so that DebindUI is loaded and the frame there to be given its own Show below.
+        DebindPrivate.ShowChangelogIfUnread()
+        help = DebindUIHelp
+        HelpSettled()
+        CloseHelp()
+        global.changelogSeen = Constants.CHANGELOG_VERSION - 1
+        -- The frame's own Show does nothing for this one request, as a sweep that follows it would undo it.
+        rawset(help, "Show", function() end)
+        DebindPrivate.ShowChangelogIfUnread()
+        HelpSettled()
+        rawset(help, "Show", nil)
+        if global.changelogSeen ~= Constants.CHANGELOG_VERSION - 1 then
+            return Fail("the number moved to " .. tostring(global.changelogSeen) .. " for a page nobody saw")
+        end
+        CloseHelp()
+        DebindPrivate.ShowChangelogIfUnread()
+        if not Kit.WaitUntil(function() return help:IsShown() and global.changelogSeen == Constants.CHANGELOG_VERSION end) then
+            return Fail("the next request did not show the page and count it read")
+        end
+        return Pass("the number stayed behind a page that never came up, and the next request showed it")
+    end,
+})
+
+--- Needs the game: the macro window's frames in their real layout. The (i) stands at the far end of the line
+--- the label "Enter macro text" is on, and opens the page on writing a macro.
+RegisterTest("UI v2: the (i) of the macro window stands on the label's line and opens the macro page", {
+    description = "With the macro window up over a macro, the (i) is shown at the content's right edge, on the label's line; pressing it shows the custom-macro page and pressing it again closes it",
+    run = function()
+        OpenV2()
+        local store = DebindUIWindow.store
+        AddTeardown(function()
+            Kit.CleanupActions()
+            CloseHelp()
+            store:Dispatch({ type = "CancelEditMacro" })
+            Settled()
+        end)
+        local action = Kit.InsertAction({ type = Constants.MACROTEXT, value = "/say help" })
+        store:Dispatch({ type = "PickActions", actions = { DebindPrivate.CopyOfAction(action) } })
+        Settled()
+        store:Dispatch({ type = "OpenEditMacro" })
+        Settled()
+        local window = DebindUIEditMacro
+        if not (window:IsShown() and window.BodyView:IsShown()) then
+            return Fail("the macro window is not up on its text")
+        end
+        local button = window.BodyView.HelpButton
+        if not button:IsShown() then
+            return Fail("the (i) is not shown")
+        end
+        if math.abs(button:GetRight() - window.ContentArea:GetRight()) > 1 then
+            return Fail(format("the (i) ends %.1f from the content's right edge", window.ContentArea:GetRight() - button:GetRight()))
+        end
+        local label = window.BodyView.EnterText
+        local labelMiddle = (label:GetTop() + label:GetBottom()) / 2
+        local buttonMiddle = (button:GetTop() + button:GetBottom()) / 2
+        if math.abs(labelMiddle - buttonMiddle) > 4 then
+            return Fail(format("the (i) is %.1f off the label's line", buttonMiddle - labelMiddle))
+        end
+        button:Click()
+        if not Kit.WaitUntil(function() return DebindUIHelp and DebindUIHelp:IsShown() end) then
+            return Fail("the press did not show the help window")
+        end
+        HelpSettled()
+        if DebindUIHelp.topic ~= "custom-macro" then
+            return Fail("the press showed " .. tostring(DebindUIHelp.topic))
+        end
+        button:Click()
+        HelpSettled()
+        if DebindUIHelp:IsShown() then
+            return Fail("the second press did not close the page")
+        end
+        return Pass("on the label's line at the right edge; opened the macro page and closed it again")
+    end,
+})
+
+--- Needs the game: the catalog's grid of real cells, and the title's width as the client measures it.
+RegisterTest("UI v2: the (i) on a catalog heading stands where its title ends and opens that group's page", {
+    description = "On the Special tab each heading with a page shows an (i) just past its title; pressing it shows that page and does not fold the group",
+    run = function()
+        OpenV2()
+        local store = DebindUIWindow.store
+        AddTeardown(function()
+            CloseHelp()
+            store:Dispatch({ type = "CloseCatalog" })
+            Settled()
+        end)
+        store:Dispatch({ type = "ToggleCatalog" })
+        Settled()
+        store:Dispatch({ type = "CatalogTab", tab = "special" })
+        Settled()
+        local bars = {}
+        DebindUICatalog.ScrollBox:ForEachFrame(function(cell)
+            if cell.Bar and cell.Bar.HelpLink then
+                bars[#bars + 1] = cell.Bar
+            end
+        end)
+        local linked = {}
+        for _, bar in ipairs(bars) do
+            if bar.HelpLink:IsShown() then
+                linked[#linked + 1] = bar
+            end
+        end
+        if #linked == 0 then
+            return Fail(format("%d headings on the tab and none has an (i)", #bars))
+        end
+        for _, bar in ipairs(linked) do
+            local title = bar:GetTitleRegion()
+            local gap = bar.HelpLink:GetLeft() - (title:GetLeft() + title:GetStringWidth())
+            if gap < 0 or gap > 12 then
+                return Fail(format("the (i) of %s is %.1f past the title's end", title:GetText(), gap))
+            end
+        end
+        local function Folded()
+            local count = 0
+            for _ in pairs(store.model.state.catalog.collapsed) do
+                count = count + 1
+            end
+            return count
+        end
+        local foldedBefore = Folded()
+        local page = linked[1].HelpLink.page
+        linked[1].HelpLink:Click()
+        if not Kit.WaitUntil(function() return DebindUIHelp and DebindUIHelp:IsShown() end) then
+            return Fail("the press did not show the help window")
+        end
+        HelpSettled()
+        if DebindUIHelp.topic ~= page then
+            return Fail(format("the press showed %s, not %s", tostring(DebindUIHelp.topic), tostring(page)))
+        end
+        if Folded() ~= foldedBefore then
+            return Fail("the press folded a group")
+        end
+        return Pass(format("%d headings with an (i), each just past its title; one opened %s", #linked, page))
+    end,
+})

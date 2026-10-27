@@ -161,9 +161,15 @@ end
 --
 -- A row with a `prompt` or a `confirm` asks its question and closes the menu: the write is the answer's
 -- (StaticPopup.Kinds[kind].answers), never run from here. A row with a `window` asks for it and closes the
--- menu; the window stands over the selection, not over the copies of this menu.
+-- menu; the window stands over the selection, not over the copies of this menu. A row with a `help` hands its
+-- page on and closes the menu.
 local function Responder(node, state)
 	local copies = state.copies;
+	if (node.help) then
+		return function()
+			state.showHelp(node.help);
+		end;
+	end
 	if (node.window) then
 		return function()
 			state.open(node.window);
@@ -197,6 +203,13 @@ local function Responder(node, state)
 	return nil;
 end
 
+-- What a way into a help page looks like: the map's (i), and the title in the green every link in a page
+-- body carries (tools/build-help.js). The icon is a glyph of the row's text, which takes no highlight; the
+-- row's own highlight is what answers the mouse.
+local function HelpLinkText(title)
+	return CreateSimpleTextureMarkup([[Interface\common\help-i]], 28, 28) .. GREEN_FONT_COLOR:WrapTextInColorCode(title);
+end
+
 local function Add(parent, node, state)
 	local kind = node.kind;
 	if (kind == "title") then
@@ -212,6 +225,8 @@ local function Add(parent, node, state)
 		local respond = Responder(node, state);
 		description = kind == "radio" and parent:CreateRadio(node.label, IsSelected, respond)
 			or parent:CreateCheckbox(node.label, IsSelected, respond);
+	elseif (node.help) then
+		description = parent:CreateButton(HelpLinkText(node.label), Responder(node, state));
 	else
 		description = parent:CreateButton(node.label, Responder(node, state));
 	end
@@ -223,10 +238,10 @@ local function Add(parent, node, state)
 end
 
 -- The nodes drawn as a menu over `copies`, opened at the cursor on `owner`, which closes it when it is
--- hidden. `ask(kind, copies, targets)` is where a row with a question hands it on, and `open(window)` where
--- a row that opens a window does.
-function ActionMenu.Show(owner, nodes, copies, ask, open)
-	local state = { copies = copies, issues = {}, ask = ask, open = open };
+-- hidden. `ask(kind, copies, targets)` is where a row with a question hands it on, `open(window)` where
+-- a row that opens a window does, and `showHelp(page)` where a way into a help page does.
+function ActionMenu.Show(owner, nodes, copies, ask, open, showHelp)
+	local state = { copies = copies, issues = {}, ask = ask, open = open, showHelp = showHelp };
 	return MenuUtil.CreateContextMenu(owner, function(_, root)
 		for _, node in ipairs(nodes) do
 			Add(root, node, state);
@@ -241,7 +256,7 @@ function ActionMenu.Open(owner, copies, context)
 	if (nodes == nil) then
 		return nil;
 	end
-	return ActionMenu.Show(owner, nodes, copies, context.ask, context.open);
+	return ActionMenu.Show(owner, nodes, copies, context.ask, context.open, context.showHelp);
 end
 
 -- The layers Move to and Copy to offer, in the order the tabs stand: the ones the reader can open, as
@@ -274,9 +289,10 @@ local function SharedLayerLabel(copies)
 end
 
 -- What ListBinder opens a menu with: `request` is the model's (Overview.PressForMenu) and `list` the
--- list as applied. `answers` is { pick, ask, open }, what the menu's rows hand their results to: the window
--- sends the copies a press made to the store as the picks (ActionMenuTree's context), a question a row asks
--- as the store's question, and a window a row asks for as the store's ask to open it.
+-- list as applied. `answers` is { pick, ask, open, showHelp }, what the menu's rows hand their results to:
+-- the window sends the copies a press made to the store as the picks (ActionMenuTree's context), a question a
+-- row asks as the store's question, a window a row asks for as the store's ask to open it, and a page a row
+-- leads to as the store's ShowHelp.
 function ActionMenu.OpenForRequest(owner, request, list, answers)
 	local copies = list.Picks();
 	local isHeader = request.kind == "header";
@@ -286,6 +302,7 @@ function ActionMenu.OpenForRequest(owner, request, list, answers)
 	context.pick = answers.pick;
 	context.ask = answers.ask;
 	context.open = answers.open;
+	context.showHelp = answers.showHelp;
 	if (not isHeader and request.list == "keyList") then
 		context.layerLabel = SharedLayerLabel(copies);
 	end

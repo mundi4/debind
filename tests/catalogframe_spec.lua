@@ -115,6 +115,75 @@ return function(DebindPrivate, _, ctx)
         check(dispatched[1].group == "Fire" and dispatched[2].entry == entry, "what they name");
     end);
 
+    test("the (i) on a heading opens the group's help page and folds nothing", function()
+        local self, dispatched = NewFrame();
+        self.view = View({ built = { groupInfo = { Fire = { helpPage = "custom-target" } } } });
+        self:Press("header", "Fire", { button = "LeftButton", action = "help" });
+        check(Sent(dispatched) == "ToggleHelp" and dispatched[1].name == "custom-target", "sent " .. Sent(dispatched));
+    end);
+
+    -- A group a rebuild took away between the press and its handling has no row to name a page for.
+    test("the (i) of a heading whose group has no page, or is gone, sends nothing", function()
+        local self, dispatched = NewFrame();
+        self.view = View({ built = { groupInfo = { Fire = {} } } });
+        self:Press("header", "Fire", { button = "LeftButton", action = "help" });
+        self:Press("header", "Gone", { button = "LeftButton", action = "help" });
+        check(Sent(dispatched) == "", "sent " .. Sent(dispatched));
+    end);
+
+    --- A heading cell as XML builds it, with a title `width` wide, and the press it hands on.
+    local function NewHeader(width)
+        local pressed = {};
+        local link = Stub();
+        local title = Stub({ GetStringWidth = function() return width; end });
+        local bar = Stub({
+            HelpLink = link,
+            CollapseButton = Stub(),
+            GetTitleRegion = function() return title; end,
+        });
+        local cell = Mixin(Stub({
+            Bar = bar,
+            onPress = function(elementData, modifiers) pressed[#pressed + 1] = { elementData, modifiers }; end,
+            GetElementData = function() return "the row"; end,
+        }), DebindUICatalogHeaderMixin);
+        return cell, link, title, pressed;
+    end
+
+    test("a heading with a page has its (i) where the title ends, and pressing it presses the heading as a help press", function()
+        local cell, link, title, pressed = NewHeader(60);
+        cell:Apply({ label = "Special", collapsed = false, helpPage = "switches" });
+        check(link.calls.Show and not link.calls.Hide, "the (i) is not shown");
+        check(link.calls.SetPage[1] == "switches", "it leads to " .. tostring(link.calls.SetPage[1]));
+        local point = link.calls.SetPoint;
+        check(point[1] == "LEFT" and point[2] == title and point[3] == "LEFT" and point[4] == 64 and point[5] == 0,
+            "placed at " .. table.concat({ tostring(point[1]), tostring(point[3]), tostring(point[4]), tostring(point[5]) }, ","));
+        link.calls.SetPage[2]("switches");
+        check(#pressed == 1 and pressed[1][1] == "the row" and pressed[1][2].action == "help" and pressed[1][2].button == "LeftButton",
+            "the heading was not pressed as a help press");
+    end);
+
+    test("a heading without a page hides its (i), and a cell reused for one that has none hides what the last one showed", function()
+        local cell, link = NewHeader(60);
+        cell:Apply({ label = "Special", collapsed = false });
+        check(link.calls.Hide and not link.calls.Show, "an (i) stands on a heading with no page");
+        local reused, reusedLink = NewHeader(60);
+        reused:Apply({ label = "Special", collapsed = false, helpPage = "switches" });
+        reused:Apply({ label = "Spells", collapsed = false });
+        check(reusedLink.calls.Hide, "the (i) of the last group stayed");
+    end);
+
+    test("the (i) follows the title when the title changes, and is not placed again for a draw of the same row", function()
+        local cell, link, title = NewHeader(60);
+        local row = { label = "Special", collapsed = false, helpPage = "switches" };
+        cell:Apply(row);
+        link.calls.SetPoint = nil;
+        cell:Apply(row);
+        check(link.calls.SetPoint == nil, "placed again for the same row");
+        title.GetStringWidth = function() return 90; end;
+        cell:Apply({ label = "Spells You Added", collapsed = false, helpPage = "switches" });
+        check(link.calls.SetPoint and link.calls.SetPoint[4] == 94, "not moved to the new title's end");
+    end);
+
     test("the X of an added spell asks to remove it, adding or replacing", function()
         local self, dispatched = NewFrame();
         local entry = { userSpellID = 901 };

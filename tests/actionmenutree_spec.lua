@@ -377,7 +377,12 @@ return function(DebindPrivate, _, ctx)
             "Importance over two actions is not a locked leaf");
 
         local function Held(copy)
-            local radios = Node(Build({ copy }, ROW), L["IMPORTANCE"]).children;
+            local radios = {};
+            for _, child in ipairs(Node(Build({ copy }, ROW), L["IMPORTANCE"]).children) do
+                if (child.kind == "radio") then
+                    radios[#radios + 1] = child;
+                end
+            end
             check(#radios == Constants.MAX_IMPORTANCE - Constants.MIN_IMPORTANCE + 1, "the radios: " .. #radios);
             local held = {};
             for i = 1, #radios do
@@ -730,11 +735,12 @@ return function(DebindPrivate, _, ctx)
         local copies = CopiesOf(first);
         local group = GroupOf(copies[1], L["CONDITION_SWITCHES"]);
         local names = {};
-        for i = 2, #group.children - 1 do
+        -- Under the title come the switches, then New Switch, a divider and the way into the help page.
+        for i = 2, #group.children - 3 do
             names[#names + 1] = group.children[i].label;
         end
         check(table.concat(names, " ") == "$aardvark $alpha $beta", "the switches: " .. table.concat(names, " "));
-        check(#GroupOf(copies[2], L["CONDITION_SWITCHES"]).children == 1 + 2 + 1, "an undefined switch no action names is listed");
+        check(#GroupOf(copies[2], L["CONDITION_SWITCHES"]).children == 1 + 2 + 1 + 2, "an undefined switch no action names is listed");
         local gone, alpha = Child(group, "$aardvark"), Child(group, "$alpha");
         local code, name = Issue(gone, copies[1]);
         check(code == Constants.BINDING_ISSUE_UNDEFINED_SWITCH and name == "$aardvark", "the undefined switch is not marked");
@@ -752,7 +758,7 @@ return function(DebindPrivate, _, ctx)
         local first = Load({ Spell(1, "F1", 1, { conditions = { combat = true, stealth = false, ["$aardvark"] = true } }) });
         local group = GroupOf(CopyOf(first[1]), L["CONDITION_SWITCHES"]);
         local names = {};
-        for i = 2, #group.children - 1 do
+        for i = 2, #group.children - 3 do
             names[#names + 1] = group.children[i].label;
         end
         check(table.concat(names, " ") == "$aardvark", "the rows: " .. table.concat(names, " "));
@@ -762,7 +768,7 @@ return function(DebindPrivate, _, ctx)
         local first = Load({ Spell(1, "F1", 1) });
         local copy = CopyOf(first[1]);
         local group = GroupOf(copy, L["CONDITION_SWITCHES"]);
-        check(#group.children == 2, "the setup defines a switch");
+        check(#group.children == 2 + 2, "the setup defines a switch");
         check(Issue(group, copy) == nil, "an action with no problem is marked");
         check(DebindPrivate.CreateSwitch("$one"), "setup");
         group = GroupOf(copy, L["CONDITION_SWITCHES"]);
@@ -1471,7 +1477,11 @@ return function(DebindPrivate, _, ctx)
         check(target.kind == "submenu" and target.children[1].kind == "title" and target.children[1].label == L["TARGET_UNIT"], "the title");
         check(target.children[2].label == L["UNIT_DISABLE"], "Off is not first");
         local got, want = {}, {};
+        -- The units end at the divider the help pages stand under.
         for i = 3, #target.children do
+            if (target.children[i].kind == "divider") then
+                break;
+            end
             got[#got + 1] = target.children[i].label;
         end
         for _, unit in ipairs(DebindPrivate.SORTED_UNIT_LIST) do
@@ -1556,6 +1566,9 @@ return function(DebindPrivate, _, ctx)
         for _, row in ipairs(DebindPrivate.CAST_AUTOMATIC_ROWS) do
             want[#want + 1] = "submenu:" .. ActionText.CastAutomaticLabel(row);
         end
+        want[#want + 1] = "divider:nil";
+        want[#want + 1] = "button:" .. DebindUI.Help.TitleOf("cast-options");
+        want[#want + 1] = "button:" .. DebindUI.Help.TitleOf("targeting");
         check(table.concat(got, ", ") == table.concat(want, ", "), "rows: " .. table.concat(got, ", "));
     end);
 
@@ -1976,7 +1989,8 @@ return function(DebindPrivate, _, ctx)
         local nodes = Build(copies, { kind = "header", list = "keyList", key = "F1" });
         rawset(L, "KEY_HEADER_UNBIND", real);
         local name = (DebindPrivate.NameAndIconForAction(first[1]));
-        check(#nodes == 3, "rows: " .. table.concat(Shape(nodes), ", "));
+        -- The name, the two rows, and the divider and way into the help page every heading's menu ends with.
+        check(#nodes == 3 + 2, "rows: " .. table.concat(Shape(nodes), ", "));
         check(nodes[1].kind == "title" and nodes[1].label == format("%s %s", tostring(name), format(L["OVERVIEW_KEY_HEADER_MORE"], 1)), "the heading's name");
         check(nodes[2].window == "keyAssign" and nodes[2].tooltip[1].text == L["KEY_HEADER_SET_KEY_DESC"], "the Assign a key row");
         check(nodes[3].label == "Heading unbind" and nodes[3].tooltip[1].text == L["KEY_HEADER_UNBIND_DESC"], "the Unbind row");
@@ -1992,7 +2006,7 @@ return function(DebindPrivate, _, ctx)
         check(not Has(nodes, L["KEY_HEADER_UNBIND"]) and not Has(nodes, L["UNBIND"]), "Unbind stands over an arrival");
         local setKey = Node(nodes, format(L["ACTION_SET_KEY_ACCEPT"], L["KEY_HEADER_SET_KEY"], L["APPROVE_IMPORT"]));
         check(setKey.window == "keyAssign" and setKey.tooltip[1].text == L["KEY_HEADER_SET_KEY_ACCEPT_DESC"], "the Assign a key row");
-        check(#nodes == 4, "rows: " .. table.concat(Shape(nodes), ", "));
+        check(#nodes == 4 + 2, "rows: " .. table.concat(Shape(nodes), ", "));
     end);
 
     test("a heading has a menu where it has something to offer, and HeaderHasMenu and Build both say so", function()
@@ -2030,6 +2044,74 @@ return function(DebindPrivate, _, ctx)
         check(has, "the heading has no menu");
         check(afterHas == 0, "HeaderHasMenu went on to Unbind, asked " .. afterHas);
         check(asked > 0, "Build did not reach Unbind");
+    end);
+
+    ---------------------------------------------------------------------------
+    -- Ways into help pages
+    ---------------------------------------------------------------------------
+
+    --- The pages the rows under `node` lead to, in order, and whether a divider stands right before the first.
+    local function HelpPagesUnder(children)
+        local pages, dividerBefore = {}, false;
+        for i, child in ipairs(children) do
+            if (child.help) then
+                check(child.kind == "button" and child.label == DebindUI.Help.TitleOf(child.help),
+                    "a way into " .. child.help .. " is not a button reading the page's title");
+                dividerBefore = dividerBefore or (#pages == 0 and children[i - 1] and children[i - 1].kind == "divider");
+                pages[#pages + 1] = child.help;
+            end
+        end
+        return table.concat(pages, ","), dividerBefore;
+    end
+
+    test("the groups that have a page end in a way into it, under a divider, and a locked group has none", function()
+        local first = Load({ Spell(1, "F1", 1), Spell(2, "F2", 1) });
+        local copies = CopiesOf(first);
+        local cases = {
+            { L["TARGET_UNIT"], "targeting,custom-target" },
+            { L["CASTING"], "cast-options,targeting" },
+            { L["IMPORTANCE"], "ordering", { copies[1] } },
+            { L["CONDITION_SWITCHES"], "switches" },
+        };
+        for _, case in ipairs(cases) do
+            local group = Node(Build(case[3] or { copies[1] }, ROW), case[1]);
+            local pages, divided = HelpPagesUnder(group.children);
+            check(pages == case[2], case[1] .. " leads to " .. pages .. ", not " .. case[2]);
+            check(divided, case[1] .. " has no divider before its help");
+        end
+        local hover = Node(Node(Build({ copies[1] }, ROW), L["CASTING"]).children, L["POINTED_UNIT_CAST"]);
+        local pages, divided = HelpPagesUnder(hover.children);
+        check(pages == "hover-cast" and divided, "Hover Cast leads to " .. pages);
+
+        local locked = Node(Build(copies, ROW), L["IMPORTANCE"]);
+        check(locked.children == nil and locked.help == nil, "a locked Importance has a way in");
+    end);
+
+    test("a heading's menu ends in a way into the ordering page whatever else it offers", function()
+        local first = Load({ Spell(1, "F1", 1), Spell(2, "F1", 2, { arrivalID = 7 }), Spell(3, nil, nil, { arrivalID = 8 }) });
+        local copies = CopiesOf(first);
+        for _, case in ipairs({
+            { "a key of the reader's own", { copies[1] }, { key = "F1" } },
+            { "an arrival on a keyed heading", { copies[2] }, { key = "F1", arrivalID = 7 } },
+            { "the pile holding an arrival", { copies[3] }, { arrivalID = 8 } },
+        }) do
+            local nodes = Build(case[2], ActionMenuTree.HeaderContext(case[3]));
+            local last, before = nodes[#nodes], nodes[#nodes - 1];
+            check(last.help == "ordering" and last.kind == "button" and last.label == DebindUI.Help.TitleOf("ordering"),
+                case[1] .. ": the last row is not the way into the ordering page");
+            check(before.kind == "divider", case[1] .. ": no divider before it");
+        end
+    end);
+
+    test("a row menu has no way into a page at its top, and a heading's has no other", function()
+        local first = Load({ Spell(1, "F1", 1) });
+        for _, node in ipairs(Build({ CopyOf(first[1]) }, ROW)) do
+            check(node.help == nil, "a row menu leads to " .. tostring(node.help) .. " at its top");
+        end
+        local nodes = Build({ CopyOf(first[1]) }, ActionMenuTree.HeaderContext({ key = "F1" }));
+        for i = 1, #nodes - 1 do
+            check(nodes[i].help == nil, "a heading's menu leads to " .. tostring(nodes[i].help) .. " above its last row");
+        end
     end);
 
     test("Assign a key opens the window and writes nothing, says which of the three things it is the key of, and says when it accepts", function()

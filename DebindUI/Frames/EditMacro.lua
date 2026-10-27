@@ -9,6 +9,8 @@ local QUESTION_MARK = DebindUI.Core.Constants.QUESTION_MARK_ICON;
 
 -- v1's macro window keeps its content this far from the border (DebindMacroFrame's Editor).
 local CONTENT_INSET = 14;
+-- The help page the (i) at the macro box leads to.
+local MACRO_HELP_TOPIC = "custom-macro";
 -- The window is the size of the view it shows: v1's macro window for the body, and for the name and icon
 -- the client's icon picker popup that v1 opened over it (IconSelectorPopupFrameTemplate).
 local VIEW_SIZE = { body = { 338, 410 }, nameIcon = { 525, 495 } };
@@ -133,6 +135,10 @@ function DebindUIEditMacroMixin:OnLoad()
 	body.CancelButton:SetScript("OnLeave", GameTooltip_Hide);
 	body.SaveButton:SetScript("OnClick", function()
 		self.store:Dispatch({ type = "SaveEditMacro" });
+	end);
+	-- The help window is not this window's: it stands over the macro and is closed by pressing this again.
+	body.HelpButton:SetPage(MACRO_HELP_TOPIC, function(page)
+		self.store:Dispatch({ type = "ToggleHelp", name = page });
 	end);
 
 	-- The box is v1's: a plain scroll frame over a backdrop, with the client's scrolling-edit helpers.

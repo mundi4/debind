@@ -46,6 +46,8 @@ ActionMenuTree.GROUP_ORDER = {
 --   window    "keyAssign" | "editMacro" | "convertMacro" | "replaceCatalog"
 --                                                       (button) a window that stands over the selection, asked
 --             for by name; the window reads the selection and not the copies this menu was built over
+--   help      the name of a help page (Core.HELP_SECTIONS)  (button) leaves the menu for that page; its label
+--             is the page's title, and the drawing layer dresses it as a way into a page
 --   enabled   function(copies) -> boolean             (any row but a title or divider) a lock drawn with no
 --             reason, asked on every refresh over the selection the menu was built on: one that follows the
 --             values, or one fixed when the menu is built that always answers false, where the row's own label
@@ -72,6 +74,7 @@ ActionMenuTree.GROUP_ORDER = {
 --   ask           function(kind, copies, targets) where a row with a `confirm` or a `prompt` hands its
 --                 question; read by the drawing layer (ActionMenu), never by the tree
 --   open          function(window) where a row with a `window` hands its ask; read by the drawing layer too
+--   showHelp      function(page) where a row with a `help` hands the page; read by the drawing layer too
 --   key          a heading's key, nil for the heap of actions with none
 --   arrivalID     a heading's arrival, nil for the reader's own
 -- A heading's kind, key and arrivalID are made by HeaderContext, for the menu a press opens and for the
@@ -132,6 +135,17 @@ end
 -- opens promises a step that is not there.
 local function BlockedButton(label, reason)
 	return { kind = "button", label = label, blocked = reason };
+end
+
+-- The ways into help pages that end a group's rows, under a divider: each is the page's own title, which is
+-- what the help window's picker lists it by. The pages are v1's, group by group. Added to the end of `rows`.
+local function AddHelpRows(rows, ...)
+	rows[#rows + 1] = { kind = "divider" };
+	for i = 1, select("#", ...) do
+		local page = select(i, ...);
+		rows[#rows + 1] = { kind = "button", label = DebindUI.Help.TitleOf(page), help = page };
+	end
+	return rows;
 end
 
 local Groups = {};
@@ -373,6 +387,7 @@ function Groups.Importance(actions, context)
 			end,
 		};
 	end
+	AddHelpRows(children, "ordering");
 	return { {
 		kind = "submenu",
 		label = label,
@@ -874,7 +889,7 @@ Groups.Switches = ForRows(function(actions)
 	end
 	local create = NewSwitchButton("newSwitchCondition");
 
-	local row = ParentRow("CONDITION_SWITCHES", { CONDITION_SWITCHES = true }, rows, { create });
+	local row = ParentRow("CONDITION_SWITCHES", { CONDITION_SWITCHES = true }, rows, AddHelpRows({ create }, "switches"));
 	row.tooltip = InstructionLines(L["SWITCHES_DESC"]);
 	row.active = function(copy)
 		for name in pairs(copy.conditions or {}) do
@@ -1777,6 +1792,7 @@ Groups.Target = ForRows(function(actions)
 			children[#children + 1] = row;
 		end
 	end
+	AddHelpRows(children, "targeting", "custom-target");
 
 	local row = NamedGroupRow(label, {}, children, function(copy)
 		return copy.unit ~= nil;
@@ -1884,6 +1900,8 @@ local function HoverCastRow(actions)
 	children[#children + 1] = Mode(L["POINTED_UNIT_CAST_FRAMES"], "unitframe", L["POINTED_UNIT_CAST_FRAMES_DESC"]);
 	children[#children + 1] = Mode(L["POINTED_UNIT_CAST_MOUSEOVER"], "mouseover", L["POINTED_UNIT_CAST_MOUSEOVER_DESC"]);
 
+	AddHelpRows(children, "hover-cast");
+
 	-- Read off what is stored and not off `HoverCastChoiceOf`, which answers the pointed unit for the bare
 	-- click whatever is stored and would paint that row as set.
 	local row = NamedGroupRow(label, {}, children, function(copy)
@@ -1967,6 +1985,7 @@ Groups.CastOptions = ForRows(function(actions)
 	for _, cvar in ipairs(Core.CAST_AUTOMATIC_ROWS) do
 		children[#children + 1] = CastAutomaticRow(cvar);
 	end
+	AddHelpRows(children, "cast-options", "targeting");
 	return { GroupRow("CASTING", { CASTING = true }, children, HasCastOptions) };
 end);
 
@@ -2178,6 +2197,12 @@ function ActionMenuTree.Build(actions, context)
 		for i = 1, #section.nodes do
 			nodes[#nodes + 1] = section.nodes[i];
 		end
+	end
+	-- Whatever a heading's menu offers, its last row is the same: the heading is a reading of the key's
+	-- order, and the order is what that page says. Written once here and not in each group that stands
+	-- over a heading, so that a group added later does not leave a branch without it.
+	if (context.kind == "header") then
+		AddHelpRows(nodes, "ordering");
 	end
 	return nodes;
 end

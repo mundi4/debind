@@ -203,6 +203,27 @@ return function(DebindPrivate, _, ctx)
         shim.world.bindings = {};
     end);
 
+    -- A heading's page rides on its group's entries (Model/Catalog.lua, Grouped takes the first entry's), and the
+    -- list that group is built from has been searched and filtered: the entry that names it may be the one a
+    -- filter hides. So every entry of a group names the page or none does, whatever the filter leaves.
+    test("the entries of a group all lead to the same help page, or none does", function()
+        local named = 0;
+        for _, def in ipairs(Sources.tabs) do
+            local pages = {};
+            for _, entry in ipairs(Sources.Build(def.key)) do
+                local seen = pages[entry.group];
+                if (seen == nil) then
+                    pages[entry.group] = { page = entry.helpPage };
+                    named = named + (entry.helpPage and 1 or 0);
+                else
+                    check(seen.page == entry.helpPage, format("%s / %s: %s names %s and another entry of it %s",
+                        def.key, tostring(entry.group), tostring(entry.name), tostring(entry.helpPage), tostring(seen.page)));
+                end
+            end
+        end
+        check(named > 0, "no group of any tab leads to a page, so nothing was checked");
+    end);
+
     test("Special: a unit row exists only where the type can take the unit, and the setting of a switch is one row with no switch", function()
         local entries = Sources.Build("special");
         local function UnitRows(actionType)

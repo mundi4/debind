@@ -86,6 +86,14 @@
 				<Anchors>
 					<Anchor point="LEFT"/>
 				</Anchors>
+				<Frames>
+					<!-- Stands where the title ends, which is measured (DebindUICatalogHeaderMixin:Apply). -->
+					<Button parentKey="HelpLink" inherits="DebindUIHelpLinkTemplate" hidden="true">
+						<KeyValues>
+							<KeyValue key="iconSize" value="24" type="number"/>
+						</KeyValues>
+					</Button>
+				</Frames>
 				<Scripts>
 					<OnLoad method="OnLoad"/>
 					<OnClick method="OnClick"/>

@@ -2,6 +2,41 @@
 
 	<Script file="Templates.lua"/>
 
+	<!--
+		A way into one help page, standing in a window: the map's (i) and nothing else. What the page is
+		called is the tooltip's to say. The icon is a texture and not a glyph in a string, because a glyph
+		takes no highlight: the ring the map's (i) glows with has to sit on a region. The size is the
+		`iconSize` of the one that inherits this, so the ring grows with the icon.
+	-->
+	<Button name="DebindUIHelpLinkTemplate" mixin="DebindUIHelpLinkMixin" registerForClicks="LeftButtonUp" virtual="true">
+		<Size x="28" y="28"/>
+		<KeyValues>
+			<KeyValue key="iconSize" value="28" type="number"/>
+		</KeyValues>
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="HelpI" file="Interface\common\help-i">
+					<Size x="28" y="28"/>
+					<Anchors>
+						<Anchor point="CENTER"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnClick method="OnClick"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+		<HighlightTexture alphaMode="ADD" file="Interface\Minimap\UI-Minimap-ZoomButton-Highlight">
+			<Size x="28" y="28"/>
+			<Anchors>
+				<Anchor point="CENTER" relativeKey="$parent.HelpI" x="-1" y="-1"/>
+			</Anchors>
+		</HighlightTexture>
+	</Button>
+
 	<Frame name="DebindUIInsetTemplate" virtual="true" useParentLevel="true" inherits="TooltipBackdropTemplate">
 		<KeyValues>
 			<KeyValue key="backdropBorderColor" value="DARKGRAY_COLOR" type="global"/>

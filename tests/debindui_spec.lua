@@ -912,6 +912,17 @@ return function(DebindPrivate, _, ctx)
         check(#views == 2 and views[2].window.shown == false, "not closed by the second request");
     end);
 
+    test("the core's request for the changelog puts the page up and opens no window", function()
+        local store = NewRecordedStore();
+        WithInputs(store, function()
+            local Signals = DebindPrivate.Signals;
+            Signals:TriggerEvent(Signals.Event.OnChangelogRequested);
+            store:Flush();
+            check(store.model.state.help.topic == "changelog", "the page is not up");
+            check(store.model.state.window.open == false, "the request opened the window");
+        end);
+    end);
+
     test("the core's request for the overview opens the window on it, and leaves an open one open on it", function()
         local store = NewRecordedStore();
         WithInputs(store, function()

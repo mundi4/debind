@@ -49,16 +49,11 @@
 							</EditBox>
 						</ScrollChild>
 					</ScrollFrame>
-					<!--
-						v1's help (i) for the page on writing a macro, at the far end of the label's line. It stays
-						hidden and does nothing: the v1 help window is gone, and where it goes is not decided.
-					-->
-					<Button parentKey="HelpButton" hidden="true">
-						<Size x="28" y="28"/>
+					<!-- The page on writing a macro, at the far end of the line EnterText stands on. -->
+					<Button parentKey="HelpButton" inherits="DebindUIHelpLinkTemplate">
 						<Anchors>
 							<Anchor point="RIGHT" relativeKey="$parent.$parent.ContentArea" relativePoint="TOPRIGHT" x="0" y="-76"/>
 						</Anchors>
-						<NormalTexture file="Interface\common\help-i"/>
 					</Button>
 					<Button parentKey="CancelButton" inherits="UIPanelButtonTemplate">
 						<Size x="90" y="22"/>

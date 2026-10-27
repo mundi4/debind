@@ -335,7 +335,8 @@ return function(DebindPrivate, _, ctx)
         local intent = DebindUI.Store.Intent(function() end).kind;
         local allowed = { ToggleBindMode = true, FinishBindMode = true, CancelBindMode = true, StageBindKey = true,
             ToggleWindow = true, CloseWindow = true, Escape = true, PickLayerTab = true, PickSideTab = true, OverviewSort = true,
-            ShowHelp = true, ToggleHelp = true, HelpBack = true, CloseHelp = true, ScrollHelp = true, ToggleHelpPlate = true };
+            ShowHelp = true, ToggleHelp = true, HelpBack = true, CloseHelp = true, ScrollHelp = true, ShowChangelog = true,
+            ToggleHelpPlate = true };
         local intents = 0;
         for name, handler in pairs(store.handlers) do
             if (handler.kind == intent) then

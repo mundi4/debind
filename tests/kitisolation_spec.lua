@@ -315,6 +315,9 @@ return function(DebindPrivate, _, ctx)
             local readers = DebindPrivate.db;
             local realPrint = _G.print;
             _G.print = function() end;
+            -- `Public.lua`'s, which this spec does not load: what the login shows is not what is asked here.
+            local realChangelog = DebindPrivate.ShowChangelogIfUnread;
+            DebindPrivate.ShowChangelogIfUnread = function() end;
             local ok, err = pcall(function()
                 bench.Settings("testRun").autorun = true;
                 Deliver("PLAYER_LOGIN");
@@ -326,6 +329,7 @@ return function(DebindPrivate, _, ctx)
                 frames.fireEvent("PLAYER_ENTERING_WORLD");
                 check(DebindPrivate.db ~= readers, "the run did not start once Debind's login was through");
             end);
+            DebindPrivate.ShowChangelogIfUnread = realChangelog;
             _G.print = realPrint;
             DebindPrivate.Bench = nil;
             bench.Kit.SetIsolated(false);

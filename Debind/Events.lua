@@ -207,6 +207,12 @@ function Events.PLAYER_ENTERING_WORLD()
         DebindPrivate.AttachClickCastFrames();
     end
     DebindPrivate.CollectOUFFrames();
+
+    -- **Here and not at `PLAYER_LOGIN`.** The help window is a `UISpecialFrames` entry, and a sweep of
+    -- those on the way out of the loading screen takes down a window opened before it: the page is never
+    -- on screen. This event is a client that has finished loading in.
+    DebindPrivate.ShowChangelogIfUnread();
+
     -- **Last, so all of Debind's login has run when the bench hears it**: every `PLAYER_LOGIN` handler
     -- is behind this event, and this handler is the login's last work. The test kit starts a run asked
     -- for across a reload on it (`!!DebindBench/Kit/Runner.lua`); nothing orders the bench's own

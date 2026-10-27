@@ -150,7 +150,8 @@ DebindUICatalogHeaderMixin = {};
 
 function DebindUICatalogHeaderMixin:Apply(row)
 	local bar = self.Bar;
-	if (row.label ~= self.label) then
+	local titleChanged = row.label ~= self.label;
+	if (titleChanged) then
 		self.label = row.label;
 		bar:SetHeaderText(row.label);
 	end
@@ -158,6 +159,29 @@ function DebindUICatalogHeaderMixin:Apply(row)
 		self.collapsed = row.collapsed;
 		bar.CollapseButton:UpdateCollapsedState(row.collapsed);
 	end
+	if (titleChanged or row.helpPage ~= self.helpPage) then
+		self.helpPage = row.helpPage;
+		self:PlaceHelpLink();
+	end
+end
+
+-- The (i) stands where the title ends, which has to be measured: the title's own string runs to the fold
+-- indicator whatever it holds, so anchoring to its right edge would put the icon on the far side. It is a
+-- button of its own inside the bar, so a press on it opens the page and does not fold the group: somebody
+-- reaching for the help does not want the list to close.
+function DebindUICatalogHeaderMixin:PlaceHelpLink()
+	local link = self.Bar.HelpLink;
+	if (not self.helpPage) then
+		link:Hide();
+		return;
+	end
+	link:SetPage(self.helpPage, function()
+		DebindUI.ListBinder.Press(self, "LeftButton", "help");
+	end);
+	local title = self.Bar:GetTitleRegion();
+	link:ClearAllPoints();
+	link:SetPoint("LEFT", title, "LEFT", title:GetStringWidth() + 4, 0);
+	link:Show();
 end
 
 DebindUICatalogHeaderBarMixin = {};
@@ -352,11 +376,17 @@ function DebindUICatalogMixin:OpenAddMenu(entry)
 	end);
 end
 
--- What a press on the list names: a heading folds, a row adds to the layer on screen (or, replacing, asks
--- to replace), and the right click on a row asks for the layer, which replacing has no use for.
+-- What a press on the list names: a heading folds (its (i) opens the group's help page, and it folds nothing),
+-- a row adds to the layer on screen (or, replacing, asks to replace), and the right click on a row asks for the
+-- layer, which replacing has no use for.
 function DebindUICatalogMixin:Press(kind, key, modifiers)
 	local replacing = self.view and self.view.mode == "replace";
-	if (kind == "header") then
+	if (kind == "header" and modifiers.action == "help") then
+		local info = self.view.built.groupInfo[key];
+		if (info and info.helpPage) then
+			self.store:Dispatch({ type = "ToggleHelp", name = info.helpPage });
+		end
+	elseif (kind == "header") then
 		self.store:Dispatch({ type = "ToggleCatalogGroup", group = key });
 	elseif (modifiers.action == "remove") then
 		self.store:Dispatch({ type = "RemoveUserSpell", spellID = key.userSpellID });

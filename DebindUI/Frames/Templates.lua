@@ -8,6 +8,40 @@ function DebindUIListColumnMixin:SetHeader(height)
 	self.ContentArea:SetPoint("TOPLEFT", self.HeaderArea, "BOTTOMLEFT", 0, 0);
 end
 
+-- The (i) that leads to one help page (DebindUIHelpLinkTemplate). Which page, and what a press does to reach
+-- it, are the owner's (SetPage): the button reaches no store of its own, since a pooled row has none.
+DebindUIHelpLinkMixin = {};
+
+function DebindUIHelpLinkMixin:OnLoad()
+	local size = self.iconSize;
+	self:SetSize(size, size);
+	self.HelpI:SetSize(size, size);
+	self:GetHighlightTexture():SetSize(size, size);
+end
+
+function DebindUIHelpLinkMixin:SetPage(page, press)
+	self.page = page;
+	self.press = press;
+end
+
+function DebindUIHelpLinkMixin:OnClick()
+	DebindUI.HideTooltipOf(self);
+	self.press(self.page);
+end
+
+-- The page's title and what the press does. The title is read when the tooltip is drawn: an (i) is made when the
+-- XML loads, before anything names its page.
+function DebindUIHelpLinkMixin:OnEnter()
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
+	GameTooltip_SetTitle(GameTooltip, DebindUI.Help.TitleOf(self.page));
+	GameTooltip_AddColoredLine(GameTooltip, DebindUI.Core.L["HELP_TIP_OPEN"], GREEN_FONT_COLOR);
+	GameTooltip:Show();
+end
+
+function DebindUIHelpLinkMixin:OnLeave()
+	DebindUI.HideTooltipOf(self);
+end
+
 -- A window a drag moves for the session. A named frame that has been moved is user-placed, and the client then
 -- writes its corner to layout-cache.txt and puts it back there at the next login, per character; taking the flag
 -- off leaves the window where it was dropped and opens it where the XML says next time. The frame is movable and

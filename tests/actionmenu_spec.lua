@@ -114,7 +114,12 @@ return function(DebindPrivate, _, ctx)
         local KIND = { submenu = "button" };
         for i, node in ipairs(nodes) do
             check(rows[i].kind == (KIND[node.kind] or node.kind), "row " .. i .. " is a " .. rows[i].kind .. ", the node's kind " .. node.kind);
-            if (node.label) then
+            if (node.help) then
+                -- A way into a help page is its title behind the (i), which is what no other row carries.
+                local text = menu:TextOf(rows[i]);
+                check(text:find(node.label, 1, true) and text:find("help-i", 1, true),
+                    "row " .. i .. " reads " .. tostring(text) .. ", not the title " .. node.label .. " behind the (i)");
+            elseif (node.label) then
                 check(menu:TextOf(rows[i]) == node.label, "row " .. i .. " reads " .. tostring(menu:TextOf(rows[i])) .. ", not " .. node.label);
             end
         end
@@ -608,6 +613,31 @@ return function(DebindPrivate, _, ctx)
         check(#asked == 1 and asked[1].kind == "newSwitchCondition" and asked[1].copies == copies and asked[1].targets == nil,
             "asked " .. #asked .. " times, as " .. tostring(asked[1] and asked[1].kind));
         check(#shim.world.popups == 0, "the menu opened a window itself");
+    end);
+
+    test("a way into a help page, picked in the menu a request opened, hands its page to showHelp and closes the menu", function()
+        local stored = Load({ Spell(1, "F1", 1), Spell(2, "F1", 2) });
+        local copies = CopiesOf(stored);
+        local shown, asked, opened = {}, 0, 0;
+        local list = { built = { groupInfo = { ["F1/nil"] = { key = "F1" } } }, Picks = function() return copies; end };
+        ActionMenu.OpenForRequest(OWNER, { list = "keyList", kind = "header", key = "F1/nil" }, list, {
+            showHelp = function(page) shown[#shown + 1] = page; end,
+            ask = function() asked = asked + 1; end,
+            open = function() opened = opened + 1; end,
+        });
+        local menu = shim.world.menus[#shim.world.menus];
+        local button;
+        for _, description in ipairs(menu:Rows()) do
+            if ((menu:TextOf(description) or ""):find(DebindUI.Help.TitleOf("ordering"), 1, true)) then
+                button = description;
+            end
+        end
+        check(button, "no way into the ordering page");
+        menu:Pick(button);
+        check(menu.closed, "the menu stayed open over the page");
+        check(#shown == 1 and shown[1] == "ordering" and asked == 0 and opened == 0,
+            "showHelp got " .. #shown .. " pages, asked " .. asked .. ", opened " .. opened);
+        check(stored[1].key == "F1" and stored[2].key == "F1", "the menu wrote a key");
     end);
 
     test("Assign a key, picked in the menu a request opened, asks for its window by name, closes the menu and writes nothing", function()

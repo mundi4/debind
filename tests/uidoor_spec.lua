@@ -157,7 +157,7 @@ return function(DebindPrivate, _, ctx)
             "RenameSwitch", "MergeSwitch", "DeleteSwitch", "GetSwitchAnswerAt", "SetSwitchAnswer", "SetSwitchExpression",
             "RemoveSwitchOverride", "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
             "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
-            "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled" };
+            "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen" };
         for _, name in ipairs(names) do
             local real, asked = DebindPrivate[name], false;
             DebindPrivate[name] = function() asked = true; end;

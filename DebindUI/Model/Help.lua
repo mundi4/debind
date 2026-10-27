@@ -44,6 +44,17 @@ local function Topics()
 	return topics;
 end
 
+-- A page's title, which is the words every way into it carries (the picker lists the page by it): a
+-- second name given at an entrance would be a second answer. Raises for a name that is no page, as the
+-- intents do.
+function Help.TitleOf(name)
+	local topic = Topics()[name];
+	if (topic == nil) then
+		error("DebindUI: no help page named " .. tostring(name), 0);
+	end
+	return DebindUI.Core.L[topic.title];
+end
+
 function Help.IsOpen(model)
 	return model.state.help.topic ~= nil;
 end
@@ -141,7 +152,7 @@ function Help.View(model)
 	return {
 		shown = true,
 		topic = node.topic,
-		title = DebindUI.Core.L[Topics()[node.topic].title],
+		title = Help.TitleOf(node.topic),
 		blocks = BlocksOf(node.topic),
 		menu = Help.Menu(),
 		scroll = model.state.helpPlace.scroll,
@@ -175,9 +186,21 @@ local function Show(model, name)
 	model.state.helpPlace.scroll = 0;
 end
 
+-- The page the login opens while the account has not read it (Core.ShowChangelogIfUnread).
+Help.CHANGELOG = "changelog";
+
 Help.handlers = {
 	ShowHelp = DebindUI.Store.Intent(function(model, command)
 		Show(model, command.name);
+	end),
+	-- The core's request at login. Asked again at each zone change until the page has been on screen
+	-- (DebindUIHelpMixin:Apply raises the number then), so it is a request and not a reader's own: a page
+	-- the reader has up, this one or another, is left where it is. The reader who opens the changelog from
+	-- the picker reads it all the same.
+	ShowChangelog = DebindUI.Store.Intent(function(model)
+		if (not Help.IsOpen(model)) then
+			Show(model, Help.CHANGELOG);
+		end
 	end),
 	-- An entrance pressed again closes the page it opened, and another page swaps in.
 	ToggleHelp = DebindUI.Store.Intent(function(model, command)

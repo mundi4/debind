@@ -126,25 +126,42 @@ function DebindPrivate.LoadStore()
 	return DebindPrivate.Store ~= nil;
 end
 
---- **The one door to the window**: `/deb`, `/deb overview`, the addon compartment button and other
---- addons all come through here, so what keeps the window shut is said once.
-local function RequestWindow(event)
+--- **What keeps the window shut, said once**: why, or nil when it may open. Every way to the window
+--- asks it, the login's changelog (`ShowChangelogIfUnread`) as the doors do, and each answers the
+--- reason in its own way.
+local function WindowShutReason()
 	-- **Stood down, so there is no window to open.** What would come up is the empty profile
 	-- `StandDown` handed out, and the user would start putting bindings into a place that saves
 	-- nothing (`Profile.lua`).
 	if (DebindPrivate.profileIsNewer) then
-		DebindPrivate.ReportNewerProfile();
-		return
+		return "newer";
 	end
 	-- The same refusal after a ladder that failed (`TryMigrateDB`), held or not.
 	if (DebindPrivate.migrationFailed) then
+		return "migrationFailed";
+	end
+	-- DebindUI is not packaged until it is finished (`.pkgmeta`), so a released build has no window.
+	if (not DebindPrivate.Constants.DEBUG) then
+		return "unpackaged";
+	end
+	return nil;
+end
+
+--- **The one door to the window**: `/deb`, `/deb overview`, the addon compartment button and other
+--- addons all come through here, so what keeps the window shut is said once.
+local function RequestWindow(event)
+	local shut = WindowShutReason();
+	if (shut == "newer") then
+		DebindPrivate.ReportNewerProfile();
+		return
+	end
+	if (shut == "migrationFailed") then
 		if (DebindPrivate.Constants.DEBUG) then
 			error("Debind stood down: the profile failed to migrate at login. The first error has the stack.", 0);
 		end
 		return
 	end
-	-- DebindUI is not packaged until it is finished (`.pkgmeta`), so a released build has no window.
-	if (not DebindPrivate.Constants.DEBUG) then
+	if (shut) then
 		return
 	end
 	if (GameMenuFrame:IsShown()) then
@@ -160,6 +177,44 @@ end
 
 function DebindPublic:ToggleUI()
 	RequestWindow(DebindPrivate.Signals.Event.OnWindowRequested);
+end
+
+--- The changelog page, once per number. Called from `PLAYER_ENTERING_WORLD`
+--- (`showing-the-changelog-on-login.md`). `DebindUI` is loaded here if it is not yet, for the help
+--- window's page and nothing else of the window.
+---
+--- **Silent where a door would report**: a login is nobody's press, so a stood-down profile has
+--- already said so (`ReportNewerProfile`) and a released build has no window to show it in.
+---
+--- **The number is `DebindUI`'s to raise** (`MarkChangelogSeen`), when the page is on screen: nothing
+--- here knows that it is. Left unraised, the next `PLAYER_ENTERING_WORLD` asks again.
+---
+--- **A load that failed is reported and not raised**, as a door raises it (`RequestWindow`): this runs
+--- inside the login's last work, and a raise would end that before it reaches the rest. **And once**:
+--- the login asks again at every zone change, and an addon that did not load stays unloaded until a
+--- reload, so `changelogLoadFailed` keeps the next asks quiet.
+function DebindPrivate.ShowChangelogIfUnread()
+	if (DebindPrivate.changelogLoadFailed or WindowShutReason() ~= nil
+			or DebindPrivate.db.global.changelogSeen >= DebindPrivate.Constants.CHANGELOG_VERSION) then
+		return;
+	end
+	local loaded, reason = DebindPrivate.LoadUIAddOn();
+	if (not loaded) then
+		DebindPrivate.changelogLoadFailed = true;
+		geterrorhandler()("DebindUI did not load: " .. tostring(reason));
+		return;
+	end
+	DebindPrivate.Signals:TriggerEvent(DebindPrivate.Signals.Event.OnChangelogRequested);
+end
+
+--- The account has been shown the changelog page of this build. Never lowers the number, and does nothing
+--- once it has been raised: the help window asks at the end of a draw and again at OnShow, so a single
+--- appearance can ask twice.
+function DebindPrivate.MarkChangelogSeen()
+	local db = DebindPrivate.db.global;
+	if (db.changelogSeen < DebindPrivate.Constants.CHANGELOG_VERSION) then
+		db.changelogSeen = DebindPrivate.Constants.CHANGELOG_VERSION;
+	end
 end
 
 SlashCmdList["DEBIND"] = function(msg)

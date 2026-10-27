@@ -200,6 +200,26 @@ function DebindUIHelpMixin:Apply(view)
 		self:Show();
 		self:Raise();
 	end
+
+	self:MarkChangelogIfOnScreen();
+end
+
+-- **Raised once the page is on screen, and not when the request came or when it is closed.** The client's
+-- sweep of UISpecialFrames can take the window down on the way out of a loading screen, and a number raised
+-- before that is a page the reader never gets (showing-the-changelog-on-login.md). IsVisible and not
+-- IsShown: a window shown under a hidden parent (UIParent hidden) is not on screen. A page the reader
+-- opened from the picker is read as well as one the login put up.
+--
+-- Asked at the end of a draw and at OnShow: whether it is visible changes with no draw when the parent
+-- shows again, and the client runs a child's OnShow inside that Show.
+function DebindUIHelpMixin:MarkChangelogIfOnScreen()
+	if (self.topic == DebindUI.Help.CHANGELOG and self:IsVisible()) then
+		DebindUI.Core.MarkChangelogSeen();
+	end
+end
+
+function DebindUIHelpMixin:OnShow()
+	self:MarkChangelogIfOnScreen();
 end
 
 -- A hide that was not the draw's: ESC, the game menu, or another window's sweep of UISpecialFrames. The

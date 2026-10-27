@@ -14,7 +14,9 @@ local _, DebindUI = ...;
 --   spellID              the tooltip's spell, for a type whose value is no spell id (a mount)
 --   spellBookSlot/Bank   the tooltip of a flyout, which the client draws from the book
 --   tooltipText/Title    for a type the client has no tooltip for: a macro's body, what an addon type does
---   helpPage             a heading's help link: nothing draws it yet
+--   helpPage             the help page the (i) on the group's heading leads to. Every entry of a group names
+--                        the same page or none does: the heading takes the first entry's, and the entries it
+--                        is taken from are the ones a search and the filters leave
 --   isOffSpec            another specialization's spell
 --   isUnlearned          a spell not learned yet (FutureSpell); dimmed like isOffSpec, no filter hides it
 --   isFavorite           true/false for a mount or toy; nil for what has no such thing, so that the

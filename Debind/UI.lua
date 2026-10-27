@@ -56,7 +56,7 @@ for _, name in ipairs({ "GetUnitFullName", "CharacterSpecLayers", "GetLayerID", 
     "DeleteSwitch", "GetSwitchAnswerAt", "SetSwitchAnswer", "SetSwitchExpression", "RemoveSwitchOverride",
     "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
     "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
-    "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled" }) do
+    "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen" }) do
     UI[name] = function(...)
         return DebindPrivate[name](...);
     end

@@ -31,7 +31,7 @@ local ALLOWED_WHILE_ON = {
 	PickLayerTab = true, PickSideTab = true, OverviewSort = true,
 	-- The help window reads and binds nothing. A close the client made (ESC, the game menu) has to get
 	-- through as well, or the model would keep a window up that is down.
-	ShowHelp = true, ToggleHelp = true, HelpBack = true, CloseHelp = true, ScrollHelp = true,
+	ShowHelp = true, ToggleHelp = true, HelpBack = true, CloseHelp = true, ScrollHelp = true, ShowChangelog = true,
 	-- The help plate reads and binds nothing either. ESC takes it down before it ends the mode (Window's Escape).
 	ToggleHelpPlate = true,
 };

@@ -163,6 +163,15 @@ return function(DebindPrivate, _, ctx)
         check(view.canGoBack == false, "a first page has nothing behind it");
     end);
 
+    test("a page has the title every way into it carries, and a name that is no page has none", function()
+        for _, section in ipairs(DebindPrivate.HELP_SECTIONS) do
+            for _, topic in ipairs(section.topics) do
+                check(Help.TitleOf(topic.name) == L[topic.title], topic.name .. " is titled " .. tostring(Help.TitleOf(topic.name)));
+            end
+        end
+        Raises(function() Help.TitleOf("no-such-page"); end, "no help page named no-such-page");
+    end);
+
     test("a page that does not exist raises, and leaves what was up alone", function()
         Start();
         Send({ type = "ShowHelp", name = "ordering" });
@@ -256,6 +265,30 @@ return function(DebindPrivate, _, ctx)
         Send({ type = "ShowHelp", name = "ordering" });
         Raises(function() Send({ type = "ScrollHelp", offset = -1 }); end, "ScrollHelp");
         Raises(function() Send({ type = "ScrollHelp", offset = "40" }); end, "ScrollHelp");
+    end);
+
+    ---------------------------------------------------------------------------
+    -- The login's page
+    ---------------------------------------------------------------------------
+
+    test("the login's request puts the changelog page up from its top, with nothing behind it", function()
+        Start();
+        Send({ type = "ShowChangelog" });
+        check(State().topic == "changelog" and View().title == L["HELP_CHANGELOG_TITLE"], "the page is not up");
+        check(History() == "" and Place() == 0, "a first page has something behind it");
+    end);
+
+    -- The core asks again at every zone change until the page has been on screen, so a request is not a
+    -- reader's own: what the reader has up is left where it is, scroll and all.
+    test("a request for the changelog while a page is up leaves that page where the reader is", function()
+        for _, page in ipairs({ "changelog", "ordering" }) do
+            Start();
+            Send({ type = "ShowHelp", name = page });
+            Send({ type = "ScrollHelp", offset = 120 });
+            Send({ type = "ShowChangelog" });
+            check(State().topic == page and Place() == 120 and History() == "",
+                "the page up before was put back or replaced: " .. tostring(State().topic) .. "@" .. Place());
+        end
     end);
 
     ---------------------------------------------------------------------------

@@ -383,6 +383,35 @@ return function(DebindPrivate, _, ctx)
         Restore();
     end);
 
+    -- A source lists entries and no groups: the page rides on them, and a search that leaves some of a group
+    -- leaves the heading the page its entries name (the entries of a group all name the same one).
+    test("a heading leads to the page its group's entries name, whatever a search leaves of the group", function()
+        Load();
+        Fake("spell", function()
+            return {
+                Entry("Aaa", { group = "Special", helpPage = "switches" }),
+                Entry("Bbb", { group = "Special", helpPage = "switches" }),
+                Entry("Other", { group = "Other" }),
+            };
+        end);
+        Start();
+        Send({ type = "ToggleCatalog" });
+        local function Pages()
+            local pages = {};
+            for _, elementData in ipairs(store.model.catalogList(store.model).elements) do
+                if (elementData.kind == "header") then
+                    pages[elementData.group] = View().Row(elementData).helpPage;
+                end
+            end
+            return pages;
+        end
+        local pages = Pages();
+        check(pages.Special == "switches" and pages.Other == nil, "Special: " .. tostring(pages.Special) .. ", Other: " .. tostring(pages.Other));
+        Send({ type = "CatalogSearch", text = "bbb" });
+        check(Pages().Special == "switches", "a search that left one entry changed the heading's page to " .. tostring(Pages().Special));
+        Restore();
+    end);
+
     test("folding is a tab's own, and a heading the list does not hold is no press", function()
         Load();
         Fake("spell", Mage);
