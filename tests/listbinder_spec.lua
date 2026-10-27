@@ -1042,11 +1042,15 @@ return function(DebindPrivate, _, ctx)
         local overviewFrame = Panel();
         overviewFrame.LayerPanel, overviewFrame.ResultPanel, overviewFrame.PortraitRow = layerPanel, resultPanel, portraitRow;
         overviewFrame.SearchBox, overviewFrame.FilterDropdown = searchBox, Dropdown();
+        overviewFrame.HelpPlateButton = newFrame("Button");
+        --- The plate's two frames hang off UIParent and are named in the XML; a window taken down hides them.
+        _G.DebindUIHelpPlateCanvas, _G.DebindUIHelpPlateTooltip = newFrame("Button"), newFrame("Frame");
         --- The Switches panel as far as the window reaches it: it is bound, its help portrait is lit with the
         --- overview's, and the window shows one panel of the two.
         local switchesFrame = Panel();
         switchesFrame.helpTopic = "switches";
         switchesFrame.PortraitRow = Panel();
+        switchesFrame.HelpPlateButton = newFrame("Button");
         switchesFrame.PortraitRow.HelpPortrait = newFrame("Button");
         function switchesFrame.PortraitRow.HelpPortrait:SetSelectedState(pressed) self.pressed = pressed; end
         function switchesFrame:Bind(store) self.boundTo = store; end
@@ -1633,6 +1637,7 @@ return function(DebindPrivate, _, ctx)
             Detail = Column(),
             Settings = SettingsFrames.NewSettings(),
             PortraitRow = Panel(),
+            HelpPlateButton = shim.frames.newFrame("Button"),
             scripts = {},
         }, DebindUISwitchesPanelMixin);
         panel.Detail.TabSystem = TabSystem();

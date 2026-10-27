@@ -646,6 +646,10 @@ function DebindUISwitchesPanelMixin:OnLoad()
 		GameTooltip:Show();
 	end);
 	helpPortrait:SetScript("OnLeave", GameTooltip_Hide);
+
+	DebindUI.HelpPlate.WireButton(self.HelpPlateButton, function()
+		return self.store;
+	end);
 end
 
 -- The columns are subscribed while the panel can be seen, as the overview's are (DebindUI.DrawWhileShown).

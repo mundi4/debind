@@ -255,6 +255,16 @@
 					</Button>
 				</Frames>
 			</Frame>
+			<!--
+				The (?) that lays the help plate over the two columns, at the seat of the Overview's (the corner the client's
+				own ClickBindingFrame puts its (?) at, Blizzard_ClickBindingUI.xml). It stands in the panel and not in the
+				window because the plate points at this panel's two columns, and no other panel has them.
+			-->
+			<Button parentKey="HelpPlateButton" inherits="MainHelpPlateButton">
+				<Anchors>
+					<Anchor point="TOPLEFT" x="39" y="20"/>
+				</Anchors>
+			</Button>
 		</Frames>
 		<Scripts>
 			<OnLoad method="OnLoad"/>

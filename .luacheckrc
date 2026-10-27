@@ -411,6 +411,9 @@ read_globals = {
 	"DebindUIStoragePaste",
 	"DebindUICatalog",
 	"DebindUIHelp",
+	-- The help plate's canvas and balloon (`DebindUI/Frames/HelpPlate.xml`).
+	"DebindUIHelpPlateCanvas",
+	"DebindUIHelpPlateTooltip",
 
 	-- The font of the output box. A generated string is long and has no line breaks, so it needs
 	-- a narrow font to fold into a readable number of lines inside the box.
@@ -439,7 +442,10 @@ files["!!DebindBench/Kit"] = {
 		"GetBuildInfo",
 		"GetMacroIndexByName",
 		"HasExtraActionBar",
+		-- The client's shared help plate balloon and the text its (?) carries: what the plate cases assert we leave alone.
+		"HelpPlateTooltip",
 		"issecurevariable",
+		"MAIN_HELP_BUTTON_TOOLTIP",
 		"MenuInputContext",
 		"SecureCmdItemParse",
 		"seterrorhandler",
@@ -593,6 +599,9 @@ files["DebindUI/Frames"] = {
 		"CreateScrollBoxListGridView",
 		"CreateScrollBoxListLinearView",
 		"FrameUtil",
+		-- Blizzard's tile mixin, worn by the tiles our help plate makes from their `HelpPlateTile` template;
+		-- `Frames/HelpPlate.lua` says why the plate is ours and the art is theirs.
+		"HelpPlateTileMixin",
 		"Item",
 		"ScrollBoxConstants",
 		"ScrollUtil",

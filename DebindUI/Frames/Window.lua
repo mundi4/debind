@@ -26,6 +26,9 @@ local function HideAsApplied(self)
 	self.closeAt = GetTime();
 	FrameUtil.UnregisterFrameForEvents(self, DebindUI.Core.NAME_AND_ICON_EVENT_LIST);
 	self:Hide();
+	-- The plate's canvas is not the window's child, so the hide does not take it down: left to the draw, a
+	-- close the client made (the game menu) would leave it over the menu until CloseWindow was flushed.
+	DebindUI.HelpPlate.HideNow();
 end
 
 -- The close the game menu makes is taken on the spot rather than left for the tick, and
@@ -165,6 +168,11 @@ function DebindUIWindowMixin:OnLoad()
 		if (row) then
 			row:Capture(button);
 		end
+	end);
+
+	-- The plate is the model's (Window.HelpPlate): the (?) only asks for it. The Switches panel wires its own.
+	DebindUI.HelpPlate.WireButton(overview.HelpPlateButton, function()
+		return self.store;
 	end);
 
 	local overlay = overview.ResultPanel.BindOverlay;
@@ -353,6 +361,8 @@ function DebindUIWindowMixin:Apply(view)
 			HideAsApplied(self);
 		end
 	end
+	-- Last: laying the plate over a panel measures the panel's frames, and the panel is shown above.
+	DebindUI.HelpPlate.Apply(self, view);
 end
 
 -- The corner lands on a whole device pixel (PixelUtil). Half a unit on the window moves every edge inside it

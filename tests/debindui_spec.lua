@@ -342,9 +342,9 @@ return function(DebindPrivate, _, ctx)
         end
 
         local store = DebindUI.NewStore();
-        store.model.state.overview.helpPlateWanted = true;
+        store.model.state.window.helpPlateWanted = true;
         local err = FlushRaised(store);
-        check(Told(err, "overview.helpPlateWanted") == Constants.DEBUG,
+        check(Told(err, "window.helpPlateWanted") == Constants.DEBUG,
             "a write between flushes, DEBUG " .. tostring(Constants.DEBUG) .. ": " .. tostring(err));
 
         store = DebindUI.NewStore();
@@ -354,15 +354,15 @@ return function(DebindPrivate, _, ctx)
             "a set's write between flushes, DEBUG " .. tostring(Constants.DEBUG) .. ": " .. tostring(err));
 
         store = NewRecordedStore(function(s)
-            s.model.state.overview.helpPlateWanted = true;
+            s.model.state.window.helpPlateWanted = true;
         end);
         err = Raised(store, { type = "ToggleWindow" });
-        check(Told(err, "overview.helpPlateWanted") == Constants.DEBUG,
+        check(Told(err, "window.helpPlateWanted") == Constants.DEBUG,
             "a write in the render, DEBUG " .. tostring(Constants.DEBUG) .. ": " .. tostring(err));
 
         store = NewRecordedStore();
         store.handlers.Writes = Store.Intent(function(model)
-            model.state.overview.helpPlateWanted = true;
+            model.state.window.helpPlateWanted = true;
             model.state.overview.selection.set:Add({});
         end);
         err = Raised(store, { type = "Writes" });

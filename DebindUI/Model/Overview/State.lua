@@ -33,7 +33,6 @@ Overview.declaration = {
 	}),
 	-- The action the name/icon picker holds; it locks the tabs, search and filters.
 	iconSelector = NONE,
-	helpPlateWanted = false,
 	selection = Selection.Declaration(),
 	-- A right click's ask for the menu of the row it was on, { list, kind, key } as the press named
 	-- them. One for both lists, since one menu stands at a time. The table's identity is the request: a

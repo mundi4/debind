@@ -31,11 +31,14 @@ DebindUI.Views = {
 		nodes = { "window", "catalog", "bindMode", "help" },
 		-- The catalog's mode is read as it stands: the [+] is drawn pressed while it is "add". The bind mode
 		-- turns its toggle and the cover of the key column on. The help portrait is drawn pressed while the
-		-- help window is up, and an ESC the window is not to take is one the help window is up for.
+		-- help window is up, and an ESC the window is not to take is one the help window is up for. The help
+		-- plate is drawn here too, at the end of the window's Apply, and not on a subscription of its own: laying
+		-- it over a panel measures that panel's frames, and it is the window's Apply that shows the panel, so a
+		-- draw of its own would count on the window's having run first (Store:Subscribe).
 		View = function(model)
 			return { shown = model.state.window.open, catalogMode = model.state.catalog.mode, bindMode = BindMode.IsOn(model),
 				helpOpen = Help.IsOpen(model), helpTopic = model.state.help.topic, panel = model.state.window.panel,
-				disabledPanels = model.state.window.disabledPanels or {} };
+				disabledPanels = model.state.window.disabledPanels or {}, helpPlate = Window.HelpPlate(model) };
 		end,
 	},
 	-- Drawn by the window (Frames/Window.lua) on a subscription of its own: the portrait is lit by the profile,

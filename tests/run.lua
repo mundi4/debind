@@ -289,6 +289,8 @@ local specs = {
     { name = "catalogunlearned", path = root .. "/catalogunlearned_spec.lua", client = "camelot" },
     { name = "debindui", path = root .. "/debindui_spec.lua" },
     { name = "switchestab", path = root .. "/switchestab_spec.lua" },
+    -- Storage is a panel the plate is carried across, which asks the core to load the store (`Public.lua`).
+    { name = "helpplate", path = root .. "/helpplate_spec.lua", cliqueFake = true },
     -- The tab asks the core to load the store, which `Public.lua` answers.
     { name = "storagetab", path = root .. "/storagetab_spec.lua", cliqueFake = true },
     { name = "switchsettings", path = root .. "/switchsettings_spec.lua" },

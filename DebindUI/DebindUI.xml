@@ -17,6 +17,7 @@
 	<Include file="Frames\EditMacro.xml"/>
 	<Include file="Frames\Catalog.xml"/>
 	<Include file="Frames\Help.xml"/>
+	<Include file="Frames\HelpPlate.xml"/>
 	<Include file="Frames\Window.xml"/>
 	<Include file="Frames\Switches.xml"/>
 	<Include file="Frames\Storage.xml"/>

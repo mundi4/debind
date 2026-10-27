@@ -797,3 +797,352 @@ RegisterTest("UI v2: the window listens for name-and-icon events while it is up"
         return Pass(format("%d events on while open and through a sweep, off after each of four closes", #events))
     end,
 })
+
+--- **The help plate (`DebindUI/Frames/HelpPlate.lua`).** Which plate stands is the model's and the specs hold
+--- it (`helpplate_spec`); what is held here is the screen: where the tiles land on the real frames, the balloon
+--- the client's templates raise, the (i)'s fly-out, and the canvas coming down on the stack of a close the
+--- client made.
+local function PlateCanvas()
+    return DebindUIHelpPlateCanvas
+end
+
+--- Takes the plate and the window down after a case, through the model, so the next case does not find
+--- either. `OpenV2`'s own teardown closes the window by its button; this one is for a case that ended with the
+--- plate up.
+local function PlateTeardown()
+    AddTeardown(function()
+        if DebindUIWindow and DebindUIWindow.store then
+            DebindUIWindow.store:Dispatch({ type = "CloseWindow" })
+        end
+    end)
+end
+
+--- A frame's rectangle in screen units, so frames of different scales compare.
+local function ScreenRect(frame)
+    local scale = frame:GetEffectiveScale()
+    return frame:GetLeft() * scale, frame:GetTop() * scale, frame:GetWidth() * scale, frame:GetHeight() * scale
+end
+
+--- The tiles standing on the canvas, left to right.
+local function ShownTiles()
+    local tiles = {}
+    for _, child in ipairs({ PlateCanvas():GetChildren() }) do
+        if child:IsShown() and child.Button then
+            tiles[#tiles + 1] = child
+        end
+    end
+    table.sort(tiles, function(a, b) return a:GetLeft() < b:GetLeft() end)
+    return tiles
+end
+
+--- Whether two frames cover the same rectangle, to a pixel.
+local function SameRect(a, b)
+    local al, at, aw, ah = ScreenRect(a)
+    local bl, bt, bw, bh = ScreenRect(b)
+    return math.abs(al - bl) <= 1 and math.abs(at - bt) <= 1 and math.abs(aw - bw) <= 1 and math.abs(ah - bh) <= 1
+end
+
+local function PressHelpPlateButton(button)
+    button:Click()
+    Settled()
+end
+
+--- Needs the game: the template, the rectangles of the real frames in their real layout, and the scale the canvas
+--- (a child of `UIParent`) is measured in.
+RegisterTest("UI v2: the (?) lays the plate over the two columns, below the title strip", {
+    description = "Clicking the overview's (?) shows the canvas 26 below the window's top, with one tile over the result column and one over the layer column",
+    run = function()
+        OpenV2()
+        PlateTeardown()
+        PressHelpPlateButton(DebindUIWindow.Overview.HelpPlateButton)
+        local canvas = PlateCanvas()
+        if not canvas:IsShown() then
+            return Fail("the canvas is not shown")
+        end
+        -- The offset is set in the canvas's own units, so it is 26 of them on screen.
+        local _, windowTop = ScreenRect(DebindUIWindow)
+        local _, canvasTop = ScreenRect(canvas)
+        local scale = canvas:GetEffectiveScale()
+        if math.abs((windowTop - canvasTop) - 26 * scale) > 1 then
+            return Fail(format("the canvas top is %.1f below the window's, not 26", (windowTop - canvasTop) / scale))
+        end
+        local tiles = ShownTiles()
+        if #tiles ~= 2 then
+            return Fail(format("%d tiles shown, not 2", #tiles))
+        end
+        local overview = DebindUIWindow.Overview
+        if not SameRect(tiles[1], overview.ResultPanel) then
+            return Fail("the first tile is not over the result column")
+        end
+        if not SameRect(tiles[2], overview.LayerPanel.List) then
+            return Fail("the second tile is not over the layer column")
+        end
+        return Pass("canvas 26 below the title, two tiles on the two columns")
+    end,
+})
+
+--- Needs the game: the balloon is a frame the client's mixin lays out, and the shared `HelpPlateTooltip` is
+--- the client's, which this plate must leave alone.
+RegisterTest("UI v2: the plate's balloon is ours, and the client's shared one stays down", {
+    description = "A tile's OnEnter shows DebindUIHelpPlateTooltip with that column's text and OnLeave hides it; the (?) does the same with the client's text; HelpPlateTooltip is never shown",
+    run = function()
+        OpenV2()
+        PlateTeardown()
+        local L = DebindPrivate.L
+        local balloon = DebindUIHelpPlateTooltip
+        local function SharedShown()
+            return HelpPlateTooltip ~= nil and HelpPlateTooltip:IsShown()
+        end
+        local button = DebindUIWindow.Overview.HelpPlateButton
+
+        button:GetScript("OnEnter")(button)
+        if not balloon:IsShown() or balloon.Text:GetText() ~= MAIN_HELP_BUTTON_TOOLTIP then
+            return Fail("the (?) did not raise our balloon with the client's text")
+        end
+        if SharedShown() then
+            return Fail("the (?) raised the client's shared balloon")
+        end
+        button:GetScript("OnLeave")(button)
+        if balloon:IsShown() then
+            return Fail("the balloon stayed up after the (?) was left")
+        end
+
+        PressHelpPlateButton(button)
+        local tiles = ShownTiles()
+        if #tiles ~= 2 then
+            return Fail(format("%d tiles shown, not 2", #tiles))
+        end
+        for i, text in ipairs({ L["OVERVIEW_HELP_RESULT"], L["OVERVIEW_HELP_LAYER"] }) do
+            local tile = tiles[i]
+            tile:GetScript("OnEnter")(tile)
+            if not balloon:IsShown() or balloon.Text:GetText() ~= text then
+                return Fail(format("tile %d did not raise our balloon with its text", i))
+            end
+            if SharedShown() then
+                return Fail(format("tile %d raised the client's shared balloon", i))
+            end
+            tile:GetScript("OnLeave")(tile)
+            if balloon:IsShown() then
+                return Fail(format("the balloon stayed up after tile %d was left", i))
+            end
+        end
+
+        button:GetScript("OnEnter")(button)
+        button:GetScript("OnHide")(button)
+        if balloon:IsShown() then
+            return Fail("the (?) hiding left its balloon up")
+        end
+        return Pass("(?) and both tiles raise and take down our balloon with their own text; the shared one stayed down")
+    end,
+})
+
+--- Needs the game: the rectangles of the Switches panel's columns. A tab press dispatches, and the canvas comes
+--- down in the flush that draws it with no fly-out, so it is already down once the store has run, which a
+--- fly-out would fail.
+RegisterTest("UI v2: the plate follows the tabs and is carried off with a panel that has none", {
+    description = "With the plate up, the Switches tab puts the tiles on its two columns, the Storage tab leaves the canvas down once the store has run, with no fly-out, and the Overview tab raises the plate again",
+    applies = function()
+        return DebindPrivate.UIDoor.StoreEnabled(),
+            "DebindStorage is switched off, so the Storage tab cannot be picked"
+    end,
+    run = function()
+        OpenV2()
+        PlateTeardown()
+        local canvas = PlateCanvas()
+        PressHelpPlateButton(DebindUIWindow.Overview.HelpPlateButton)
+
+        DebindUIWindow.PanelTabs.Tabs[2]:Click()
+        Settled()
+        local tiles = ShownTiles()
+        if not canvas:IsShown() or #tiles ~= 2 then
+            return Fail("no plate over the Switches panel")
+        end
+        if not SameRect(tiles[1], DebindUIWindow.Switches.List) or not SameRect(tiles[2], DebindUIWindow.Switches.Detail) then
+            return Fail("the tiles are not over the Switches panel's two columns")
+        end
+
+        DebindUIWindow.PanelTabs.Tabs[3]:Click()
+        Settled()
+        if DebindUIWindow.panel ~= "storage" then
+            return Fail("the window did not go to the Storage panel")
+        end
+        if canvas:IsShown() or DebindUIHelpPlateTooltip:IsShown() then
+            return Fail("the plate stood over the Storage panel, or was left flying out")
+        end
+
+        DebindUIWindow.PanelTabs.Tabs[1]:Click()
+        Settled()
+        tiles = ShownTiles()
+        if not canvas:IsShown() or #tiles ~= 2 or not SameRect(tiles[1], DebindUIWindow.Overview.ResultPanel) then
+            return Fail("the plate did not come back with the Overview tab")
+        end
+        return Pass("Switches' columns, nothing over Storage, the Overview's columns again")
+    end,
+})
+
+--- Needs the game: the (i)'s slide is an animation group and its end is the client's, and what `Reset` leaves
+--- for the next plate is read on the frames themselves.
+RegisterTest("UI v2: the (?) pressed again flies the (i)s out, and the next plate starts clean", {
+    description = "The canvas is still up right after the second press, hides once the fly-out ends, and a plate raised after it has its (i)s in place at full alpha",
+    run = function()
+        OpenV2()
+        PlateTeardown()
+        local canvas = PlateCanvas()
+        local button = DebindUIWindow.Overview.HelpPlateButton
+        PressHelpPlateButton(button)
+        PressHelpPlateButton(button)
+        if not canvas:IsShown() then
+            return Fail("the canvas went at once, with no fly-out")
+        end
+        if not Kit.WaitUntil(function() return not canvas:IsShown() end, 3) then
+            return Fail("the canvas was still up after the fly-out should have ended")
+        end
+
+        PressHelpPlateButton(button)
+        local tiles = ShownTiles()
+        if #tiles ~= 2 then
+            return Fail(format("%d tiles on the plate after the fly-out", #tiles))
+        end
+        -- The slide-in plays on every show; its end is the state the buttons are left in.
+        if not Kit.WaitUntil(function()
+            return not tiles[1].Button.slideAnimGroup:IsPlaying() and not tiles[2].Button.slideAnimGroup:IsPlaying()
+        end, 3) then
+            return Fail("the slide-in did not end")
+        end
+        for i, tile in ipairs(tiles) do
+            local tl, tt, tw, th = ScreenRect(tile)
+            local bl, bt, bw, bh = ScreenRect(tile.Button)
+            if math.abs((tl + tw / 2) - (bl + bw / 2)) > 1 or math.abs((tt - th / 2) - (bt - bh / 2)) > 1 then
+                return Fail(format("the (i) of tile %d is not in the middle of its box", i))
+            end
+            if tile.Button:GetAlpha() < 0.99 then
+                return Fail(format("the (i) of tile %d is at alpha %.2f", i, tile.Button:GetAlpha()))
+            end
+        end
+        return Pass("the fly-out ended and the canvas came down; the next plate's (i)s are in place at alpha 1")
+    end,
+})
+
+--- Needs the game: ESC arrives as the client's sweep of `UISpecialFrames` and `OnHide` tells it from another
+--- window's.
+RegisterTest("UI v2: ESC takes the plate down first and the window with the next press", {
+    description = "With the plate up, ESC leaves the window up and flies the plate out; the next ESC closes the window",
+    run = function()
+        OpenV2()
+        PlateTeardown()
+        local canvas = PlateCanvas()
+        PressHelpPlateButton(DebindUIWindow.Overview.HelpPlateButton)
+
+        DebindUIWindow:OnKeyDown("ESCAPE")
+        DebindUIWindow:Hide()
+        Settled()
+        if not DebindUIWindow:IsShown() then
+            return Fail("the first ESC closed the window")
+        end
+        if not Kit.WaitUntil(function() return not canvas:IsShown() end, 3) then
+            return Fail("the first ESC left the plate up")
+        end
+
+        DebindUIWindow:OnKeyDown("ESCAPE")
+        DebindUIWindow:Hide()
+        Settled()
+        if DebindUIWindow:IsShown() then
+            return Fail("the second ESC did not close the window")
+        end
+        return Pass("the first ESC took the plate, the second the window")
+    end,
+})
+
+--- Needs the game: the close button is the client's template and the canvas is not the window's child.
+RegisterTest("UI v2: closing the window takes the plate with it, and it does not come back", {
+    description = "With the plate up, the close button hides the canvas, and the window opens again without a plate",
+    run = function()
+        OpenV2()
+        PlateTeardown()
+        local canvas = PlateCanvas()
+        PressHelpPlateButton(DebindUIWindow.Overview.HelpPlateButton)
+        DebindUIWindow.CloseButton:Click()
+        Settled()
+        if canvas:IsShown() then
+            return Fail("the canvas stayed over the screen after the window closed")
+        end
+        ToggleV2()
+        Settled()
+        if not DebindUIWindow:IsShown() then
+            return Fail("the window did not open again")
+        end
+        if canvas:IsShown() then
+            return Fail("the plate came back with the window")
+        end
+        return Pass("the canvas went with the window and the window opened without it")
+    end,
+})
+
+--- Needs the game: the canvas is a child of `UIParent`, so the window hiding does not hide it, and the game menu's
+--- event comes on the stack that shows the menu.
+RegisterTest("UI v2: the game menu takes the plate down on the stack that shows it", {
+    description = "With the plate up, GameMenuFrame.Shown has hidden the canvas by the time it returns, before the store runs",
+    run = function()
+        OpenV2()
+        PlateTeardown()
+        local canvas = PlateCanvas()
+        PressHelpPlateButton(DebindUIWindow.Overview.HelpPlateButton)
+        EventRegistry:TriggerEvent("GameMenuFrame.Shown")
+        if canvas:IsShown() then
+            return Fail("the canvas stood over the game menu until the store ran")
+        end
+        Settled()
+        if canvas:IsShown() then
+            return Fail("the canvas came back when the store ran")
+        end
+        return Pass("hidden on the menu's stack and still hidden after the store ran")
+    end,
+})
+
+--- Needs the game: the fly-out is an animation group whose end is the client's, and the canvas is not the
+--- window's child. A close that arrives while the (i)s are in the air has to take the canvas down on the spot,
+--- and not leave it over the screen until an `OnFinished` that may not come.
+RegisterTest("UI v2: closing the window while the (i)s are flying out takes the canvas down", {
+    description = "The (?) pressed twice and the close button pressed before the fly-out ends: the canvas is down once the store has run",
+    run = function()
+        OpenV2()
+        PlateTeardown()
+        local canvas = PlateCanvas()
+        local button = DebindUIWindow.Overview.HelpPlateButton
+        PressHelpPlateButton(button)
+        PressHelpPlateButton(button)
+        if not canvas:IsShown() then
+            return Fail("the fly-out was over before the window could be closed in it")
+        end
+        DebindUIWindow.CloseButton:Click()
+        Settled()
+        if canvas:IsShown() then
+            return Fail("the canvas stayed over the screen after the window closed in the fly-out")
+        end
+        return Pass("closed in the fly-out, and the canvas came down with the window")
+    end,
+})
+
+--- Needs the game: the highlight is the template's own art on the tile's frames, and the case drives `OnEnter`
+--- by hand with no leave after it, which is what `FinalizeHide` has to put back.
+RegisterTest("UI v2: a plate raised again does not keep the highlight of the tile the cursor was on", {
+    description = "OnEnter on a tile, then the Switches tab raises the other plate: the tile is back to its resting box, highlight hidden and background shown",
+    run = function()
+        OpenV2()
+        PlateTeardown()
+        PressHelpPlateButton(DebindUIWindow.Overview.HelpPlateButton)
+        local tile = ShownTiles()[1]
+        tile:GetScript("OnEnter")(tile)
+        if not tile.BoxHighlight:IsShown() then
+            return Fail("OnEnter did not light the tile, so there is nothing to put back")
+        end
+        DebindUIWindow.PanelTabs.Tabs[2]:Click()
+        Settled()
+        for i, shown in ipairs(ShownTiles()) do
+            if shown.BoxHighlight:IsShown() or not shown.Box.BG:IsShown() then
+                return Fail(format("tile %d of the new plate is not at rest", i))
+            end
+        end
+        return Pass("both tiles of the next plate are at rest")
+    end,
+})

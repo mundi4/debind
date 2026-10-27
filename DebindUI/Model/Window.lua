@@ -13,13 +13,20 @@ Window.declaration = {
 	-- The panels whose tab is dark, { [key] = true }, read from the client when the window first opens and not
 	-- again: what the session was started with is what the tabs stand on.
 	disabledPanels = NONE,
+	-- Whether the reader asked for the help plate, which is not whether one stands (Window.HelpPlate): the plate
+	-- is one panel's, and the asking crosses to the next panel that has one. A reader who asked for the plate is
+	-- asking about the window, so it stands on every panel that has one, and the Storage panel, which has none to
+	-- show, does not withdraw the asking. Only the (?) pressed again, ESC on a plate that stands and the window
+	-- closing clear it.
+	helpPlateWanted = false,
 };
 
 -- The tabs along the bottom of the window, left to right: the panel each opens, the name on the tab (an
--- L key) and what the tab's tooltip says.
+-- L key) and what the tab's tooltip says. `helpPlate` is set on the panels that have a (?) and a plate
+-- (Frames/HelpPlate.lua holds what each one points at).
 Window.PANELS = {
-	{ key = "overview", title = "OVERVIEW", desc = "OVERVIEW_DESC" },
-	{ key = "switches", title = "SWITCHES", desc = "SWITCHES_DESC" },
+	{ key = "overview", title = "OVERVIEW", desc = "OVERVIEW_DESC", helpPlate = true },
+	{ key = "switches", title = "SWITCHES", desc = "SWITCHES_DESC", helpPlate = true },
 	{ key = "storage", title = "STORAGE_TITLE", desc = "STORAGE_MENU_DESC" },
 };
 
@@ -39,13 +46,31 @@ function Window.PanelEnabled(model, key)
 	return not (disabled ~= nil and disabled[key]);
 end
 
-local function IsPanel(key)
+local function PanelOf(key)
 	for _, panel in ipairs(Window.PANELS) do
 		if (panel.key == key) then
-			return true;
+			return panel;
 		end
 	end
-	return false;
+	return nil;
+end
+
+local function IsPanel(key)
+	return PanelOf(key) ~= nil;
+end
+
+-- The panel whose plate stands, a key of Window.PANELS, or nil. Worked out and not kept: the plate stands
+-- while the window is up on a panel that has one and the reader has asked for it.
+function Window.HelpPlate(model)
+	local node = model.state.window;
+	if (not (node.open and node.helpPlateWanted)) then
+		return nil;
+	end
+	local panel = PanelOf(node.panel);
+	if (panel ~= nil and panel.helpPlate) then
+		return panel.key;
+	end
+	return nil;
 end
 
 -- A request for a menu (Overview.PressForMenu) or to show a row is one the window's click made, and
@@ -54,9 +79,11 @@ end
 -- answer is written. The popup comes down with the flush after this, one frame after the window, and
 -- nothing closes it sooner on purpose: a person cannot answer inside that frame (ESC goes to the popup
 -- before the window, and the game menu is a click of its own), and an answer that does arrive names a
--- question already withdrawn, which AnswerPopup drops.
+-- question already withdrawn, which AnswerPopup drops. The help plate is not owed to the window's next
+-- opening either.
 local function Close(model)
 	model.state.window.open = false;
+	model.state.window.helpPlateWanted = false;
 	model.state.overview.menuRequest = nil;
 	DebindUI.Overview.ClearReveals(model.state.overview);
 	DebindUI.StaticPopup.Close(model);
@@ -95,6 +122,7 @@ function Window.SelectPanel(model, panel)
 		return;
 	end
 	node.panel = panel;
+	-- helpPlateWanted is left alone: it crosses to the next panel with a plate (its declaration says why).
 	DebindUI.StaticPopup.CloseForPanel(model, panel);
 	DebindUI.Switches.CloseMergeRequest(model);
 	model.state.overview.menuRequest = nil;
@@ -133,6 +161,14 @@ Window.handlers = {
 		Window.SelectPanel(model, "overview");
 	end),
 	CloseWindow = DebindUI.Store.Intent(Close),
+	-- The (?) of a panel that has a plate. A closed window has no (?) to press, so a command that arrives for
+	-- one is dropped and the plate is not owed to its next opening.
+	ToggleHelpPlate = DebindUI.Store.Intent(function(model)
+		local node = model.state.window;
+		if (node.open) then
+			node.helpPlateWanted = not node.helpPlateWanted;
+		end
+	end),
 	SelectPanel = DebindUI.Store.Intent(function(model, command)
 		Window.SelectPanel(model, command.panel);
 	end),
@@ -145,9 +181,16 @@ Window.handlers = {
 	-- takes ESC before this (hideOnEscape). The key assign window reads the keyboard itself and takes ESC before
 	-- it gets here; it is in the order all the same, so that an ESC that does reach this does not take the main
 	-- window down with it. The catalog is last of them, after the macro window as in v1. The bind mode stands
-	-- with none of them, and ESC with nothing else to close ends it without writing what it held.
+	-- with none of them, and ESC with nothing else to close ends it without writing what it held. The help
+	-- plate is before all of them, as in v1: its canvas covers the window, so while it stands nothing under it
+	-- can be pressed and it is what the reader is looking at. A window opened beside the main one after the
+	-- plate went up (the catalog stands outside the canvas, and its rows open the macro window) still comes after
+	-- it here. Asked of the plate that stands and not of the asking: on a panel with no plate the asking is only
+	-- owed to the next panel, and ESC there is the next rung's.
 	Escape = DebindUI.Store.Intent(function(model)
-		if (DebindUI.StorageCopy.IsOpen(model)) then
+		if (Window.HelpPlate(model) ~= nil) then
+			model.state.window.helpPlateWanted = false;
+		elseif (DebindUI.StorageCopy.IsOpen(model)) then
 			DebindUI.StorageCopy.Close(model);
 		elseif (DebindUI.EntryText.IsOpen(model)) then
 			DebindUI.EntryText.Close(model);

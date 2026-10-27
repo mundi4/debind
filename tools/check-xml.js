@@ -137,7 +137,11 @@ const skipped = [];
     // Mixins we cannot verify, since their definitions are not ours to read: only "the element has
     // a mixin at all" is asked of them, and writing one here leaves "this one is unverified" visible.
     // When adding one, leave a line saying whose it is.
-    const EXTERNAL_MIXINS = {};
+    const EXTERNAL_MIXINS = {
+        // Blizzard's (`Blizzard_HelpPlate.lua`). The balloon of our help plate wears it whole, the way their
+        // `HelpPlateTooltip` does; `DebindUI/Frames/HelpPlate.lua` says why the frame is ours.
+        HelpPlateTooltipMixin: true,
+    };
 
     const methodsByMixin = {};
     for (const dir of addonNames(root)) {
