@@ -63,8 +63,11 @@ return function(DebindPrivate, _, ctx)
     ---
     --- The view comes in through Init, as `ScrollUtil` hands it over, and keeps the frames. `visible`
     --- elements are on screen, from the one after `offset` (ScrollTo). `layouts` and `inits` count both.
-    local function Box(visible)
-        local box = { providers = {}, layouts = 0, inits = 0, frames = {}, visible = visible or 100, offset = 0 };
+    --- `frame` is the shell's frame the box is made of, where the real one is a frame of its own kind (a
+    --- Button, for the ScrollBox of a list column).
+    local function Box(visible, frame)
+        local box = frame or {};
+        box.providers, box.layouts, box.inits, box.frames, box.visible, box.offset = {}, 0, 0, {}, visible or 100, 0;
         function box:Init(view)
             self.view = view;
         end
@@ -989,7 +992,7 @@ return function(DebindPrivate, _, ctx)
         local newFrame = shim.frames.newFrame;
         local column = Panel();
         column.HeaderArea = newFrame("Frame");
-        column.ContentArea = { ScrollBox = Box(), ScrollBar = newFrame("EventFrame") };
+        column.ContentArea = { ScrollBox = Box(nil, newFrame("Button")), ScrollBar = newFrame("EventFrame") };
         column.ContentArea.ScrollBox.EmptyText = newFrame("FontString");
         function column:SetHeader() end
         function column:SetShown(shown) self.shown = shown; end
@@ -1196,6 +1199,104 @@ return function(DebindPrivate, _, ctx)
         check(ok, err);
     end);
 
+    --- The window drawn open on `panel`, with the drop allowed or not, and a spell on the cursor.
+    local function DropWindow(panel, allowed, holding)
+        local frame, dispatched = WindowFrame();
+        frame:OnLoad();
+        frame.Overview.LayerPanel.List.Highlight = shim.frames.newFrame("Frame");
+        frame.panelFrames = { overview = frame.Overview, switches = frame.Switches, storage = frame.Storage };
+        local view = WindowView(true);
+        view.panel, view.dropAllowed = panel, allowed;
+        frame:Apply(view);
+        local cursor = require("wow_shim").world.cursor;
+        for k in pairs(cursor) do cursor[k] = nil; end
+        if (holding) then
+            cursor[1], cursor[2], cursor[3], cursor[4] = "spell", 1, "spell", 6603;
+        end
+        return frame, dispatched;
+    end
+
+    --- Puts the cursor back to empty after a case that held something, however the case ended.
+    local function EmptyCursor()
+        local cursor = require("wow_shim").world.cursor;
+        for k in pairs(cursor) do cursor[k] = nil; end
+    end
+
+    test("a drop is taken only on the overview, with the drop allowed and something held, and then the click is not a press", function()
+        local realGetTime = _G.GetTime;
+        _G.GetTime = function() return 10; end;
+        local ok, err = pcall(function()
+            local frame, dispatched = DropWindow("overview", true, true);
+            check(frame:Drop() == true and Sent(dispatched) == "DropAction", "an allowed drop: " .. Sent(dispatched));
+            check(dispatched[1].entry.value == 6603, "the entry was not what the cursor held");
+            frame, dispatched = DropWindow("overview", false, true);
+            check(frame:Drop() == false and Sent(dispatched) == "", "a drop the model does not allow was offered: " .. Sent(dispatched));
+            frame, dispatched = DropWindow("switches", true, true);
+            check(frame:Drop() == false and Sent(dispatched) == "", "a drop on the Switches panel was offered");
+            frame, dispatched = DropWindow("overview", true, false);
+            check(frame:Drop() == false and Sent(dispatched) == "", "a drop of nothing was offered");
+        end);
+        EmptyCursor();
+        _G.GetTime = realGetTime;
+        check(ok, err);
+    end);
+
+    test("two scripts reading one release send one drop, and the next frame sends again", function()
+        local now = 10;
+        local realGetTime = _G.GetTime;
+        _G.GetTime = function() return now; end;
+        local ok, err = pcall(function()
+            local frame, dispatched = DropWindow("overview", true, true);
+            check(frame:Drop() == true and frame:Drop() == true, "the second read was not taken for a drop");
+            check(Sent(dispatched) == "DropAction", "one release sent " .. Sent(dispatched));
+            now = 11;
+            frame:Drop();
+            check(Sent(dispatched) == "DropAction, DropAction", "the next frame sent " .. Sent(dispatched));
+        end);
+        EmptyCursor();
+        _G.GetTime = realGetTime;
+        check(ok, err);
+    end);
+
+    test("a drop reads the cursor once and sends the entry it read", function()
+        local realGetTime = _G.GetTime;
+        _G.GetTime = function() return 10; end;
+        local Cursor, realEntry, reads, read = DebindUI.Cursor, DebindUI.Cursor.Entry, 0, nil;
+        local ok, err = pcall(function()
+            local frame, dispatched = DropWindow("overview", true, true);
+            Cursor.Entry = function()
+                reads = reads + 1;
+                read = realEntry();
+                return read;
+            end;
+            frame:Drop();
+            check(reads == 1, "one drop read the cursor " .. reads .. " times");
+            check(dispatched[#dispatched].entry == read, "the drop sent another entry than the one it read");
+        end);
+        Cursor.Entry = realEntry;
+        EmptyCursor();
+        _G.GetTime = realGetTime;
+        check(ok, err);
+    end);
+
+    test("ESC says it is holding only when the window takes a drop", function()
+        local realGetTime = _G.GetTime;
+        _G.GetTime = function() return 10; end;
+        local ok, err = pcall(function()
+            for _, case in ipairs({ { "overview", true, true, true }, { "overview", false, true, false },
+                { "switches", true, true, false }, { "overview", true, false, false } }) do
+                local frame, dispatched = DropWindow(case[1], case[2], case[3]);
+                frame:OnKeyDown("ESCAPE");
+                frame:Hide();
+                check(dispatched[#dispatched].type == "Escape" and dispatched[#dispatched].holding == case[4],
+                    case[1] .. " " .. tostring(case[2]) .. " " .. tostring(case[3]) .. ": holding " .. tostring(dispatched[#dispatched].holding));
+            end
+        end);
+        EmptyCursor();
+        _G.GetTime = realGetTime;
+        check(ok, err);
+    end);
+
     -- Each stamp marks the hide it went with. Once a render has shown the window again, a sweep later in
     -- the same frame is somebody else's and the window goes back up.
     test("a sweep after the window was shown again in the frame of its ESC close puts it back", function()
@@ -1308,14 +1409,14 @@ return function(DebindPrivate, _, ctx)
             local all = tostring(#DebindPrivate.NAME_AND_ICON_EVENT_LIST);
             check(all ~= "0", "the table names no event");
             frame:Apply(WindowView(true));
-            check(Listening(frame) == all .. "/" .. all, "open: " .. Listening(frame));
+            check(Listening(frame) == all .. "/" .. all .. " and 1 more" and frame.registered.CURSOR_CHANGED, "open: " .. Listening(frame));
             frame:Apply(WindowView(false));
-            check(Listening(frame) == "0/" .. all, "closed by a render: " .. Listening(frame));
+            check(Listening(frame) == "0/" .. all and not frame.registered.CURSOR_CHANGED, "closed by a render: " .. Listening(frame));
             frame:Apply(WindowView(true));
             frame:OnKeyDown("ESCAPE");
             frame:Hide();
             frame:Apply(WindowView(false));
-            check(Listening(frame) == "0/" .. all, "closed by ESC: " .. Listening(frame));
+            check(Listening(frame) == "0/" .. all and not frame.registered.CURSOR_CHANGED, "closed by ESC: " .. Listening(frame));
         end);
         _G.GetTime = realGetTime;
         check(ok, err);

@@ -60,13 +60,19 @@ end
 
 -- The chosen layer tab is disabled by PanelTemplates_SelectTab, so a press is always on the other.
 -- A side tab is a CheckButton, which turns its own check over before OnClick; that is put back, and
--- the check moves when the model draws it.
-function LayerTabs.Init(layerPanel, dispatch)
+-- the check moves when the model draws it. `drop(target)` sends what the cursor holds to the layer a tab stands
+-- for (Window.lua), target being { tab = id } or { side = id }.
+function LayerTabs.Init(layerPanel, dispatch, drop)
 	for _, tab in ipairs(layerPanel.Tabs) do
 		tab:SetText(LayerNames.TabLabel(tab:GetID()));
+		-- A click and a drop on a tab end on the same layer, whichever runs first: the press moves to the tab's
+		-- layer, a drop after it finds that tab standing, and a drop before it has moved there already.
 		tab:SetScript("OnClick", function()
 			PlaySound(SOUNDKIT.IG_SPELLBOOK_OPEN);
 			dispatch({ type = "PickLayerTab", tab = tab:GetID() });
+		end);
+		tab:SetScript("OnReceiveDrag", function()
+			drop({ tab = tab:GetID() });
 		end);
 		tab:SetScript("OnEnter", TabOnEnter);
 		tab:SetScript("OnLeave", GameTooltip_Hide);
@@ -77,12 +83,16 @@ function LayerTabs.Init(layerPanel, dispatch)
 		if (side <= 2 + count) then
 			sideTab:SetNormalTexture(SideIcon(side));
 		end
+		-- The same holds here as for the tabs: a click and a drop end on the same layer.
 		sideTab:SetScript("OnClick", function()
 			sideTab:SetChecked(sideTab.checked);
 			if (not sideTab.checked) then
 				PlaySound(SOUNDKIT.IG_ABILITY_PAGE_TURN);
 				dispatch({ type = "PickSideTab", side = side });
 			end
+		end);
+		sideTab:SetScript("OnReceiveDrag", function()
+			drop({ side = side });
 		end);
 		sideTab:SetScript("OnEnter", SideTabOnEnter);
 		sideTab:SetScript("OnLeave", GameTooltip_Hide);

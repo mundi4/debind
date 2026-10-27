@@ -291,6 +291,8 @@ local specs = {
     { name = "switchestab", path = root .. "/switchestab_spec.lua" },
     -- Storage is a panel the plate is carried across, which asks the core to load the store (`Public.lua`).
     { name = "helpplate", path = root .. "/helpplate_spec.lua", cliqueFake = true },
+    { name = "dropaction", path = root .. "/dropaction_spec.lua" },
+    { name = "cursor", path = root .. "/cursor_spec.lua" },
     -- The tab asks the core to load the store, which `Public.lua` answers.
     { name = "storagetab", path = root .. "/storagetab_spec.lua", cliqueFake = true },
     { name = "switchsettings", path = root .. "/switchsettings_spec.lua" },

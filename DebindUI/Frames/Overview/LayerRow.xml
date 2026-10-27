@@ -57,6 +57,7 @@
 		</Frames>
 		<Scripts>
 			<OnClick method="OnClick"/>
+			<OnReceiveDrag method="OnReceiveDrag"/>
 			<OnEnter method="OnEnter"/>
 			<OnLeave method="OnLeave"/>
 			<OnKeyDown method="OnKeyDown"/>

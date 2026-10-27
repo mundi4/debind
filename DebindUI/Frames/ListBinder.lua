@@ -38,6 +38,10 @@ local DEBUG = DebindUI.Core.Constants.DEBUG;
 -- onKey(action, key) is what a row of the bind mode hands a key to (key nil: none). A list of rows that read
 -- keys (DebindUILayerRowMixin) has to pass it: the row calls it with no check.
 --
+-- onDrop() is what a row hands a drop to: it sends what the cursor holds (DebindUILayerRowMixin) and answers
+-- whether the cursor held something the window takes, which is not whether the model accepts it; when it did the
+-- click is not a pick. A list of rows that take a drop has to pass it: the row calls it with no check.
+--
 -- spaceGroups puts a spacer ({ kind = "spacer" }) in the box ahead of every heading but the first, for
 -- the view to give its own extent: the view spaces every element alike. Not a heading taller by the
 -- gap below the first: a frame the box keeps for the same elementData is never resized, so a heading
@@ -49,7 +53,7 @@ local DEBUG = DebindUI.Core.Constants.DEBUG;
 -- in the first cell of a line and the cells after it are spacers, so that the heading's bar can reach
 -- across the line (ScrollBoxListGridView puts the elements in cells in order, one size for every cell).
 -- It replaces spaceGroups: the heading's own cell is the gap.
-local OPTIONS = { onPress = true, onLoaded = true, onMenu = true, onKey = true, spaceGroups = true, columns = true };
+local OPTIONS = { onPress = true, onLoaded = true, onMenu = true, onKey = true, onDrop = true, spaceGroups = true, columns = true };
 
 function ListBinder.New(scrollBox, options)
 	options = options or {};
@@ -65,6 +69,7 @@ function ListBinder.New(scrollBox, options)
 		onLoaded = options.onLoaded,
 		onMenu = options.onMenu,
 		onKey = options.onKey,
+		onDrop = options.onDrop,
 		handledRequest = nil,
 		handledReveal = nil,
 		spacers = options.spaceGroups and not columns and {} or nil,
@@ -295,6 +300,7 @@ function Binder:InitRow(frame, elementData)
 	frame.onPress = self.onPress;
 	frame.onLoaded = self.onLoaded;
 	frame.onKey = self.onKey;
+	frame.onDrop = self.onDrop;
 	frame:Apply(self.Row(elementData));
 end
 

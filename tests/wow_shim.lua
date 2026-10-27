@@ -108,6 +108,9 @@ M.world = {
     --- for them (`install`).
     popups = {},
     popupFrames = {},
+    --- What the cursor holds, the values `GetCursorInfo` returns in order: `{ type, id, subType, spellID }`.
+    --- Empty is an empty cursor.
+    cursor = {},
 };
 
 --- Puts the world back to empty and reinstalls every stand-in over it.
@@ -631,6 +634,14 @@ function M.install()
         local macro = M.world.macros[nameOrIndex];
         if (not macro) then return nil; end
         return macro.name or nameOrIndex, macro.icon, macro.body;
+    end
+    --- The cursor, answering out of `world.cursor`. `ClearCursor` empties it, as the client's does.
+    _G.GetCursorInfo = function()
+        local held = M.world.cursor;
+        return held[1], held[2], held[3], held[4];
+    end
+    _G.ClearCursor = function()
+        for k in pairs(M.world.cursor) do M.world.cursor[k] = nil; end
     end
     _G.GetMacroIndexByName = function(name)
         return M.world.macros[name] and 1 or 0;

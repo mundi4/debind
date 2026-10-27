@@ -503,6 +503,37 @@ function Overview.SetLayer(overview, layerID)
 	end
 end
 
+-- The layer that pressing layer tab `tab` shows: the layer on screen when it is the tab already standing,
+-- otherwise the tab's layer under the side tab it keeps (the account tab comes back to the General or class
+-- side tab it last stood on).
+function Overview.LayerForTab(overview, tab)
+	if (tab ~= 1 and tab ~= 2) then
+		error("DebindUI: a press on layer tab " .. tostring(tab) .. ", which is no tab", 0);
+	end
+	local current, side = Overview.Tabs(overview.layer);
+	if (tab == current) then
+		return overview.layer;
+	end
+	if (side <= 2) then
+		side = tab == 1 and overview.accountBase or 2;
+	end
+	return Overview.LayerAt(tab, side);
+end
+
+-- The layer that pressing side tab `side` shows, under the tab standing now; nil for General under the
+-- character tab, which has none.
+function Overview.LayerForSide(overview, side)
+	local count = DebindUI.Core.CharacterSpecLayers();
+	if (type(side) ~= "number" or side < 1 or side > 2 + count or side % 1 ~= 0) then
+		error("DebindUI: a press on side tab " .. tostring(side) .. ", which no layer tab has", 0);
+	end
+	local tab = Overview.Tabs(overview.layer);
+	if (side == 1 and tab == 2) then
+		return nil;
+	end
+	return Overview.LayerAt(tab, side);
+end
+
 -- The side tabs standing under layer tab `tab`, top to bottom: General (the account tab only), the
 -- class, then the specializations with the one the character is in first. The rest are off-spec.
 -- `chosen` is the side tab checked.
@@ -738,6 +769,18 @@ function Overview.PickActions(model, actions, reveal)
 	end);
 end
 
+-- Makes an action of `entry` in `layerID`, shows that layer, and makes the action the pick with its row shown.
+-- The way in for the catalog's rows (AddFromCatalog) and for a drop (DropAction): the pick, the scroll and
+-- what a changed pick closes are the same for both.
+function Overview.AddAction(model, entry, layerID)
+	local overview = model.state.overview;
+	local copy = DebindUI.Core.CreateAction(entry, layerID, nil);
+	if (layerID ~= overview.layer) then
+		Overview.SetLayer(overview, layerID);
+	end
+	Overview.PickActions(model, { copy }, "layerList");
+end
+
 Overview.handlers = {
 	-- The button is the frame's to send with every press: none sent would read as a left click, and a
 	-- frame that forgot it would turn its right clicks into picking without a word.
@@ -770,35 +813,49 @@ Overview.handlers = {
 	PickActions = DebindUI.Store.Intent(function(model, command)
 		Overview.PickActions(model, command.actions, command.reveal);
 	end),
+	-- A press on the standing tab writes the layer and accountBase already held, which Commit takes as no change
+	-- (state_spec, "writing the value already there is not a change").
 	PickLayerTab = DebindUI.Store.Intent(function(model, command)
-		if (command.tab ~= 1 and command.tab ~= 2) then
-			error("DebindUI: a press on layer tab " .. tostring(command.tab) .. ", which is no tab", 0);
-		end
-		local overview = model.state.overview;
-		local tab, side = Overview.Tabs(overview.layer);
-		if (command.tab == tab) then
-			return;
-		end
-		if (side <= 2) then
-			side = command.tab == 1 and overview.accountBase or 2;
-		end
-		Overview.SetLayer(overview, Overview.LayerAt(command.tab, side));
+		Overview.SetLayer(model.state.overview, Overview.LayerForTab(model.state.overview, command.tab));
 	end),
 	-- A side tab that stands under neither tab is a press wired wrong. One that stands only under the
 	-- other tab (General) was drawn before a tab press ahead of it in the same flush, and does nothing,
 	-- as a press on a row gone does nothing (Overview.Press).
 	PickSideTab = DebindUI.Store.Intent(function(model, command)
-		local count = DebindUI.Core.CharacterSpecLayers();
-		local side = command.side;
-		if (type(side) ~= "number" or side < 1 or side > 2 + count or side % 1 ~= 0) then
-			error("DebindUI: a press on side tab " .. tostring(side) .. ", which no layer tab has", 0);
+		local layerID = Overview.LayerForSide(model.state.overview, command.side);
+		if (layerID ~= nil) then
+			Overview.SetLayer(model.state.overview, layerID);
 		end
-		local overview = model.state.overview;
-		local tab = Overview.Tabs(overview.layer);
-		if (side == 1 and tab == 2) then
+	end),
+	-- What the reader holds on the cursor, dropped on the layer list: `entry` ({ type, value }, read by the
+	-- frame at the moment of the drop, as PressRow carries the modifiers) becomes an action at the back of a
+	-- layer. With neither `tab` nor `side` that is the layer on screen; `tab` or `side` is the layer that tab
+	-- would show if pressed. A drop that has no layer to go to, or that arrives while the window is not on the
+	-- overview or the bind mode is on, is refused and leaves the cursor in the reader's hand (clearCursor).
+	DropAction = DebindUI.Store.Intent(function(model, command)
+		local entry = command.entry;
+		if (type(entry) ~= "table" or entry.type == nil or entry.value == nil) then
+			error("DebindUI: DropAction with " .. tostring(entry) .. ", which is no entry", 0);
+		end
+		if (command.tab ~= nil and command.side ~= nil) then
+			error("DebindUI: DropAction on a tab and a side tab both", 0);
+		end
+		local node = model.state.window;
+		if (not (node.open and node.panel == "overview")) then
 			return;
 		end
-		Overview.SetLayer(overview, Overview.LayerAt(tab, side));
+		local overview = model.state.overview;
+		local layerID = overview.layer;
+		if (command.tab ~= nil) then
+			layerID = Overview.LayerForTab(overview, command.tab);
+		elseif (command.side ~= nil) then
+			layerID = Overview.LayerForSide(overview, command.side);
+		end
+		if (layerID == nil) then
+			return;
+		end
+		Overview.AddAction(model, entry, layerID);
+		node.clearCursor = {};
 	end),
 	OverviewSearch = DebindUI.Store.Intent(function(model, command)
 		if (type(command.text) ~= "string") then

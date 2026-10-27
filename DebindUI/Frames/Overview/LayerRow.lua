@@ -100,9 +100,17 @@ function DebindUILayerRowMixin:OnMouseWheel(delta)
 	self:Capture(delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN");
 end
 
+-- A left click with something held is the drop as well (OnClick), so a row takes it by either.
+function DebindUILayerRowMixin:OnReceiveDrag()
+	self.onDrop();
+end
+
 function DebindUILayerRowMixin:OnClick(button)
 	if (self.binding) then
 		self:Capture(button);
+		return;
+	end
+	if (button == "LeftButton" and self.onDrop()) then
 		return;
 	end
 	DebindUIActionRowMixin.OnClick(self, button);

@@ -10,8 +10,8 @@ DebindUIWindowMixin = {};
 -- Stamped before the hide, so that OnHide takes the hide for ours. Apply's show takes the stamp off
 -- again: a sweep later in that frame is somebody else's.
 --
--- NAME_AND_ICON_EVENT_LIST is registered while the window is applied as up, so it comes off here with
--- every close, the client's included, which never reaches Apply's own branch. Not in OnShow/OnHide: a
+-- NAME_AND_ICON_EVENT_LIST and CURSOR_CHANGED are registered while the window is applied as up, so they come off
+-- here with every close, the client's included, which never reaches Apply's own branch. Not in OnShow/OnHide: a
 -- hidden UIParent (Alt-Z) and another window's sweep reach those and are no close, and names moved
 -- while the UI was hidden would stand when it comes back. A row is asked again whenever the window is
 -- drawn open, so nothing moved while these were off is lost.
@@ -25,6 +25,8 @@ local function HideAsApplied(self)
 	self.shown = false;
 	self.closeAt = GetTime();
 	FrameUtil.UnregisterFrameForEvents(self, DebindUI.Core.NAME_AND_ICON_EVENT_LIST);
+	self:UnregisterEvent("CURSOR_CHANGED");
+	self:UpdateDropGlow();
 	self:Hide();
 	-- The plate's canvas is not the window's child, so the hide does not take it down: left to the draw, a
 	-- close the client made (the game menu) would leave it over the menu until CloseWindow was flushed.
@@ -199,9 +201,12 @@ function DebindUIWindowMixin:OnLoad()
 	end);
 
 	PanelTemplates_SetNumTabs(layerPanel, #layerPanel.Tabs);
+	local function drop(target)
+		return self:Drop(target);
+	end
 	DebindUI.LayerTabs.Init(layerPanel, function(command)
 		self.store:Dispatch(command);
-	end);
+	end, drop);
 
 	local content = layerPanel.List.ContentArea;
 	local view = CreateScrollBoxListLinearView(2, 2, 2, 2, 4);
@@ -220,8 +225,17 @@ function DebindUIWindowMixin:OnLoad()
 		onKey = function(action, key)
 			self.store:Dispatch({ type = "StageBindKey", action = action, key = key });
 		end,
+		onDrop = drop,
 	});
 	self.layerList = binder;
+	-- The space the rows leave. A row is a frame of its own over it and takes its own clicks.
+	content.ScrollBox:RegisterForClicks("LeftButtonUp");
+	content.ScrollBox:SetScript("OnClick", function()
+		drop();
+	end);
+	content.ScrollBox:SetScript("OnReceiveDrag", function()
+		drop();
+	end);
 
 	self.keyList = DebindUI.ListBinder.NewGrouped(overview.ResultPanel.ContentArea,
 		{ header = "DebindUIKeyHeaderTemplate", item = "DebindUIKeyRowTemplate" },
@@ -324,6 +338,7 @@ function DebindUIWindowMixin:Apply(view)
 	self.Overview.PortraitRow.HelpPortrait:SetSelectedState(view.helpTopic == OVERVIEW_HELP_TOPIC);
 	self.Switches.PortraitRow.HelpPortrait:SetSelectedState(view.helpTopic == self.Switches.helpTopic);
 	self.helpUp = view.helpOpen == true;
+	self.dropAllowed = view.dropAllowed;
 	for i, panel in ipairs(DebindUI.Window.PANELS) do
 		local dark = view.disabledPanels[panel.key] == true;
 		if (dark ~= (self.disabledPanels[panel.key] == true)) then
@@ -356,11 +371,18 @@ function DebindUIWindowMixin:Apply(view)
 			self.shown = true;
 			self.closeAt = nil;
 			FrameUtil.RegisterFrameForEvents(self, DebindUI.Core.NAME_AND_ICON_EVENT_LIST);
+			self:RegisterEvent("CURSOR_CHANGED");
 			self:Show();
 		else
 			HideAsApplied(self);
 		end
 	end
+	-- A new table is a new request. Before the glow, which asks the cursor again.
+	if (view.clearCursor ~= nil and view.clearCursor ~= self.handledClearCursor) then
+		self.handledClearCursor = view.clearCursor;
+		ClearCursor();
+	end
+	self:UpdateDropGlow();
 	-- Last: laying the plate over a panel measures the panel's frames, and the panel is shown above.
 	DebindUI.HelpPlate.Apply(self, view);
 end
@@ -415,8 +437,66 @@ function DebindUIWindowMixin:OnDragStop()
 	end
 end
 
-function DebindUIWindowMixin:OnEvent()
-	DebindUI.Inputs.SendNameAndIconChanged(self.store);
+-- Whether the window is offering to take what the cursor holds: the glow stands on it, a click on a row is a
+-- drop and not a press, and ESC empties the cursor. Asked of the cursor each time (DebindUI.Cursor), not of the
+-- glow, which only knows the last CURSOR_CHANGED: a copy kept beside the client's cursor can drift. Answers the
+-- entry the cursor holds, or nil. The window's own side of it is what the last Apply left (shown, panel,
+-- dropAllowed): a model change still in the queue is not seen, and a drop the model then refuses leaves the
+-- cursor loaded for the next try.
+function DebindUIWindowMixin:DropEntry()
+	if (not (self.shown == true and self.panel == "overview" and self.dropAllowed == true)) then
+		return nil;
+	end
+	return DebindUI.Cursor.Entry();
+end
+
+-- What the layer list's rows, empty space and tabs hand a drop to. Whatever the cursor holds is read now and
+-- travels with the command, as the modifiers do with a press. `target` is { tab = id }, { side = id } or nil for
+-- the layer on screen. Answers whether the window took the cursor's contents for a drop, which is not whether
+-- the model accepts it (it may still refuse); when it did, the click is not a press. Sent once per frame: the
+-- cursor is emptied by the model's request a flush later, so a second call in the same frame would send it
+-- again. One stamp per frame, so the first send of a frame is the one that goes; a refused send leaves the
+-- cursor loaded for the next frame.
+function DebindUIWindowMixin:Drop(target)
+	local entry = self:DropEntry();
+	if (entry == nil) then
+		return false;
+	end
+	local now = GetTime();
+	if (self.droppedAt ~= now) then
+		self.droppedAt = now;
+		self.store:Dispatch({ type = "DropAction", entry = entry, tab = target and target.tab, side = target and target.side });
+	end
+	return true;
+end
+
+-- The layer list is lit while the window takes a drop. GLOBAL_MOUSE_DOWN is heard only while the list is lit,
+-- and a right button then empties the cursor on the spot: ESC goes through the model for its turn among our
+-- windows, a right click has none. In the bind mode the glow is off, and so is that.
+function DebindUIWindowMixin:UpdateDropGlow()
+	local lit = self:DropEntry() ~= nil;
+	if (lit == (self.glowing == true)) then
+		return;
+	end
+	self.glowing = lit;
+	self.Overview.LayerPanel.List.Highlight:SetShown(lit);
+	if (lit) then
+		self:RegisterEvent("GLOBAL_MOUSE_DOWN");
+	else
+		self:UnregisterEvent("GLOBAL_MOUSE_DOWN");
+	end
+end
+
+function DebindUIWindowMixin:OnEvent(event, button)
+	if (event == "CURSOR_CHANGED") then
+		self:UpdateDropGlow();
+	elseif (event == "GLOBAL_MOUSE_DOWN") then
+		if (button == "RightButton") then
+			ClearCursor();
+		end
+	else
+		DebindUI.Inputs.SendNameAndIconChanged(self.store);
+	end
 end
 
 -- ESC reaches us only through UISpecialFrames: handling it ourselves means managing keyboard
@@ -447,7 +527,7 @@ function DebindUIWindowMixin:OnHide()
 		-- ESC closes the first window of ours that stands and the main window only when none does
 		-- (Escape), so the main window stands again here and the model takes it down if it is to go: the
 		-- draw hides what is shown and the model says is not.
-		self.store:Dispatch({ type = "Escape" });
+		self.store:Dispatch({ type = "Escape", holding = self:DropEntry() ~= nil });
 		self:Show();
 	else
 		self:Show();

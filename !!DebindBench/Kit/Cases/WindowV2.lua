@@ -1146,3 +1146,234 @@ RegisterTest("UI v2: a plate raised again does not keep the highlight of the til
         return Pass("both tiles of the next plate are at rest")
     end,
 })
+
+--- What the layer list takes from the cursor. The model's half (which layer, what is picked, when a drop is
+--- refused) and the parse of the cursor are headless (`dropaction_spec`, `cursor_spec`); these are the real
+--- `CURSOR_CHANGED`, the real pickup and the frames that receive the drop.
+local DROP_SPELL = 6603
+
+local function DropGlow()
+    return DebindUIWindow.Overview.LayerPanel.List.Highlight
+end
+
+local function ListBox()
+    return DebindUIWindow.Overview.LayerPanel.List.ContentArea.ScrollBox
+end
+
+local function ActionsOfLayer(layerID)
+    return DebindPrivate.GetProfileLayer(layerID).actions
+end
+
+local function CursorHolds()
+    return GetCursorInfo() ~= nil
+end
+
+--- The window open on the general layer, and whatever the case plants, picks up or holds put back after it.
+local function PrepareDrop()
+    OpenV2()
+    local store = DebindUIWindow.store
+    local SendLayerBack = LayerKept(store)
+    AddTeardown(function()
+        ClearCursor()
+        Kit.CleanupActions()
+        SendLayerBack()
+        Settled()
+    end)
+    store:Dispatch({ type = "PickLayerTab", tab = 1 })
+    store:Dispatch({ type = "PickSideTab", side = 1 })
+    Settled()
+    return store
+end
+
+local function PickupAutoAttack()
+    C_Spell.PickupSpell(DROP_SPELL)
+end
+
+--- Picks up with `pickup` and waits for the glow, which the window lights from `CURSOR_CHANGED`.
+local function HoldAndWaitForGlow(pickup)
+    pickup()
+    return Kit.WaitUntil(function() return DropGlow():IsShown() end)
+end
+
+--- Needs the game: the cursor, `CURSOR_CHANGED` and the pickup are the client's.
+RegisterTest("UI v2: a spell held on the cursor lights the layer list, and dropping it in the empty space adds it", {
+    description = "The glow stands while the cursor holds a spell; a drop on the list's empty space adds the spell to the layer on screen as the pick, empties the cursor and puts the glow out",
+    run = function()
+        local store = PrepareDrop()
+        if DropGlow():IsShown() then
+            return Fail("the glow stood with nothing held")
+        end
+        if not HoldAndWaitForGlow(PickupAutoAttack) then
+            return Fail("the glow did not stand once a spell was picked up")
+        end
+        ListBox():GetScript("OnReceiveDrag")(ListBox())
+        Settled()
+        local actions = ActionsOfLayer(1)
+        if #actions ~= 1 or actions[1].type ~= Constants.SPELL or actions[1].value ~= DROP_SPELL then
+            return Fail(format("the layer holds %d actions after the drop", #actions))
+        end
+        local picked = UIParts().Overview.Picked(store.model)
+        if picked.count ~= 1 or not picked.has[DebindPrivate.CopyOfAction(actions[1])] then
+            return Fail("the new action is not the pick")
+        end
+        if not Kit.WaitUntil(function() return not CursorHolds() end) then
+            return Fail("the cursor still held the spell after the drop")
+        end
+        if not Kit.WaitUntil(function() return not DropGlow():IsShown() end) then
+            return Fail("the glow stood after the cursor was emptied")
+        end
+        return Pass("glow on while held, the drop added and picked the spell, cursor empty and glow out")
+    end,
+})
+
+--- Needs the game: a click on a real row frame with the cursor loaded.
+RegisterTest("UI v2: a left click on a row with a spell held is a drop and not a press", {
+    description = "With a spell on the cursor, a left click on an existing row adds one more action instead of picking the row",
+    run = function()
+        PrepareDrop()
+        local stored = InsertAction({ type = Constants.SPELL, value = 585 })
+        Settled()
+        if not HoldAndWaitForGlow(PickupAutoAttack) then
+            return Fail("the glow did not stand once a spell was picked up")
+        end
+        local rowFrame
+        DebindUIWindow.layerList.scrollBox:ForEachFrame(function(frame)
+            rowFrame = rowFrame or frame
+        end)
+        if not rowFrame then
+            return Fail("no row was drawn to click")
+        end
+        rowFrame:Click("LeftButton")
+        Settled()
+        local actions = ActionsOfLayer(1)
+        if #actions ~= 2 or actions[1] ~= stored then
+            return Fail(format("the layer holds %d actions after the click", #actions))
+        end
+        return Pass("the click added a second action")
+    end,
+})
+
+--- Needs the game: the side tab is a CheckButton the client draws and sends the drop to.
+RegisterTest("UI v2: a spell dropped on a side tab goes to that tab's layer", {
+    description = "OnReceiveDrag on the class's side tab with a spell held: the spell is added to the class layer and the window shows it",
+    run = function()
+        local store = PrepareDrop()
+        if not HoldAndWaitForGlow(PickupAutoAttack) then
+            return Fail("the glow did not stand once a spell was picked up")
+        end
+        local sideTab = DebindUIWindow.Overview.LayerPanel.SideTabs[2]
+        sideTab:GetScript("OnReceiveDrag")(sideTab)
+        Settled()
+        if #ActionsOfLayer(2) ~= 1 or #ActionsOfLayer(1) ~= 0 then
+            return Fail(format("the class layer holds %d, the general layer %d", #ActionsOfLayer(2), #ActionsOfLayer(1)))
+        end
+        if store.model.state.overview.layer ~= 2 then
+            return Fail("the window stayed on layer " .. store.model.state.overview.layer)
+        end
+        return Pass("added to the class layer, which the window now shows")
+    end,
+})
+
+--- Needs the game: the window's own `OnKeyDown`/`OnHide` pair is how ESC reaches it.
+RegisterTest("UI v2: ESC with something held empties the cursor and leaves the window up", {
+    description = "OnKeyDown(ESCAPE) and the hide the client makes with a spell on the cursor: the cursor is empty afterwards and the window is still shown",
+    run = function()
+        PrepareDrop()
+        if not HoldAndWaitForGlow(PickupAutoAttack) then
+            return Fail("the glow did not stand once a spell was picked up")
+        end
+        DebindUIWindow:OnKeyDown("ESCAPE")
+        DebindUIWindow:Hide()
+        Settled()
+        if not Kit.WaitUntil(function() return not CursorHolds() end) then
+            return Fail("the cursor still held the spell after ESC")
+        end
+        if not DebindUIWindow:IsShown() then
+            return Fail("ESC took the window down with the cursor")
+        end
+        return Pass("cursor empty, window up")
+    end,
+})
+
+--- Needs the game: GLOBAL_MOUSE_DOWN is the client's event, heard only while the glow stands.
+RegisterTest("UI v2: a right button pressed with a spell held empties the cursor", {
+    description = "GLOBAL_MOUSE_DOWN with the right button while the glow stands empties the cursor, and the window stops listening for the mouse",
+    run = function()
+        PrepareDrop()
+        if not HoldAndWaitForGlow(PickupAutoAttack) then
+            return Fail("the glow did not stand once a spell was picked up")
+        end
+        if not DebindUIWindow:IsEventRegistered("GLOBAL_MOUSE_DOWN") then
+            return Fail("the window was not listening for the mouse while the glow stood")
+        end
+        DebindUIWindow:OnEvent("GLOBAL_MOUSE_DOWN", "RightButton")
+        if not Kit.WaitUntil(function() return not CursorHolds() end) then
+            return Fail("the cursor still held the spell")
+        end
+        if not Kit.WaitUntil(function() return not DebindUIWindow:IsEventRegistered("GLOBAL_MOUSE_DOWN") end) then
+            return Fail("the window kept listening for the mouse once the glow was out")
+        end
+        return Pass("cursor empty, mouse no longer heard")
+    end,
+})
+
+--- Needs the game: the cursor the client keeps through the refused drop.
+RegisterTest("UI v2: in the bind mode nothing lights, a drop adds nothing and the cursor is kept", {
+    description = "With the bind mode on and a spell picked up: no glow, no action after a drop on the list, the spell still on the cursor",
+    run = function()
+        local store = PrepareDrop()
+        store:Dispatch({ type = "ToggleBindMode" })
+        Settled()
+        AddTeardown(function()
+            store:Dispatch({ type = "CancelBindMode" })
+            Settled()
+        end)
+        local handled = 0
+        local realUpdate = DebindUIWindow.UpdateDropGlow
+        DebindUIWindow.UpdateDropGlow = function(window)
+            handled = handled + 1
+            return realUpdate(window)
+        end
+        AddTeardown(function() DebindUIWindow.UpdateDropGlow = realUpdate end)
+        PickupAutoAttack()
+        if not Kit.WaitUntil(function() return handled > 0 end) then
+            return Fail("the window never heard the cursor change")
+        end
+        if DropGlow():IsShown() then
+            return Fail("the glow stood in the bind mode")
+        end
+        ListBox():GetScript("OnReceiveDrag")(ListBox())
+        Settled()
+        for _, layerID in ipairs({ 1, 2 }) do
+            if #ActionsOfLayer(layerID) ~= 0 then
+                return Fail("a drop in the bind mode made an action in layer " .. layerID)
+            end
+        end
+        if not CursorHolds() then
+            return Fail("the refused drop emptied the cursor")
+        end
+        return Pass("no glow, no action, cursor kept")
+    end,
+})
+
+--- Needs the game: the panel frames and the cursor event.
+RegisterTest("UI v2: the glow stands on the overview only", {
+    description = "With a spell held the glow is out on the Switches panel and stands again on the overview",
+    run = function()
+        local store = PrepareDrop()
+        if not HoldAndWaitForGlow(PickupAutoAttack) then
+            return Fail("the glow did not stand once a spell was picked up")
+        end
+        store:Dispatch({ type = "SelectPanel", panel = "switches" })
+        Settled()
+        if DebindUIWindow.glowing then
+            return Fail("the window kept the glow lit on the Switches panel")
+        end
+        store:Dispatch({ type = "SelectPanel", panel = "overview" })
+        Settled()
+        if not DropGlow():IsShown() then
+            return Fail("the glow did not come back on the overview")
+        end
+        return Pass("out on Switches, back on the overview")
+    end,
+})

@@ -19,6 +19,12 @@ Window.declaration = {
 	-- show, does not withdraw the asking. Only the (?) pressed again, ESC on a plate that stands and the window
 	-- closing clear it.
 	helpPlateWanted = false,
+	-- A request to empty the cursor, made when a drop was taken (Overview's DropAction). One-shot: the table's
+	-- identity is the request, a new table each time, and the window's Apply empties the cursor when it sees a
+	-- table it has not handled. Handling it does not clear it. A close discards a request not yet carried out:
+	-- one left over a close could be carried out at a later Apply and empty whatever is held then. The cost is a
+	-- drop and a close folded into one flush, which leaves the cursor loaded.
+	clearCursor = NONE,
 };
 
 -- The tabs along the bottom of the window, left to right: the panel each opens, the name on the tab (an
@@ -84,6 +90,7 @@ end
 local function Close(model)
 	model.state.window.open = false;
 	model.state.window.helpPlateWanted = false;
+	model.state.window.clearCursor = nil;
 	model.state.overview.menuRequest = nil;
 	DebindUI.Overview.ClearReveals(model.state.overview);
 	DebindUI.StaticPopup.Close(model);
@@ -186,10 +193,17 @@ Window.handlers = {
 	-- can be pressed and it is what the reader is looking at. A window opened beside the main one after the
 	-- plate went up (the catalog stands outside the canvas, and its rows open the macro window) still comes after
 	-- it here. Asked of the plate that stands and not of the asking: on a panel with no plate the asking is only
-	-- owed to the next panel, and ESC there is the next rung's.
-	Escape = DebindUI.Store.Intent(function(model)
+	-- owed to the next panel, and ESC there is the next rung's. What the window is taking from the cursor is the
+	-- next rung, `holding` as the frame found it when ESC was pressed (PressRow's modifiers are carried the same
+	-- way): true only while the window offers to take a drop (Window:DropEntry), which is when the glow stands, so
+	-- a cursor the window is not offering for (the bind mode, another panel) leaves ESC to the rungs below. With
+	-- the plate gone nothing under it can be pressed, and the thing in the hand is what the reader is looking at
+	-- after it. The rung empties the cursor by the clearCursor request.
+	Escape = DebindUI.Store.Intent(function(model, command)
 		if (Window.HelpPlate(model) ~= nil) then
 			model.state.window.helpPlateWanted = false;
+		elseif (command.holding) then
+			model.state.window.clearCursor = {};
 		elseif (DebindUI.StorageCopy.IsOpen(model)) then
 			DebindUI.StorageCopy.Close(model);
 		elseif (DebindUI.EntryText.IsOpen(model)) then

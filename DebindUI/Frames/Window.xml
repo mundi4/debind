@@ -26,6 +26,18 @@
 									<Anchor point="TOPRIGHT" x="-31" y="-85"/>
 									<Anchor point="BOTTOMRIGHT" x="-31" y="10"/>
 								</Anchors>
+								<Frames>
+									<!--
+										Lit while the cursor holds something the list takes (DebindUIWindowMixin:UpdateDropGlow). It stands
+										where the inset's border is, outside the ScrollBox, so it covers no row.
+									-->
+									<Frame parentKey="Highlight" inherits="DebindUIGlowBorderTemplate" hidden="true" alpha="0.4">
+										<Anchors>
+											<Anchor point="TOPLEFT" x="3" y="-3"/>
+											<Anchor point="BOTTOMRIGHT" x="-3" y="3"/>
+										</Anchors>
+									</Frame>
+								</Frames>
 							</Frame>
 							<DropdownButton parentKey="SortDropdown" inherits="WowStyle1FilterDropdownTemplate">
 								<Size x="97" y="18"/>

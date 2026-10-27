@@ -445,12 +445,6 @@ Catalog.handlers = {
 		if (not entry) then
 			return;
 		end
-		local overview = model.state.overview;
-		local layerID = command.layerID or overview.layer;
-		local copy = DebindUI.Core.CreateAction(Sources.EntryOf(entry), layerID, nil);
-		if (layerID ~= overview.layer) then
-			DebindUI.Overview.SetLayer(overview, layerID);
-		end
-		DebindUI.Overview.PickActions(model, { copy }, "layerList");
+		DebindUI.Overview.AddAction(model, Sources.EntryOf(entry), command.layerID or model.state.overview.layer);
 	end),
 };
