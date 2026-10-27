@@ -1084,6 +1084,7 @@ return function(DebindPrivate, _, ctx)
         function frame.CombatNotice:SetShown(shown) self.shown = shown; end
         function frame:GetName() return "DebindUIWindow"; end
         function frame:SetTitle() end
+        function frame:SetPortraitToAsset(texture) self.portrait = texture; end
         function frame:RegisterForDrag(button) self.dragButton = button; end
         function frame:IsShown() return visible; end
         function frame:Show() visible = true; end
@@ -1197,6 +1198,12 @@ return function(DebindPrivate, _, ctx)
         end);
         _G.GetTime = realGetTime;
         check(ok, err);
+    end);
+
+    test("the window wears the addon's icon as its portrait once loaded", function()
+        local frame = WindowFrame();
+        frame:OnLoad();
+        check(frame.portrait == DebindUI.Core.Constants.ADDON_ICON, "the portrait is " .. tostring(frame.portrait));
     end);
 
     --- The window drawn open on `panel`, with the drop allowed or not, and a spell on the cursor.

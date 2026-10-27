@@ -90,6 +90,7 @@ end
 function DebindUIWindowMixin:OnLoad()
 	local L = DebindUI.Core.L;
 	self:SetTitle(C_AddOns.GetAddOnMetadata("DebindUI", "Title"));
+	self:SetPortraitToAsset(DebindUI.Core.Constants.ADDON_ICON);
 	tinsert(UISpecialFrames, self:GetName());
 	self.CloseButton:SetScript("OnClick", function()
 		self.store:Dispatch({ type = "CloseWindow" });

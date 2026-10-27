@@ -1528,6 +1528,29 @@ RegisterTest("UI v2: the (i) of the macro window stands on the label's line and 
     end,
 })
 
+--- Needs the game: the portrait is a texture of the client's frame, which nothing else reads back.
+RegisterTest("UI v2: the main window and the catalog wear the addon's icon as their portrait", {
+    description = "Both PortraitFrameTemplate windows hold Constants.ADDON_ICON in their portrait once opened",
+    run = function()
+        OpenV2()
+        local store = DebindUIWindow.store
+        AddTeardown(function()
+            store:Dispatch({ type = "CloseCatalog" })
+            Settled()
+        end)
+        store:Dispatch({ type = "ToggleCatalog" })
+        Settled()
+        local icon = Constants.ADDON_ICON
+        for name, window in pairs({ main = DebindUIWindow, catalog = DebindUICatalog }) do
+            local texture = window:GetPortrait():GetTexture()
+            if texture ~= icon then
+                return Fail(format("the %s window's portrait holds %s, not %s", name, tostring(texture), tostring(icon)))
+            end
+        end
+        return Pass("both portraits hold the addon's icon")
+    end,
+})
+
 --- Needs the game: the client's reading of a Size with only a width, on the bar a heading cell holds.
 RegisterTest("UI v2: a catalog heading's bar has the extent of a bar, not nothing", {
     description = "On every tab with headings, each heading's bar is shown, 484 wide and 26 high, and its title has a width",
