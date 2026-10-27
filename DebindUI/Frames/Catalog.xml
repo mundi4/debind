@@ -74,7 +74,8 @@
 	<!--
 		A group heading. The cell is a row's size, since the grid reads one cell size from its first frame, and
 		holds the bar the key list's headings are, with its fold button shown: 484 wide, which is the two cells
-		and the 4 between them, so it draws across the line the spacer after it fills. The whole bar folds,
+		and the 4 between them, so it draws across the line the spacer after it fills. Its height is written
+		here beside the width: the bar has one anchor, so nothing else gives it one. The whole bar folds,
 		and the fold button passes the mouse on (CollapseButtonTemplate), so a press anywhere on the bar is
 		the heading's.
 	-->
@@ -82,7 +83,7 @@
 		<Size x="240" y="38"/>
 		<Frames>
 			<Button parentKey="Bar" inherits="DebindUIListHeaderTemplate" mixin="DebindUICatalogHeaderBarMixin" registerForClicks="LeftButtonUp">
-				<Size x="484"/>
+				<Size x="484" y="26"/>
 				<Anchors>
 					<Anchor point="LEFT"/>
 				</Anchors>

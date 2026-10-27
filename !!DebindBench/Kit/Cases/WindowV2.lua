@@ -1528,6 +1528,42 @@ RegisterTest("UI v2: the (i) of the macro window stands on the label's line and 
     end,
 })
 
+--- Needs the game: the client's reading of a Size with only a width, on the bar a heading cell holds.
+RegisterTest("UI v2: a catalog heading's bar has the extent of a bar, not nothing", {
+    description = "On every tab with headings, each heading's bar is shown, 484 wide and 26 high, and its title has a width",
+    run = function()
+        OpenV2()
+        local store = DebindUIWindow.store
+        AddTeardown(function()
+            store:Dispatch({ type = "CloseCatalog" })
+            Settled()
+        end)
+        store:Dispatch({ type = "ToggleCatalog" })
+        Settled()
+        store:Dispatch({ type = "CatalogTab", tab = "special" })
+        Settled()
+        local seen = 0
+        local bad
+        DebindUICatalog.ScrollBox:ForEachFrame(function(cell)
+            local bar = cell.Bar
+            if bar and not bad then
+                seen = seen + 1
+                local width, height = bar:GetSize()
+                if not bar:IsShown() or width ~= 484 or height ~= 26 or bar:GetTitleRegion():GetStringWidth() <= 0 then
+                    bad = format("%s: shown %s, %sx%s", tostring(bar:GetTitleRegion():GetText()), tostring(bar:IsShown()), tostring(width), tostring(height))
+                end
+            end
+        end)
+        if seen == 0 then
+            return Fail("no heading on the Special tab")
+        end
+        if bad then
+            return Fail("a heading's bar is not drawn as a bar: " .. bad)
+        end
+        return Pass(format("%d heading bars, each 484x26 with a title", seen))
+    end,
+})
+
 --- Needs the game: the catalog's grid of real cells, and the title's width as the client measures it.
 RegisterTest("UI v2: the (i) on a catalog heading stands where its title ends and opens that group's page", {
     description = "On the Special tab each heading with a page shows an (i) just past its title; pressing it shows that page and does not fold the group",
