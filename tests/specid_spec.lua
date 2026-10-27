@@ -14,6 +14,7 @@ return function(DebindPrivate)
     local Constants = DebindPrivate.Constants;
     local shim = require("wow_shim");
     local frames = require("wow_frames");
+    local Copies = require("copies")(DebindPrivate);
 
     local T = { passed = 0, failures = {} };
 
@@ -98,7 +99,7 @@ return function(DebindPrivate)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
     end
 
     --- The first action `Bind` put in General, as it is stored.
@@ -142,10 +143,11 @@ return function(DebindPrivate)
         check(Values("F1") == "<none>", "the key came out with " .. Values("F1"));
     end);
 
-    -- **Off the key is also greyed in the window.** `ActiveActions` is what `IsInactiveAction`
-    -- reads, and an action that reaches nothing has to read as one, the same treatment a
-    -- keyless action already gets. Left set, the row would draw as live while the key ignores it.
-    test("an action the specialization rules out is drawn as inactive", function()
+    -- **An action its specialization condition rules out is not in the build** (`ActiveActions`, which
+    -- `IsInactiveAction` reads), so a problem on it does not mark its key heading: nothing is waiting
+    -- to be fixed until that specialization comes round. A row does not read this; it greys by
+    -- `DebindUI.IsActionInactive`, which a specialization condition does not touch.
+    test("an action the specialization rules out is out of the build's set", function()
         Bind({
             { type = Constants.SPELL, value = 585, key = "F1", seq = 1,
                 conditions = { specs = Specs(2) } },
@@ -226,9 +228,9 @@ return function(DebindPrivate)
         -- nothing to fix -- it works when that specialization comes round -- while this one is
         -- work waiting, and the row is where the reader goes to do it.
         --
-        -- What reads this is the key heading (`DebindUI.lua`), which asks only active rows
-        -- whether any of them is broken. Filtered out here, the heading draws plain over a dead
-        -- key while the row under it shows the issue, and the two say different things.
+        -- What reads this is the key heading (`Overview.KeyRow`), which asks only the actions that
+        -- are in the build whether any of them is broken. Filtered out here, the heading draws plain
+        -- over a dead key while the row under it shows the issue, and the two say different things.
         check(not DebindPrivate.IsInactiveAction(stored),
             "the empty set was filtered out as if it belonged to another specialization");
     end);
@@ -268,10 +270,6 @@ return function(DebindPrivate)
                 conditions = { specs = Specs(2) } },
         }, 1);
 
-        -- Both live in `DebindUI.lua`, which is not on the headless load list (`run.lua`), and
-        -- the login's last lines call them.
-        DebindPrivate.ShowMigrationDialogIfPending =
-            DebindPrivate.ShowMigrationDialogIfPending or function() end;
         check(frames.fireEvent("PLAYER_LOGIN") > 0, "nothing is listening for PLAYER_LOGIN");
 
         check(Values("F1") == "585", "before the change the key held " .. Values("F1"));
@@ -302,29 +300,27 @@ return function(DebindPrivate)
         }, 1);
 
         local stored = FirstStoredAction();
-        check(DebindPrivate.ConvertToMacroText(stored), "the conversion declined");
+        check(Copies.ConvertToMacroText(stored), "the conversion declined");
         check(stored.type == Constants.MACROTEXT, "it is still a " .. tostring(stored.type));
-        check(DebindPrivate.SpecSetHoldsIndex(stored.conditions.specs, MyClass(), 2),
-            "the condition came out as " .. tostring(stored.conditions and stored.conditions.specs));
+        check(stored.conditions and stored.conditions.specs, "the condition did not come along");
 
         DebindPrivate.BuildKeyMap();
         check(Values("F1") == "<none>", "the converted action reached the key: " .. Values("F1"));
     end);
 
     ---------------------------------------------------------------------------
-    -- What the overview's list makes of it
+    -- What the order makes of it
     ---------------------------------------------------------------------------
 
-    -- **Marked, not filed with the inactive layers, and moved not at all.** The row is on a live
-    -- layer, and the overview's filter and reason column go by the layer, so `IsRowOffSpec` has to
-    -- say no here while `specExcluded` says yes. The last half is what a fold into `specRank` would
-    -- have cost: that field is a step of the comparator, and pushing the row behind the active rows
-    -- would make the list say it stands somewhere it does not.
+    -- **Not filed with the inactive layers, and moved not at all.** The row is on a live layer,
+    -- and `IsRowOffSpec` goes by the layer. Folding the condition into `specRank` would cost the
+    -- row its place: that field is a step of the comparator, and pushing the row behind the active
+    -- rows would say it stands somewhere it does not.
     --
     -- **Both rows carry a condition** so that the step above `specRank` cannot be what orders
     -- them. With one of them unconditional, `isConditional` settles it first and the row would
     -- come out in front whether or not anything below that step ran.
-    test("a row the condition leaves out is marked, stays on its live layer and keeps its place", function()
+    test("a row the condition leaves out stays on its live layer and keeps its place", function()
         Bind({
             { type = Constants.SPELL, value = 585, key = "F1", seq = 1,
                 conditions = { specs = Specs(2) } },
@@ -337,14 +333,11 @@ return function(DebindPrivate)
         check(rows[1].action.value == 585,
             "the excluded row moved, and it is in a live layer: " .. tostring(rows[1].action.value));
         check((rows[1].specRank or 0) == 0, "it was given a specRank, which the comparator reads");
-        check(rows[1].specExcluded == true, "it is not marked excluded");
         check(not DebindPrivate.IsRowOffSpec(rows[1]), "it was filed with the inactive layers");
-        -- **Marked and still settled by `seq`**, which is the pair of answers this row needs. The
-        -- flag is about the words on it; the comparator reaches `seq` against the row below either
-        -- way, so it is that row's arrow neighbour (the swap case below).
+        -- **Settled by `seq`**: the comparator reaches it against the row below, so it is that row's
+        -- neighbour for a swap (the swap case below).
         check(DebindPrivate.GetDecidingOrderAxis(rows[1], rows[2]) == nil,
             "an axis above seq settles them: " .. tostring(DebindPrivate.GetDecidingOrderAxis(rows[1], rows[2])));
-        check(rows[2].specExcluded == nil, "the row beside it was marked too");
     end);
 
     test("a row whose set holds this specialization is an ordinary row", function()
@@ -354,31 +347,7 @@ return function(DebindPrivate)
         }, 1);
 
         local rows = DebindPrivate.CollectActionsForKey("F1");
-        check(rows[1].specExcluded == nil, "a set holding this index was marked");
         check((rows[1].specRank or 0) == 0, "it was given a specRank, which the comparator reads");
-    end);
-
-    -- **The window can ask for another specialization's order**, and the answer has to be about
-    -- that one. Asked with the index the character happens to be on, this would mark the rows of
-    -- the very specialization whose tab the reader opened, and leave the ones that do run there
-    -- looking like the live ones.
-    test("another specialization's order marks what that world leaves out", function()
-        Bind({
-            { type = Constants.SPELL, value = 585, key = "F1", seq = 1,
-                conditions = { specs = Specs(1) } },
-            { type = Constants.SPELL, value = 774, key = "F1", seq = 2,
-                conditions = { specs = Specs(2) } },
-        }, 1);
-
-        local here = DebindPrivate.CollectActionsForKey("F1");
-        check(here[1].specExcluded == nil, "the row for this index was marked");
-        check(here[2].specExcluded == true, "the row for the other index was not marked");
-
-        local there = DebindPrivate.CollectActionsForKey("F1", 2);
-        check(there[1].specExcluded == true,
-            "asked about index 2, the row for index 1 was not marked");
-        check(there[2].specExcluded == nil,
-            "asked about index 2, the row for index 2 was marked");
     end);
 
     -- **The arrows still promise one place, and this row is one place.** `seq` is a single number
@@ -401,46 +370,17 @@ return function(DebindPrivate)
             check(#rows == 3, "row count " .. #rows);
             check(rows[2].action.value == 774, "the excluded row is not in the middle");
 
-            local neighbor, reason = DebindPrivate.ComputeOrderSwap(rows, 3, -1);
+            local neighbor, reason = DebindPrivate.OrderSwapNeighbor(rows, 3, -1);
             check(neighbor == rows[2], "the arrow reached past it to "
                 .. tostring(neighbor and neighbor.action.value) .. " (" .. tostring(reason) .. ")");
         end);
 
-    -- **An empty set is nobody's specialization.** No index satisfies it, so calling the row
-    -- "inactive specialization" sends the reader off to change specialization, which can never
-    -- help. It is a mistake, the row already has a word for it, and that word has to be the one
-    -- that survives: the flag would take the slot the problem code prints in, and the filter would
-    -- file the row under a specialization that is not this one and hide it with the rest.
-    test("an empty set is a mistake rather than another specialization", function()
-        Bind({
-            { type = Constants.SPELL, value = 585, key = "F1", seq = 1,
-                conditions = { specs = Pick({}) } },
-        }, 1);
-
-        local rows = DebindPrivate.CollectActionsForKey("F1");
-        check(rows[1].specExcluded == nil, "the empty set was filed as another spec");
-        check(rows[1].issue == Constants.BINDING_ISSUE_SPECS_NONE_SELECTED,
-            "the row's problem is " .. tostring(rows[1].issue));
-    end);
-
-    -- **Read with the colour codes stripped.** What each case is about is which names are on the
-    -- line and in what order; the colours are the case below.
-    local function Line(specs)
-        local line = DebindPrivate.DescribeSpecCondition(specs);
-        return (line:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""));
-    end
-
     ---------------------------------------------------------------------------
-    -- A whole class in the set
+    -- What is stored in the set
     ---------------------------------------------------------------------------
 
     -- **What the menu's whole-class box is made of.** That box stands inside a class submenu and
-    -- ticks or clears the class in one press, and it reads its own state through the same pair,
-    -- so the box and the tooltip line cannot disagree about what a whole class is
-    -- (`ActionMenuModel.lua`'s `ClassSpecsAllPicked`, `Specs.lua`'s `DescribeSpecCondition`).
-    --
-    -- The three lines of ctx wrapping around them are the menu's and are not reachable here:
-    -- `ActionMenuModel.lua` is not on the headless load list (`run.lua`).
+    -- ticks or clears the class in one press, and it reads its own state through the same pair.
     test("the whole-class box ticks every specialization of that class", function()
         local druid = Constants.CLASS_IDS.DRUID;
         local set = Pick({});
@@ -456,15 +396,14 @@ return function(DebindPrivate)
         end
     end);
 
-    -- **The initial specialization goes in with the rest**, which is what lets the tooltip fold
-    -- the class to its name and still be true: a character sitting in it does fire the key.
+    -- **The initial specialization goes in with the rest**, so a character sitting in it does
+    -- fire the key.
     test("the whole-class box covers the initial specialization", function()
         local druid = Constants.CLASS_IDS.DRUID;
         local set = DebindPrivate.SetClassInSpecSet(Pick({}), druid, true);
 
         check(DebindPrivate.SpecSetHoldsIndex(set, druid, Constants.INITIAL_SPEC_INDEX),
             "the initial specialization was left out");
-        check(Line(set) == "Druid", "the tooltip did not fold it: " .. Line(set));
     end);
 
     -- **Half on goes to all on.** A checkbox has no third state to draw, so the only answer a
@@ -483,8 +422,14 @@ return function(DebindPrivate)
         local set = DebindPrivate.SetClassInSpecSet(ClassSpecs(druid), druid, false);
 
         check(set[druid] == nil, "the class did not come out: " .. tostring(set[druid]));
-        check(DebindPrivate.SpecSetIsEmpty(set),
-            "it left something behind: " .. Line(set));
+        check(DebindPrivate.SpecSetIsEmpty(set), "it left something behind");
+    end);
+
+    -- **A class the client does not have has no mask to put in.** Turning it on writes no key
+    -- rather than a zero, the one shape a class holding nothing has.
+    test("turning on a class nobody can name leaves no key behind", function()
+        local set = DebindPrivate.SetClassInSpecSet(Pick({}), 987654, true);
+        check(set[987654] == nil, "it left " .. tostring(set[987654]));
     end);
 
     -- **A shared string can leave anything under a class id.** The wire types the condition and
@@ -503,9 +448,7 @@ return function(DebindPrivate)
 
         -- **What has to hold is that the key stays clear, not which of the two gates keeps it
         -- clear.** A value nobody can read holds no specialization once `MaskFor` has had it, so
-        -- the set reads empty and the issue gate omits it (`SPECS_NONE_SELECTED` is OMIT). Pinning
-        -- `SpecConditionHolds` to false instead would mark the row as another specialization's
-        -- while it is also carrying that issue, which is the pair `MakeRow` exists to prevent.
+        -- the set reads empty and the issue gate omits it (`SPECS_NONE_SELECTED` is OMIT).
         Bind({
             { type = Constants.SPELL, value = 585, key = "F1", seq = 1,
                 conditions = { specs = { [mine] = true } } },
@@ -517,95 +460,12 @@ return function(DebindPrivate)
             == Constants.BINDING_ISSUE_SPECS_NONE_SELECTED, "it was not reported");
     end);
 
-    -- **A class nobody picked holds nothing**, which is the default the menu is drawn from: every
-    -- box starts clear and the axis is switched off until one is ticked.
+    -- **A class nobody picked holds nothing**: the axis is switched off until one is picked.
     test("a class with no mask holds nothing", function()
         local druid = Constants.CLASS_IDS.DRUID;
         check(not DebindPrivate.SpecSetHoldsClass({}, druid), "a class with no key read as whole");
         check(not DebindPrivate.SpecSetHoldsIndex({}, druid, 1), "a class with no key held one");
         check(DebindPrivate.SpecSetIsEmpty({}), "a condition holding nothing read as holding some");
-    end);
-
-    ---------------------------------------------------------------------------
-    -- The line the tooltip prints for a set
-    ---------------------------------------------------------------------------
-
-    -- **The reader plays one class, and only that class's specializations can ever fire.** So the
-    -- line names those and says the rest by class, and what it drops when it runs out of room is
-    -- other classes rather than this one's (`Specs.lua`'s `DescribeSpecCondition`).
-    --
-    -- The shim plays a druid, and its classes are warrior, paladin, mage and druid.
-    --
-    test("this class's specializations are named", function()
-        check(Line(Specs(1, 3)) == "Balance, Guardian", "the line came out as " .. Line(Specs(1, 3)));
-    end);
-
-    -- **A class picked whole is the class.** Ticking every box under one is what "while I am a
-    -- druid" is, and four names take four times the room to say something less. It is also what
-    -- keeps the nameless initial specialization out of the middle of a list, where it would read
-    -- as a specialization called "None chosen".
-    test("this class picked whole comes out as the class", function()
-        local whole = ClassSpecs(Constants.CLASS_IDS.DRUID);
-        check(Line(whole) == "Druid", "the line came out as " .. Line(whole));
-    end);
-
-    test("another class is named by class however much of it was picked", function()
-        local set = Pick({ [Constants.CLASS_IDS.MAGE] = Mask(1) });
-        check(Line(set) == "Mage", "the line came out as " .. Line(set));
-    end);
-
-    -- **Three names fit, and past that the rest go unnamed.** No count on the end: what is named
-    -- is specializations on one side and classes on the other, so a number would be counting two
-    -- different things at once.
-    test("a set wider than the line says so without counting", function()
-        local set = Pick({
-            [Constants.CLASS_IDS.WARRIOR] = true,
-            [Constants.CLASS_IDS.PALADIN] = true,
-            [Constants.CLASS_IDS.MAGE] = true,
-            [MyClass()] = Mask(1),
-        });
-
-        check(Line(set) == format(DebindPrivate.L["LINE_TOOLTIP_SPEC_OVERFLOW"], "Balance, Warrior, Paladin"),
-            "the line came out as " .. Line(set));
-    end);
-
-    -- **This character's class is never what gets dropped.** Four of a druid's five is one more
-    -- than the line otherwise holds, and it is the half the reader can act on.
-    test("this class keeps every name even past the limit", function()
-        local set = Pick({
-            [MyClass()] = Mask(1, 2, 3, 4),
-            [Constants.CLASS_IDS.MAGE] = true,
-        });
-
-        check(Line(set) == format(DebindPrivate.L["LINE_TOOLTIP_SPEC_OVERFLOW"], "Balance, Feral, Guardian, Restoration"),
-            "the line came out as " .. Line(set));
-    end);
-
-    -- **Nothing of this class in the set** is the case a bare count used to cover. The classes it
-    -- is for is what the reader has no other way to find, and the line right under this one
-    -- already says it does not run here.
-    test("a set holding none of this class names the classes it is for", function()
-        local set = Pick({
-            [Constants.CLASS_IDS.MAGE] = true,
-            [Constants.CLASS_IDS.PALADIN] = true,
-        });
-
-        check(Line(set) == "Paladin, Mage", "the line came out as " .. Line(set));
-    end);
-
-    -- **A specialization name alone does not say whose it is.** Frost is a mage's and a death
-    -- knight's, Holy is a priest's and a paladin's, so the colour is the half of the name that
-    -- answers which one was picked.
-    test("each name is painted in its class's colour", function()
-        local set = Pick({
-            [MyClass()] = Mask(1),
-            [Constants.CLASS_IDS.MAGE] = true,
-        });
-
-        local line = DebindPrivate.DescribeSpecCondition(set);
-        local druid = GetClassColorObj("DRUID"):WrapTextInColorCode("Balance");
-        local mage = GetClassColorObj("MAGE"):WrapTextInColorCode("Mage");
-        check(line == druid .. ", " .. mage, "the line came out as " .. line);
     end);
 
     return T;

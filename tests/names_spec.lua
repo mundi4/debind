@@ -1,0 +1,108 @@
+-- **What an action is called** (`NameAndIconForAction`). No WoW client needed.
+--
+-- A broken action is reached the way a stored one is: the load turns it into `INVALID`
+-- (`SanitizeAction`), and what it was rides in `formerly`.
+
+return function(DebindPrivate)
+    local Constants = DebindPrivate.Constants;
+    local LLL = DebindPrivate.L;
+
+    local T = { passed = 0, failures = {} };
+
+    local function test(name, fn)
+        local ok, err = pcall(fn);
+        if (ok) then
+            T.passed = T.passed + 1;
+        else
+            T.failures[#T.failures + 1] = name .. ": " .. tostring(err);
+        end
+    end
+
+    local function check(cond, msg)
+        if (not cond) then
+            error(msg or "check failed", 2);
+        end
+    end
+
+    local ME = "Player-1-NAMES";
+
+    --- The actions as the load leaves them, in the order they were stored.
+    local function Load(actions)
+        _G.UnitGUID = function() return ME; end
+        _G.DebindVars = {
+            dbver = Constants.DB_VERSION,
+            layers = { account = { GENERAL = { [0] = actions } } },
+            characters = { [ME] = { switches = {} } },
+            migrated = {},
+            switches = {},
+        };
+        DebindPrivate.InitDB();
+        return DebindPrivate.GetProfileLayer(1).actions;
+    end
+
+    local function BareName(action)
+        return select(3, DebindPrivate.NameAndIconForAction(action));
+    end
+
+    --- **A broken action is named by what it was** (`SanitizeAction`, section 6-6 item 2 of
+    --- `sanitizing-actions-with-one-function.md`): the old type's own name where this build has one.
+    test("a broken action is named by what it was", function()
+        local loaded = Load({ { type = Constants.MACRO, value = 4, key = "F1", seq = 1 } })[1];
+        check(loaded and loaded.type == Constants.INVALID, "the action did not load as a broken one");
+        local name = BareName(loaded);
+        check(name == LLL["TYPE_MACRO"] .. " 4", "named " .. tostring(name));
+    end);
+
+    --- **What it was came from somebody else's string**, so it is named as text: a `|` is the
+    --- client's markup, and a long body would run past one line.
+    test("a broken action's old type and value are text, on one short line", function()
+        local loaded = Load({
+            { type = "|cffff0000bad", value = "|Hitem:1|h[x]|h", key = "F1", seq = 1 },
+            { type = "zz", value = string.rep("a", 200) .. "\nsecond line", key = "F2", seq = 1 },
+        });
+        local marked = BareName(loaded[1]);
+        check(marked == "||cffff0000bad ||Hitem:1||h[x]||h", "markup reached the name: " .. tostring(marked));
+        local long = BareName(loaded[2]);
+        check(#long < 100, "a long value made a name of " .. #long .. " bytes");
+        check(not long:find("\n", 1, true), "the name broke onto a second line");
+    end);
+
+    --- **Every type has a row**, `false` included: a window registers what the table names and
+    --- nothing else, so a type missing from it would have its names never followed, with nothing to say so.
+    test("every action type says which events move its name and icon, and no other type is named", function()
+        local events = DebindPrivate.NAME_AND_ICON_EVENTS;
+        for actionType in pairs(Constants.VALUE_SHAPES) do
+            local row = events[actionType];
+            local isList = type(row) == "table" and #row > 0;
+            check(row == false or isList, "no row for " .. tostring(actionType));
+            for _, event in ipairs(isList and row or {}) do
+                check(type(event) == "string" and event:match("^[A-Z_]+$"), tostring(actionType) .. " names " .. tostring(event));
+            end
+        end
+        for actionType in pairs(events) do
+            check(Constants.VALUE_SHAPES[actionType] ~= nil, "a row for " .. tostring(actionType) .. ", which is no type");
+        end
+    end);
+
+    test("the event list a window registers holds every event the table names, once, and nothing else", function()
+        local named = {};
+        for _, row in pairs(DebindPrivate.NAME_AND_ICON_EVENTS) do
+            if (type(row) == "table") then
+                for _, event in ipairs(row) do
+                    named[event] = true;
+                end
+            end
+        end
+        local listed = {};
+        for _, event in ipairs(DebindPrivate.NAME_AND_ICON_EVENT_LIST) do
+            check(not listed[event], event .. " is listed twice");
+            check(named[event], event .. " is listed and no row names it");
+            listed[event] = true;
+        end
+        for event in pairs(named) do
+            check(listed[event], event .. " is named and not listed");
+        end
+    end);
+
+    return T;
+end

@@ -77,7 +77,7 @@ local _rezSpells = {};
 
 --- Read off the data rather than off the client, so a client that gains such a spell offers its
 --- switch again with no second list to keep.
-function SpecSpells.AnyHas(field)
+function SpecSpells.AnySpecHas(field)
     for _, entry in pairs(DebindPrivate.SpecSpellData or NONE) do
         if (entry[field] ~= nil) then
             return true;
@@ -116,9 +116,9 @@ local function ShownSpell(entries)
 end
 
 --- Every spell a type can cast here, for the tooltip to name: each entry's, in the order they are
---- tried, or a resurrection's three. **Nothing is chosen** (2026-10-11, owner): which one a press
---- casts is decided at the press, by what is known and by the press itself, so the tooltip lists
---- them all and only the row is drawn with one (`SpellForType`).
+--- tried, or a resurrection's three. Nothing is chosen (2026-10-11, owner): which one a press casts
+--- is decided at the press, so the tooltip lists them all and only the row is drawn with one
+--- (`SpellForType`).
 ---
 --- **Ids, not names, and two ids can be one spell's**: the warlock's two entries both name Singe
 --- Magic, so a caller that shows names drops the repeat.
@@ -126,7 +126,7 @@ end
 --- `specID` asks about another specialization, any class's (the data is keyed by id alone), for a
 --- tooltip drawing an action stored somewhere else (`showing-live-bindings-in-storage.md` 4-3).
 local REZ_FIELDS = { "single", "mass", "battle" };
-function SpecSpells.SpellsForType(type, specID)
+function SpecSpells.ListSpellsForType(type, specID)
     local spells = {};
     if (type == Constants.RESURRECT) then
         local rez = SpecSpells.ResurrectSpells(_rezSpells, specID);
@@ -143,10 +143,11 @@ function SpecSpells.SpellsForType(type, specID)
     return spells;
 end
 
+
 --- The spell a type resolves to right now, or nil where this specialization has none. **The
 --- second value is the entry list** (see the header): `FillBinding` and `GetBindingsForAction` build
---- the bindings from it, and `Profile.lua`'s row asks every entry before saying the spell is not
---- there. The row's name and icon read the first; the tooltip lists them all (`SpellsForType`).
+--- the bindings from it, and `ActionHasNoSpell` (`Conditions/Known.lua`) asks every entry before
+--- saying the spell is not there. A name and icon read the first.
 ---
 --- A resurrection answers with the spell the row is drawn with (§6-5 of the design): the single
 --- one, or the battle or the mass one where there is none. Which one a press casts is the

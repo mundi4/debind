@@ -248,7 +248,7 @@ local function WithBlocks(bindingArray, giveBack)
         n = n + 1;
         _withBlocks[n] = bindingArray[i];
     end
-    if (DebindPrivate.SelfCastEnabled()) then
+    if (DebindPrivate.AccountSelfCastEnabled()) then
         n = n + 1;
         _withBlocks[n] = BLOCKS[Constants.CASTMOD_SELF];
     end
@@ -256,7 +256,7 @@ local function WithBlocks(bindingArray, giveBack)
         n = n + 1;
         _withBlocks[n] = bindingArray[i];
     end
-    if (DebindPrivate.FocusCastEnabled()) then
+    if (DebindPrivate.AccountFocusCastEnabled()) then
         n = n + 1;
         _withBlocks[n] = BLOCKS[Constants.CASTMOD_FOCUS];
     end
@@ -401,21 +401,18 @@ local function BuildKeyRecord(binding, isClickCast, holdsKey, out)
     out.tail = binding.tail;
     out.command = binding.tail == Constants.COMMAND and binding.value or nil;
 
-    -- **조건 표에 있는 스위치 이름을 그대로 훑는다.** 다섯 번호를 도는 루프였고, 그래서
-    -- `$state1`~`$state5` 밖의 이름은 조건으로 걸려 있어도 여기서 안 보였다. 솔버는 그 이름에도
-    -- 컬럼을 만드니 (`Solver.lua`) 둘이 갈리면 한쪽은 조건이 있다고 보고 다른 쪽은 없다고 본다.
+    -- **Every switch name in the conditions table**, since the solver makes a column for each
+    -- (`Solver.lua`): a name one side walks and the other does not is a condition one side sees and
+    -- the other does not.
     --
-    -- **정의가 없어도 굽는다.** 정의를 못 찾으면 조건을 통째로 빼던 자리다 - 빼면 그 바인딩이
-    -- 조건 없이 상시 발동한다. ⚑2가 매크로 본문에서 막은 것과 같은 실패 방향인데 이쪽이 더
-    -- 나쁘다: 본문 쪽은 액션에 마커라도 붙는다. 구워두면 런타임 비교가 `States[name] ~= v`라
-    -- 아무도 안 쓴 이름은 `nil`이고, 참을 걸었든 거짓을 걸었든 안 맞는다 - 어느 쪽으로 걸어도
-    -- 안 나가는 쪽으로 떨어진다.
+    -- **Baked whether or not anything defines it.** Dropped, an undefined one leaves the binding with
+    -- no condition and firing always, the worst direction to fail in. Baked, the press compares
+    -- `States[name] ~= v` against a nil, which matches neither true nor false, so it never fires.
     --
-    -- **이제 그 액션은 여기까지 오지도 않는다.** 정의 없는 이름을 조건으로 건 액션에도 마커가
-    -- 붙어서(`GetUndefinedSwitch`) `KeyMap`에서 빠지고, 그래서 위 갈래는 액션 쪽으로는 도달
-    -- 불가가 됐다. **그렇다고 지우지 말 것** - 스위치의 계산식은 액션이 아니라 이 길로 그대로
-    -- 내려오고, 무엇보다 이건 위험한 방향을 막는 마지막 겹이다. 마커 하나가 빠지거나 좁아지는
-    -- 날 여기가 없으면 ⚑2가 그대로 돌아온다.
+    -- **An action conditioned on an undefined name does not reach here**: its
+    -- `BINDING_ISSUE_UNDEFINED_SWITCH` keeps it out of `KeyMap`. The branch stays all the same: a
+    -- switch's computed expression comes down this path with no action around it, and this is the
+    -- last layer against the always-firing direction should that mark ever narrow.
     for name, value in pairs(conditions) do
         if (Constants.IsSwitchName(name)) then
             out.switches[name] = value and true or false;
@@ -501,7 +498,8 @@ local function EmitRecord(record)
         else
             appendLine("u.exists=true");
             -- **In cells, not the boxes the reader ticks**: the boxes are not closed under
-            -- intersection, so a folded condition may have no box form at all (`CellsToUnitGroup`).
+            -- intersection ([In my party] and [In my raid] meet on "in a raid and in my subgroup"
+            -- alone, which no box names), so a folded condition may have no box form at all.
             if (condition.group) then
                 appendLine("u.group=newtable()");
                 for _, bit in ipairs(sortedKeys(UNITGROUPCELL_NAMES, _sortedC)) do

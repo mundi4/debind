@@ -2,33 +2,11 @@ local ADDON_NAME, DebindPrivate = ...;
 local L                       = DebindPrivate.L;
 local Constants               = DebindPrivate.Constants;
 
---- What to write where a key goes. **Not for a nil key** -- what an action with no key at all reads
---- as differs by where it is shown, so each of those places says its own word.
----
---- **A key is a binding string and nothing else.** This used to take a second argument and to guard
---- against a number, because a set whose key the reader had not decided sat on one and the heading
---- had to be told separately which key it had come in on. An arrival keeps the key it was sent on,
---- so the key names it (`building-export-import.md` 12절) and there is no second thing left
---- to say.
+--- What to write where a key goes; not for a nil key, which each place words itself. Here because
+--- DebindUI's model reads no client global (`tools/check-model.js`).
 function DebindPrivate.GetKeyDisplayText(key)
     return GetBindingText(key);
 end
-
---- The one wording of each thing the addon counts. A sentence with a count in it takes this as a
---- `%s`, so "3 actions" is written in one string rather than once per sentence (owner, 2026-09-29).
-local COUNT_KEYS = {
-    actions = "COUNT_ACTIONS",
-    keys = "COUNT_KEYS",
-    classes = "COUNT_CLASSES",
-    characters = "COUNT_CHARACTERS",
-    switches = "COUNT_SWITCHES",
-};
-
---- `n` of `noun`, one of `COUNT_KEYS`'s, in that noun's `COUNT_*` string.
-function DebindPrivate.CountText(noun, n)
-    return format(L[COUNT_KEYS[noun]], n);
-end
-
 
 --- `UnitName`'s two returns, or nil where the unit has no name to give.
 ---

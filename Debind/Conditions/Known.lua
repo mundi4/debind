@@ -63,3 +63,41 @@ function DebindPrivate.KnownConditionCanHold(binding)
     end
     return binding.spell ~= nil;
 end
+
+--- Whether the overview should say there is no spell behind this action, one of two ways. **There is no
+--- spell to ask about** (`KnownConditionCanHold`): some classes have no such spell in any specialization.
+--- **Or the spell exists and is not known** (`Spells.KnownMissing`). A reader sees one thing either way,
+--- that spell is not there.
+---
+--- **An original that took one of several entries is missing only while every entry is**
+--- (`SpecSpells.lua`). The original asks about one spell, and the key still casts any other entry that is
+--- known: a camelot druid who has one of Cure Poison and Abolish Poison casts it.
+---
+--- **`entries` is there whenever `binding.entry` is.** `GetBindingInfoForAction` refills the binding with no
+--- entry passed, so `binding.entry` is only ever set from the entries `SpellForType` gave in that same
+--- fill (`ActionBindings.lua`'s `FillBinding`). A resurrection gets none. The second `SpellForType` call
+--- below returns that list again, since nothing runs between the two.
+---
+--- **The answer is for the specialization being played**, binding and entries alike, and a caller asks it
+--- only of an action in a live layer (the overview's reason asks it after the off-specialization step). The
+--- v1 row skipped the question for a row drawn off-world; the check is not here, because no caller asks
+--- one.
+function DebindPrivate.ActionHasNoSpell(action)
+    local binding = DebindPrivate.GetBindingInfoForAction(action);
+    if (not DebindPrivate.KnownConditionCanHold(binding)) then
+        return true;
+    end
+    local asked = DebindPrivate.KnownSpellAsked(binding);
+    if (asked == nil or not DebindPrivate.Spells.KnownMissing(asked)) then
+        return false;
+    end
+    if (binding.entry ~= nil) then
+        local _, entries = DebindPrivate.SpecSpells.SpellForType(binding.type);
+        for i = 1, #entries do
+            if (not DebindPrivate.Spells.KnownMissing(DebindPrivate.KnownSpellOfEntry(entries[i]))) then
+                return false;
+            end
+        end
+    end
+    return true;
+end

@@ -221,56 +221,6 @@ function DebindPrivate.PackAddonForFrameName(name)
     end
 end
 
---- The packs on the list this board has a folder for, by folder name, as `{ addon, title }`. What
---- the option menu offers a box for.
----
---- **Sorted here rather than in `KNOWN_PACK_FRAMES`.** Three readers walk that table from the top
---- and stop at the first row that matches, so its order is which pattern wins where two cover one
---- name -- `^cellspotlightframeunitbutton%d+$` sits under `^cell.*unitbutton%d+` for exactly that
---- reason. Reordering it to tidy a menu would silently change which row answers.
----
---- **By the folder name and not by the title**, which is the same name the row above was found
---- with. A title carries colour escapes and the client's language, so `|cff00ff00Grid2|r` sorts
---- under the pipe and the same addon lands somewhere else on a different client.
----
---- **Installed, not loaded.** A reader who turns a pack off in the addon list still has a stored
---- `false` for it, and asking whether it is loaded took the box away while the value stayed --
---- so the next time they turned that pack back on, a decision they could no longer see came back
---- with it. The client parses every addon's `.toc` at startup whether it loads it or not, which is
---- what makes the question answerable for one that is off.
----
---- **The title is the addon's own `Title`.** A name we made up for somebody else's addon is a name
---- the reader has seen nowhere else, and the one they know is the one in their addon list.
----
---- Under `pcall`, and the name is tested rather than trusted: the documentation says every return
---- here is non-nilable, and an addon the client has never heard of is the case that says otherwise.
-function DebindPrivate.InstalledKnownPacks()
-    local packs, seen = {}, {};
-    if (not C_AddOns or not C_AddOns.GetAddOnInfo) then
-        return packs;
-    end
-
-    for i = 1, #KNOWN_PACK_FRAMES do
-        local addon = KNOWN_PACK_FRAMES[i][2];
-        if (not seen[addon]) then
-            seen[addon] = true;
-            local ok, folder, title = pcall(C_AddOns.GetAddOnInfo, addon);
-            if (ok and type(folder) == "string" and folder ~= "") then
-                packs[#packs + 1] = {
-                    addon,
-                    (type(title) == "string" and title ~= "") and title or addon,
-                    folder,
-                };
-            end
-        end
-    end
-
-    sort(packs, function(a, b)
-        return a[3] < b[3];
-    end);
-    return packs;
-end
-
 --@debug@
 --- **A row the test kit adds and takes back.** The pack switch is a gate every registration
 --- passes, and a case about it that needed one of these packs installed could only ever run on a
@@ -1523,8 +1473,8 @@ function DebindPrivate.AttachPackHooks()
 end
 
 --- **Ticking a box does not take the frame back.** A ticked box is a set we do not register from
---- next login rather than one we hand back now. The boxes say so themselves (`REQUIRES_RELOAD` in
---- `SettingsTab.lua`), and reading the login snapshot rather than the stored table is what makes that
+--- next login rather than one we hand back now (`RELOAD_REQUIRED_OPTIONS`), and reading the login
+--- snapshot rather than the stored table is what makes that
 --- true in both directions - unticking used to register on the spot under the same tooltip.
 --- **The snapshot may have no shape at all**, which is why the table is asked for rather than
 --- walked through. `StandDown` hands out an empty profile and never takes a snapshot, but it does

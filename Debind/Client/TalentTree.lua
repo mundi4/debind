@@ -1,14 +1,14 @@
 local _, DebindPrivate = ...;
 local Client = DebindPrivate.Client;
 
---- **Retail: class and specialization by the currency a node costs, then one section per hero
---- tree.** The tree's currency list has the class's first and the specialization's second, which
---- is the split the talent frame itself resets by (`Blizzard_ClassTalentsFrame.lua:821-827`).
+--- Retail: class and specialization by the currency a node costs, then one section per hero tree.
+--- The tree's currency list has the class's first and the specialization's second, which is the
+--- split the talent frame itself resets by (`Blizzard_ClassTalentsFrame.lua:821-827`).
 ---
---- **The hero trees in the client's own order, not the id's.** `GetHeroTalentSpecsForClassSpec`
---- hands them over the way the talent window lays them out, and a reader who has both windows open
---- is reading one list (2026-09-19, owner). Anything the call does not name keeps its place behind
---- them, by id, so a tree that appears without being offered still has a section.
+--- **The hero trees in the client's own order, not the id's** (2026-09-19, owner): a reader with
+--- both windows open is reading one list. `GetHeroTalentSpecsForClassSpec` hands them over the way
+--- the talent window lays them out; anything it does not name keeps its place behind them, by id,
+--- so a tree that appears without being offered still has a section.
 local function SectionsByCurrency(api, configID, treeID, visible)
     local currencies = api.GetTreeCurrencyInfo(configID, treeID, false) or {};
     local classCurrency = currencies[1] and currencies[1].traitCurrencyID;
@@ -29,7 +29,8 @@ local function SectionsByCurrency(api, configID, treeID, visible)
         else
             local cost = api.GetNodeCost(configID, nodeID);
             local currency = cost and cost[1] and cost[1].ID;
-            section = currency == classCurrency and class or spec;
+            -- Two unknowns are not the same currency: nil == nil would file every node as the class's.
+            section = (classCurrency ~= nil and currency == classCurrency) and class or spec;
         end
         section.nodes[#section.nodes + 1] = node;
     end
@@ -57,7 +58,7 @@ local function SectionsByCurrency(api, configID, treeID, visible)
     return out;
 end
 
---- **Camelot: one section per named group, in the talent frame's order.** Every node costs the one
+--- Camelot: one section per named group, in the talent frame's order. Every node costs the one
 --- currency there (3820 for a druid's 51 on 69977), so the split above would put all of them in the
 --- class's section. The frame draws three trees out of `GetGroupDisplayInfoByTreeID` (Balance, Feral
 --- Combat, Restoration); a node also sits in groups that call has nothing for, and those are not
@@ -87,15 +88,12 @@ local function SectionsByNamedGroup(named, visible)
 end
 
 --- The talent tree of the specialization being played, cut into the sections the reader knows it
---- by: `{ key =, name =, subTreeID =, nodes = { nodeInfo… } }`, in the talent frame's order.
----
---- **`api` carries the client's calls** (`Talents.GetMenu` fills it, the specs stand in for it).
---- The two clients cut the tree differently and this is the one place that knows how; the menu is
---- built from the sections the same way on both.
+--- by: `{ key =, name =, subTreeID =, nodes = { nodeInfo... } }`, in the talent frame's order.
+--- `api` carries the client's calls, so a spec can stand in for them.
 ---
 --- **`isVisible` is what makes a node this specialization's.** The conditions a node carries name
 --- specialization sets too, and those are not the same question: some of them grant a free rank on
---- a node every specialization sees (`adding-a-talent-condition.md` §6-1).
+--- a node every specialization sees (`adding-a-talent-condition.md` section 6-1).
 function Client.TalentSections(api, configID, treeID)
     local visible = {};
     local nodeIDs = api.GetTreeNodes(treeID) or {};

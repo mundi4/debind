@@ -1,0 +1,207 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="Catalog.lua"/>
+
+	<!--
+		Not Blizzard's SpellBookItemTemplate: its mixin casts (OnIconClick -> CastSpellBookItem) and
+		registers five events on every OnShow. A row of ours is a button and nothing else. The list is two
+		columns, as v1's was: every cell is the size of a row, 240 x 38, because the grid reads one cell size
+		from its first frame (ListBinder.NewGrouped).
+	-->
+	<Button name="DebindUICatalogRowTemplate" inherits="DebindUIListRowTemplate" mixin="DebindUICatalogRowMixin" registerForClicks="LeftButtonUp, RightButtonUp" virtual="true">
+		<Size x="240" y="38"/>
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture file="Interface\Buttons\UI-EmptySlot-Disabled">
+					<Size x="32" y="32"/>
+					<Anchors>
+						<Anchor point="LEFT" x="4" y="0"/>
+					</Anchors>
+					<TexCoords left="0.140625" right="0.84375" top="0.140625" bottom="0.84375"/>
+				</Texture>
+			</Layer>
+			<Layer level="ARTWORK">
+				<Texture parentKey="Icon">
+					<Size x="28" y="28"/>
+					<Anchors>
+						<Anchor point="LEFT" x="6" y="0"/>
+					</Anchors>
+				</Texture>
+				<FontString parentKey="Name" inherits="GameFontNormalSmall" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" relativeKey="$parent.Icon" relativePoint="RIGHT" x="5" y="6"/>
+						<Anchor point="RIGHT" x="-6" y="6"/>
+					</Anchors>
+				</FontString>
+				<!-- One place for a rank or a level: the other specialization is said by the heading. -->
+				<FontString parentKey="SubName" inherits="GameFontDisableSmall" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.Name" relativePoint="BOTTOMLEFT" x="0" y="-2"/>
+						<Anchor point="RIGHT" x="-6"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnClick method="OnClick"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+
+	<!-- A row of Spells You Added: the reader's own id, with the X that takes it out of the list. The size is the plain row's. -->
+	<Button name="DebindUICatalogUserRowTemplate" inherits="DebindUICatalogRowTemplate" mixin="DebindUICatalogUserRowMixin" virtual="true">
+		<Frames>
+			<Button parentKey="DeleteButton" inherits="DebindUIRowDeleteButtonTemplate">
+				<Anchors>
+					<Anchor point="RIGHT" x="-6" y="0"/>
+				</Anchors>
+			</Button>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Button>
+
+	<!-- The row after them that asks for an id. It is no action, so it takes the left click alone and has no tooltip. -->
+	<Button name="DebindUICatalogAddRowTemplate" inherits="DebindUICatalogRowTemplate" mixin="DebindUICatalogAddRowMixin" registerForClicks="LeftButtonUp" virtual="true"/>
+
+	<!-- A cell of the grid that holds nothing: it fills the line a heading begins. Nothing drawn, no mouse. -->
+	<Frame name="DebindUICatalogSpacerTemplate" virtual="true">
+		<Size x="240" y="38"/>
+	</Frame>
+
+	<!--
+		A group heading. The cell is a row's size, since the grid reads one cell size from its first frame, and
+		holds the bar the key list's headings are, with its fold button shown: 484 wide, which is the two cells
+		and the 4 between them, so it draws across the line the spacer after it fills. The whole bar folds,
+		and the fold button passes the mouse on (CollapseButtonTemplate), so a press anywhere on the bar is
+		the heading's.
+	-->
+	<Frame name="DebindUICatalogHeaderTemplate" mixin="DebindUICatalogHeaderMixin" virtual="true">
+		<Size x="240" y="38"/>
+		<Frames>
+			<Button parentKey="Bar" inherits="DebindUIListHeaderTemplate" mixin="DebindUICatalogHeaderBarMixin" registerForClicks="LeftButtonUp">
+				<Size x="484"/>
+				<Anchors>
+					<Anchor point="LEFT"/>
+				</Anchors>
+				<Scripts>
+					<OnLoad method="OnLoad"/>
+					<OnClick method="OnClick"/>
+				</Scripts>
+			</Button>
+		</Frames>
+	</Frame>
+
+	<!-- The category tabs hang below the window, like the main window's layer tabs. -->
+	<Button name="DebindUICatalogTabTemplate" inherits="PanelTabButtonTemplate" virtual="true"/>
+
+	<!--
+		A window of its own, a child of the main one (opening-and-closing-our-windows-and-static-popups.md).
+		It takes no keyboard: only the search box takes focus, and ESC there drops the focus, so this frame has
+		no reason to touch SetPropagateKeyboardInput, the call combat refuses. The ESC that closes the window
+		is the main window's (Escape).
+	-->
+	<Frame name="DebindUICatalog" inherits="PortraitFrameTemplate" parent="UIParent" toplevel="true" frameStrata="MEDIUM" enableMouse="true" hidden="true" mixin="DebindUICatalogMixin">
+		<Size x="524" y="540"/>
+		<Anchors>
+			<Anchor point="CENTER"/>
+		</Anchors>
+		<Frames>
+			<!-- One tab per registered source (DebindUI/Catalog/): a source added is a line added here. -->
+			<Button parentKey="Tab1" inherits="DebindUICatalogTabTemplate" id="1">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativePoint="BOTTOMLEFT" x="12" y="1"/>
+				</Anchors>
+			</Button>
+			<Button parentKey="Tab2" inherits="DebindUICatalogTabTemplate" id="2">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.Tab1" relativePoint="TOPRIGHT" x="3" y="0"/>
+				</Anchors>
+			</Button>
+			<Button parentKey="Tab3" inherits="DebindUICatalogTabTemplate" id="3">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.Tab2" relativePoint="TOPRIGHT" x="3" y="0"/>
+				</Anchors>
+			</Button>
+			<Button parentKey="Tab4" inherits="DebindUICatalogTabTemplate" id="4">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.Tab3" relativePoint="TOPRIGHT" x="3" y="0"/>
+				</Anchors>
+			</Button>
+			<Button parentKey="Tab5" inherits="DebindUICatalogTabTemplate" id="5">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.Tab4" relativePoint="TOPRIGHT" x="3" y="0"/>
+				</Anchors>
+			</Button>
+			<Button parentKey="Tab6" inherits="DebindUICatalogTabTemplate" id="6">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.Tab5" relativePoint="TOPRIGHT" x="3" y="0"/>
+				</Anchors>
+			</Button>
+
+			<!-- -84 is the main window's left inset line; the portrait comes down to y=-55 and the search box stands just above this inset. -->
+			<Frame parentKey="ListInset" useParentLevel="true" inherits="InsetFrameTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" x="4" y="-84"/>
+					<Anchor point="BOTTOMRIGHT" x="-20" y="10"/>
+				</Anchors>
+			</Frame>
+			<Button parentKey="ScrollBox" inherits="WowScrollBoxList" frameLevel="3">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.ListInset" x="5" y="-5"/>
+					<Anchor point="BOTTOMRIGHT" relativeKey="$parent.ListInset" x="-5" y="5"/>
+				</Anchors>
+				<Layers>
+					<Layer level="ARTWORK">
+						<FontString parentKey="EmptyText" hidden="true" inherits="GameFontDisable" justifyH="CENTER">
+							<Size x="360"/>
+							<Anchors>
+								<Anchor point="TOP" x="0" y="-40"/>
+							</Anchors>
+						</FontString>
+					</Layer>
+				</Layers>
+			</Button>
+			<EventFrame parentKey="ScrollBar" inherits="MinimalScrollBar">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.ListInset" relativePoint="TOPRIGHT" x="5" y="-5"/>
+					<Anchor point="BOTTOMLEFT" relativeKey="$parent.ListInset" relativePoint="BOTTOMRIGHT" x="5" y="5"/>
+				</Anchors>
+			</EventFrame>
+
+			<!-- Search and filter stand on the right, as the client's collection windows do; the left of the row is for what a window needs to make something. The filter is declared first: the search hangs on it. -->
+			<DropdownButton parentKey="FilterDropdown" inherits="WowStyle1FilterDropdownTemplate">
+				<Size x="110" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMRIGHT" relativeKey="$parent.ListInset" relativePoint="TOPRIGHT" x="-2" y="4"/>
+				</Anchors>
+			</DropdownButton>
+			<EditBox parentKey="SearchBox" inherits="SearchBoxTemplate" letters="40">
+				<Size x="170" y="22"/>
+				<Anchors>
+					<Anchor point="RIGHT" relativeKey="$parent.FilterDropdown" relativePoint="LEFT" x="-6" y="0"/>
+				</Anchors>
+			</EditBox>
+
+			<!--
+				The one thing this window makes instead of picking: a custom macro is in no spellbook and the
+				cursor cannot carry it. In the window's chrome and not a row of the list, so that "a click on a
+				row adds it" has no exception. The width is fitted to the text when it loads.
+			-->
+			<Button parentKey="NewMacroButton" inherits="UIPanelButtonTemplate" registerForClicks="LeftButtonUp, RightButtonUp">
+				<Size x="120" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMLEFT" relativeKey="$parent.ListInset" relativePoint="TOPLEFT" x="6" y="4"/>
+				</Anchors>
+			</Button>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnShow method="OnShow"/>
+			<OnHide method="OnHide"/>
+			<OnEvent method="OnEvent"/>
+		</Scripts>
+	</Frame>
+</Ui>

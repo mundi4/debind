@@ -247,24 +247,6 @@ return function(DebindPrivate, DebindStorage, harness)
     end);
 
     ---------------------------------------------------------------------------
-    -- Selection, and dropping keys
-    ---------------------------------------------------------------------------
-
-    test("선택한 액션만 나간다", function()
-        ResetProfile({
-            general = {
-                { type = Constants.SPELL, value = 1, key = "F" },
-                { type = Constants.SPELL, value = 2, key = "G" },
-            },
-        });
-
-        local stored = LayerActions(1);
-        local payload = DebindStorage.BuildExportPayload({ [stored[1]] = true });
-        check(CountActions(payload) == 1, "액션 수 " .. CountActions(payload));
-        check(AllActions(payload)[1].key == "F", "남은 키");
-    end);
-
-    ---------------------------------------------------------------------------
     -- Action fields
     ---------------------------------------------------------------------------
 
@@ -290,15 +272,23 @@ return function(DebindPrivate, DebindStorage, harness)
         check(#GroupFor(payload, "G") == 0, "격리 중인 것이 나갔다");
     end);
 
-    -- **고른 것이어도 안 나간다.** 창은 자기 목록에서 같은 집합을 걸러내지만, 이 창은 메인 창에
-    -- 수명이 안 묶여 있어서 열어둔 채로 배지가 붙거나 떨어질 수 있다. 여기가 그걸 지키는 자리다.
-    test("골라도 배지 달린 것은 안 나간다", function()
-        ResetProfile({ general = { { type = Constants.SPELL, value = 1, key = "F" } } });
-        local stored = LayerActions(1)[1];
-        stored.arrivalID = 4;
+    -- **Ticked, it still does not go out.** The live row hands its ticks to `BuildAccountPayload`, and
+    -- what is ticked is not what decides whether an action is part of the setting yet. The unbadged one
+    -- ticked beside it has to go out, so the badge is the one thing that keeps the other home.
+    test("a badged action does not go out of the account even when it is ticked", function()
+        ResetProfile({
+            general = {
+                { type = Constants.SPELL, value = 1, key = "F" },
+                { type = Constants.SPELL, value = 2, key = "G" },
+            },
+        });
+        local stored = LayerActions(1);
+        stored[1].arrivalID = 4;
 
-        local payload = DebindStorage.BuildExportPayload({ [stored] = true });
-        check(CountActions(payload) == 0, "고르면 나간다");
+        local payload = DebindStorage.BuildAccountPayload({ [stored[1]] = true, [stored[2]] = true });
+        local out = AllActions(payload);
+        check(#out == 1, "actions out: " .. #out);
+        check(out[1].key == "G", "what went out is on " .. tostring(out[1].key));
     end);
 
     -- **한 키가 반만 나갈 수 있고, 그게 맞다.** 배지 달린 하나는 아직 그 세팅의 일부가 아니다.
@@ -777,7 +767,7 @@ return function(DebindPrivate, DebindStorage, harness)
     end
 
     test("문자열은 guid와 신원을 그대로 싣는다", function()
-        local str = DebindStorage.ExportEntry(EntryWithCharacter(), nil);
+        local str = DebindStorage.ExportPayload(DebindStorage.GetEntryPayload(EntryWithCharacter()), nil);
         local payload = DebindStorage.DecodeExportString(str);
         check(LayerAt(payload, GUID, CLASS, 2), "guid 칸이 없다");
         check(payload.characters[GUID].name == "Tester", "신원이 없다");
@@ -1131,7 +1121,7 @@ return function(DebindPrivate, DebindStorage, harness)
         local payload = entry.payload;
         CheckMeta(DebindStorage.FilterPayload(payload, { [OneOn(payload, "F")] = true }), payload, "골라내기");
         CheckMeta(DebindStorage.DecodeExportString(
-            DebindStorage.ExportEntry(entry, { [OneOn(payload, "H")] = true })),
+            DebindStorage.ExportPayload(DebindStorage.GetEntryPayload(entry), { [OneOn(payload, "H")] = true })),
             payload, "문자열");
     end);
 
@@ -1140,6 +1130,10 @@ return function(DebindPrivate, DebindStorage, harness)
         for _, bad in ipairs({
             { name = 5 }, { description = {} }, { gameType = true }, { fromAddon = 1 },
             { created = "어제" }, { created = 0 / 0 }, { created = 1 / 0 }, { created = -1 / 0 },
+            -- Zero and the negatives: `date` answers nil for them, which a row printing the time cannot take.
+            { created = 0 }, { created = -1 },
+            -- Past 31 Dec 3000, where `date` stops answering.
+            { created = 1e300 }, { created = 32535216000 },
         }) do
             local field, value = next(bad);
             local payload = { v = DebindStorage.PAYLOAD_VERSION, dbver = Constants.DB_VERSION,
@@ -1156,6 +1150,13 @@ return function(DebindPrivate, DebindStorage, harness)
         local out = DebindStorage.BringPayloadForward(good);
         check(out.name == "n" and out.description == "d" and out.gameType == "camelot"
             and out.created == 5 and out.fromAddon == "clique", "멀쩡한 것까지 버렸다");
+        local last = DebindStorage.BringPayloadForward({ v = DebindStorage.PAYLOAD_VERSION, dbver = Constants.DB_VERSION,
+            layers = {}, created = 32535215999 });
+        check(last.created == 32535215999, "the last time `date` prints was dropped");
+        -- `date` takes a fraction as it is, so it raises nothing and is not filtered.
+        local fraction = DebindStorage.BringPayloadForward({ v = DebindStorage.PAYLOAD_VERSION, dbver = Constants.DB_VERSION,
+            layers = {}, created = 1700000000.25 });
+        check(fraction.created == 1700000000.25, "a fraction was dropped");
     end);
 
     -- An addon this version has no conversion for has no shape to read, so its name says nothing the
@@ -1189,7 +1190,7 @@ return function(DebindPrivate, DebindStorage, harness)
             { key = "F", type = "spell", spell = "Rejuvenation", sets = { default = true } },
         }, Constants.GAME_TYPE));
         check(entry, "Clique 행이 안 만들어졌다");
-        local str, reason = DebindStorage.ExportEntry(entry);
+        local str, reason = DebindStorage.ExportPayload((DebindStorage.GetEntryPayload(entry)));
         check(str == nil and reason == "FOREIGN_PAYLOAD", "나갔다: " .. tostring(reason));
     end);
 

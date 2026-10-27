@@ -289,6 +289,18 @@ return function(DebindPrivate, DebindStorage)
 
     local CLASS_ID = Constants.CLASS_IDS[Constants.PLAYER_CLASS];
 
+    -- The store's list is what the add window offers and what the door accepts, so a layer in it with no cell
+    -- here would be one the reader can pick that places nothing.
+    test("every layer the store offers for a Clique payload has a cell to go to", function()
+        for _, layer in ipairs(Constants.STORE_CLIQUE_LAYERS) do
+            local placements = Plan({ layer = layer });
+            check(#placements > 0, layer .. ": nothing placed");
+            for _, placement in ipairs(placements) do
+                check(placement.scope == layer, layer .. ": placed in " .. tostring(placement.scope));
+            end
+        end
+    end);
+
     test("an added Clique payload lands in the layer picked", function()
         local placements = Plan({ layer = "general" });
         check(placements[1].scope == "general", "general: " .. tostring(placements[1].scope));

@@ -448,11 +448,24 @@ return function(DebindPrivate)
         check(GetBindingIssue(macroAction("/cast [$State1] Foo")) == UNDEFINED, "이슈가 안 남");
     end);
 
-    -- 여러 개면 첫 번째를 말한다. 툴팁이 이름을 적는 자리라 "무엇을" 고칠지가 하나여야 한다.
-    test("틀린 이름을 그대로 돌려준다", function()
-        check(DebindPrivate.GetUndefinedSwitch(macroAction("/cast [$state1,no$typo] Foo")) == "$typo",
-            "이름을 못 돌려주면 툴팁이 무엇을 고칠지 말할 수 없다");
-        check(DebindPrivate.GetUndefinedSwitch(macroAction("/cast [$state1] Foo")) == nil, "오탐");
+    --- The names the issue list gives for `UNDEFINED`, joined in the order it gives them.
+    local function UndefinedNames(action)
+        local names = {};
+        for _, issue in ipairs(DebindPrivate.ListBindingIssues(action, "switches")) do
+            if (issue.code == UNDEFINED) then
+                names[#names + 1] = tostring(issue.arg);
+            end
+        end
+        return table.concat(names, " ");
+    end
+
+    -- The tooltip prints the name, so the issue has to carry the one that is wrong, not a defined one
+    -- beside it.
+    test("the issue names the switch nothing defines", function()
+        local names = UndefinedNames(macroAction("/cast [$state1,no$typo] Foo"));
+        check(names == "$typo", "named: " .. names);
+        names = UndefinedNames(macroAction("/cast [$state1] Foo"));
+        check(names == "", "a defined name was named: " .. names);
     end);
 
     -- 본문을 파싱하는 타입만 본다. 다른 타입의 `value`는 매크로 본문이 아니라서 같은
@@ -515,12 +528,12 @@ return function(DebindPrivate)
     end);
 
     -- **Why there is a door that asks the conditions alone.** The switch box of the condition menu
-    -- is marked by this answer (`CreateSwitchConditionMenu`), and the door that asks all three
+    -- is marked by this answer (`ActionMenuTree.lua`'s `Groups.Switches`), and the door that asks all three
     -- would **mark the condition box over one typo in the body** - a mark pointing at the wrong
     -- place while the conditions are fine.
     test("조건만 보는 문은 본문과 대상을 안 본다", function()
         local body = macroAction("/cast [$typo] Foo");
-        check(DebindPrivate.GetUndefinedSwitch(body) == "$typo", "전제가 깨졌다");
+        check(UndefinedNames(body) == "$typo", "the body's typo is not an issue, so this measures nothing");
         check(DebindPrivate.GetUndefinedSwitchCondition(body) == nil,
             "본문 오타로 조건 칸에 표시가 붙는다");
 
@@ -965,10 +978,10 @@ return function(DebindPrivate)
     end);
 
 
-    --- `GetBindingIssues`. **What folding to one cannot do**: that one stops asking the moment the
+    --- `ListBindingIssues`. **What folding to one cannot do**: that one stops asking the moment the
     --- strongest outcome there is has been found, so an action carrying two faults reports one of them.
     --- A tooltip handed that one sentence cannot say the rest.
-    local GetBindingIssues = DebindPrivate.GetBindingIssues;
+    local ListBindingIssues = DebindPrivate.ListBindingIssues;
 
     --- The list keyed by code, each holding the label that came with it.
     local function labelsByCode(issues)
@@ -993,14 +1006,14 @@ return function(DebindPrivate)
         check(one == Constants.BINDING_ISSUE_GROUPS_NONE_SELECTED,
             "the folded call did not report the first branch: " .. tostring(one));
 
-        local codes = labelsByCode(GetBindingIssues(action));
+        local codes = labelsByCode(ListBindingIssues(action));
         check(codes[Constants.BINDING_ISSUE_GROUPS_NONE_SELECTED] ~= nil, "the group fault is missing");
         check(codes[Constants.BINDING_ISSUE_FORMS_NONE_SELECTED] ~= nil, "the form fault is missing");
     end);
 
     --- Without the label the tooltip cannot say which menu to open.
     test("each problem carries the group that can fix it", function()
-        local codes = labelsByCode(GetBindingIssues(twoFaults()));
+        local codes = labelsByCode(ListBindingIssues(twoFaults()));
         check(codes[Constants.BINDING_ISSUE_GROUPS_NONE_SELECTED] == "CONDITION_GROUP",
             "wrong label on the group fault: "
                 .. tostring(codes[Constants.BINDING_ISSUE_GROUPS_NONE_SELECTED]));
@@ -1011,7 +1024,7 @@ return function(DebindPrivate)
 
     test("an action with nothing wrong comes back empty", function()
         local clean = { type = Constants.SPELL, value = 585, key = "T" };
-        local issues = GetBindingIssues(clean);
+        local issues = ListBindingIssues(clean);
         check(#issues == 0, "a clean action reported: " .. tostring(issues[1] and issues[1].code));
     end);
 
@@ -1038,6 +1051,13 @@ return function(DebindPrivate)
             "이슈가 " .. tostring(knownIssue("Foo]")));
     end);
 
+    test("a name known on a spec-resolved type is not asked, and the binding drops it", function()
+        local action = nest({ type = Constants.DISPEL, key = "T", conditions = { known = "Foo, Bar" } });
+        check(GetBindingIssue(action, "known") == nil, "a name stored where none is kept was asked");
+        local binding = DebindPrivate.GetBindingInfoForAction(action);
+        check(binding.conditions.known == nil, "the binding kept the name: " .. tostring(binding.conditions.known));
+    end);
+
     test("성한 이름과 id와 true는 이슈가 아니다", function()
         check(knownIssue("Regrowth") == nil, "이름에 이슈: " .. tostring(knownIssue("Regrowth")));
         check(knownIssue(8936) == nil, "id에 이슈: " .. tostring(knownIssue(8936)));
@@ -1051,7 +1071,7 @@ return function(DebindPrivate)
             bonusbars = 2,
         } };
         local labels = {};
-        local issues = GetBindingIssues(action);
+        local issues = ListBindingIssues(action);
         for i = 1, #issues do
             if (issues[i].code == NEVER) then
                 labels[issues[i].label] = true;
@@ -1074,7 +1094,7 @@ return function(DebindPrivate)
         local issue = takeoverIssue(0);
         check(issue == Constants.BINDING_ISSUE_BARTAKEOVER_NONE_SELECTED,
             "an empty mask came back as " .. tostring(issue));
-        local codes = labelsByCode(GetBindingIssues({ type = Constants.SPELL, value = 585, key = "T",
+        local codes = labelsByCode(ListBindingIssues({ type = Constants.SPELL, value = 585, key = "T",
             conditions = { bartakeover = 0 } }));
         check(codes[Constants.BINDING_ISSUE_BARTAKEOVER_NONE_SELECTED] == "CONDITION_BARTAKEOVER",
             "wrong label: " .. tostring(codes[Constants.BINDING_ISSUE_BARTAKEOVER_NONE_SELECTED]));
@@ -1203,7 +1223,7 @@ return function(DebindPrivate)
     -- stand in the list.
     test("§4 #18: the empty reaction is reported ahead of the presses", function()
         local action = require("answer_rows")(Constants)[18].action();
-        local issues = GetBindingIssues(action);
+        local issues = ListBindingIssues(action);
         local codes = {};
         for _, issue in ipairs(issues) do
             codes[issue.code] = true;
@@ -1223,7 +1243,6 @@ return function(DebindPrivate)
     ---------------------------------------------------------------------------
 
     local ALL_OFF = { normalCast = false, hoverCast = "skip" };
-    local GetNotRunningReason = DebindPrivate.GetNotRunningReason;
 
     local function copyOf(value)
         if (type(value) ~= "table") then
@@ -1246,19 +1265,15 @@ return function(DebindPrivate)
             "reported: " .. tostring(GetBindingIssue(action)));
         check(GetBindingIssue(action, "casting") == Constants.BINDING_ISSUE_NOTHING_RUNS,
             "Cast Options was not told");
-        check(GetNotRunningReason(action) == nil,
-            "also given as a reason: " .. tostring(GetNotRunningReason(action)));
     end);
 
     --- **Turning the action off is the way to close that issue**, and it is not an issue itself.
-    --- The row says why it does not run and nothing asks the reader to change anything.
-    test("an action the reader turned off carries a reason and no issue", function()
+    --- The window says why it does not run, and nothing asks the reader to change anything.
+    test("an action the reader turned off carries no issue", function()
         local action = { type = Constants.SPELL, value = 585, key = "F1", disabled = true,
             casting = copyOf(ALL_OFF) };
         check(GetBindingIssue(action) == nil, "reported: " .. tostring(GetBindingIssue(action)));
-        check(#GetBindingIssues(action) == 0, "the list is not empty");
-        check(GetNotRunningReason(action) == "DISABLED",
-            "reason: " .. tostring(GetNotRunningReason(action)));
+        check(#ListBindingIssues(action) == 0, "the list is not empty");
     end);
 
     --- **Hover Cast's value does not reach the bare click**, which answers the pointed press
@@ -1266,16 +1281,6 @@ return function(DebindPrivate)
     test("Hover Cast skip with Normal Cast off on the bare click changes nothing", function()
         local action = { type = Constants.SPELL, value = 585, key = "BUTTON1", casting = copyOf(ALL_OFF) };
         check(GetBindingIssue(action) == nil, "reported: " .. tostring(GetBindingIssue(action)));
-        check(GetNotRunningReason(action) == nil,
-            "reason: " .. tostring(GetNotRunningReason(action)));
-    end);
-
-    -- The negative half: an action nobody turned off has no reason to give.
-    test("an action the reader left on gives no reason", function()
-        local action = { type = Constants.SPELL, value = 585, key = "F1",
-            casting = { normalCast = false } };
-        check(GetNotRunningReason(action) == nil,
-            "reason: " .. tostring(GetNotRunningReason(action)));
     end);
 
     --- The bare click only runs when a unit frame is clicked, and there is always a unit there, so
@@ -1288,7 +1293,7 @@ return function(DebindPrivate)
         check(GetBindingIssue(action) == KEY_RULED_OUT,
             "reported: " .. tostring(GetBindingIssue(action)));
         local labels = {};
-        for _, issue in ipairs(GetBindingIssues(action)) do
+        for _, issue in ipairs(ListBindingIssues(action)) do
             labels[issue.label] = issue.code;
         end
         check(labels.KEY == KEY_RULED_OUT and labels.CONDITION_UNITS == NEVER_ON_KEY,
@@ -1298,7 +1303,6 @@ return function(DebindPrivate)
             "the unit row is not told");
         check(GetBindingIssue(action, "units", nil, "target") == nil, "another row was told");
         check(GetBindingIssue(action, "casting") == nil, "Cast Options was told");
-        check(GetNotRunningReason(action) == nil, "also given as a reason");
     end);
 
     --- **`mouseover` is the same unit on that click** (§6 #49). Pointing at a frame is what sets it,
@@ -1340,7 +1344,6 @@ return function(DebindPrivate)
             check(GetBindingIssue(action, "casting") == NEVER, mode .. ": Cast Options is not told");
             check(GetBindingIssue(action, "units", nil, mode) == NEVER, mode .. ": the unit row is not told");
             check(GetBindingIssue(action, "key") == nil, mode .. ": the key box was told");
-            check(GetNotRunningReason(action) == nil, mode .. ": also given as a reason");
         end
     end);
 
@@ -1402,7 +1405,7 @@ return function(DebindPrivate)
         check(DebindPrivate.GetIssueOutcome(action) == Constants.ISSUE_OUTCOME_OMIT,
             "outcome: " .. tostring(DebindPrivate.GetIssueOutcome(action)));
         local codes = {};
-        for _, issue in ipairs(GetBindingIssues(action)) do
+        for _, issue in ipairs(ListBindingIssues(action)) do
             codes[issue.code] = true;
         end
         check(codes[ROLES_ON_GROUP_FRAMES], "the role issue is missing");
@@ -1428,7 +1431,7 @@ return function(DebindPrivate)
     --- The label each path carries. **It names where the name is written**, so a typo in a macro body
     --- does not send the reader to the switch conditions.
     local function labelOf(action, code)
-        for _, issue in ipairs(GetBindingIssues(action)) do
+        for _, issue in ipairs(ListBindingIssues(action)) do
             if (issue.code == code) then
                 return issue.label;
             end
@@ -1455,7 +1458,7 @@ return function(DebindPrivate)
         local action = { type = Constants.MACROTEXT, value = "/cast [$other] Foo", key = "F1",
             conditions = { ["$typo"] = true } };
         local labels = {};
-        for _, issue in ipairs(GetBindingIssues(action)) do
+        for _, issue in ipairs(ListBindingIssues(action)) do
             labels[issue.label] = issue.arg;
         end
         check(labels.CONDITION_SWITCHES == "$typo", "the condition: " .. tostring(labels.CONDITION_SWITCHES));
@@ -1524,7 +1527,7 @@ return function(DebindPrivate)
             conditions = { units = { unitframe = "junk" } } };
         check(GetBindingIssue(action, "key") == nil, "key: " .. tostring(GetBindingIssue(action, "key")));
         check(GetBindingIssue(action, "units") == nil, "units: " .. tostring(GetBindingIssue(action, "units")));
-        local issues = DebindPrivate.GetBindingIssues(action);
+        local issues = DebindPrivate.ListBindingIssues(action);
         check(#issues == 1 and issues[1].code == INVALID,
             "listed " .. #issues .. ": " .. tostring(issues[1] and issues[1].code) .. ", "
                 .. tostring(issues[2] and issues[2].code));

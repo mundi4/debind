@@ -1,8 +1,7 @@
--- **Which profile the changelog window opens for**, and it is decided once, in `InitDB`
--- (`showing-the-changelog-on-login.md`). The window itself is `DebindMessageFrame.lua`'s and out
--- of reach here; what is in reach is the number it compares, and getting that wrong is silent
--- either way -- a reader who never sees the page, or a fresh install handed a list of changes it
--- has never met.
+-- **Which profile the changelog is shown for**, and it is decided once, in `InitDB`
+-- (`showing-the-changelog-on-login.md`). What is asked here is the number stored, and getting that
+-- wrong is silent either way -- a reader who never sees the page, or a fresh install handed a list
+-- of changes it has never met.
 
 return function(DebindPrivate)
     local Constants = DebindPrivate.Constants;

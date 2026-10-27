@@ -4,15 +4,8 @@ local Kit = Bench.Kit
 local RegisterTest = Kit.RegisterTest
 local Pass = Kit.Pass
 local Fail = Kit.Fail
-local PanelID = Kit.PanelID
 local WaitUntil = Kit.WaitUntil
 local AddTeardown = Kit.AddTeardown
-local PeriodKit = Kit.PeriodKit
-
-local DebindPrivate
-Kit.OnDebind(function(private)
-    DebindPrivate = private
-end)
 
 -- **Whether Debind takes the bench as it loads is not a case.** The kit reaches Debind through that
 -- bridge, so with the bridge broken there is no kit to run one: what says so is the kit's line at
@@ -160,70 +153,5 @@ RegisterTest("Bench: a job runs over frames inside the budget", {
         end
 
         return Pass(format("%d steps over %d frames", STEPS, #frames))
-    end,
-})
-
------------------------------------------------------------
--- The state driver period
------------------------------------------------------------
-
--- **In the kit because the slider is the client's.** Setting the slider up commits the value it is
--- given (`SettingsTab.lua`), so a slider shown the bench's period would write it into the reader's
--- options. Headless, `benchperiod_spec` holds that the period reaches the manager and the stored
--- option stays; only the client's slider can say what opening the settings tab does.
-RegisterTest("Bench: opening the settings tab under a period override writes nothing", {
-    description = "With the bench overriding the period, opening the settings tab leaves the stored period as it was",
-    run = function()
-        local Period = DebindPrivate.StateDriverPeriod
-
-        local stored = DebindPrivate.Options.stateDriverPeriod
-        local settings = Bench.Settings("stateDriverPeriod")
-        local override = settings.override
-        AddTeardown(function()
-            settings.override = override
-            if DebindPrivate.Options.stateDriverPeriod ~= stored then
-                DebindPrivate.Options.stateDriverPeriod = stored
-            end
-            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.OPTIONS)
-        end)
-        -- **The real `Chosen` for this case.** A run swaps in `PeriodKit`'s, which never asks the
-        -- bench, and a slider set up from that would be shown the kit's period, not the override.
-        local isolatedChosen = Period.Chosen
-        if PeriodKit.real then
-            Period.Chosen = PeriodKit.real
-            AddTeardown(function()
-                Period.Chosen = isolatedChosen
-            end)
-        end
-        -- One the slider is not already showing, so setting it up would move it.
-        settings.override = Period.Stored() == 0.05 and 0.1 or 0.05
-        local chosen = Period.Chosen()
-        if chosen ~= settings.override then
-            return Fail(format("Debind does not go by the override: Chosen answers %s", tostring(chosen)))
-        end
-
-        local frameWasShown = DebindFrame:IsShown()
-        AddTeardown(function()
-            DebindFrame:SelectPanel(PanelID("OverviewPanel"))
-            if not frameWasShown and DebindFrame:IsShown() then
-                DebindFrame:CloseWindow()
-            end
-        end)
-        if not DebindFrame:IsShown() then
-            DebindFrame:Show()
-        end
-        -- Through another tab: selecting the tab already up returns early, and the slider is set
-        -- up only as the settings panel shows.
-        DebindFrame:SelectPanel(PanelID("OverviewPanel"))
-        DebindFrame:SelectPanel(PanelID("SettingsPanel"))
-        if not DebindFrame.SettingsPanel:IsShown() then
-            return Fail("the settings tab did not open")
-        end
-
-        if DebindPrivate.Options.stateDriverPeriod ~= stored then
-            return Fail(format("the stored period went from %s to %s",
-                tostring(stored), tostring(DebindPrivate.Options.stateDriverPeriod)))
-        end
-        return Pass(format("stored %s, overridden with %s", tostring(stored), tostring(settings.override)))
     end,
 })

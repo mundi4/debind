@@ -1,11 +1,36 @@
 local _, DebindPrivate = ...;
-local NUM_SPECS          = C_SpecializationInfo.GetNumSpecializationsForClassID(select(3, UnitClass("player")));
+
+--- How many specialization layers a class has: its specializations, or none when it has only one.
+--- The one place that rule is written: what loads and walks this character's layers, where an
+--- arriving string's layers go (`ImportAddress`), and which side tabs DebindUI stands.
+---
+--- **A class of one specialization has no specialization layers.** Its one specialization is the
+--- class itself (every camelot class), so those two layers would say what the class and character
+--- layers already say.
+local function SpecLayerCount(classID)
+    local count = classID and C_SpecializationInfo.GetNumSpecializationsForClassID(classID) or 0;
+    return count > 1 and count or 0;
+end
+DebindPrivate.SpecLayerCount = SpecLayerCount;
+
+--- On a client of one specialization per class, the specialization 1 cells are left unloaded with
+--- nothing to bring them back, and none holds anything: the camelot interface first shipped in 4.1,
+--- which already opened no such layer (27d7403), imports put what is sent to one into
+--- specialization 0 (`ImportAddress`), and 4.2's switch import left such a row out.
+local NUM_SPEC_LAYERS    = SpecLayerCount(select(3, UnitClass("player")));
+
+--- Whether this character has layers for specialization index `spec`. `GetSpecialization()` hands a
+--- character that has not picked one an index past them (`INITIAL_SPEC_INDEX`).
+local function HasSpecLayers(spec)
+    return spec > 0 and spec <= NUM_SPEC_LAYERS;
+end
 
 local Constants          = DebindPrivate.Constants;
 local L                  = DebindPrivate.L;
 local ERROR_COLOR        = _G.ERROR_COLOR;
 local luatype            = type;
 local strlower           = strlower;
+local bor                = bit.bor;
 local dump               = DebindPrivate.dump;
 local LayerArray         = {};
 
@@ -286,7 +311,7 @@ end
 --- taken not because insertion order means anything - it is edit history - but because it is the one
 --- answer that does not move between two runs over the same profile.
 ---
---- Nothing is written here. The caller deletes, asks first, and rebuilds (`DebindUI.lua`).
+--- Nothing is written here. The caller deletes, asks first, and rebuilds.
 function DebindPrivate.CollectDuplicateActions()
     local duplicates = {};
 
@@ -343,11 +368,11 @@ local LAYER_INFOS        = {
     [11] = { isCharacterSpecific = true, spec = 4 },
 };
 
---- 위 두 블록이 각각 spec 0..4를 덮으므로 저장이 자리를 갖는 특성 번호의 최댓값.
+--- The highest specialization index the stored shape has a slot for: the two blocks above each
+--- cover 0..4.
 ---
---- `NUM_SPECS`와 다르다 - 그쪽은 **이 직업**이 몇 개냐이고 이쪽은 **저장 구조**가 몇 번까지
---- 담느냐다. 임포트가 남의 직업 자리에 그대로 쓰므로(`StoredActionsAt`), 거기서 물어야 하는
---- 것은 내 직업 특성 수가 아니라 이 숫자다.
+--- Not `NUM_SPEC_LAYERS`, which is how many **this character** has. An import writes into another
+--- class's slots as they are (`StoredActionsAt`), so what it asks there is this number.
 local MAX_SPEC           = 4;
 
 --- How far a walk over stored spec tables goes, one past `MAX_SPEC`. 5 is the initial
@@ -418,6 +443,227 @@ else
     ArmAction = function(action) return action; end
 end
 
+--- The copies the UI is handed in place of stored actions, and the way back from a copy to the
+--- table it stands for.
+---
+--- **`CopyOf` is weak on both sides and `OriginalOf` only on its key.** A copy someone holds has to
+--- keep answering for its original after the original left every layer, since `UpdateActions` skips
+--- that case and cannot tell it from a table it never handed out once the entry is gone. With the two
+--- strongly pointing at each other the pair would outlive both (5.1 has no ephemerons), so the
+--- direction nobody needs to hold is the weak one.
+local CopyOf     = setmetatable({}, { __mode = "kv" });
+local OriginalOf = setmetatable({}, { __mode = "k" });
+
+--- A field value for a copy or for a stored action: a table is copied, so the two never share one.
+local function CopyValue(value)
+    if (luatype(value) == "table") then
+        return CopyTable(value);
+    end
+    return value;
+end
+
+--- The original a copy stands for. A table `CopyOfAction` did not hand out raises, `level` up from
+--- here, so the trace names the caller of the function that was called.
+local function OriginalOfCopy(copy, name, level)
+    local original = OriginalOf[copy];
+    if (original == nil) then
+        error(name .. ": a table CopyOfAction did not hand out", level);
+    end
+    return original;
+end
+
+--- A copy's content made equal to its original's. **The table stays and its fields are replaced**:
+--- selections, anchors and menus hold the copy by table.
+---
+--- `layerID` is the one field that is not the original's: the layer the original lives in now, nil
+--- once it is in none.
+local function FillCopy(copy, original, layerID)
+    for field in pairs(copy) do
+        copy[field] = nil;
+    end
+    for field, value in pairs(original) do
+        copy[field] = CopyValue(value);
+    end
+    copy.layerID = layerID;
+end
+
+--- The originals written since the last tail, and what is known of where each one is: the layerID it
+--- was inserted into, `GONE` for one taken out of its layer, `KEPT` for one whose content or number
+--- changed in the layer it was in. Weak on its key, so an action nobody holds is not kept for it.
+---
+--- **Noted at the three places every write to a stored action in a loaded layer passes**, and not in
+--- each operation, so an operation that is added cannot forget it: `ProfileLayerProto:Insert` and
+--- `:Remove` (membership, so the layer), `:RenumberKeyGroup` (every `seq`, the neighbours of what
+--- was written included), and `ActionsWritten` (every other field of the actions it is handed).
+--- What passes none of them: the kit's wipe of a layer (it asks for every copy, see `SyncCopies`) and
+--- login, migration and logout, which run when no copy exists.
+local Pending = setmetatable({}, { __mode = "k" });
+local GONE, KEPT = false, true;
+
+--- `KEPT` does not replace what `Insert` or `Remove` noted, which says more.
+local function NoteKept(action)
+    if (Pending[action] == nil) then
+        Pending[action] = KEPT;
+    end
+end
+
+--- Makes the copies of what was written since the last tail equal to their originals, and forgets
+--- what it was told. **The one place copies are told, and the tail of every write calls it**
+--- (`ProfileWritten`). Whatever the UI changed in such a copy and did not hand over is overwritten;
+--- another copy is left as it is, its inner tables the same tables.
+---
+--- **`all` makes it every live copy, the layer of each worked out by a walk of the layers.** A writer
+--- that cannot say what it touched asks for it: the kit's writes (`Kit.Write`) and its swap of the
+--- profile.
+function DebindPrivate.SyncCopies(all)
+    if (all) then
+        local layerOf = {};
+        for layerID, layer in DebindPrivate.EnumerateAllProfileLayers() do
+            for _, action in layer:Enumerate() do
+                layerOf[action] = layerID;
+            end
+        end
+        for original, copy in pairs(CopyOf) do
+            FillCopy(copy, original, layerOf[original]);
+        end
+    else
+        for original, state in pairs(Pending) do
+            local copy = CopyOf[original];
+            if (copy ~= nil) then
+                local layerID = state;
+                if (state == KEPT) then
+                    layerID = copy.layerID;
+                elseif (state == GONE) then
+                    layerID = nil;
+                end
+                FillCopy(copy, original, layerID);
+            end
+        end
+    end
+    wipe(Pending);
+end
+
+--- The one copy of an action stored in layer `layerID`, made if there is none. **The caller names the
+--- layer**: a writer that has just put the action there knows it, and asking again is a walk of
+--- every layer for each copy.
+local function CopyOfStored(action, layerID)
+    local copy = CopyOf[action];
+    if (copy == nil) then
+        copy = {};
+        FillCopy(copy, action, layerID);
+        CopyOf[action] = copy;
+        OriginalOf[copy] = action;
+    end
+    return copy;
+end
+
+--- The one copy of a stored action. **The same table every time** for as long as anyone holds it.
+function DebindPrivate.CopyOfAction(action)
+    local copy = CopyOf[action];
+    if (copy == nil) then
+        local layerID = DebindPrivate.FindLayerID(action);
+        assert(layerID ~= nil, "CopyOfAction: the action is in no layer");
+        copy = CopyOfStored(action, layerID);
+    end
+    return copy;
+end
+
+--- `CopyOfAction` for a caller that already knows the layer, which is what saves the walk of every layer
+--- for each copy. **A wrong layerID is the copy's for good**, since the copy is the one there is for that
+--- action; only a development build pays the walk to catch it.
+function DebindPrivate.CopyOfActionAt(action, layerID)
+    if (Constants.DEBUG) then
+        assert(DebindPrivate.FindLayerID(action) == layerID, "CopyOfActionAt: the action is not in that layer");
+    end
+    return CopyOfStored(action, layerID);
+end
+
+--- The original of a copy `CopyOfAction` handed out, nil for any other table. For the door the UI is
+--- given (`UI.lua`), which turns every copy it receives into the original before the core sees it
+--- and raises, at its own level, for a table that has none.
+function DebindPrivate.OriginalOfAction(copy)
+    return OriginalOf[copy];
+end
+
+--- The copies of a layer's actions in the order the layer stores them, a plain array. **The layer is
+--- the one this walks**, so each copy is made with the layer it is walked in and nothing asks for it
+--- again (`CopyOfStored`).
+function DebindPrivate.CopiesOfLayer(layerID)
+    local copies = {};
+    for _, action in LayerArray[layerID]:Enumerate() do
+        copies[#copies + 1] = CopyOfStored(action, layerID);
+    end
+    return copies;
+end
+
+--- The (key, arrivalID) groups the stored actions stand in, each `{ key, arrivalID }` and once, in
+--- the order the layer walk meets them, and how many actions have no key. **The tables are new ones
+--- the caller owns**, as the rows of `CollectActionsForKey` are. **No copy is made**: the key list
+--- builds its groups from this and asks `CollectActionsForKey` for what each holds, and a copy of
+--- every action in every layer on every build was the cost of asking for them all. The keyless are a
+--- count, so that asking only whether a group stands copies nothing: a copy nothing holds is made
+--- again each time (`CopyOfStored`). `CopiesOfKeyless` has the copies.
+function DebindPrivate.CollectKeyGroups()
+    local groups, seen, keyless = {}, {}, 0;
+    for _, layer in DebindPrivate.EnumerateAllProfileLayers() do
+        for _, action in layer:Enumerate() do
+            local key = action.key;
+            if (key == nil) then
+                keyless = keyless + 1;
+            else
+                local arrivalID = action.arrivalID;
+                local byArrival = seen[key];
+                if (byArrival == nil) then
+                    byArrival = {};
+                    seen[key] = byArrival;
+                end
+                -- false for the reader's own: a table has no nil key.
+                local slot = arrivalID or false;
+                if (not byArrival[slot]) then
+                    byArrival[slot] = true;
+                    groups[#groups + 1] = { key = key, arrivalID = arrivalID };
+                end
+            end
+        end
+    end
+    return groups, keyless;
+end
+
+--- The copies of the actions with no key, in the order the layer walk meets them.
+function DebindPrivate.CopiesOfKeyless()
+    local copies = {};
+    for layerID, layer in DebindPrivate.EnumerateAllProfileLayers() do
+        for _, action in layer:Enumerate() do
+            if (action.key == nil) then
+                copies[#copies + 1] = CopyOfStored(action, layerID);
+            end
+        end
+    end
+    return copies;
+end
+
+--- The copies of what `CollectDuplicateActions` finds, for the UI door: the originals stay inside the
+--- core, and `DeleteActions` takes copies only.
+function DebindPrivate.CopiesOfDuplicateActions()
+    local copies = {};
+    for _, action in ipairs(DebindPrivate.CollectDuplicateActions()) do
+        copies[#copies + 1] = DebindPrivate.CopyOfAction(action);
+    end
+    return copies;
+end
+
+--- `CollectActionsForKey`, each row's `action` the copy of the stored one. The rows are new tables
+--- of the caller's (`CollectActionsForKey`), so the field is replaced in place; `layerID` is the
+--- layer that walk found the action in.
+function DebindPrivate.CollectCopiesForKey(key, spec, arrivalID)
+    local rows = DebindPrivate.CollectActionsForKey(key, spec, arrivalID);
+    for i = 1, #rows do
+        local row = rows[i];
+        row.action = CopyOfStored(row.action, row.layerID);
+    end
+    return rows;
+end
+
 local ProfileLayerProto = {};
 
 function ProfileLayerProto:Insert(action, insertIndex)
@@ -442,6 +688,10 @@ function ProfileLayerProto:Insert(action, insertIndex)
     end
 
     tinsert(self.actions, insertIndex, action);
+    -- No `layerID` is a list no layer loads (`PlaceArrived`), whose originals have no copy to tell.
+    if (self.layerID ~= nil) then
+        Pending[action] = self.layerID;
+    end
 end
 
 function ProfileLayerProto:Remove(action)
@@ -450,6 +700,7 @@ function ProfileLayerProto:Remove(action)
         if (self.actions[i] == action) then
             tremove(self.actions, i);
             removed = true;
+            Pending[action] = GONE;
             break;
         end
     end
@@ -538,7 +789,9 @@ function ProfileLayerProto:RenumberKeyGroup(key, arrivalID)
     end);
 
     for i = 1, #records do
-        records[i].action.seq = i;
+        local action = records[i].action;
+        action.seq = i;
+        NoteKept(action);
     end
 end
 
@@ -554,13 +807,44 @@ end
 ---
 --- No key, no number. The number means "which of this key's actions goes first", so with no key
 --- there is nothing for it to be a place in; it gets one when a key is given
---- (`PlaceActionInKeyGroup`).
+--- (`SetKey`).
 function ProfileLayerProto:PlaceInKeyGroup(action)
     action.seq = nil;
     if (action.key ~= nil) then
         action.seq = ARRIVAL_SEQ;
         self:RenumberKeyGroup(action.key, action.arrivalID);
     end
+end
+
+--- The key groups a set of edits reaches, each renumbered once when the set is done: renumbering
+--- per action walks one group once per action, and it would take the arrival numbers away while
+--- actions still to come need them to be ranked against.
+---
+--- **A group is the (key, arrivalID) pair in one layer**, as `RenumberKeyGroup` takes it: an arrival
+--- on a key the reader already uses is a group of its own. `layer` is the one whose `actions` hold the
+--- group.
+local function NewKeyGroups()
+    local byLayer = {};
+    local groups = {};
+    function groups.Add(layer, key, arrivalID)
+        if (key == nil) then
+            return;
+        end
+        local inLayer = byLayer[layer];
+        if (inLayer == nil) then
+            inLayer = {};
+            byLayer[layer] = inLayer;
+        end
+        inLayer[key .. "/" .. tostring(arrivalID)] = { key = key, arrivalID = arrivalID };
+    end
+    function groups.Renumber()
+        for layer, inLayer in pairs(byLayer) do
+            for _, group in pairs(inLayer) do
+                layer:RenumberKeyGroup(group.key, group.arrivalID);
+            end
+        end
+    end
+    return groups;
 end
 
 --- `ForEachStoredAction`'s walk a list at a time, with the list's address
@@ -653,7 +937,7 @@ end
 
 local function LoadLayer(layerID)
     local layerInfo = assert(LAYER_INFOS[layerID]);
-    if (layerInfo.spec and layerInfo.spec > NUM_SPECS) then
+    if (layerInfo.spec and layerInfo.spec > NUM_SPEC_LAYERS) then
         return nil;
     end
 
@@ -694,7 +978,7 @@ end
 --- clean-up as everything else in the layers. The split is the other half and runs only at logout
 --- (`StowPendingActions`).
 ---
---- A cell whose layer this client does not load (a spec past `NUM_SPECS`) stays in the share.
+--- A cell whose layer this client does not load (a spec past `NUM_SPEC_LAYERS`) stays in the share.
 local function MergePendingActions()
     local all = DebindPrivate.db.global.pendingActions;
     local share = all and all[DebindPrivate.playerGUID];
@@ -720,7 +1004,6 @@ function DebindPrivate.LoadProfile()
     end
 
     dump("LayerArray", LayerArray);
-    DebindPrivate.callbacks:Fire("OnProfileLoaded");
 end
 
 --- Does this character's `states[guid]` hold anything?
@@ -944,76 +1227,12 @@ local function HealSwitchCells(guid)
     PruneSwitchCells();
 end
 
---- Every layer this character can open, in the order the window's own tabs stand in: general, the
---- class and its specializations, the character and its specializations. The side tabs, the move,
---- copy and add menus and the Switches tab all read it, so they cannot disagree about which exist.
----
---- **A class of one specialization has no specialization layers.** Its one specialization is the
---- class itself (every camelot class), so those two layers would say what the class and character
---- layers already say, under a second tab with the same name.
----
---- The table is shared and must not be written to.
-local OPENABLE_LAYERS, OPENABLE_SET;
-
---- How many specialization layers a class has: its specializations, or none when it has only one.
---- The one place that rule is written, for this character's layers and for where an arriving
---- string's layers go (`ImportAddress`).
-function DebindPrivate.SpecLayerCount(classID)
-    local count = classID and C_SpecializationInfo.GetNumSpecializationsForClassID(classID) or 0;
-    return count > 1 and count or 0;
-end
-
-function DebindPrivate.GetOpenableLayerIDs()
-    if (not OPENABLE_LAYERS) then
-        OPENABLE_LAYERS, OPENABLE_SET = {}, {};
-        local specLayers = DebindPrivate.SpecLayerCount(Constants.CLASS_IDS[Constants.PLAYER_CLASS]);
-        local function Add(spec, isCharacterSpecific)
-            local layerID = DebindPrivate.GetLayerID(spec, isCharacterSpecific);
-            OPENABLE_LAYERS[#OPENABLE_LAYERS + 1] = layerID;
-            OPENABLE_SET[layerID] = true;
-        end
-        Add(nil, false);
-        Add(0, false);
-        for spec = 1, specLayers do
-            Add(spec, false);
-        end
-        Add(0, true);
-        for spec = 1, specLayers do
-            Add(spec, true);
-        end
-    end
-    return OPENABLE_LAYERS;
-end
-
-function DebindPrivate.IsLayerOpenable(layerID)
-    DebindPrivate.GetOpenableLayerIDs();
-    return OPENABLE_SET[layerID] == true;
-end
-
---- `GetOpenableLayerIDs` without its first entry. **`GENERAL` is not among them**: that is the
---- root, and the root is the definition.
----
---- **Read in, not resolved in.** Narrowest first is the order an override is *looked up* through
---- (`ActiveOverrideLayers` below), and nothing here is looked up: the reader picks a situation off
---- a list. Every other list of layers in the window starts at shared and puts general above the
---- specializations, since that is how the tabs stand and move, copy and the export window all
---- walk them. This one ran the other way and read as a mistake next to them.
----
---- **Every specialization, not the one being played.** This is what the Switches tab draws its rows
---- and its override menu from, and setting a switch up for a specialization you are not currently
---- in is the ordinary case - the same reason the window's own side tabs reach all of them.
----
---- The table is shared and must not be written to.
-local OVERRIDABLE_LAYERS;
-function DebindPrivate.GetOverridableLayerIDs()
-    if (not OVERRIDABLE_LAYERS) then
-        OVERRIDABLE_LAYERS = {};
-        local openable = DebindPrivate.GetOpenableLayerIDs();
-        for i = 2, #openable do
-            OVERRIDABLE_LAYERS[#OVERRIDABLE_LAYERS + 1] = openable[i];
-        end
-    end
-    return OVERRIDABLE_LAYERS;
+--- This character's `SpecLayerCount`, and which of those layers' specializations it is in: nil for
+--- none, as in the initial specialization or in a class that has no such layers. For DebindUI, whose
+--- model reads the client only through Debind.
+function DebindPrivate.CharacterSpecLayers()
+    local spec = C_SpecializationInfo.GetSpecialization() or 0;
+    return NUM_SPEC_LAYERS, HasSpecLayers(spec) and spec or nil;
 end
 
 --- The layers an override is looked up through, narrowest first. `GENERAL` is not among them: the
@@ -1029,10 +1248,7 @@ local _overrideLayers = {};
 local function ActiveOverrideLayers()
     wipe(_overrideLayers);
     local spec = C_SpecializationInfo.GetSpecialization() or 0;
-    -- The same guard `EnumerateProfileLayers` uses: a character that has not picked a
-    -- specialization is handed an out-of-range index rather than nil, and those two layers do not
-    -- exist for it.
-    local hasSpec = spec > 0 and spec <= NUM_SPECS;
+    local hasSpec = HasSpecLayers(spec);
     if (hasSpec) then
         _overrideLayers[#_overrideLayers + 1] = DebindPrivate.GetLayerID(spec, true);
     end
@@ -1122,7 +1338,7 @@ end
 --- **`expr` is left alone**, which is the other half of the same rule. It is not one of the four,
 --- it is the words behind one of them, and a reader who tries the other three and comes back has
 --- not asked to lose what they typed.
-function DebindPrivate.SetSwitchAnswer(name, layerKey, mode, resetValue)
+local function WriteSwitchAnswer(name, layerKey, mode, resetValue)
     local definition = DebindPrivate.Switches[name];
     if (not definition) then
         return false;
@@ -1146,10 +1362,18 @@ function DebindPrivate.SetSwitchAnswer(name, layerKey, mode, resetValue)
     return true;
 end
 
+function DebindPrivate.SetSwitchAnswer(name, layerKey, mode, resetValue)
+    local written = WriteSwitchAnswer(name, layerKey, mode, resetValue);
+    if (written) then
+        DebindPrivate.ProfileWritten(Constants.REBUILD.SWITCHES);
+    end
+    return written;
+end
+
 --- The expression behind one row's expression answer, written on its own for the reason above:
 --- picking the answer and saying what it computes are two gestures, and the box that asks the
 --- second one can be reopened without going back through the first.
-function DebindPrivate.SetSwitchExpression(name, layerKey, expr)
+local function WriteSwitchExpression(name, layerKey, expr)
     local definition = DebindPrivate.Switches[name];
     if (not definition) then
         return false;
@@ -1166,6 +1390,14 @@ function DebindPrivate.SetSwitchExpression(name, layerKey, expr)
 
     row.expr = expr;
     return true;
+end
+
+function DebindPrivate.SetSwitchExpression(name, layerKey, expr)
+    local written = WriteSwitchExpression(name, layerKey, expr);
+    if (written) then
+        DebindPrivate.ProfileWritten(Constants.REBUILD.SWITCHES);
+    end
+    return written;
 end
 
 --- Takes one layer's row away, expression and starting value with it. **The root has nothing to
@@ -1188,6 +1420,7 @@ function DebindPrivate.RemoveSwitchOverride(name, layerKey)
 
     cell[name] = nil;
     PruneSwitchCells();
+    DebindPrivate.ProfileWritten(Constants.REBUILD.SWITCHES);
     return true;
 end
 
@@ -1298,13 +1531,12 @@ function DebindPrivate.ApplySwitchResets()
             else
                 _switchValues[name] = _switchValues[name] or false;
             end
-            -- **The counter is how the Switches tab finds out** (`SwitchesUI.lua`). It cannot be
-            -- left to `SetSwitchValue`: the field is written here rather than through it, because
-            -- a reset must not become the value this character remembers (§4-9), and the
-            -- restricted side's report of the same value turns back at that function's echo
-            -- guard. Nor is the tab's own specialization event enough - the rebuild this runs in
-            -- waits a frame after that event (`UpdateBindings.lua`'s `LATE`), and by then the tab
-            -- has already redrawn.
+            -- **The counter is how a screen showing switch values finds out.** It cannot be left
+            -- to `SetSwitchValue`: the field is written here rather than through it, because a
+            -- reset must not become the value this character remembers (section 4-9), and the restricted
+            -- side's report of the same value turns back at that function's echo guard. Nor is the
+            -- specialization event enough - the rebuild this runs in waits a frame after that event
+            -- (`UpdateBindings.lua`'s `LATE`), and a screen redrawn on the event is a frame early.
             if (_switchValues[name] ~= was) then
                 DebindPrivate.switchValueSerial = DebindPrivate.switchValueSerial + 1;
             end
@@ -1352,22 +1584,21 @@ end
 --- has to be about the name they typed.
 ---
 --- **The name comes back because it is not always the one that went in.** The case is folded here,
---- and the callers that make a switch in order to point something at it - the condition menu and an
---- on/off/toggle action's target menu (`DropDownMenus.lua`) - would otherwise hang that reference on
---- the typed spelling. Nothing defines `$Burst`, so the action is marked and drops out of `KeyMap`
---- the moment it is made (`GetUndefinedSwitch`), while the list shows the switch sitting there
+--- and a caller that makes a switch in order to point something at it - a condition, an on/off/toggle
+--- action's target - would otherwise hang that reference on the typed spelling. Nothing defines `$Burst`, so the action is marked and drops out of `KeyMap`
+--- the moment it is made (`BINDING_ISSUE_UNDEFINED_SWITCH`), while the list shows the switch sitting there
 --- under `$burst`.
 ---
 --- **Creating is a user's doing, and this is the only place it happens.** Nothing is planted at
 --- load (`BindDerivedTables`), so a row on disk means somebody made it. The alternative, making
---- one wherever a reference to the name turns up, is what §9-3 of
+--- one wherever a reference to the name turns up, is what section 9-3 of
 --- `redesigning-custom-states.md` rules out: a switch the user deleted would come back on
 --- the next login and the marked references to it would go quiet, which is the deletion being undone
 --- by the thing that was supposed to report it.
 ---
 --- **There is no count.** `GetOrCreateSwitchDefinition` stood here and refused every name outside
 --- the built-in five, which was the whole of what kept a profile to five switches; stage 3c took
---- it out along with the menu that handed those five names out (§6-C). What is left is the name
+--- it out along with the menu that handed those five names out (section 6-C). What is left is the name
 --- rule, which is not a limit but a shape: a name `ParseMacroText` cannot read is one the reader
 --- could never type where the Switches tab tells them to (`IsValidSwitchName`).
 --- **The name goes to lower case here, and `RenameSwitch` is the only other door.** A switch name
@@ -1379,8 +1610,8 @@ end
 --- **Only the doors fold, not `ParseMacroText`.** No stored name is anything but lower case: free
 --- names and this fold shipped together in 3.3, and before that the five slots were `$state1`..5.
 --- What a body typed as `[$ZZZ]` cannot do is quietly find `$zzz`: an unfolded name nothing defines
---- is marked (`GetUndefinedSwitch`).
-function DebindPrivate.CreateSwitch(name)
+--- is marked (`BINDING_ISSUE_UNDEFINED_SWITCH`).
+local function MakeSwitch(name)
     if (not Constants.IsValidSwitchName(name)) then
         return false, "SWITCH_NAME_ERROR_INVALID";
     end
@@ -1390,8 +1621,69 @@ function DebindPrivate.CreateSwitch(name)
     end
 
     DebindPrivate.Switches[name] = CopyTable(SWITCH_DEFAULTS);
-    DebindPrivate.OnSwitchesChanged();
     return true, name;
+end
+
+function DebindPrivate.CreateSwitch(name)
+    local made, nameOrWhy = MakeSwitch(name);
+    if (made) then
+        DebindPrivate.ProfileWritten(Constants.REBUILD.SWITCHES);
+    end
+    return made, nameOrWhy;
+end
+
+--- **The expression is written only with the expression answer**, the rule `SetSwitchAnswer` keeps:
+--- a reader whose row computes itself and who takes another answer has not asked to lose what they
+--- typed there.
+---
+--- **Neither write can refuse here**, so what they answer is not read: the switch stands (`ImportSwitchRow`
+--- made or found it), a key `GetSwitchLayerKey` names is a class or a GUID, a colon and the specialization,
+--- which `OverrideCell` always reads and makes the cell of, and the expression goes on the row the answer
+--- has just written.
+local function WriteSwitchRow(name, layerKey, row)
+    WriteSwitchAnswer(name, layerKey, row.mode, row.resetValue);
+    if (row.mode == Constants.SWITCH_MODES.EXPR) then
+        WriteSwitchExpression(name, layerKey, row.expr);
+    end
+end
+
+--- Writes `row`, a switch row of a snapshot, on this character's layer `layerID`, and answers `true`,
+--- whether the switch was made for it and whether `root` went in with it; `false` where nothing was
+--- written. One row at a time, wherever the reader points it (`importing-switches-row-by-row.md` 2-1).
+---
+--- **A layer with no key is no place to write, and nil is the root's key**: a character layer
+--- answers nil while there is no `playerGUID`, and taken as is, the row would land on the account-wide
+--- definition.
+---
+--- **A switch I lack is made with `root`, the snapshot's own General row, when the row goes to any
+--- other layer** (owner, 2026-10-14, 2-3 of the same). The actions naming it stand out of the bindings
+--- until a switch of that name exists (`BINDING_ISSUE_UNDEFINED_SWITCH`), so making it is what brings
+--- them back, and the sender's actions were written against the sender's root. Without one,
+--- `SWITCH_DEFAULTS` stand. The root goes first: a row written before it would stand under a
+--- definition holding the defaults. **A row that goes to General is the root itself**, and `root` is
+--- not written under it: the row would replace the answer at once.
+function DebindPrivate.ImportSwitchRow(name, layerID, row, root)
+    local layerKey;
+    if (layerID ~= 1) then
+        layerKey = DebindPrivate.GetSwitchLayerKey(layerID);
+        if (layerKey == nil) then
+            return false;
+        end
+    end
+    local made, withRoot = false, false;
+    if (DebindPrivate.Switches[name] == nil) then
+        if (not MakeSwitch(name)) then
+            return false;
+        end
+        made = true;
+        if (layerKey ~= nil and root ~= nil) then
+            WriteSwitchRow(name, nil, root);
+            withRoot = true;
+        end
+    end
+    WriteSwitchRow(name, layerKey, row);
+    DebindPrivate.ProfileWritten(Constants.REBUILD.SWITCHES);
+    return true, made, withRoot;
 end
 
 --- Every switch that exists, by name, in the order a list draws them.
@@ -1410,8 +1702,8 @@ end
 --- Every switch name this action holds, in the four places one can be named.
 ---
 --- A condition key, an on/off/toggle target, and a macro body twice over: the conditions in it, and
---- the `/click DebindSwitch …` line [Convert to macro text] writes an on/off/toggle action out as.
---- Both halves of the body are asked through the same doors `GetUndefinedSwitch` uses, so what is
+--- the `/click DebindSwitch ...` line [Convert to macro text] writes an on/off/toggle action out as.
+--- Both halves of the body are asked through the same doors the issue check uses, so what is
 --- reported here is exactly what is marked there.
 ---
 --- **One grammar, two readers.** `ActionNamesSwitch` asks about one name and `CollectSwitchUsage`
@@ -1553,8 +1845,10 @@ end
 local GENERAL_LAYER_ID = 1;
 
 --- Where a layer sits in `LAYER_INFOS`, **without `GetLayerID`'s assertion**. That one refuses a
---- specialization index this class does not have, and stored data holds them: an import writes into
---- another class's spec slots (`StoredActionsAt`), and this walk reads every slot there is.
+--- specialization index this class does not have, and stored data holds them: an add places only this
+--- class's account cells and this character's, within the class's count (since v4.2), but v3.3 to v4.1.x
+--- placed into another class's account cells, and an account cell past the count could be placed
+--- before `ImportAddress` held it to the count. This walk reads every slot there is.
 local function LayerIDAt(spec, isCharacterSpecific)
     if (spec < 0 or spec > MAX_SPEC) then
         return nil;
@@ -1801,15 +2095,30 @@ local function RenameSwitchInAction(action, oldName, newName, merging)
     return wrote;
 end
 
+--- The answers of two parts of one operation, as the one it gives `ProfileWritten`. Either may be
+--- nil (it wrote nothing) or `NOTHING_TO_REBUILD`.
+local function JoinKinds(kinds, more)
+    if (more == nil) then
+        return kinds;
+    elseif (kinds == nil) then
+        return more;
+    elseif (more == Constants.NOTHING_TO_REBUILD) then
+        return kinds;
+    elseif (kinds == Constants.NOTHING_TO_REBUILD) then
+        return more;
+    end
+    return bor(kinds, more);
+end
+
 --- `RenameSwitchInAction` over every action that can name a switch: every stored layer, and every
 --- character's pending actions, waiting or merged into this session's layers.
 ---
---- **What it rewrote in a loaded layer is sanitized** (`SanitizeWrittenActions`, which removes
---- through `FindLayerID` and so reaches loaded layers only). Elsewhere nothing runs after it, and
---- nothing has to: a rename moves a condition key, a value and names inside macro text, merges
---- included, so an action already sanitized (`SanitizeUnloadedLayers`, or that character's login)
---- stays sanitized, and one not yet sanitized waits for whichever of those comes first.
---- Loaded is asked of `EnumerateAllProfileLayers`, as in `PlaceArrivedActions`.
+--- Answers `ActionsWritten` for what it rewrote in a loaded layer: that is a write of actions of its
+--- own (the sanitize removes through `FindLayerID` and so reaches loaded layers only), and the only
+--- part of it a rebuild reads. Nothing runs after the rest, and nothing has to: a rename moves a
+--- condition key, a value and names inside macro text, merges included, so an action already
+--- sanitized (`SanitizeUnloadedLayers`, or that character's login) stays sanitized, and one not yet
+--- sanitized waits for whichever of those comes first.
 local function RenameSwitchEverywhere(db, oldName, newName, merging)
     local loaded = {};
     for _, layer in DebindPrivate.EnumerateAllProfileLayers() do
@@ -1826,11 +2135,12 @@ local function RenameSwitchEverywhere(db, oldName, newName, merging)
     end
     ForEachStoredAction(db, rename, DebindPrivate.db.charLayers);
     ForEachPendingAction(db, rename);
-    DebindPrivate.SanitizeWrittenActions(written);
+    return DebindPrivate.ActionsWritten(written);
 end
 
---- Renames a switch, **and rewrites every reference to it**. Answers `true`, or `false` and a
---- locale key saying why it refused.
+--- Renames a switch, **and rewrites every reference to it**. Answers `true` and the name the switch
+--- is filed under now (the case is folded, as `CreateSwitch` does), or `false` and a locale key saying
+--- why it refused.
 ---
 --- **The rename is the five rewrites.** The definition moving is the easy part; a name is written
 --- down in five other kinds of place, and one missed leaves a condition that never matches or a
@@ -1871,18 +2181,18 @@ function DebindPrivate.RenameSwitch(oldName, newName)
     end
     newName = strlower(newName);
     if (newName == oldName) then
-        return true;
+        return true, newName;
     end
     if (DebindPrivate.Switches[newName]) then
         return false, "SWITCH_NAME_ERROR_TAKEN";
     end
 
-    RenameSwitchEverywhere(DebindPrivate.db.global, oldName, newName);
+    local actionsKind = RenameSwitchEverywhere(DebindPrivate.db.global, oldName, newName);
 
-    -- **Every row, not only the root's.** A layer override carries an expression of its own, and
-    -- one left behind is the quietest failure this function has: the switch computed from the old
-    -- name bakes to `known:0` **on that one tab**, so it works everywhere the reader is likely to
-    -- look and is false in the one place they set it up for.
+    -- **Every row, not only the root's.** A layer override carries an expression of its own,
+    -- and one left behind is the quietest failure this function has: the switch computed from
+    -- the old name bakes to `known:0` **on that one tab**, so it works everywhere the reader is
+    -- likely to look and is false in the one place they set it up for.
     local function RenameInRow(row)
         if (luatype(row.expr) == "string") then
             row.expr = DebindPrivate.RenameSwitchInMacroText(row.expr, oldName, newName);
@@ -1915,8 +2225,26 @@ function DebindPrivate.RenameSwitch(oldName, newName)
     DebindPrivate.Switches[newName] = definition;
     DebindPrivate.Switches[oldName] = nil;
     MoveAppliedAnswer(oldName, newName);
+    DebindPrivate.ProfileWritten(JoinKinds(Constants.REBUILD.SWITCHES, actionsKind));
+    return true, newName;
+end
 
-    DebindPrivate.OnSwitchesChanged();
+--- `DeleteSwitch` without announcing it, which `MergeSwitch` is made of.
+local function RemoveSwitch(name)
+    if (not DebindPrivate.Switches[name]) then
+        return false;
+    end
+
+    DebindPrivate.Switches[name] = nil;
+    ForEachOverrideCell(function(cell)
+        cell[name] = nil;
+    end);
+    PruneSwitchCells();
+    ForEachState(function(state)
+        if (state.switches) then
+            state.switches[name] = nil;
+        end
+    end);
     return true;
 end
 
@@ -1936,10 +2264,11 @@ function DebindPrivate.MergeSwitch(loser, winner)
         return false;
     end
 
-    RenameSwitchEverywhere(DebindPrivate.db.global, loser, winner, true);
+    local actionsKind = RenameSwitchEverywhere(DebindPrivate.db.global, loser, winner, true);
 
-    -- **Not the winner's own rows.** One whose expression names the loser would come out naming
-    -- itself; left as it is, it names a switch that is gone and is marked, as after a delete.
+    -- **Not the winner's own rows.** One whose expression names the loser would come out
+    -- naming itself; left as it is, it names a switch that is gone and is marked, as after a
+    -- delete.
     local function MergeInRow(name, row)
         if (name ~= winner and luatype(row.expr) == "string") then
             row.expr = DebindPrivate.RenameSwitchInMacroText(row.expr, loser, winner, true);
@@ -1954,40 +2283,29 @@ function DebindPrivate.MergeSwitch(loser, winner)
         end
     end);
 
-    return DebindPrivate.DeleteSwitch(loser);
+    local deleted = RemoveSwitch(loser);
+    DebindPrivate.ProfileWritten(JoinKinds(Constants.REBUILD.SWITCHES, actionsKind));
+    return deleted;
 end
 
 --- Deletes a switch. **References to it are left where they are.**
 ---
 --- That is the decision and not an omission: a reference to a switch nothing defines is marked, and
 --- the mark is how the user finds the places they have to go and fix. Four of the five kinds are in
---- an action and are marked by `GetUndefinedSwitch`; the fifth is another switch's `expr`, which is
---- in no action at all and is marked on the Switches tab instead
---- (`GetUndefinedSwitchInExpr`, `SwitchesUI.lua`).
+--- an action and are marked with `BINDING_ISSUE_UNDEFINED_SWITCH`; the fifth is another switch's `expr`, which is
+--- in no action at all and is marked on the switch instead (`GetUndefinedSwitchInExpr`).
 --- Rewriting them here would delete parts of actions the user never asked to lose, and doing it
---- silently would be worse than the mark (§9-3 of `redesigning-custom-states.md` turns the
+--- silently would be worse than the mark (section 9-3 of `redesigning-custom-states.md` turns the
 --- same argument the other way round: a reference must not resurrect a definition either).
 ---
 --- **The remembered values and every override row go**, because they are this switch's and
 --- nothing else's. Leaving them would hand them to the next switch that happens to take the name,
 --- the waiting cells (`UNKNOWN_CLASS`) included.
 function DebindPrivate.DeleteSwitch(name)
-    if (not DebindPrivate.Switches[name]) then
+    if (not RemoveSwitch(name)) then
         return false;
     end
-
-    DebindPrivate.Switches[name] = nil;
-    ForEachOverrideCell(function(cell)
-        cell[name] = nil;
-    end);
-    PruneSwitchCells();
-    ForEachState(function(state)
-        if (state.switches) then
-            state.switches[name] = nil;
-        end
-    end);
-
-    DebindPrivate.OnSwitchesChanged();
+    DebindPrivate.ProfileWritten(Constants.REBUILD.SWITCHES);
     return true;
 end
 
@@ -2009,8 +2327,7 @@ end
 
 --- The options whose answer this build reads once at login and never re-reads, so a change to one
 --- means nothing until the client is reloaded. **Naming one here is the whole of declaring that.**
---- `InitDB` takes the snapshot off this list and `IsReloadRequired` compares against the same list,
---- so an option joining them needs no code of its own.
+--- `InitDB` takes the snapshot off this list, so an option joining it needs no code of its own.
 ---
 --- **`tools/check-reload-options.js` reads it too**, and goes red if a name here also turns up in a branch of
 --- `ApplyOptions`. Both at once is a box that says it needs a reload and half applies without one,
@@ -2044,37 +2361,26 @@ function DebindPrivate.TakeOptionsSnapshot(options)
     DebindPrivate.optionsAtLogin = snapshot;
 end
 
-local function SameValue(a, b)
-    if (a == b) then
-        return true;
-    end
-    if (type(a) ~= "table" or type(b) ~= "table") then
-        return false;
-    end
-    for key, value in pairs(a) do
-        if (not SameValue(value, b[key])) then
-            return false;
-        end
-    end
-    for key in pairs(b) do
-        if (a[key] == nil) then
-            return false;
-        end
-    end
-    return true;
-end
-
---- Whether something read once at login has moved since. **Compared rather than flagged**, so
---- setting a box back the way it was answers no, and so does a Defaults press on a profile that was
---- already at the defaults.
-function DebindPrivate.IsReloadRequired()
+--- Every option back to its default. **The one list of the options there are**: an account backup
+--- has to carry each of them, and `tools/check-export-fields.js` holds `OPTION_FIELDS` to this body.
+--- An option added has to be named here.
+function DebindPrivate.ResetOptions()
     local options = DebindPrivate.Options;
-    for _, name in ipairs(RELOAD_REQUIRED_OPTIONS) do
-        if (not SameValue(DebindPrivate.optionsAtLogin[name], options and options[name])) then
-            return true;
-        end
-    end
-    return false;
+    options.selfCast = nil;
+    options.focusCast = nil;
+    options.hoverCastMode = nil;
+    options.switchMessages = nil;
+    options.excludePlayer = nil;
+    options.unitframeUseMouseDown = nil;
+    options.giveBackOnReplacedBar = nil;
+    options.giveBackInPetBattle = nil;
+    options.giveBackInBindingContext = nil;
+    options.giveBackWhenNoActionRuns = nil;
+    options.stateDriverPeriod = nil;
+    wipe(options.frameBlacklist.blizzard);
+    wipe(options.frameBlacklist.addons);
+    options.frameBlacklist.other = nil;
+    DebindPrivate.ProfileWritten(Constants.REBUILD.OPTIONS);
 end
 --- Fills in defaults for `options` / `switches` and **hands those tables to `DebindPrivate`**.
 ---
@@ -2173,46 +2479,16 @@ function DebindPrivate.SetSwitchValue(name, value)
     DebindPrivate.switchValueSerial = DebindPrivate.switchValueSerial + 1;
 end
 
---- The set of switches changed: one was made, renamed or deleted.
----
---- **Only the set.** A switch's value flipping stopped being an event on 2026-08-22 and the
---- Switches tab polls for it now (`SwitchesUI.lua`); this is for the list itself changing, which is
---- rare enough to stay pushed. Two things read that list: the picker's catalog, which
---- offers one on/off/toggle action per switch, and the Switches tab.
----
---- The bus is `Debind.lua`'s and the headless runner does not load that file (`tests/run.lua`), so
---- it is asked for rather than assumed. Everything that calls this is reachable from a spec.
-function DebindPrivate.OnSwitchesChanged()
-    -- **The catalog is not rebuilt here any more.** It listed three rows per switch, so making or
-    -- deleting one moved what the picker offered; 3c collapsed that to one row that names no
-    -- switch (`BuildSpecialActions`), and the index now holds nothing this set can change.
-    if (DebindPrivate.callbacks) then
-        DebindPrivate.callbacks:Fire("OnSwitchesChanged");
-    end
-end
-
---- What only the window reads, kept in `DebindUIVars`: window positions, the sort, the picker's
---- filters and the tips somebody closed. It is its own global so that the window can one day leave
---- for an addon of its own and take it along (`reshaping-stored-layers.md` §1).
----
---- **Not raised by the ladder.** When its shape changes, `UI_VARS_VERSION` goes up and everything
---- but `tipsSeen` and `userSpells` is dropped: what is lost is a position and a filter, while a
---- closed tip coming back or a spell the reader typed in going missing is a loss they would notice.
---- **A newer version is dropped the same way**, since this build cannot read that shape and a
---- downgrade costs the same position and filter.
-local function PrepareUIVars(vars)
-    if (type(vars) ~= "table") then
-        vars = {};
-    end
-    if (vars.version ~= Constants.UI_VARS_VERSION) then
-        local tipsSeen = type(vars.tipsSeen) == "table" and vars.tipsSeen or nil;
-        local userSpells = type(vars.userSpells) == "table" and vars.userSpells or nil;
-        wipe(vars);
-        vars.tipsSeen = tipsSeen;
-        vars.userSpells = userSpells;
-        vars.version = Constants.UI_VARS_VERSION;
-    end
-    return vars;
+--- The empty profile `StandDown` hands out, attached to nothing that is saved; `BindDerivedTables`
+--- gives it its options and switches. One function because the in-game kit runs a run on one too
+--- (`Kit/Harness.lua`, `SetIsolated`), so the two cannot part.
+function DebindPrivate.NewDetachedProfile()
+    return {
+        global = { layers = {}, characters = {}, states = {}, migrated = {} },
+        char = {},
+        charState = { switches = {} },
+        charLayers = {},
+    };
 end
 
 --- The stored profile cannot be read by this build. **Stand down without touching one thing in
@@ -2234,20 +2510,14 @@ end
 --- `guarding-against-a-downgrade.md`.
 local function StandDown()
     DebindPrivate.playerGUID = UnitGUID("player");
-    DebindPrivate.db = {
-        global = { layers = {}, characters = {}, states = {}, migrated = {} },
-        char = {},
-        charState = { switches = {} },
-        charLayers = {},
-    };
-    DebindPrivate.UIVars = {};
+    DebindPrivate.db = DebindPrivate.NewDetachedProfile();
     DebindPrivate.BindDerivedTables();
     DebindPrivate.LoadProfile();
 end
 
 --- Whether the reader chose to keep this profile as it is after this same build failed to raise it
 --- (`HoldFailedMigration`). Then the ladder is not run again: it would fail the same way, and the
---- dialog the failure raises was already answered.
+--- reader has already said to keep it.
 ---
 --- **Keyed on the version and the stored `dbver`**, so a different build (the fix, or the last one
 --- that worked) tries again with nothing for the reader to undo. A development build never holds:
@@ -2258,15 +2528,14 @@ local function IsMigrationHeld(dbver)
         and hold.version == DebindPrivate.GetVersionLabel() and hold.dbver == dbver;
 end
 
---- The failure dialog's [Keep]. What it records lives outside `DebindVars`, which stays exactly
---- as it was (`StandDown`).
+--- Keeps a profile this build failed to raise as it is. What it records lives outside `DebindVars`,
+--- which stays exactly as it was (`StandDown`).
 function DebindPrivate.HoldFailedMigration()
     _G.DebindMigrationVars = { version = DebindPrivate.GetVersionLabel(), dbver = _G.DebindVars.dbver };
-    DebindPrivate.migrationHeld = true;
 end
 
 --- Wipes everything this account saved and reloads. The answer to a profile this build cannot
---- read, whether it is newer (`HandleNewerProfileReset`) or failed to raise (the failure dialog).
+--- read, whether it is newer (`HandleNewerProfileReset`) or failed to raise (`migrationFailed`).
 ---
 --- **`legacyNeeded = false` is not decoration, it is the difference between a reset and a fresh
 --- install.** An empty table is exactly what a first-ever login starts from, so without this the
@@ -2302,19 +2571,19 @@ function DebindPrivate.InitDB()
     -- afterwards so nothing will ever migrate it back.
     DebindPrivate.profileIsNewer = (db.dbver ~= nil and db.dbver > Constants.DB_VERSION);
     DebindPrivate.migrationFailed = false;
-    DebindPrivate.migrationHeld = false;
     if (DebindPrivate.profileIsNewer) then
         StandDown();
         return;
     end
 
     -- **An old profile is raised on a copy**, and the stored one is swapped for it only once the
-    -- whole ladder has run (`TryMigrateDB`). `DebindUIVars` goes along because a step writes there.
+    -- whole ladder has run (`TryMigrateDB`). `DebindUIVars` goes along because a step writes there. It is
+    -- never made here: what the window keeps is DebindUI's own saved variable, and this one is only the
+    -- table an older build left for DebindUI to read once (`DebindUI/UIVars.lua`).
     local uiVars = _G.DebindUIVars;
     local raising = (db.dbver ~= nil and db.dbver < Constants.DB_VERSION);
     if (raising and IsMigrationHeld(db.dbver)) then
         DebindPrivate.migrationFailed = true;
-        DebindPrivate.migrationHeld = true;
         StandDown();
         return;
     end
@@ -2325,8 +2594,9 @@ function DebindPrivate.InitDB()
 
     db.dbver = db.dbver or Constants.DB_VERSION;
 
-    --- The changelog number this account has read. `Constants.CHANGELOG_VERSION` above it opens
-    --- the page at login (`showing-the-changelog-on-login.md`).
+    --- The changelog number this account has read. A `Constants.CHANGELOG_VERSION` above it is a
+    --- page this account has not been shown (`showing-the-changelog-on-login.md`); nothing in Debind
+    --- shows the page, so the number is kept for what will.
     ---
     --- **A profile made right now starts at the current number; one that was already on disk
     --- starts at zero.** Whoever just installed the addon has met none of what that page lists,
@@ -2345,7 +2615,6 @@ function DebindPrivate.InitDB()
     db.migrated = db.migrated or {};
 
     local guid = UnitGUID("player");
-    uiVars = PrepareUIVars(uiVars);
     if (raising) then
         if (not DebindPrivate.TryMigrateDB(db, uiVars)) then
             DebindPrivate.migrationFailed = true;
@@ -2353,10 +2622,9 @@ function DebindPrivate.InitDB()
             return;
         end
         _G.DebindVars = db;
+        _G.DebindUIVars = uiVars;
         _G.DebindMigrationVars = nil;
     end
-    _G.DebindUIVars = uiVars;
-    DebindPrivate.UIVars = uiVars;
 
     -- **Lazy creation.** Where there is no entry, state or layers we hand out a **detached** table
     -- rather than putting one in `characters`, `states` or `layers`. Attaching them is
@@ -2517,42 +2785,63 @@ local function PruneCasting(action)
 end
 DebindPrivate.PruneCasting = PruneCasting;
 
+--- Takes the setting `field` off `container` (an action, or its `conditions`) and, when `lost` is given,
+--- names it there, by the field's own name. **Every setting a write takes goes through here**, so that what
+--- the write takes and what `ReplaceLosses` tells the reader are the same lines; a setting cleared any
+--- other way is one the reader is not told of, which `replace_spec` goes red on. A field the reader never
+--- set (`resolvedSpellID`, `formerly`, the entry's own `name` and `icon`) is cleared plainly and not named.
+--- Nothing is named for a field that held nothing.
+local function DropSetting(container, field, lost)
+    if (container[field] == nil) then
+        return;
+    end
+    container[field] = nil;
+    if (lost) then
+        lost[#lost + 1] = field;
+    end
+end
+
 --- Drops what only some types read from an action of any other type. Left, such a field rides every
---- export, so it goes when the type changes rather than at the next logout.
+--- export, so it goes when the type changes rather than at the next logout. `lost` is `DropSetting`'s:
+--- the load passes none.
 ---
 --- **Each field is kept wherever its type holds it**, so a type that holds the field keeps the
 --- reader's answer across a change: a dispel replaced by a resurrection keeps `skipWhenUnusable`.
 --- `resolvedSpellID` asks the value as well, since only a name is resolved. **One value is moved
---- rather than dropped**: a `known` of `true` on a spec-resolved type becomes `skipWhenUnusable`.
-local function DropFieldsTheTypeCannotHold(action)
+--- rather than dropped**: a `known` of `true` on a spec-resolved type becomes `skipWhenUnusable`, and
+--- is not named as lost, since the reader's answer is still there.
+local function DropFieldsTheTypeCannotHold(action, lost)
     local specResolved = Constants.SPEC_RESOLVED_TYPES[action.type];
     local conditions = action.conditions;
     if (luatype(conditions) == "table") then
-        -- **Known Spell is offered on a spell alone** (`ActionMenuNodes.lua`), so on any type but a
-        -- spell and the spec-resolved ones a `known` could not have been set and cannot be cleared
-        -- on screen (`making-known-a-spell-name.md`). The binding drops it (`FillBinding`), and the
-        -- tooltip would still draw it.
+        -- **Known Spell is a spell's condition alone**, so on any other type a `known` is one nobody can
+        -- have meant (`making-known-a-spell-name.md`). The binding drops it (`FillBinding`), and the
+        -- action would still carry it.
         --
-        -- **On a spec-resolved type `true` moves to `skipWhenUnusable`**, which took its row there
-        -- and reads the same (`FillBinding`). Left, that row would say Off over an action that hands
-        -- the key on.
-        if (conditions.known ~= nil and action.type ~= Constants.SPELL and not specResolved) then
-            conditions.known = nil;
-        elseif (conditions.known == true and specResolved) then
-            conditions.known = nil;
-            action.skipWhenUnusable = true;
+        -- **A spec-resolved type is asked about the spell its specialization resolves to**, so a name
+        -- pinned there removes the reason to use the type (§5 of that document) and no menu offers one
+        -- to pin. Only `true` was ever meant on them, and it moves to `skipWhenUnusable`, which took its
+        -- row there and reads the same (`FillBinding`). Left, that row would say Off over an action that
+        -- hands the key on.
+        if (conditions.known ~= nil and action.type ~= Constants.SPELL) then
+            if (specResolved and conditions.known == true) then
+                action.skipWhenUnusable = true;
+                conditions.known = nil;
+            else
+                DropSetting(conditions, "known", lost);
+            end
         end
         PruneConditions(action);
     end
     if (not specResolved) then
-        action.skipWhenUnusable = nil;
+        DropSetting(action, "skipWhenUnusable", lost);
     end
     if (action.type ~= Constants.RESURRECT) then
-        action.noTargetMassRez = nil;
-        action.battleRezOutOfCombat = nil;
+        DropSetting(action, "noTargetMassRez", lost);
+        DropSetting(action, "battleRezOutOfCombat", lost);
     end
     if (action.type ~= Constants.SPELL) then
-        action.pinnedSpell = nil;
+        DropSetting(action, "pinnedSpell", lost);
     end
     if (action.type ~= Constants.SPELL or luatype(action.value) ~= "string"
             or luatype(action.resolvedSpellID) ~= "number") then
@@ -2569,6 +2858,12 @@ DebindPrivate.DropFieldsTheTypeCannotHold = DropFieldsTheTypeCannotHold;
 --- (`MergePendingActions`): those are drawn too. **The rest of the account's cells wait for
 --- `SanitizeUnloadedLayers`**, so a login that never opens the Storage tab pays nothing for them.
 --- The live row is drawn, and so built, as soon as that tab is.
+---
+--- **It renumbers `seq` and rewrites fields of the stored actions without ending in `ProfileWritten`,
+--- so the copies handed out by `CopyOfAction` are not told.** That holds because no `UpdateActions`
+--- can follow it: it runs at login, before DebindUI loads, and at logout, after the last one. Copies
+--- may still be held at logout. Called anywhere else it leaves a held copy with the old `seq`, and
+--- the next `UpdateActions` over it raises on a `seq` the UI never changed.
 function DebindPrivate.SanitizeLoadedLayers()
     for _, layer in pairs(LayerArray) do
         DebindPrivate.SanitizeLayerActions(layer.actions);
@@ -2589,14 +2884,12 @@ end
 --- **In place rather than on a copy** (owner, 2026-10-13, `showing-live-bindings-in-storage.md`
 --- 0절). A login that loads the cell does exactly this, and `SanitizeAction` reads nothing of the
 --- client, so whoever runs it gets the same answer. Two of the three kinds no login ever loads: the
---- account cells of a class nobody plays, and this character's cells past `NUM_SPECS`. Those are
+--- account cells of a class nobody plays, and this character's cells past `NUM_SPEC_LAYERS`. Those are
 --- cleaned here and nowhere else. What it costs: a build whose sanitize is wrong reaches every
 --- character the first time the Storage tab is opened, not only the ones logged in on it.
 ---
 --- **A cell that is no table is passed over**, as `BuildAccountPayload` passes over it: only a hand
 --- makes one, and raising here would leave the whole account unviewable over one alt's cell.
----
---- Loaded is asked of `EnumerateAllProfileLayers`, as in `PlaceArrivedActions`.
 function DebindPrivate.SanitizeUnloadedLayers()
     local loaded = {};
     for _, layer in DebindPrivate.EnumerateAllProfileLayers() do
@@ -2616,26 +2909,78 @@ end
 
 --- What a writer has just written, through `SanitizeAction`; one it says to remove leaves its layer.
 --- **The net under the writers, not their shape**: each keeps the stored shape itself, so on what
---- they write this changes nothing (`sanitizing-actions-with-one-function.md` §2-2).
+--- they write this changes nothing (`sanitizing-actions-with-one-function.md` section 2-2).
 ---
---- **Renumbering stays with the writer.** Only the writer knows the group an action just left.
+--- **Renumbering stays with the writer, and nothing taken out here leaves a gap to close.**
+--- `SanitizeAction` turns a table down only for an `arrivalID` that is no number, and a group is
+--- `(key, arrivalID)` by equality (`RenumberKeyGroup`). So whatever else is in the group of one taken
+--- out holds the same broken value, and the same check takes it out wherever it came in: at load
+--- (`SanitizeLoadedLayers`), or here after the write that put it there. A gap can open only in the
+--- group the action sat in before a writer gave it that value, and only the writer knows which group
+--- that was.
+---
+--- Answers the set of actions it took out of their layers, or nil when it took none.
 function DebindPrivate.SanitizeWrittenActions(actions)
+    local removed;
     for i = 1, #actions do
         local action = actions[i];
         if (not DebindPrivate.SanitizeAction(action)) then
             local _, layer = DebindPrivate.FindLayerID(action);
-            if (layer) then
-                layer:Remove(action);
+            if (layer and layer:Remove(action)) then
+                removed = removed or {};
+                removed[action] = true;
             end
         end
     end
+    return removed;
 end
 
---- **The one way a writer in the window finishes**: what it wrote is sanitized and the bindings
---- are built again, once for the whole set.
-function DebindPrivate.ActionsChanged(actions)
+--- **The way a write of actions finishes**: what it wrote is sanitized, and the answer is the kind it
+--- hands `ProfileWritten`: `DebindPrivate.ProfileWritten(DebindPrivate.ActionsWritten(written))`.
+---
+--- **It answers for the actions still in place, by where they are now.** Only an action in a loaded
+--- layer is one a rebuild reads. One in no loaded layer may sit in another character's or another
+--- class's cell, which the Storage tab's live row draws, so the write is still announced; it asks
+--- for no rebuild (`NOTHING_TO_REBUILD`). That is also the answer for a table in no layer at all,
+--- which costs an announcement and loses nothing. The loaded layers are asked of
+--- `EnumerateAllProfileLayers`, as `PlaceArrived` asks them, once for the whole set.
+---
+--- **An empty set is nil: the write wrote nothing, and `ProfileWritten` announces nothing for it.**
+--- This is the one place that is decided, so no caller guards the empty set for the sake of the tail.
+---
+--- **An action the write took out of its layer is the write's to answer for.** It is in no layer by
+--- the time this asks, so this cannot tell that it was live: `DeleteActions` answers
+--- `Constants.REBUILD.ACTIONS` itself for what it deleted. One the sanitize takes out in here was
+--- live when `loaded` was worked out, which is before the sanitize, so it still asks for the rebuild.
+---
+--- **It walks the layers itself, once per call, and takes no index from its caller.** Several writers
+--- end in it, and some of them write an action that is in no loaded layer, which it has to find out
+--- for itself to answer `NOTHING_TO_REBUILD`.
+function DebindPrivate.ActionsWritten(actions)
+    if (#actions == 0) then
+        return nil;
+    end
+    local layerOf = {};
+    for layerID, layer in DebindPrivate.EnumerateAllProfileLayers() do
+        for _, action in layer:Enumerate() do
+            layerOf[action] = layerID;
+        end
+    end
+    local loaded = false;
+    for i = 1, #actions do
+        if (layerOf[actions[i]] ~= nil) then
+            loaded = true;
+            break;
+        end
+    end
+    for i = 1, #actions do
+        NoteKept(actions[i]);
+    end
     DebindPrivate.SanitizeWrittenActions(actions);
-    DebindPrivate.UpdateBindings(Constants.REBUILD.ACTIONS);
+    if (not loaded) then
+        return Constants.NOTHING_TO_REBUILD;
+    end
+    return Constants.REBUILD.ACTIONS;
 end
 
 --- Drops empty lists and the tables left holding nothing from one `pendingActions[guid]` share.
@@ -2741,7 +3086,7 @@ function DebindPrivate.GetLayerID(spec, isCharacterSpecific)
         if (not spec or spec == 0) then
             return 7
         else
-            assert(spec > 0 and spec <= NUM_SPECS);
+            assert(HasSpecLayers(spec));
             return 7 + spec;
         end
     else
@@ -2750,7 +3095,7 @@ function DebindPrivate.GetLayerID(spec, isCharacterSpecific)
         elseif (spec == 0) then
             return 2;
         else
-            assert(spec > 0 and spec <= NUM_SPECS);
+            assert(HasSpecLayers(spec));
             return 2 + spec;
         end
     end
@@ -2764,25 +3109,24 @@ end
 --- Another specialization there puts bindings on the keys that the character is not using.
 --- **Having no specialization is normal, and its answer is not nil.** `GetSpecialization()` hands a
 --- character that has not picked one **an out of range index** (5 for a four-specialization
---- class). `spec <= NUM_SPECS` below filters it out - the two specialization layers drop and the
+--- class). `HasSpecLayers` below filters it out - the two specialization layers drop and the
 --- rest come out as they are, which is the right world.
 ---
 --- `or 0` is insurance only: the API documents this as never nil, and no login has shown one
---- (`what-the-game-has-ready-at-login.md`). This is also reached on **the path that reads the
---- XML** (`DebindResultPanelMixin:OnLoad`), where a nil would raise before the window ever opened.
+--- (`what-the-game-has-ready-at-login.md`).
 function DebindPrivate.EnumerateProfileLayers(spec)
     if (spec == nil) then
         spec = C_SpecializationInfo.GetSpecialization() or 0;
     end
     local indexArray = {};
 
-    if (spec > 0 and spec <= NUM_SPECS) then
+    if (HasSpecLayers(spec)) then
         tinsert(indexArray, DebindPrivate.GetLayerID(spec, true));
     end
 
     tinsert(indexArray, DebindPrivate.GetLayerID(0, true));
 
-    if (spec > 0 and spec <= NUM_SPECS) then
+    if (HasSpecLayers(spec)) then
         tinsert(indexArray, DebindPrivate.GetLayerID(spec, false));
     end
 
@@ -2854,8 +3198,7 @@ function DebindPrivate.EnumerateAllProfileLayers(spec)
     return Enumerator, nil, 0;
 end
 
--- Defined below, between the two collectors that share it. Forward-declared so both can be read
--- top to bottom without the record's shape sitting in front of either of them.
+-- Defined below, so the collector reads top to bottom without the record's shape in front of it.
 local MakeRow;
 
 --- The actions on the given key, gathered straight from the live layers and sorted into the order
@@ -2882,21 +3225,10 @@ function DebindPrivate.CollectActionsForKey(key, spec, arrivalID)
         return rows;
     end
 
-    -- 다른 특성의 세계를 물어본 것이면 **살아 있는 상태는 붙이지 않는다.** 순서는 순수
-    -- 계산이라 참이지만, 도달 불가는 지금 이 특성으로 만들어진 키 맵에서 나온 값이라 그
-    -- 세계에서는 참이 아니다. 조용히 틀린 표시를 다느니 없는 편이 낫다.
-    --
-    -- 빼는 것은 **도달 불가뿐이다.** 한때 `notCategory = "key"`로 갈래째 껐는데, 그 갈래에는
-    -- 특성과 무관한 키 유효성 검사도 같이 있어서 (`IsKeyInvalidForAction`) 다른 특성 탭에서
-    -- 보면 진짜 잘못된 키에도 ⚠가 안 떴다. 같은 데이터가 보는 특성에 따라 달라 보이면 안 된다.
-    local currentSpec = C_SpecializationInfo.GetSpecialization();
-    local simulated = spec ~= nil and spec ~= currentSpec;
-    local worldSpec = spec or currentSpec;
-
     for _, layer, scopeRank, specRank in DebindPrivate.EnumerateAllProfileLayers(spec) do
         for index, action in layer:Enumerate() do
             if (action.key == key and action.arrivalID == arrivalID) then
-                rows[#rows + 1] = MakeRow(action, layer, scopeRank, index, simulated, specRank, worldSpec);
+                rows[#rows + 1] = MakeRow(action, layer, scopeRank, index, specRank);
             end
         end
     end
@@ -2905,135 +3237,22 @@ function DebindPrivate.CollectActionsForKey(key, spec, arrivalID)
     return rows;
 end
 
---- The rows of every action with no key at all.
----
---- **One set, not several.** It used to take an arrival group as well: a string sent without keys
---- put its sets in here, and each of them had to stay whole because the grouping was the only
---- surviving record of what the sender had built. An arrival keeps the key it was sent on now, so
---- it is a key group and is collected as one (`CollectActionsForKey`). What reaches this pile is
---- what has no key at all: the standing heap nobody has bound, plus the odd arrival the sender had
---- unbound too.
----
---- **A keyless action reaches nothing, so none of this is about firing order.** The comparator is
---- still what sorts them, since it is the only ordering this file has; the caller that draws the
---- pile sorts it by name over the top, because what the reader scans a pile of unbound actions for
---- is which action it is (`BuildKeyboardElements`).
-function DebindPrivate.CollectKeylessActionRows(spec)
-    local rows = {};
-    local currentSpec = C_SpecializationInfo.GetSpecialization();
-    local simulated = spec ~= nil and spec ~= currentSpec;
-    local worldSpec = spec or currentSpec;
-
-    for _, layer, scopeRank, specRank in DebindPrivate.EnumerateAllProfileLayers(spec) do
-        for index, action in layer:Enumerate() do
-            if (action.key == nil) then
-                rows[#rows + 1] = MakeRow(action, layer, scopeRank, index, simulated, specRank, worldSpec);
-            end
-        end
-    end
-
-    sort(rows, DebindPrivate.CompareActionOrder);
-    return rows;
-end
-
---- The record the two collectors above hand out. Its ordering half is `ActionBindings.lua`'s
---- `MakeOrderRecord`, shared with `BuildKeyMap` and `RenumberKeyGroup`; what is written here is
---- the half only a drawn row needs.
----
---- **`offWorld` is answered here because this is the only place that knows both halves.** A row is
---- outside the live world if the caller asked for another specialization's order at all, or if
---- this action belongs to a specialization other than the one that was asked about. Everything
---- that reads the live key map has to treat those two the same, since "unreachable" would be
---- answered out of a key map the action was never in.
----
---- **The two halves are not the same value**, which is why neither can stand in for the other. Ask
---- for specialization 3's order while playing 1, and a layer belonging to 3 comes back with
---- `specRank == 0` -- it matches what was asked about -- while the whole view is still outside the
---- live world. `simulated` is the caller's half, `specRank` is the row's, and only the two
---- together answer the question the tooltip asks.
-function MakeRow(action, layer, layerRank, index, simulated, specRank, worldSpec)
-    local offWorld = simulated or (specRank ~= nil and specRank ~= 0) or nil;
-
-    -- The fields that decide the order are filled by `MakeOrderRecord` (`ActionBindings.lua`).
-    -- What goes on top below is what the drawing side and the edit menu read.
+--- The record `CollectActionsForKey` hands out. Its ordering half is `ActionBindings.lua`'s
+--- `MakeOrderRecord`, shared with `BuildKeyMap` and `RenumberKeyGroup`.
+function MakeRow(action, layer, layerRank, index, specRank)
     local row = DebindPrivate.MakeOrderRecord(action, layerRank, specRank);
 
     row.action = action;
     row.layerID = layer.layerID;
-    -- 레이어 배열에서의 자리. 순서에는 안 쓰인다(비교자는 seq를 본다). 편집 메뉴가 이 값으로
-    -- 프로필을 만진다 - 같은 레이어로 복사할 때 끼워 넣을 자리가 이 번호다(DebindUI.lua의
-    -- MoveAction). 그리는 쪽이 손으로 세면 같은 뜻의 번호가 두 군데서 따로 만들어진다.
+    -- **The place in the layer's array, which the order does not use** (the comparator reads
+    -- `seq`). A writer that puts a copy beside the action needs it, and counted again by each
+    -- one the same number would be made in two places.
     row.index = index;
     -- **Carried on the record rather than read off the action later.** Ordering works on these
-    -- rows and deliberately never reaches back through `.action`, and `ComputeOrderSwap` has to
+    -- rows and deliberately never reaches back through `.action`, and `OrderSwapNeighbor` has to
     -- know which rows are out of the running: a badged action is not in the key map, so it is not
-    -- in the order either, and swapping numbers with it would move a row on screen without
-    -- changing what the key does.
+    -- in the order either, and swapping numbers with it would change nothing the key does.
     row.arrivalID = action.arrivalID;
-    -- **The two are separate axes and neither hides the other.** This one is what is wrong with
-    -- the action itself; the one below is why it is not firing right now, which is a fact about
-    -- its neighbours on the key rather than about it.
-    row.issue = DebindPrivate.GetBindingIssue(action);
-    row.unreachable = (not offWorld) and DebindPrivate.IsUnreachableAction(action) or nil;
-    -- Carried so that whoever draws this row asks on the same terms the one above was answered on.
-    -- The row's tooltip passes it straight through (`ActionTooltip.lua`), which is what keeps the
-    -- row and its tooltip from disagreeing.
-    row.offWorld = offWorld;
-    -- **The action's own condition leaving this specialization out**, answered the way the rebuild
-    -- answers it when it keeps the action off the key (`Specs.lua`'s `SpecConditionHolds`).
-    --
-    -- **It is deliberately not folded into `specRank`.** That field is a step of the comparator
-    -- (`Ordering.lua`), and this action sits in a layer that is live: the place it takes among its
-    -- neighbours is the place it really takes when that specialization comes round.
-    --
-    -- **An empty set is not another specialization's row.** No index satisfies it, so the row that
-    -- carries one is not waiting for a specialization to come round, it is wrong -- and it already
-    -- has a word for that (`BINDING_ISSUE_SPECS_NONE_SELECTED`). Marked here, the flag would take
-    -- the slot that word prints in and the filter would hide the row with the other
-    -- specializations, which is the silence the check was added to break.
-    --
-    -- **That is `SpecConditionHolds`'s answer now, not a guard of this caller's.** Written here it
-    -- was one of three callers asking the same question, and the other two got it wrong.
-    local binding = DebindPrivate.GetBindingInfoForAction(action);
-    row.specExcluded = (binding.conditions.specs ~= nil
-        and not DebindPrivate.SpecConditionHolds(binding, worldSpec)) or nil;
-
-    -- **The other way a row does not fire in this world: `known` with no spell to ask about.**
-    -- Same answer the rebuild gives when it leaves the action out of the key map
-    -- (`Known.lua`'s `KnownConditionCanHold`). It gets a word of its own in the reason column: some
-    -- classes have no such spell in any specialization, and "Never runs" would not say which thing
-    -- is missing.
-    --
-    -- **Not asked outside the live world.** The spell comes from the specialization being played
-    -- (`SpecSpells.lua`), so on a row drawn for another one the answer would be this character's,
-    -- not that row's.
-    --
-    -- **The second way, and it is a different question.** Above is "there is no spell to ask
-    -- about"; here the spell exists and is not known (`Spells.KnownMissing`). A reader sees one
-    -- thing either way -- that spell is not there -- so both take the same word.
-    --
-    -- **An original that took one of several entries is missing only while every entry is**
-    -- (`SpecSpells.lua`). The original asks about one spell, and the key still casts any other
-    -- entry that is known: a camelot druid who has one of Cure Poison and Abolish Poison casts it.
-    local knownAsked = DebindPrivate.KnownSpellAsked(binding);
-    local missing = knownAsked ~= nil and DebindPrivate.Spells.KnownMissing(knownAsked);
-    if (missing and binding.entry ~= nil) then
-        local _, entries = DebindPrivate.SpecSpells.SpellForType(binding.type);
-        for i = 1, #entries do
-            if (not DebindPrivate.Spells.KnownMissing(DebindPrivate.KnownSpellOfEntry(entries[i]))) then
-                missing = false;
-                break;
-            end
-        end
-    end
-    row.noSpell = (not offWorld)
-        and (not DebindPrivate.KnownConditionCanHold(binding) or missing)
-        or nil;
-
-    -- **The fourth way: the reader turned the action off.** Not an issue, because they asked for it
-    -- (`reorganizing-binding-issues.md` §3-3). Every press being off is an issue
-    -- instead, since turning the action off is how that one is closed.
-    row.notRunning = DebindPrivate.GetNotRunningReason(action);
 
     return row;
 end
@@ -3057,46 +3276,13 @@ function DebindPrivate.FindLayerID(action)
     end
 end
 
---- One action changed: renumber the key group in the layer that action lives in.
----
---- **It does not check whether the band changed.** Working that out would mean seeing the action
---- before and after, and not having to is the point of the design -- with the band unchanged the
---- renumber moves nothing (`RenumberKeyGroup`).
----
---- **It hands out no number.** Whether this is an arrival cannot be told from here; the call site
---- that gives the key is what knows, and that one goes to `PlaceActionInKeyGroup`.
-function DebindPrivate.RenumberKeyGroupForAction(action)
-    if (action == nil or action.key == nil) then
-        return;
-    end
-
-    local _, layer = DebindPrivate.FindLayerID(action);
-    if (layer) then
-        layer:RenumberKeyGroup(action.key, action.arrivalID);
-    end
-end
-
---- One action has **been given a key**: it goes through `PlaceInKeyGroup` in the layer it lives in.
---- The wrapper is for call sites that do not have the layer in hand (`SetActionKey`).
----
---- **A key coming back is an arrival like any other.** There is no number left to resume from
---- (`ClearActionKey`), and there is nothing to tell "this was here before" from "this is new".
-function DebindPrivate.PlaceActionInKeyGroup(action)
-    if (action == nil or action.key == nil) then
-        return;
-    end
-
-    local _, layer = DebindPrivate.FindLayerID(action);
-    if (layer) then
-        layer:PlaceInKeyGroup(action);
-    end
-end
-
 --- One stored action list, the one the `(scope, class, spec)` address points at, made if missing.
 ---
 --- **It does not go through `LayerArray`.** That is the view of the character logged in and has
---- eleven places; a druid's session has no mage layer in it at all. An import writes into another
---- class's coordinates as they are (`ImportAddress`), so this reaches the stored tables directly.
+--- eleven places; a druid's session has no mage layer in it at all, and this reaches the stored
+--- tables by their coordinates as they are. An add places only this class's account cells and this
+--- character's since v4.2, but v3.3 to v4.1.x placed into another class's account cells through here
+--- (`ImportAddress`).
 ---
 --- **An address of a loaded layer hands back that layer's own table**, because `LoadLayer` binds
 --- the stored table to `layer.actions`. Putting an action here is putting it in that layer.
@@ -3144,46 +3330,57 @@ end
 --- after is this file's, the same as every other way an action is placed.
 ---
 --- Each entry is `{ scope, class, spec, action }` - the address the profile stores by, not a layer
---- ID. A layer ID is this character's view and one arrival routinely lands outside it, so there is no
---- ID to hand for "another class's spec 2" at all (`DebindStorage/Import.lua`).
+--- ID. A layer ID is this character's view, and the cells v3.3 to v4.1.x placed into were outside it,
+--- so there is no ID to hand for "another class's spec 2" at all (`DebindStorage/Import.lua`). An add
+--- places only this class's account cells and this character's since v4.2.
 ---
 --- **Every action arriving here is expected to carry `arrivalID`**, which keeps it out of the
 --- binding build (`BuildKeyMap`) and is half of which group it lands in. Nothing is asserted about
 --- that: this stays a placement function, and a caller that placed something live would be answered
 --- by the bindings, not by a guard.
-function DebindPrivate.PlaceArrivedActions(placements)
-    -- Where a stored list is worn as a `ProfileLayerProto`. Those methods look at nothing but
-    -- `self.actions`, so one of these is reused for every address -- an unloaded layer has no layer
-    -- object to put on, and writing the placement rule out a second time here would let it drift
-    -- from `RenumberKeyGroup`.
-    local scratch = setmetatable({}, { __index = ProfileLayerProto });
+local function PlaceArrived(placements)
+    -- The layer object of every loaded layer, by its stored list. A list one of them holds is placed
+    -- into through that layer, which knows its `layerID`, so the copy of a table placed there is told
+    -- where it is (`Insert`).
+    local loadedLayer = {};
+    for _, layer in DebindPrivate.EnumerateAllProfileLayers() do
+        loadedLayer[layer.actions] = layer;
+    end
 
-    -- The groups this touches: stored list -> `key/arrivalID` -> the pair. **One arrival lands across
-    -- several layers and several keys, so this is not "that group" but every group reached** -- miss
-    -- one and it alone is left holding arrival numbers, which stays quiet until the next edit.
-    --
-    -- **The pair and not the key**, because the key the arrival came in on is routinely one the
-    -- reader already uses; renumbering by key alone would reach into their group and rank a
-    -- quarantined action among theirs.
-    local touched = {};
+    -- Where a list no layer loads is worn as a `ProfileLayerProto`, one per list. Those methods look
+    -- at nothing but `self.actions` -- an unloaded cell has no layer object to put on, and writing the
+    -- placement rule out a second time here would let it drift from `RenumberKeyGroup`. It has no
+    -- `layerID`, which is what tells `Insert` there is no layer to note.
+    local worn = {};
+    local function Wear(actions)
+        if (loadedLayer[actions] ~= nil) then
+            return loadedLayer[actions];
+        end
+        local scratch = worn[actions];
+        if (scratch == nil) then
+            scratch = setmetatable({ actions = actions }, { __index = ProfileLayerProto });
+            worn[actions] = scratch;
+        end
+        return scratch;
+    end
+
+    -- **One arrival lands across several layers and several keys, so this is not "that group" but
+    -- every group reached** -- miss one and it alone is left holding arrival numbers, which stays
+    -- quiet until the next edit.
+    local touched = NewKeyGroups();
 
     -- **What lands in a loaded layer is sanitized there** (`SanitizeWrittenActions`), once the
     -- numbers are settled. One in a cell no layer loads gets no net here; every arrival was built
-    -- through `SanitizeAction` already (`BuildAction` in `Import.lua`). The loaded ones are asked
-    -- of `EnumerateAllProfileLayers`, the seam the in-game kit stands its layers behind
-    -- (`CollectArrivedActions` says why).
-    local loaded, written = {}, {};
-    for _, layer in DebindPrivate.EnumerateAllProfileLayers() do
-        loaded[layer.actions] = true;
-    end
+    -- through `SanitizeAction` already (`BuildAction` in `Import.lua`).
+    local written = {};
 
     for _, placement in ipairs(placements) do
         local actions = StoredActionsAt(placement.scope, placement.class, placement.spec);
         if (actions) then
             local action = placement.action;
-            scratch.actions = actions;
+            local scratch = Wear(actions);
             scratch:Insert(action);
-            if (loaded[actions]) then
+            if (loadedLayer[actions] ~= nil) then
                 written[#written + 1] = action;
             end
 
@@ -3208,29 +3405,20 @@ function DebindPrivate.PlaceArrivedActions(placements)
             --
             -- No key, no number -- the rule `PlaceInKeyGroup` sets.
             action.seq = action.key ~= nil and (ARRIVAL_SEQ + (action.seq or 0)) or nil;
-            if (action.key ~= nil) then
-                local groups = touched[actions];
-                if (groups == nil) then
-                    groups = {};
-                    touched[actions] = groups;
-                end
-                groups[action.key .. "/" .. tostring(action.arrivalID)] =
-                    { key = action.key, arrivalID = action.arrivalID };
-            end
+            touched.Add(scratch, action.key, action.arrivalID);
         end
     end
-
-    -- After all of them are in, not one at a time: renumbering per placement walks the same group
-    -- once per action, and it would take the arrival numbers away mid-arrival -- leaving the ones
-    -- still to come with nothing to be ranked against.
-    for actions, groups in pairs(touched) do
-        scratch.actions = actions;
-        for _, group in pairs(groups) do
-            scratch:RenumberKeyGroup(group.key, group.arrivalID);
-        end
-    end
+    touched.Renumber();
 
     DebindPrivate.SanitizeWrittenActions(written);
+end
+
+--- `PlaceArrived` as one write, **and one a rebuild reads nothing of**: what arrives is badged, and
+--- `BuildKeyMap` skips a badged action, the one the sanitizer takes back out of a loaded layer
+--- included. What shows the profile still hears of it.
+function DebindPrivate.PlaceArrivedActions(placements)
+    PlaceArrived(placements);
+    DebindPrivate.ProfileWritten(Constants.NOTHING_TO_REBUILD);
 end
 
 --- Every action in the profile still wearing an import badge.
@@ -3244,11 +3432,7 @@ end
 --- **But it stops at this character on purpose.** A layer this session cannot see is one the reader
 --- cannot judge - another class's spells are ones this character cannot learn -
 --- so "accept all" must not reach it. It waits until they log that class, which is what quarantine
---- makes safe. `EnumerateAllProfileLayers` draws exactly that line (`CollectActionsWhere` says why),
---- and **the reach is why it is used rather than walking `LayerArray`** - the two answer the same
---- set, and only the enumeration is a seam the in-game kit can stand a test layer behind
---- (`Kit/Harness.lua`, `SetIsolated`). Walked directly, this function answered "nothing is waiting"
---- for every test that put a badge in front of it.
+--- makes safe. `EnumerateAllProfileLayers` draws exactly that line (`CollectActionsWhere` says why).
 ---
 --- There is no order worth relying on. Neither caller needs one - the strip counts the list and
 --- accepting clears a field on each.
@@ -3264,47 +3448,83 @@ function DebindPrivate.CollectArrivedActions()
     return actions;
 end
 
---- **The one door a badge comes off through.** Accepting, giving a key, and the key window's
---- [Unbind key] all end here, so whatever accepting comes to mean later has one place to go.
-function DebindPrivate.TakeBadgesOff(actions)
+--- **The one place a badge comes off.** Accepting and giving a key both end here, so whatever
+--- accepting comes to mean later has one place to go. Answers the actions that wore one.
+---
+--- **It places nothing**: which group each action joins, and where in it, is the caller's, since
+--- giving a key moves it to another one (`SetKey`).
+local function RemoveBadges(actions)
+    local taken = {};
     for i = 1, #actions do
-        actions[i].arrivalID = nil;
+        if (actions[i].arrivalID ~= nil) then
+            actions[i].arrivalID = nil;
+            taken[#taken + 1] = actions[i];
+        end
     end
+    return taken;
 end
 
---- Puts one key on a whole set of actions at once, in the order the set already has.
+--- Accepts actions where they stand. **Each leaves its arrival's group for the reader's own on the
+--- same key** (`RenumberKeyGroup` says why those are two), and lands at the back of its band there in
+--- the order the arrival had: the number it brings is a place in the arrival's group and none in the
+--- reader's. Both groups are numbered again. Answers the actions that wore a badge.
 ---
---- **This is the only way the ordering inside the set survives.** Giving the actions a key one at a
---- time issues `seq` in the order they happen to be touched, which is the profile array's -- so the
---- ranking the set arrived with (`building-export-import.md`) is gone, silently, and the
---- reader has no way to tell.
+--- Each entry of `placed` is `{ action, layer }`: the action and the layer it lives in.
+local function TakeBadgesOff(placed)
+    local groups = NewKeyGroups();
+    local actions = {};
+    for i = 1, #placed do
+        local action, layer = placed[i].action, placed[i].layer;
+        actions[i] = action;
+        if (action.arrivalID ~= nil and action.key ~= nil) then
+            groups.Add(layer, action.key, action.arrivalID);
+            groups.Add(layer, action.key, nil);
+            action.seq = ARRIVAL_SEQ + (action.seq or 0);
+        end
+    end
+    local taken = RemoveBadges(actions);
+    groups.Renumber();
+    return taken;
+end
+
+--- Puts a whole set of actions onto the key groups they land in at once, in the order the set
+--- already has. **Setting a key, moving between layers and copying are this one placement**, and
+--- they differ only in which key each action lands on and which layer it leaves.
 ---
---- Every action goes to the **back** of the key group it lands in, in that order. It is what
---- `PlaceInKeyGroup` does for anything arriving somewhere, and it is what merging onto an occupied
---- key should mean: the set that just moved in stands behind the one that was already there, **as
---- far as `seq` decides.** The steps above it still apply, so an arrival with conditions stands
---- ahead of an action already there without them (`keygroup_spec`).
---- Numbers stay per (layer, key), which is the only scope they mean anything in
+--- **This is the only way the ordering inside the set survives.** Placing the actions one at a time
+--- issues `seq` in the order they happen to be touched -- the profile array's, or the order the UI
+--- passed them in -- so the ranking the set arrived with (`building-export-import.md`) is gone,
+--- silently, and the reader has no way to tell. A key group picked in reverse comes out reversed.
+---
+--- Every action goes to the **back** of the key group it lands in, in the order its `seq` gives
+--- (ties by position in `placed`). It is what `PlaceInKeyGroup` does for anything arriving
+--- somewhere, and it is what merging onto an occupied key should mean: the set that just moved in
+--- stands behind the one that was already there, **as far as `seq` decides.** The steps above it
+--- still apply, so an arrival with conditions stands ahead of an action already there without them
+--- (`keygroup_spec`). Numbers stay per (layer, key), which is the only scope they mean anything in
 --- (`RenumberKeyGroup`), so a set spread over layers is ordered inside each of them and the
 --- comparator's layer step keeps the layers apart.
 ---
 --- **The badge comes off with it.** Deciding the key is the reader saying yes -- there is nothing
---- further to approve about a set they just placed on their own keyboard.
+--- further to approve about a set they just placed on their own keyboard. A caller that must not
+--- take a badge off refuses a badged action before it gets here.
 ---
---- **No rebuild here.** `Profile.lua` places actions and does not decide when bindings go up
---- (`PlaceArrivedActions` above is the same); the caller rebuilds once when it is done, which is
---- the point of doing the set in one call at all.
-function DebindPrivate.SetKeyForActions(actions, key)
-    if (key == nil or actions == nil or #actions == 0) then
-        return false;
-    end
-
+--- **The group an action leaves and the group it joins are both numbered again, once each.** An
+--- action with no key lands with no number (`PlaceInKeyGroup`'s rule).
+---
+--- Each entry of `placed` is `{ action, layer, key, from }`: the action, the layer it lands in, the
+--- key it lands on (nil for none), and the layer it leaves, when that is not `layer`. The action is
+--- already in `layer`'s list; a copy is a new table with no `from`.
+local function PlaceSet(placed)
     -- `sort` is not stable, so the collected order rides along as the tiebreak. Without it two
     -- actions that have nothing to rank them by (a set that arrived carrying no `seq` at all)
     -- would come out in a different order on each call.
     local ordered = {};
-    for i = 1, #actions do
-        ordered[i] = { action = actions[i], rank = actions[i].seq or 0, index = i };
+    local actions = {};
+    for i = 1, #placed do
+        local entry = placed[i];
+        actions[i] = entry.action;
+        ordered[i] = { entry = entry, rank = entry.action.seq or 0, index = i };
     end
     sort(ordered, function(lhs, rhs)
         if (lhs.rank ~= rhs.rank) then
@@ -3313,124 +3533,47 @@ function DebindPrivate.SetKeyForActions(actions, key)
         return lhs.index < rhs.index;
     end);
 
-    -- The groups this touches: layer -> `key/arrivalID` -> the pair. A set spans layers readily, and
-    -- each of them hands out its own numbers; and the group being left is a group of its own.
-    --
-    -- **The pair, because the badge comes off here.** A set that arrived on `CTRL-1` is leaving
-    -- `(CTRL-1, 7)` and joining `(CTRL-1, nil)`, and by key alone those two are one group and the
-    -- departure would never be renumbered.
-    local touched = {};
-    local function Touch(layer, groupKey, groupArrivalID)
-        local groups = touched[layer];
-        if (groups == nil) then
-            groups = {};
-            touched[layer] = groups;
-        end
-        groups[groupKey .. "/" .. tostring(groupArrivalID)] = { key = groupKey, arrivalID = groupArrivalID };
-    end
+    -- The groups this touches. A set spans layers readily, and each of them hands out its own
+    -- numbers; and the group being left is a group of its own. **The arrival is part of the group
+    -- because the badge comes off here**: a set that arrived on `CTRL-1` leaves `(CTRL-1, 7)` and
+    -- joins `(CTRL-1, nil)`, and by key alone the departure would never be renumbered. A group that
+    -- is also the one joined is added twice and numbered once.
+    local touched = NewKeyGroups();
 
-    for i, entry in ipairs(ordered) do
+    for i, ranked in ipairs(ordered) do
+        local entry = ranked.entry;
         local action = entry.action;
-        local _, layer = DebindPrivate.FindLayerID(action);
-        if (layer) then
-            -- The group being left, when there was one and it is not the one being joined. It closes
-            -- up behind the departure the same way it does for a delete -- nothing walks out holding
-            -- a number, so there is nothing to collide with and no reason for this to be the one
-            -- change that skips it.
-            if (action.key ~= nil and (action.key ~= key or action.arrivalID ~= nil)) then
-                Touch(layer, action.key, action.arrivalID);
-            end
-            Touch(layer, key, nil);
+        -- The group being left closes up behind the departure the same way it does for a delete --
+        -- nothing walks out holding a number, so there is nothing to collide with and no reason for
+        -- this to be the one change that skips it.
+        if (action.key ~= nil) then
+            touched.Add(entry.from or entry.layer, action.key, action.arrivalID);
         end
+        touched.Add(entry.layer, entry.key, nil);
 
-        action.key = key;
-        DebindPrivate.TakeBadgesOff({ action });
-        if (layer) then
-            -- **Arrival number plus this set's own ranking.** Renumbering alone cannot say which of
-            -- these goes first -- they are all new to the group. The arrival number dominates
-            -- whatever the group already holds, so the set lands behind it, and the low digits keep
-            -- the order established above. Both are gone by the time this function returns, which
-            -- is why it is only written where a renumber is going to reach it.
-            action.seq = ARRIVAL_SEQ + i;
-        end
+        action.key = entry.key;
+        -- **Arrival number plus this set's own ranking.** Renumbering alone cannot say which of
+        -- these goes first -- they are all new to the group. The arrival number dominates
+        -- whatever the group already holds, so the set lands behind it, and the low digits keep
+        -- the order established above. Both are gone by the time this function returns.
+        action.seq = entry.key ~= nil and ARRIVAL_SEQ + i or nil;
     end
 
-    -- After the whole set, not per action: the arrival numbers have to still be on every member
-    -- while any of them is being ranked.
-    for layer, groups in pairs(touched) do
-        for _, group in pairs(groups) do
-            layer:RenumberKeyGroup(group.key, group.arrivalID);
-        end
-    end
+    -- Ahead of the numbering, which ranks the group the set joins, `(key, nil)`.
+    RemoveBadges(actions);
 
-    return true;
+    touched.Renumber();
 end
 
---- Is anything here still waiting to be accepted.
+--- Puts one key on a whole set of actions at once (`PlaceSet`).
 ---
---- **Two callers, and they ask it for opposite reasons**: one to decide whether to stand a section of
---- a menu up, the other to decide whether the menu opens at all. Both are asking about the same list
---- of actions, so the walk is here rather than in either of them.
-function DebindPrivate.AnyArrivedAction(actions)
-    for i = 1, #(actions or {}) do
-        local action = actions[i];
-        if (action and action.arrivalID) then
-            return true;
-        end
+--- Each entry of `placed` is `{ action, layer }`: the action and the layer it lives in.
+local function SetKey(placed, key)
+    local entries = {};
+    for i = 1, #placed do
+        entries[i] = { action = placed[i].action, layer = placed[i].layer, key = key };
     end
-    return false;
-end
-
---- Are these actions all one key group? The key if so, plus a flag - **`nil` twice over means two
---- different things**, and the flag is what tells "they share no key" from "they share having none".
----
---- What it really asks is whether a list is a **set** or a **selection**. A key group answers yes by
---- construction; rows somebody ticked answer whatever they are. Everything that takes 1..n actions
---- and has to behave differently for the two reads it, so it is here rather than in either caller -
---- two copies of this drift, and the day they do, one window is drawing what another one is not
---- doing.
----
---- **`arrivalID` has to agree as well.** The reader's own set on `CTRL-1` and an arrival that came in
---- on `CTRL-1` are two groups (`RenumberKeyGroup`), and a list holding some of each is a selection
---- however much the keys line up. Anything wanting the arrival itself reads `actions[1].arrivalID`
---- once this has said they are one group.
-function DebindPrivate.SharedKeyOf(actions)
-    if (actions == nil or #actions == 0) then
-        return nil, false;
-    end
-
-    local key = actions[1].key;
-    local arrivalID = actions[1].arrivalID;
-    for i = 2, #actions do
-        if (actions[i].key ~= key or actions[i].arrivalID ~= arrivalID) then
-            return nil, false;
-        end
-    end
-    return key, true;
-end
-
---- Moves one key group onto `key`, settling whatever already holds it on the way.
----
---- **Two answers to an occupied key, and `unbindOccupants` is which one.** They stay where they are
---- -- both sets on one key with conditions telling them apart, which is this addon's ordinary state
---- rather than a compromise -- or they lose their key and this set takes it.
----
---- A third answer, the two sets **swapping** keys, was dropped (`building-export-import.md`):
---- a set arriving with no key of its own has nowhere to send the occupants, so on the path this was
---- built for it is the same operation as unbinding them.
----
---- The occupants are settled first because it reads in the order it happens -- the tenant leaves,
---- then the set moves in. **Nothing depends on it**: neither answer leaves the two sets sharing a
---- key while they are being numbered, and `seq` is only ever compared inside one key. `occupants`
---- having the moving set subtracted out of it already is the caller's, and it is what keeps that
---- true.
----
---- No rebuild, for the reason `SetKeyForActions` gives.
-function DebindPrivate.MoveKeyGroupToKey(actions, key, occupants, unbindOccupants)
-    if (unbindOccupants and occupants) then
-        DebindPrivate.ClearKeyForActions(occupants);
-    end
-    return DebindPrivate.SetKeyForActions(actions, key);
+    PlaceSet(entries);
 end
 
 --- Takes the key off one action, and the number with it.
@@ -3453,56 +3596,460 @@ end
 --- The group it leaves is renumbered. Dropping a member cannot break the ordering on its own, but
 --- there is no longer anything walking out with a number that would collide with the closed-up ones,
 --- so the rule stays what it says it is: after any change, renumber that key group.
-function DebindPrivate.ClearActionKey(action)
-    if (action == nil or action.key == nil) then
+local function ClearKey(action, layer)
+    if (action.key == nil) then
         return false;
     end
 
     local key, arrivalID = action.key, action.arrivalID;
     action.key = nil;
     action.seq = nil;
-
-    local _, layer = DebindPrivate.FindLayerID(action);
-    if (layer) then
-        layer:RenumberKeyGroup(key, arrivalID);
-    end
+    layer:RenumberKeyGroup(key, arrivalID);
     return true;
 end
 
---- Takes the key off a set. Both the [Unbind] paths and the losing half of an overwrite.
+--- `ClearKey` over a set. Answers the actions that lost a key.
 ---
 --- **The set comes apart, and there is no way for it not to.** A group is the actions on one key
---- (`RenumberKeyGroup`), so with the key gone there is no group -- four loose actions, and nothing
+--- (`RenumberKeyGroup`), so with the key gone there is no group -- loose actions, and nothing
 --- anywhere recording that they were once one thing. There used to be a number stood in the key's
---- place to hold them together; what that cost is in `building-export-import.md` 12절.
+--- place to hold them together.
 ---
---- **So the asking is the caller's, and it is not optional.** The reader cannot walk this back from
---- what is on screen, because what they would need is the membership and that is what just went.
---- `DebindUI.UnbindActions` is where the question is put.
----
---- **Nothing is deleted.** A keyless action is out of the binding build and drawn greyed in the pile
---- at the bottom of the overview, so each of them individually can be given a key again.
+--- **Nothing is deleted.** A keyless action is out of the binding build and stays in its layer, so
+--- each of them individually can be given a key again.
 ---
 --- **A badge stays.** Losing a key is not the reader saying anything about where the action came
 --- from, and an arriving action that had a key is still an arriving action without one.
-function DebindPrivate.ClearKeyForActions(actions)
-    if (actions == nil) then
-        return false;
+---
+--- Each entry of `placed` is `{ action, layer }`: the action and the layer it lives in.
+local function ClearKeys(placed)
+    local cleared = {};
+    for i = 1, #placed do
+        local action = placed[i].action;
+        if (ClearKey(action, placed[i].layer)) then
+            cleared[#cleared + 1] = action;
+        end
     end
-    local changed = false;
+    return cleared;
+end
+
+--- Takes actions out of the layers they live in. `layerOf` and `layers` are the index `IndexLayers`
+--- built for the call, taken before the first removal.
+---
+--- **The key groups are renumbered after all the removals.** An action that is gone cannot be asked
+--- for its layer, so each (layer, key group) is collected on the way through. One call can empty
+--- several keys across several layers.
+---
+--- Answers the actions it took out. **`ActionsWritten` cannot answer for them**: they are in no
+--- layer by the time it asks, so it could not tell they were live.
+local function DeleteFromLayers(actions, layers, layerOf)
+    local removed = {};
+    local groups = NewKeyGroups();
     for i = 1, #actions do
-        if (DebindPrivate.ClearActionKey(actions[i])) then
-            changed = true;
+        local action = actions[i];
+        local layer = layers[layerOf[action]];
+        if (layer:Remove(action)) then
+            removed[#removed + 1] = action;
+            groups.Add(layer, action.key, action.arrivalID);
+        end
+    end
+    groups.Renumber();
+    return removed;
+end
+
+--- The field of a copy that is not the original's, so a difference in it is no edit.
+local NOT_STORED = { layerID = true };
+
+--- The fields `UpdateActions` handles itself, in the steps that move a group or a badge, rather than
+--- as an edit in place.
+local PLACEMENT_FIELDS = { key = true, arrivalID = true };
+
+--- Which fields of a copy differ from its original. A field the copy lost counts as changed.
+local function ChangedFields(copy, original)
+    local changed = {};
+    for field, value in pairs(copy) do
+        if (not NOT_STORED[field] and Canonical(value) ~= Canonical(original[field])) then
+            changed[field] = true;
+        end
+    end
+    for field in pairs(original) do
+        if (copy[field] == nil) then
+            changed[field] = true;
         end
     end
     return changed;
 end
 
---- Writes one catalog entry onto an action. A new action and **one already stored** both come
---- through here (`ActionCatalog.lua`'s entry contract, `changing-what-an-action-does.md`).
+--- What a copy may not ask for, raised before anything is written so a refusal leaves the whole
+--- call unwritten. Called straight from `UpdateActions`, which is what the level points at.
 ---
---- **The name and the icon are overwritten as given.** Only the types that have to store them bring
---- them in `props`; left alone, the old type's name would stay on the new one.
+---   * `seq` is a place the core hands out; `UpdateActions` numbers the groups itself.
+---   * `arrivalID` only ever comes off here. A badge is put on by `PlaceArrivedActions`.
+---   * `type` and `value` are `ReplaceActions`': taken here they would skip the cleaning
+---     `WriteEntry` does of what the old entry leaves behind.
+---   * `layerID` is read only: an action changes layer through `MoveActions`.
+local function CheckEdit(edit)
+    local changed, copy = edit.changed, edit.copy;
+    if (changed.seq) then
+        error("UpdateActions: seq is the core's to number", 3);
+    elseif (changed.arrivalID and copy.arrivalID ~= nil) then
+        error("UpdateActions: a badge cannot be put on", 3);
+    elseif (changed.type or changed.value) then
+        error("UpdateActions: type and value change through ReplaceActions", 3);
+    elseif (copy.layerID ~= edit.from) then
+        error("UpdateActions: layerID is read only, an action changes layer through MoveActions", 3);
+    end
+end
+
+--- A table handed in has to be in the stored shape already: its contents, put through
+--- `SanitizeAction`, come out as they went in. What the sanitize would change is the UI's defect,
+--- and writing the changed form would write something nobody asked for -- a condition the UI never
+--- touched can be dropped by the same rule that rejects the one it did. The sanitize itself is the
+--- rule; no second list says which of its changes matter. `name` is the function that was called.
+--- Called straight from `UpdateActions` and `CreateAction`, which is what the level points at.
+---
+--- **`seq` is left out of the comparison**: it is not a UI input. The core writes it, `CheckEdit`
+--- refuses a copy whose `seq` changed, and the UI changes the order through `SwapOrder`. `ignored`
+--- names the fields the table carries that are not stored (`NOT_STORED`, for a copy); a new action
+--- has none, so a `layerID` on it is what the sanitize removes and what this raises on.
+local function CheckStoredShape(contents, name, ignored)
+    ignored = ignored or {};
+    local scratch = {};
+    for field, value in pairs(contents) do
+        if (not ignored[field]) then
+            scratch[field] = CopyValue(value);
+        end
+    end
+    if (not DebindPrivate.SanitizeAction(scratch)) then
+        error(name .. ": not in the stored shape, the sanitize removes it", 3);
+    end
+    for field, value in pairs(contents) do
+        if (not ignored[field] and field ~= "seq" and Canonical(value) ~= Canonical(scratch[field])) then
+            error(name .. ": not in the stored shape (" .. tostring(field) .. ")", 3);
+        end
+    end
+    for field in pairs(scratch) do
+        if (field ~= "seq" and contents[field] == nil) then
+            error(name .. ": not in the stored shape (" .. tostring(field) .. ")", 3);
+        end
+    end
+end
+
+--- Where every action of the loaded layers lives, for one call: `layers[layerID]` and
+--- `layerOf[action]`.
+local function IndexLayers()
+    local layers, layerOf = {}, {};
+    for layerID, layer in DebindPrivate.EnumerateAllProfileLayers() do
+        layers[layerID] = layer;
+        for _, action in layer:Enumerate() do
+            layerOf[action] = layerID;
+        end
+    end
+    return layers, layerOf;
+end
+
+--- The originals of `copies`, once each, leaving out those in no layer: a menu stays open while the
+--- action under it can be deleted. `name` is the function that was called, for the error, and
+--- `level` the one the trace points at (the caller of that function: 4 when it called this directly).
+local function LiveOriginals(copies, layerOf, name, level)
+    local originals, seen = {}, {};
+    for i = 1, #copies do
+        local original = OriginalOfCopy(copies[i], name, level or 4);
+        if (layerOf[original] ~= nil and not seen[original]) then
+            seen[original] = true;
+            originals[#originals + 1] = original;
+        end
+    end
+    return originals;
+end
+
+--- Writes what the UI changed in the copies it was handed (`CopyOfAction`) into the stored actions,
+--- as one write. **The copy is compared with its original field by field**, and what the difference
+--- means is decided here: the UI never names an operation.
+---
+---   copy.key changed        it takes that key, at the back of the group there, and the badge comes
+---                           off: deciding the key is the reader saying yes. A key set on several
+---                           actions in one call keeps the order they have among themselves
+---                           (`SetKey`)
+---   copy.key = nil          it loses its key and its number; a badge stays (`ClearKeys`)
+---   copy.arrivalID = nil    the badge comes off and it joins the reader's own group on its key
+---                           (`TakeBadgesOff`)
+---   any other field         written in place; the group of the action is numbered again
+---
+--- Deleting and moving an action are not field changes: `DeleteActions` and `MoveActions` do them,
+--- and `layerID` is read only here.
+---
+--- **An edit in place numbers the whole group again, whichever field it changed.** The order is
+--- decided by `priority` and also by what the binding built from the action says (a condition or
+--- not, a switch), so a list of the fields that matter would be a second copy of what the order
+--- reads, and the day it reads a new one nothing would say so. With the band unchanged the renumber
+--- moves nothing (`RenumberKeyGroup`).
+---
+--- **The edits come before the placements**, so an action that changes a field and its key together
+--- is placed in the band it ends up in.
+---
+--- **Nothing is written when a copy asks for something it may not** (`CheckEdit`) or is not in the
+--- stored shape (`CheckStoredShape`): that raises. A copy whose original has left every layer is
+--- skipped, because a menu stays open while the action under it can be deleted. A table
+--- `CopyOfAction` did not hand out raises.
+---
+--- **What a call changed in the copies is the end of it** (`SyncCopies`, from `ProfileWritten`): they
+--- are made equal to their originals, and an edit the UI made and did not pass here is overwritten.
+function DebindPrivate.UpdateActions(copies)
+    local layers, layerOf = IndexLayers();
+
+    local edits, seen = {}, {};
+    for i = 1, #copies do
+        local copy = copies[i];
+        local original = OriginalOfCopy(copy, "UpdateActions", 3);
+        if (not seen[copy] and layerOf[original] ~= nil) then
+            seen[copy] = true;
+            local edit = {
+                copy = copy,
+                original = original,
+                from = layerOf[original],
+                changed = ChangedFields(copy, original),
+            };
+            CheckEdit(edit);
+            if (next(edit.changed) ~= nil) then
+                CheckStoredShape(edit.copy, "UpdateActions", NOT_STORED);
+                edits[#edits + 1] = edit;
+            end
+        end
+    end
+
+    for _, edit in ipairs(edits) do
+        for field in pairs(edit.changed) do
+            if (not PLACEMENT_FIELDS[field]) then
+                local value = edit.copy[field];
+                edit.original[field] = CopyValue(value);
+                edit.edited = true;
+            end
+        end
+    end
+
+    -- **Every key is let go before any is taken**: a set moving onto a key its occupants leave in
+    -- the same call finds it free.
+    local lost, taking, takingOrder = {}, {}, {};
+    for _, edit in ipairs(edits) do
+        if (edit.changed.key) then
+            local placed = { action = edit.original, layer = layers[edit.from] };
+            local key = edit.copy.key;
+            if (key == nil) then
+                lost[#lost + 1] = placed;
+            else
+                if (taking[key] == nil) then
+                    taking[key] = {};
+                    takingOrder[#takingOrder + 1] = key;
+                end
+                tinsert(taking[key], placed);
+            end
+        end
+    end
+    ClearKeys(lost);
+    for _, key in ipairs(takingOrder) do
+        SetKey(taking[key], key);
+    end
+
+    local badged = {};
+    for _, edit in ipairs(edits) do
+        if (edit.changed.arrivalID and edit.original.arrivalID ~= nil) then
+            badged[#badged + 1] = { action = edit.original, layer = layers[edit.from] };
+        end
+    end
+    TakeBadgesOff(badged);
+
+    local groups = NewKeyGroups();
+    local written = {};
+    for _, edit in ipairs(edits) do
+        written[#written + 1] = edit.original;
+        if (edit.edited) then
+            groups.Add(layers[edit.from], edit.original.key, edit.original.arrivalID);
+        end
+    end
+    groups.Renumber();
+
+    DebindPrivate.ProfileWritten(DebindPrivate.ActionsWritten(written));
+end
+
+--- Deletes the actions the copies stand for, as one write: each leaves its layer and the key group
+--- it left is numbered again.
+---
+--- **It answers `Constants.REBUILD.ACTIONS` itself**: the actions it took out are in no layer by
+--- the time `ActionsWritten` would ask, so it could not tell they were live.
+function DebindPrivate.DeleteActions(copies)
+    local layers, layerOf = IndexLayers();
+    local removed = DeleteFromLayers(LiveOriginals(copies, layerOf, "DeleteActions"), layers, layerOf);
+    DebindPrivate.ProfileWritten(#removed > 0 and Constants.REBUILD.ACTIONS or nil);
+end
+
+--- What `MoveActions` and `CopyActions` take in common: the layer index of the call, the destination
+--- layer, and the live originals of `copies`. **A layer that does not exist and a badged action raise
+--- before anything is written.** The menu locks both while a badged action is selected, so one
+--- arriving here is the menu's defect. `name` and `verb` build the error; the level points at the
+--- caller of the function that was called.
+local function LiveUnbadged(copies, layerID, name, verb)
+    local layers, layerOf = IndexLayers();
+    local dest = layers[layerID];
+    if (dest == nil) then
+        error(name .. ": no such layer " .. tostring(layerID), 3);
+    end
+    local originals = LiveOriginals(copies, layerOf, name, 5);
+    for _, original in ipairs(originals) do
+        if (original.arrivalID ~= nil) then
+            error(name .. ": a badged action cannot " .. verb, 3);
+        end
+    end
+    return layers, layerOf, dest, originals;
+end
+
+--- Moves the actions the copies stand for to a layer, as one write: each goes to the back of its key
+--- group there, as the same table, **in the order their `seq` gives and not the order the copies were
+--- passed in** (`PlaceSet`).
+---
+--- **An action already in that layer stays.** The menu locks a destination only when the whole
+--- selection is in it, so a selection spanning layers can name one of them.
+---
+--- **Nothing is undone when the placement raises.** It raises only on a profile that is broken
+--- already (a `seq` that is no number), which the sanitize on load keeps out, and an error is a
+--- defect to avoid and not a case to recover from.
+---
+--- **A badged action raises**, and so does a layer that does not exist, before anything is moved:
+--- the menu locks moving while a badged action is selected, so one arriving here is the menu's
+--- defect.
+function DebindPrivate.MoveActions(copies, layerID)
+    local layers, layerOf, dest, originals = LiveUnbadged(copies, layerID, "MoveActions", "move");
+    local moving, entries = {}, {};
+    for _, original in ipairs(originals) do
+        if (layerOf[original] ~= layerID) then
+            local from = layers[layerOf[original]];
+            from:Remove(original);
+            dest:Insert(original);
+            moving[#moving + 1] = original;
+            entries[#entries + 1] = { action = original, layer = dest, key = original.key, from = from };
+        end
+    end
+    PlaceSet(entries);
+    DebindPrivate.ProfileWritten(DebindPrivate.ActionsWritten(moving));
+end
+
+--- The copies of actions just stored in layer `layerID`, in the order of `made`. **The sanitize in
+--- `ActionsWritten` cannot have taken one out**: it removes only a broken `arrivalID`, and the two
+--- writers that call this refuse one before they make anything.
+local function CopiesOfMade(made, layerID)
+    local copies = {};
+    for i = 1, #made do
+        copies[i] = CopyOfStored(made[i], layerID);
+    end
+    return copies;
+end
+
+--- Copies the actions the copies stand for into a layer (the one they are in is allowed), as one
+--- write: each new action goes to the back of its key group there and is numbered afresh, since it
+--- is born holding the original's number and the two would tie. **They stand in the order the
+--- originals' `seq` gives, not the order the copies were passed in** (`PlaceSet`).
+---
+--- **A badged action raises**, and so does a layer that does not exist, before anything is made: the
+--- menu locks copying while a badged action is selected, so one arriving here is the menu's defect.
+---
+--- Answers the copies of the actions made, so the UI can select them: one per original that is still
+--- in a layer, in the order each original first appears in `copies`. Nothing pairs the answer with
+--- the input; an original that has left every layer, or is named twice, adds nothing.
+function DebindPrivate.CopyActions(copies, layerID)
+    local _, _, dest, originals = LiveUnbadged(copies, layerID, "CopyActions", "be copied");
+    local made, entries = {}, {};
+    for _, original in ipairs(originals) do
+        local action = CopyTable(original);
+        dest:Insert(action);
+        made[#made + 1] = action;
+        entries[#entries + 1] = { action = action, layer = dest, key = action.key };
+    end
+    PlaceSet(entries);
+    DebindPrivate.ProfileWritten(DebindPrivate.ActionsWritten(made));
+    return CopiesOfMade(made, layerID);
+end
+
+--- Swaps two actions' places in the order of one key group, and closes the group to 1..n again.
+--- The swap makes the order what was asked for; the renumber only tidies the numbers.
+---
+--- **The arrow buttons and the menu go through this one function.** Saving is three things together
+--- (the `seq` swap, the renumber, `ActionsWritten`), and writing them along two paths means one of
+--- them loses one someday, invisibly until the next login.
+---
+--- Takes the copies of the two actions (`CopyOfAction`); `seq` is the core's, so the UI asks for the
+--- swap and never writes the number into a copy (`UpdateActions` refuses that). A copy whose action
+--- has left every layer answers false, as a pair outside one group does, and so does one action
+--- named twice, a missing one, or two actions with no key (no key is no group). **A table
+--- `CopyOfAction` did not hand out raises before any of that is asked**, whatever the other argument
+--- is.
+function DebindPrivate.SwapOrder(actionCopy, neighborCopy)
+    local action = actionCopy and OriginalOfCopy(actionCopy, "SwapOrder", 3);
+    local neighbor = neighborCopy and OriginalOfCopy(neighborCopy, "SwapOrder", 3);
+    if (not action or not neighbor or action == neighbor) then
+        return false;
+    end
+    -- Numbers mean something only inside one (layer, key, arrivalID) group, and only the first
+    -- action's group is numbered again afterwards.
+    local layerID, layer = DebindPrivate.FindLayerID(action);
+    if (layerID == nil or action.key == nil or layerID ~= DebindPrivate.FindLayerID(neighbor)
+        or action.key ~= neighbor.key or action.arrivalID ~= neighbor.arrivalID) then
+        return false;
+    end
+    action.seq, neighbor.seq = neighbor.seq, action.seq;
+    layer:RenumberKeyGroup(action.key, action.arrivalID);
+    DebindPrivate.ProfileWritten(DebindPrivate.ActionsWritten({ action, neighbor }));
+    return true;
+end
+
+--- What an entry may bring besides its type and value (`props`): the unit, or the name and icon of a
+--- type that has to store them. **A closed set**, since an entry replaces what an action does and
+--- nothing else about it: the key and the place are the call's own, the numbers are the core's, and the
+--- conditions, the importance and the casting options are the reader's and stay. Spells, mounts and
+--- macros bring none of the three: they are resolved when drawn, and a stored one goes stale.
+local ENTRY_PROP_NAMES = { "name", "icon", "unit" };
+local ENTRY_PROPS = {};
+for _, name in ipairs(ENTRY_PROP_NAMES) do
+    ENTRY_PROPS[name] = true;
+end
+
+--- **The entry is closed too**: `type`, `value` and `props`, nothing else. The catalog's own name and
+--- icon (and its `subName`, `spellID`, `tooltipText`) are what a list and its tooltip draw and are not
+--- stored, so one dropped without a word would leave a pet command stored with no name and no error.
+--- The picker builds the entry it writes from the catalog's by hand.
+local ENTRY_KEYS = { type = true, value = true, props = true };
+
+--- The whole contract of an entry, checked before anything is written so that a refusal leaves
+--- everything as it was. `name` is the writer that was called, and the error points at its caller.
+local function CheckEntry(entry, name)
+    if (luatype(entry) ~= "table") then
+        error(name .. ": the entry is no table", 3);
+    end
+    for field in pairs(entry) do
+        if (not ENTRY_KEYS[field]) then
+            error(name .. ": the entry cannot carry " .. tostring(field)
+                .. " (a type that stores a name, an icon or a unit puts them in props)", 3);
+        end
+    end
+    local props = entry.props;
+    if (props == nil) then
+        return;
+    end
+    if (luatype(props) ~= "table") then
+        error(name .. ": props is no table", 3);
+    end
+    for field in pairs(props) do
+        if (not ENTRY_PROPS[field]) then
+            error(name .. ": props cannot carry " .. tostring(field) .. ", only " .. tconcat(ENTRY_PROP_NAMES, ", "), 3);
+        end
+    end
+end
+
+--- Writes one catalog entry onto an action. A new action and **one already stored** both come
+--- through here (`changing-what-an-action-does.md`).
+---
+--- **The name and the icon are overwritten with what `props` brings**, nil for a type that brings
+--- none; left alone, the old type's name would stay on the new one. The entry has been through
+--- `CheckEntry` by the time it gets here.
 ---
 --- **What the old entry leaves behind goes here and not at the next logout.** The action can be
 --- exported before then, and the string carries whatever it holds. `known` and `unit` are dropped
@@ -3512,38 +4059,181 @@ end
 ---   `conditions.known`  always. One rule without asking the type, and a spell replaced by a spell
 ---                       keeps no condition asking about another spell than the one it casts
 ---   the type's fields   whatever the new type cannot hold (`DropFieldsTheTypeCannotHold`)
----   `unit`              when the new action cannot take one. What is asked is `ActionTakesUnit`,
----                       as the target menu and `FillBinding` ask it: the type alone does not tell a
----                       pet command from a stance button. Asked after `props` are copied, since
----                       an entry can bring its target there (the picker's targeted rows)
+---   `unit`              when the new action cannot take it. What is asked is `ActionTakesUnit` with
+---                       the unit, as sanitize asks it: the type alone does not tell a pet command
+---                       from a stance button, nor one that refuses `none` from one that takes it.
+---                       Asked after `props` are copied, since the picker's targeted rows send their
+---                       unit in `props`, and `CreateAction` raises on what sanitize would still change
 ---
 --- On a new action there is nothing to drop and all of it does nothing.
-function DebindPrivate.SetActionEntry(action, actionType, value, name, icon, props)
+---
+--- `lost` is `DropSetting`'s: each setting the reader made that the write takes is named there, which is
+--- how `ReplaceLosses` answers on a scratch copy. The stored writes pass none.
+local function WriteEntry(action, actionType, value, props, lost)
     action.type = actionType;
     -- A spell goes in on its first rank, whichever rank it was picked or dropped as.
     action.value = actionType == Constants.SPELL and DebindPrivate.CanonicalSpellID(value) or value;
-    action.name = name;
-    action.icon = icon;
+    action.name = nil;
+    action.icon = nil;
     -- **The pin was the old spell's.** Carried across, it would hold the new one at another spell's
     -- rank.
-    action.pinnedSpell = nil;
+    DropSetting(action, "pinnedSpell", lost);
     -- Kept, it would stand in for the new value wherever that resolves to nothing.
     action.resolvedSpellID = nil;
 
     if (props) then
         for k, v in pairs(props) do
-            action[k] = v;
+            action[k] = CopyValue(v);
         end
     end
 
     if (action.conditions) then
-        action.conditions.known = nil;
+        DropSetting(action.conditions, "known", lost);
     end
-    DropFieldsTheTypeCannotHold(action);
+    DropFieldsTheTypeCannotHold(action, lost);
 
-    if (not DebindPrivate.ActionTakesUnit(action)) then
-        action.unit = nil;
+    if (not DebindPrivate.ActionTakesUnit(action, action.unit)) then
+        DropSetting(action, "unit", lost);
     end
+end
+
+--- Puts other entries onto stored actions, as one write: each item is `{ copy, entry }`, the copy of
+--- the action and the entry (`type`, `value`, `props`, the picker's contract) that replaces what it
+--- does. **One entry per copy**, since what the entry carries can differ between actions that are
+--- replaced together (the verb of a switch action keeps the switch each one names). The key, the place
+--- in the key group and the conditions stay, by construction: `props` is a closed set (`ENTRY_PROPS`),
+--- and what the old entry leaves behind goes (`WriteEntry`). A name or an icon on the entry itself is
+--- what a list draws and is not stored.
+---
+--- **Nothing is written when anything is refused.** Every item is checked first, on a copy of its
+--- action put through `WriteEntry` and then `CheckStoredShape`, the rule `UpdateActions` holds a copy
+--- to; only then is `WriteEntry` run on the stored actions. `WriteEntry` answers the same for the same
+--- action and entry, so what is written is what was checked, and there is no second list of its
+--- changes to keep in step. A list that is no table, an item that is not `{ copy, entry }`, an entry
+--- outside the contract (`CheckEntry`), one action named twice (the last entry would win without
+--- anyone saying so) and a table `CopyOfAction` did not hand out raise before that.
+---
+--- **The check covers an action deleted since its copy was made as well**, whose original is still a
+--- table: whether a call raises must not depend on a race with deletion, or a defect in an entry would
+--- show only when the action under the menu happened to be deleted a moment before. Only the writes are
+--- left to the actions still in a layer (`LiveOriginals`, as everywhere: a menu stays open while the
+--- action under it can be deleted). Each key group an action is in is numbered again once, after the
+--- whole write, since a type that leaves a condition behind moves the action between the bands the
+--- order is made of.
+function DebindPrivate.ReplaceActions(items)
+    if (luatype(items) ~= "table") then
+        error("ReplaceActions: the list is no table", 2);
+    end
+    local copies, asked, entryOf = {}, {}, {};
+    for i = 1, #items do
+        local item = items[i];
+        if (luatype(item) ~= "table" or luatype(item.copy) ~= "table" or luatype(item.entry) ~= "table") then
+            error("ReplaceActions: item " .. i .. " is not { copy, entry }", 2);
+        end
+        CheckEntry(item.entry, "ReplaceActions");
+        local original = OriginalOfCopy(item.copy, "ReplaceActions", 3);
+        if (entryOf[original]) then
+            error("ReplaceActions: an action appears twice", 2);
+        end
+        entryOf[original] = item.entry;
+        copies[#copies + 1] = item.copy;
+        asked[#asked + 1] = original;
+    end
+
+    for _, original in ipairs(asked) do
+        local entry = entryOf[original];
+        local scratch = CopyValue(original);
+        WriteEntry(scratch, entry.type, entry.value, entry.props);
+        CheckStoredShape(scratch, "ReplaceActions");
+    end
+
+    local layers, layerOf = IndexLayers();
+    local originals = LiveOriginals(copies, layerOf, "ReplaceActions");
+    local groups = NewKeyGroups();
+    for _, original in ipairs(originals) do
+        local entry = entryOf[original];
+        WriteEntry(original, entry.type, entry.value, entry.props);
+        groups.Add(layers[layerOf[original]], original.key, original.arrivalID);
+    end
+    groups.Renumber();
+
+    DebindPrivate.ProfileWritten(DebindPrivate.ActionsWritten(originals));
+end
+
+--- The settings of the stored action `original` (the door turns a copy into it, as for every function there
+--- that takes an action) that `ReplaceActions` would clear if it put `entry` on it, as codes: each is the
+--- name of the field the write took (`DropSetting`). `WriteEntry` is run on a scratch copy, as
+--- `ReplaceActions` checks with it, and what it names is the answer, so there is no list here to keep in
+--- step with the write. DebindUI's confirm sentence names them in its own words. Nothing is written.
+---
+--- **Only settings are named, never the entry.** What the action does (its type and value, and the name
+--- and icon that go with them: a custom macro's text, name and icon) is what a replace changes, so saying
+--- that it goes tells the reader nothing, and naming one part of it reads as the rest staying (owner,
+--- 2026-10-27).
+---
+--- **`known` is always lost.** `WriteEntry` clears it before `DropFieldsTheTypeCannotHold` runs, so the
+--- move of a `known` of `true` to `skipWhenUnusable` that function makes for a spec-resolved type never
+--- happens on this path, and a spell replaced by a spell loses its `known` as well.
+function DebindPrivate.ReplaceLosses(original, entry)
+    CheckEntry(entry, "ReplaceLosses");
+    local lost = {};
+    WriteEntry(CopyValue(original), entry.type, entry.value, entry.props, lost);
+    return lost;
+end
+
+--- Makes a new action in a layer, as one write: `entry` (the picker's, `type`, `value`, `props`) is
+--- written onto an empty table by `WriteEntry`, and the action goes to the back of the key group of
+--- `key` in the layer, or stays with no key where `key` is nil. **The key is the call's own argument
+--- and not part of the entry**: where an action stands is not what it does. This is the only way in for
+--- an action the profile has not stored; `UpdateActions` raises on a table it did not hand out.
+---
+--- **Nothing is fixed on the way in, and a bad `entry` raises before anything is stored**, like a
+--- layer that does not exist. The finished action has to be in the stored shape (`CheckStoredShape`,
+--- the rule `UpdateActions` holds a copy to), which catches a missing or unknown `type`, a value of
+--- the wrong shape and a `key` that is no string. An entry or its `props` carrying anything outside
+--- `ENTRY_KEYS` and `ENTRY_PROPS` raises in `CheckEntry`: the core numbers, a badge is put on only by
+--- `PlaceArrivedActions`, and the conditions are the reader's to set once the action exists.
+---
+--- Answers the new action's copy, so the UI can select it. **It is made after the action is stored**,
+--- since a copy is only handed for an action in a layer, and the sanitize in `ActionsWritten` cannot
+--- take the action out again: `CheckStoredShape` has already shown it comes out of the sanitize as
+--- it went in.
+function DebindPrivate.CreateAction(entry, layerID, key)
+    CheckEntry(entry, "CreateAction");
+    local layer = DebindPrivate.GetProfileLayer(layerID);
+    if (layer == nil) then
+        error("CreateAction: no such layer " .. tostring(layerID), 2);
+    end
+    local action = {};
+    WriteEntry(action, entry.type, entry.value, entry.props);
+    action.key = key;
+    CheckStoredShape(action, "CreateAction");
+    layer:Insert(action);
+    layer:PlaceInKeyGroup(action);
+    DebindPrivate.ProfileWritten(DebindPrivate.ActionsWritten({ action }));
+    return CopyOfStored(action, layerID);
+end
+
+--- An action made of `entry` the way `CreateAction` makes one, and stored nowhere: a row of DebindUI's
+--- catalog is an entry and not yet an action, and what it shows and offers is what the action it
+--- would become answers. **Both rules stay the core's own** (`NameAndIconForAction`, `ActionTakesUnit`),
+--- asked of the table the write would have made, so a second copy of either cannot part from them.
+local function ScratchActionOf(entry, name)
+    CheckEntry(entry, name);
+    local action = {};
+    WriteEntry(action, entry.type, entry.value, entry.props);
+    return action;
+end
+
+--- What `NameAndIconForAction` answers for an action made of `entry`: the name, the icon and the name
+--- without its type.
+function DebindPrivate.NameAndIconForEntry(entry)
+    return DebindPrivate.NameAndIconForAction(ScratchActionOf(entry, "NameAndIconForEntry"));
+end
+
+--- What `ActionTakesUnit` answers for an action made of `entry`, given `unit` or with none.
+function DebindPrivate.EntryTakesUnit(entry, unit)
+    return DebindPrivate.ActionTakesUnit(ScratchActionOf(entry, "EntryTakesUnit"), unit);
 end
 
 --- The walk a key-group operation stands on, and its reach.
@@ -3558,8 +4248,9 @@ end
 --- (`showing-off-spec-actions.md`), so a reader looking at a key sees them, and a set that
 --- crosses specs is one set.
 ---
---- **Another class's layers are out.** An arrival lands there readily (`ImportAddress`), so a group
---- really can have members this walk never sees -- and leaving them is the answer, not the gap:
+--- **Another class's layers are out.** An add places nothing there since v4.2, but v3.3 to v4.1.x
+--- did, and the badged actions they left may still be in saved data, so a group can have members this
+--- walk never sees -- and leaving them is the answer, not the gap:
 ---
 ---   * a key is a keyboard's, and that is a different keyboard. "This key is this set's now" is a
 ---     claim about the eleven layers in play here; carrying it into a class the reader has not

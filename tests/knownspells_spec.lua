@@ -375,7 +375,7 @@ return function(DebindPrivate)
     ---------------------------------------------------------------------------
 
     local function branches(world)
-        return Spells.BuildBranches(API(world));
+        return Spells.BuildFamilies(API(world));
     end
 
     local function ids(list)
@@ -388,7 +388,7 @@ return function(DebindPrivate)
 
     --- What the `known` list is built from: one stored id reaches the whole family, **root first**,
     --- so the rows read as the chain they are rather than as a flat set.
-    test("갈래: 뿌리 밑에 뿌리부터 순서대로 선다", function()
+    test("families: a family stands root first, in order", function()
         local byRoot = branches({
             book = { { items = {
                 { spellID = 194223, level = 0 },
@@ -401,7 +401,7 @@ return function(DebindPrivate)
 
     --- Two steps down sits below one step down, which is what makes the list a chain. 390414 is
     --- the real shape of this: it reaches 194223 through 102560.
-    test("갈래: 두 칸 아래가 한 칸 아래보다 뒤에 선다", function()
+    test("families: two steps down stands after one step down", function()
         local byRoot = branches({
             book = { { items = {
                 { spellID = 390414, level = 0 },
@@ -415,7 +415,7 @@ return function(DebindPrivate)
 
     --- Same depth, so nothing about the chain decides between them. The id does, because a list
     --- that reshuffles between two walks would move the rows under the reader's cursor.
-    test("갈래: 깊이가 같으면 id 순으로 선다", function()
+    test("families: at the same depth the id decides the order", function()
         local byRoot = branches({
             book = { { items = {
                 { spellID = 383410, level = 0 },
@@ -427,14 +427,14 @@ return function(DebindPrivate)
         check(ids(byRoot[194223]) == "194223,102560,383410", "got " .. ids(byRoot[194223]));
     end)
 
-    test("갈래: 아무것도 안 덮은 주문은 혼자 자기 뿌리 밑에 선다", function()
+    test("families: a spell nothing overrides stands alone under its own root", function()
         local byRoot = branches({
             book = { { items = { { spellID = 100, level = 12 } } } },
         });
         check(ids(byRoot[100]) == "100", "got " .. ids(byRoot[100]));
     end)
 
-    test("갈래: 같은 id를 여러 번 만나도 한 번만 선다", function()
+    test("families: an id met more than once stands once", function()
         local byRoot = branches({
             book = { { items = { { spellID = 100, actionID = 100, level = 12 } } } },
             baseSpells = { [100] = 100 },
@@ -521,24 +521,12 @@ return function(DebindPrivate)
     end)
 
     ---------------------------------------------------------------------------
-    -- Climbing without the detour
+    -- An id the index does not cover
     ---------------------------------------------------------------------------
 
     --- **The index covers the player bank only**, so an id from outside it -- a pet ability, a
-    --- flyout slot -- is absent for a reason that has nothing to do with a lost talent build.
-    --- `ResolveBase` cannot tell those two absences apart, so the caller says which question it is
-    --- asking: `ClimbBase` never reaches for a name.
-    test("climb: 색인 밖 id를 동명이주문으로 안 바꾼다", function()
-        local got = Spells.ClimbBase(132411, RESOLVER({
-            baseSpells = { [119905] = 555 },
-            spellNames = { [132411] = "Singe Magic", [119905] = "Singe Magic" },
-            byName = { ["Singe Magic"] = { 119905 } },
-        }));
-        check(got == 132411, "got " .. tostring(got));
-    end)
-
-    --- The same world through `ResolveBase`, which is what the pet row used to reach: it takes the
-    --- namesake. This is the pair that says the two functions are not interchangeable.
+    --- flyout slot -- is absent from it, and `ResolveBase` reads that as a lost talent build and
+    --- takes the namesake.
     test("climb: 같은 세계에서 ResolveBase는 갈아탄다", function()
         local got = Spells.ResolveBase(132411, RESOLVER({
             baseSpells = { [119905] = 555 },
@@ -548,15 +536,67 @@ return function(DebindPrivate)
         check(got == 555, "got " .. tostring(got));
     end)
 
-    test("climb: 덮은 것이 있으면 뿌리까지 올린다", function()
+    test("climb: an id the client puts under something goes up to the root", function()
         local got = Spells.ClimbBase(390414, RESOLVER({
             baseSpells = { [390414] = 102560, [102560] = 194223 },
         }));
         check(got == 194223, "got " .. tostring(got));
     end)
 
-    test("climb: nil은 nil로 나간다", function()
+    test("climb: a nil id comes out nil", function()
         check(Spells.ClimbBase(nil, RESOLVER({})) == nil, "nil did not survive");
+    end)
+
+    -- The wrapper over the live client the window reaches: an id the book gave stays itself where a stored id
+    -- is placed by its name.
+    test("climb: the live ClimbBaseSpell keeps a pet ability that shares a player spell's name, where ResolveBaseSpell moves it", function()
+        local shim = require("wow_shim");
+        shim.world.spells[132411] = { name = "Singe Magic", iconID = 1 };
+        shim.world.spells[119905] = { name = "Singe Magic", iconID = 1, levelLearned = 1 };
+        shim.world.spellbook[119905] = true;
+        shim.world.baseSpells[119905] = 555;
+        check(DebindPrivate.ClimbBaseSpell(132411) == 132411, "climbed to " .. tostring(DebindPrivate.ClimbBaseSpell(132411)));
+        check(DebindPrivate.ResolveBaseSpell(132411) == 555, "the premise: " .. tostring(DebindPrivate.ResolveBaseSpell(132411)));
+        check(DebindPrivate.ClimbBaseSpell(nil) == nil, "nil did not survive");
+    end)
+
+    ---------------------------------------------------------------------------
+    -- The talent set
+    ---------------------------------------------------------------------------
+
+    local function talentSet(world)
+        return (select(4, Spells.Build(API(world))));
+    end
+
+    test("talent set: both sides of a selection node stand in it, the unpicked one too", function()
+        local set = talentSet(selectionWorld());
+        check(set[500] == true and set[501] == true, "set: " .. tostring(set[500]) .. ", " .. tostring(set[501]));
+    end)
+
+    -- A spell the tree grants and one it only replaces are not the same thing: `overriddenSpellID` is
+    -- in the level table (taking the talent moves its answer) and is no talent's own spell.
+    test("talent set: the spell a talent replaces is not in it", function()
+        local world = selectionWorld();
+        world.definitions[30] = { spellID = 500, overriddenSpellID = 400 };
+        local set = talentSet(world);
+        check(set[500] == true and set[400] == nil, "set: " .. tostring(set[500]) .. ", " .. tostring(set[400]));
+    end)
+
+    test("talent set: a spellbook spell and a PvP talent are not in it", function()
+        local world = selectionWorld();
+        world.book = { { items = { { spellID = 777, actionID = 777, level = 5 } } } };
+        world.pvpSlots = { { availableTalentIDs = { 40 } } };
+        world.pvpTalents = { [40] = { spellID = 888 } };
+        local set = talentSet(world);
+        check(set[777] == nil and set[888] == nil, "set: " .. tostring(set[777]) .. ", " .. tostring(set[888]));
+    end)
+
+    test("talent set: an entry that names no spell leaves the walk going", function()
+        local world = selectionWorld();
+        world.nodes[10].entryIDs = { 20, 23, 21 };
+        world.entries[23] = { subTreeID = 3 };
+        local set = talentSet(world);
+        check(set[500] == true and set[501] == true, "walk stopped early");
     end)
 
     return T;

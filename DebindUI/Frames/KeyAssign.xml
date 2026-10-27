@@ -1,0 +1,51 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="KeyAssign.lua"/>
+
+	<!--
+		Its keyboard is taken and not passed on, so a key pressed here does not also fire what it is bound
+		to; ESC is its own cancel (DebindUIKeyAssignMixin:OnKeyDown). It does not move: a drag ends in a
+		release on this frame, and the left button is a binding. The rows are regions of this frame and not
+		frames of their own, so no row takes the mouse button this window is open to read. Only the width
+		is written here; the height is added up per open, because the window grows with its rows.
+		380 wide leaves 300 inside ContentArea, the two 120 buttons and their gap.
+	-->
+	<Frame name="DebindUIKeyAssign" inherits="DebindUIDialogTemplate" mixin="DebindUIKeyAssignMixin" enableKeyboard="true">
+		<Size x="380" y="150"/>
+		<Frames>
+			<Button parentKey="CancelButton" inherits="UIPanelButtonTemplate">
+				<Size x="120" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMLEFT" relativeKey="$parent.ContentArea" relativePoint="BOTTOM" x="5" y="0"/>
+				</Anchors>
+			</Button>
+			<Button parentKey="UnbindButton" inherits="UIPanelButtonTemplate">
+				<Size x="120" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMRIGHT" relativeKey="$parent.ContentArea" relativePoint="BOTTOM" x="-5" y="0"/>
+				</Anchors>
+			</Button>
+		</Frames>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Description" inherits="GameFontHighlight" justifyH="LEFT" wordwrap="true"/>
+				<FontString parentKey="CurrentKeyLabel" inherits="GameFontNormal" justifyH="LEFT" maxLines="1"/>
+				<FontString parentKey="CurrentKey" inherits="GameFontHighlight" justifyH="LEFT" maxLines="1">
+					<Anchors>
+						<Anchor point="LEFT" relativeKey="$parent.CurrentKeyLabel" relativePoint="RIGHT" x="4" y="0"/>
+					</Anchors>
+				</FontString>
+				<FontString parentKey="TargetsLabel" inherits="GameFontNormal" justifyH="LEFT" maxLines="1"/>
+				<FontString parentKey="MoreText" inherits="GameFontDisableSmall" justifyH="LEFT"/>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnShow method="OnShow"/>
+			<OnKeyDown method="OnKeyDown"/>
+			<OnMouseDown method="OnMouseDown"/>
+			<OnMouseUp method="OnMouseUp"/>
+			<OnMouseWheel method="OnMouseWheel"/>
+		</Scripts>
+	</Frame>
+</Ui>

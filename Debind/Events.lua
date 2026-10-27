@@ -88,10 +88,12 @@ local function HookBindingSources()
 end
 
 function Events.PLAYER_LOGIN()
-    -- **Stood down, so this is where the addon ends.** It returns above the
-    -- `RegisterEvent` lines below, and the only two registered at file scope are `ADDON_LOADED`
-    -- and `PLAYER_LOGIN`, so this one return leaves the addon listening to nothing at all. That is
-    -- also why `PLAYER_LOGOUT` never gets to write anything on the way out.
+    -- **Stood down, so this is where this file's events end.** It returns above the
+    -- `RegisterEvent` lines below, so none of them is registered, `PLAYER_LOGOUT` among them, and
+    -- nothing gets written on the way out. **The rest of the addon does not stop with it**: every
+    -- event and hook another file registers as it loads still runs. The profile any of it reaches
+    -- through `DebindPrivate.db` is the detached table `StandDown` built, so nothing it does reaches
+    -- the stored one.
     --
     -- `RunLegacyMigration` is the reason the return has to be *here* rather than only in `InitDB`:
     -- it reaches the stored table by a different path, this one.
@@ -99,12 +101,8 @@ function Events.PLAYER_LOGIN()
         DebindPrivate.ReportNewerProfile();
         return;
     end
-    -- **A held profile is asked about only from the window**: keeping it is an answer this dialog
-    -- already got. A development build has the error itself, raised when the ladder failed.
+    -- The same stand-down after a ladder that failed (`TryMigrateDB`).
     if (DebindPrivate.migrationFailed) then
-        if (not DebindPrivate.migrationHeld and not DebindPrivate.Constants.DEBUG) then
-            StaticPopup_Show("DEBIND_MIGRATION_FAILED");
-        end
         return;
     end
 
@@ -167,19 +165,13 @@ function Events.PLAYER_LOGIN()
     -- separator that was meant to make the version legible renders as a box instead.
     DebindPrivate.DisplayMessage(format("%s |cffa0a0a0-|r %s",
         DebindPrivate.GetVersionLabel(), L["LOGIN_MESSAGE"]));
-    -- **A disabled companion addon gets no line here.** It needs answering, and a line that scrolls
-    -- past while the user is reading loot and quest text is not where you put that: the migration
-    -- dialog below asks instead, and it cannot be scrolled away. **An old copy still installed is
-    -- the one thing the rename still prints**, since no dialog covers it.
+    -- **An old copy still installed is the one thing the rename prints.** A disabled companion addon
+    -- needs answering, and a line that scrolls past while the user is reading loot and quest text is
+    -- not where that goes.
     if (DebindPrivate.CheckLegacyAddonConflict()) then
         DebindPrivate.DisplayMessage(L["WARNING_MESSAGE_LEGACY_ADDON_STILL_INSTALLED"],
             WARNING_FONT_COLOR:GetRGBA());
     end
-
-    -- **여기서 먼저 말을 건다.** 업데이트한 사람이 겪는 것은 "잘 되던 단축키가 전부 안 먹는다"
-    -- 이고, 그 상태에서 애드온 창을 열어볼 이유가 없다. 창에 붙여두면 원인을 스스로 찾아낸
-    -- 사람에게만 보이는 안내가 된다.
-    DebindPrivate.ShowMigrationDialogIfPending();
 
     --- **In this tick, never on a timer.** A unit frame addon that runs its own click casting can
     --- put its own table over `ClickCastFrames`, and the ones that do it do it from their own
@@ -215,14 +207,15 @@ function Events.PLAYER_ENTERING_WORLD()
         DebindPrivate.AttachClickCastFrames();
     end
     DebindPrivate.CollectOUFFrames();
-
-    --- **Here and not at `PLAYER_LOGIN`.** It was called there first, and on 2026-09-23 a login
-    --- came back with the number stored as read and no window ever on screen. What this event
-    --- gives it is a client that has finished loading in: the window is a `UISpecialFrames` entry,
-    --- and anything closing those on the way out of the load takes it with them.
-    ---
-    --- **Last in this handler**, behind the frame attach above, which has a tick it has to make.
-    DebindPrivate.DebindUI.ShowChangelogIfUnread();
+    -- **Last, so all of Debind's login has run when the bench hears it**: every `PLAYER_LOGIN` handler
+    -- is behind this event, and this handler is the login's last work. The test kit starts a run asked
+    -- for across a reload on it (`!!DebindBench/Kit/Runner.lua`); nothing orders the bench's own
+    -- handlers after Debind's, since the bench loads first. It goes out at every zone change too, and
+    -- the kit acts only while a run is still asked for.
+    local Bench = DebindPrivate.Bench;
+    if (Bench) then
+        Bench.Report("enteredWorld");
+    end
 end
 
 function Events.PLAYER_LOGOUT()
@@ -333,6 +326,7 @@ end
 
 function Events.ACTIVE_PLAYER_SPECIALIZATION_CHANGED()
     DebindPrivate.UpdateBindings(REBUILD.TALENTS);
+    DebindPrivate.Signals:TriggerEvent(DebindPrivate.Signals.Event.OnSpecializationChanged);
 end
 
 function Events.CVAR_UPDATE(_, name, value)

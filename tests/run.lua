@@ -16,7 +16,7 @@ local repoRoot = root:match("^(.*)[/\\][^/\\]+$") or ".";
 package.path = root .. "/?.lua;" .. package.path;
 
 local shim = require("wow_shim");
-local gameType = require("gametype");
+local toc = require("toc");
 shim.install();
 -- **From here on, a global nothing defined is remembered rather than silently nil.** The run fails
 -- on the list at the end; `wow_shim.lua`'s `ALLOWED_ABSENT` says what may be missing and why.
@@ -70,204 +70,48 @@ end
 
 local loadOpts = { shipped = shipped, readFile = readFile };
 
--- Two of the bundled libraries are plain Lua and the harness reads them rather than standing in
--- for what they do. `CallbackHandler-1.0` is the one that matters: `DebindPrivate.callbacks` is
--- built out of it in `Debind.lua`, and several specs used to hand-build a stub for that.
-shim.loadLibs(repoRoot .. "/Debind/Libs", {
-    "LibStub/LibStub.lua",
-    "CallbackHandler-1.0/CallbackHandler-1.0.lua",
-});
+--- **Every addon comes in by its TOC, in the order the client reads it** (`toc.lua`), so a file added
+--- there, moved, or put behind a game type condition reaches the specs with nothing to update here.
+--- The order is what matters most: every file takes upvalues off `DebindPrivate` when it is read --
+--- `SecureBindings.lua` opens with `local BindingDriver = DebindPrivate.BindingDriver` -- so a file
+--- read before the one that puts the value there binds nil and fails much later, somewhere else.
+---
+--- **What a spec loads is everything the TOC does, not "everything but the UI".** Section 11 of
+--- `going-headless-outside-the-ui.md` says the rule is whether the function needs a frame:
+--- `Flyout.lua` is UI and is in, because the pipeline asks it for a flyout opener. What stays out is
+--- each line below, for the reason beside it. The locales load as they do in an enUS client.
+local DEBIND_TOC = toc.Read(readFile, repoRoot .. "/Debind", "Debind.toc");
+local DEBIND_FILES = toc.Without(DEBIND_TOC, {
+    -- Plain Lua with no addon arguments, read once below rather than into every addon instance.
+    ["libs.xml"] = true,
+    -- Written per checkout by a hook and gitignored, so CI has none: loaded, the version label would
+    -- read the checkout's name here and "dev" there.
+    ["DevStamp.lua"] = true,
+    -- What other addons call, and nothing in the pipeline does. Loaded after the addon for the specs
+    -- that ask for it (`loadAddons`).
+    ["Public.lua"] = true,
+}, "Debind.toc");
 
---- **The load order is `Debind/Debind.xml`'s, and it has to stay that way.** Every file here takes
---- upvalues off `DebindPrivate` when it is read -- `SecureBindings.lua` opens with
---- `local BindingDriver = DebindPrivate.BindingDriver` -- so a file read before the one that puts
---- the value there binds nil and fails much later, somewhere else.
----
---- **This is `Debind.xml` plus part of `DebindUI.xml`, and it is not "everything but the UI".** Section 11 of
---- `going-headless-outside-the-ui.md` says which rule decides: whether the
---- **function** needs a frame, not whether the file is UI.
----
----   `ActionDisplay.lua` and `ActionTooltip.lua` are `DebindUI.xml`'s and are here, in that XML's
----     order. Neither calls `CreateFrame` or touches the screen: the first resolves what an action
----     is called, the second **takes the tooltip as an argument** and puts its lines through the
----     client's `GameTooltip_Add...` functions. Everything drawn anywhere reads through them, so
----     leaving them out put the words a reader sees out of reach of every spec -- and put
----     `ActionCatalog` out of reach too, since it asks the first one to name a row
----   `LayerDisplay.lua` sits between them in that XML and needs no frame either: it names a layer
----     out of what the client answers, which is where a client's extra return value leaks through
----   `Selection.lua` follows them in that XML and needs no frame: the lists hand it what they draw
----     as an array, so the selection rule is asked about tables (`selection_spec.lua`)
----   `MenuKit.lua` is `DebindUI.xml`'s too, and only its drawing half needs a frame. The value
----     handlers and the issue rollup are asked about tables, which is what `menukit_spec.lua`
----     reaches; `Registry:Build` makes rows on a description and is out of reach here
----   `ActionMenuModel.lua`, `ActionMenuNodes.lua`, `ActionMenuItems.lua` and `DropDownMenus.lua`
----     are the whole action menu. A menu is rows built on a description, and what each row reads
----     and writes is decided here rather than by the client's menu, so `actionmenutree_spec.lua`
----     builds the real one on a stand-in and reads every row. `KeyCapture.lua` comes along for
----     `AnyRealKey`, which the [Unbind] row asks while it is built
----   `Flyout.lua` is UI and is here anyway. `SetBindingAttributes` asks it for a flyout opener
----     and that opener is a frame, so by that rule it sits on the in-game side; the file comes
----     along because the pipeline calls into it
----   `StorageUI.lua` is UI and is **not** here any more. It was, for two functions that decided
----     which layers the bring dialog offered; the tick moved onto the action and both went with
----     the dialog (`building-export-import.md` section 12)
----   `Public.lua` is **not** UI and is **not** here. It is in the TOC after `DebindUI.xml`
----     rather than in this XML, and nothing in the pipeline calls it - it is what other addons
----     call
----   `HelpText.lua` is in the TOC ahead of `DebindMessageFrame.lua` and needs no frame: it only
----     cuts a help page into blocks
----   `DevSeed.lua` is not Debind's at all any more - it is `!!DebindBench`'s, a separate addon that
----     loads ahead of Debind in the game and is on no list here (`benchaddon.lua` loads it)
-local DEBIND_FILES = {
-    "DebindBench.lua",
-    "Constants.lua",
-    "Client/Classes.lua",
-    "Client/SpellBook.lua",
-    "Client/TalentTree.lua",
-    "Client/Atlases.lua",
-    "SpecSpells.lua",
-    "Spells.lua",
-    "Conditions/Talents.lua",
-    "Snippets.lua",
-    "Ordering.lua",
-    "Solver.lua",
-    "Misc.lua",
-    "Conditions/Units.lua",
-    "Conditions/Specs.lua",
-    "Conditions/Known.lua",
-    "ActionBindings.lua",
-    "Issues.lua",
-    "MacroText.lua",
-    "ActionCatalog.lua",
-    "BindingContexts.lua",
-    "Debind.lua",
-    "ActionDisplay.lua",
-    "LayerDisplay.lua",
-    "ActionTooltip.lua",
-    "Selection.lua",
-    "Menus/MenuKit.lua",
-    "Menus/ActionMenuModel.lua",
-    "Menus/ActionMenuNodes.lua",
-    "Menus/ActionMenuItems.lua",
-    "Menus/DropDownMenus.lua",
-    "KeyCapture.lua",
-    "Flyout.lua",
-    "Profile.lua",
-    "Sanitize.lua",
-    "Migration.lua",
-    "Legacy.lua",
-    "SecureBindings.lua",
-    "Events.lua",
-    "UnitWatch.lua",
-    "FrameRegistry.lua",
-    "ClickCastTable.lua",
-    "Judgment.lua",
-    "StateDriverPeriod.lua",
-    "Rebuild/Rebuild.lua",
-    "Rebuild/ButtonAttributes.lua",
-    "Rebuild/ConditionText.lua",
-    "Rebuild/KeyRecords.lua",
-    "Rebuild/CastChords.lua",
-    "Rebuild/JudgeLoop.lua",
-    "UpdateBindings.lua",
-    "Switches.lua",
-    "Help/HelpText.lua",
-};
+local STORAGE_FILES = toc.Without(toc.Read(readFile, repoRoot .. "/DebindStorage", "DebindStorage.toc"), {
+    -- LibSerialize and LibDeflate, which are asked for at call time: the specs test the payload
+    -- without them (`GetLibs` in `Export.lua`).
+    ["libs.xml"] = true,
+    -- What the game runs as it loads the addon, inside a `LoadAddOn` the shim does not have.
+    -- `loadAddons` does its half by hand.
+    ["DebindStorage.lua"] = true,
+}, "DebindStorage.toc");
 
---- **The list above is held against what the game loads, because nothing else would notice it
---- drift.** A file added to `Debind.xml` and not here, or moved into a folder, leaves every spec
---- running without it and still green. Three things are asked:
----
----   every file `Debind.xml` loads is on the list
----   every file on the list is one the game loads, by the path the game loads it from
----   files that come from the same XML keep that XML's order
----
---- The last one is all the order there is to hold. The files from `DebindUI.xml` and friends sit
---- earlier here than in the game on purpose (the block above says why), so the order across XMLs
---- is this list's own.
-local function CheckLoadList(list)
-    local origin = {};
-    local function walkXml(rel)
-        local dir = rel:match("^(.*)/[^/]*$");
-        local xml = assert(readFile(repoRoot .. "/Debind/" .. rel), rel):gsub("<!%-%-.-%-%->", "");
-        local position = 0;
-        for tag, file in xml:gmatch("<(%a+)%s+file%s*=%s*\"([^\"]+)\"") do
-            file = file:gsub("\\", "/");
-            file = dir and (dir .. "/" .. file) or file;
-            if (tag == "Include") then
-                walkXml(file);
-            elseif (tag == "Script") then
-                position = position + 1;
-                origin[file] = { xml = rel, position = position };
-            end
-        end
-    end
-    local toc = assert(readFile(repoRoot .. "/Debind/Debind.toc"));
-    local tocPosition = 0;
-    for line in toc:gmatch("[^\r\n]+") do
-        -- A game type condition after the path is the client's to read, not part of the path.
-        line = line:gsub("\\", "/"):gsub("%s*%[[%a]+LoadGameType[^%]]*%]", ""):match("^%s*(.-)%s*$");
-        if (line ~= "" and not line:match("^#")) then
-            if (line:match("%.xml$")) then
-                walkXml(line);
-            else
-                tocPosition = tocPosition + 1;
-                origin[line] = { xml = "Debind.toc", position = tocPosition };
-            end
-        end
-    end
-
-    local problems = {};
-    local listed, lastInXml = {}, {};
-    for _, file in ipairs(list) do
-        listed[file] = true;
-        local from = origin[file];
-        if (not from) then
-            problems[#problems + 1] = file .. " is not loaded by the game under that path";
-        elseif ((lastInXml[from.xml] or 0) > from.position) then
-            problems[#problems + 1] = file .. " comes earlier in " .. from.xml .. " than the file above it here";
-        else
-            lastInXml[from.xml] = from.position;
-        end
-    end
-    for file, from in pairs(origin) do
-        if (from.xml == "Debind.xml" and not listed[file]) then
-            problems[#problems + 1] = file .. " is in Debind.xml and not on the list";
-        end
-    end
-    if (#problems > 0) then
-        table.sort(problems);
-        error("tests/run.lua's file list has drifted from the game's:\n  "
-            .. table.concat(problems, "\n  "), 0);
-    end
-end
-CheckLoadList(DEBIND_FILES);
-
---- **The files the game loads for one game type only**, every `Debind.toc` line with a condition
---- after its path, in the TOC's order. A spec loads the ones the world it runs in would
---- (`gametype.lua`), so a conditional line added to the TOC reaches the specs with no list here.
----
---- **`Locales/` is left out**: no locale loads headless, `locales.xml` included, so the one locale
---- file the TOC loads on its own condition stays out with the rest. **So is a `#@debug@` block under
---- `--shipped`**, which the packager deletes from the TOC.
-local GAME_TYPE_LINES = {};
+-- The bundled libraries are plain Lua and the harness reads them rather than standing in for what
+-- they do. `CallbackHandler-1.0` is the one that matters: `DebindPrivate.callbacks` is built out of it
+-- in `Debind.lua`, and several specs used to hand-build a stub for that.
 do
-    local inDebug = false;
-    for line in assert(readFile(repoRoot .. "/Debind/Debind.toc")):gmatch("[^\r\n]+") do
-        if (line:match("^%s*#@debug@")) then
-            inDebug = true;
-        elseif (line:match("^%s*#@end%-debug@")) then
-            inDebug = false;
-        end
-        local path, conditions = gameType.Split(line);
-        if (path and conditions:match("%S") and not path:match("^Locales/") and not (shipped and inDebug)) then
-            if (not path:match("%.lua$")) then
-                -- Loaded as Lua it would die somewhere unrelated; the game reads it as what it is.
-                error("tests/run.lua: Debind.toc loads " .. path .. " on a condition, and only a .lua file can be", 0);
-            end
-            GAME_TYPE_LINES[#GAME_TYPE_LINES + 1] = { path = path, conditions = conditions };
+    local libs = {};
+    for _, entry in ipairs((toc.Loads(DEBIND_TOC, nil, "Debind.toc", shipped))) do
+        if (entry.line == "libs.xml") then
+            libs[#libs + 1] = entry.path;
         end
     end
+    shim.loadLibs(repoRoot .. "/Debind", libs);
 end
 
 --- One addon, loaded fresh. **Every spec gets its own**, which is what keeps module level
@@ -276,34 +120,24 @@ end
 --- (`going-headless-outside-the-ui.md` section 10-1). A load is 9ms, so the whole list costs
 --- a fraction of one spec.
 local function loadAddons(withCliqueFake)
-    local files = {};
-    for _, line in ipairs(GAME_TYPE_LINES) do
-        if (gameType.Loads(line.conditions, shim.world.client, "Debind.toc")) then
-            files[#files + 1] = line.path;
-        end
-    end
-    for _, file in ipairs(DEBIND_FILES) do
-        files[#files + 1] = file;
-    end
-    local DebindPrivate = shim.loadAddon(repoRoot .. "/Debind", files, nil, loadOpts);
+    local client = shim.world.client;
+    local DebindPrivate = shim.loadAddon(repoRoot .. "/Debind",
+        toc.Paths((toc.Loads(DEBIND_FILES, client, "Debind.toc", shipped))), {}, loadOpts);
 
     --- `DebindStorage` is a separate addon (LoadOnDemand; see its TOC). The game gives it its own addon
     --- table and Debind hands its private table across for the length of `LoadAddOn`, so the spec
     --- stands that same shape up here rather than loading its files into Debind's table.
-    local DebindStorage = shim.loadAddon(repoRoot .. "/DebindStorage", {
-    "Export.lua",
-    "Import.lua",
-    "Clique.lua",
-    }, { DebindPrivate = DebindPrivate }, loadOpts);
+    local DebindStorage = shim.loadAddon(repoRoot .. "/DebindStorage",
+        toc.Paths((toc.Loads(STORAGE_FILES, client, "DebindStorage.toc", shipped))),
+        { DebindPrivate = DebindPrivate }, loadOpts);
 
-    --- What `DebindStorage.lua` does the instant the game loads that addon. It is not in the list
-    --- above, because the shim has no `LoadAddOn` for it to run inside, so the half that points
-    --- Debind back at the store is done here.
+    --- What `DebindStorage.lua` does the instant the game loads that addon, which `STORAGE_FILES`
+    --- leaves out: the half that points Debind back at the store.
     DebindPrivate.Store = DebindStorage;
 
-    --- `Public.lua` and `DebindCliqueFake`, for the one spec that measures the door between them.
+    --- `Public.lua` and `DebindCliqueFake`, for the specs that measure the doors in them.
     ---
-    --- **Asked for rather than always loaded.** `Public.lua` is in the TOC after `DebindUI.xml`
+    --- **Asked for rather than always loaded.** `Public.lua` is in the TOC after `Debind.xml`
     --- and nothing in the pipeline calls it; the fake is a separate LoadOnDemand addon Debind
     --- opens only when Clique is absent. Loading both for every spec would put a `hooksecurefunc`
     --- on `SecureHandlerWrapScript` in front of specs that have no reason to carry one.
@@ -348,11 +182,11 @@ local specs = {
     -- The shim itself. It stands in for the client, so what it gets wrong every spec below
     -- inherits (`wow_shim.lua`, the `CopyTable` comment).
     { name = "format", path = root .. "/format_spec.lua" },
+    { name = "toc", path = root .. "/toc_spec.lua" },
+    { name = "shell", path = root .. "/shell_spec.lua" },
     { name = "solver", path = root .. "/solver_spec.lua", slow = true },
     { name = "ordering", path = root .. "/ordering_spec.lua" },
-    { name = "helptext", path = root .. "/helptext_spec.lua" },
     { name = "macrotext", path = root .. "/macrotext_spec.lua" },
-    { name = "catalog", path = root .. "/catalog_spec.lua" },
     { name = "migration", path = root .. "/migration_spec.lua" },
     { name = "orderupgrade", path = root .. "/orderupgrade_spec.lua" },
     { name = "changelog", path = root .. "/changelog_spec.lua" },
@@ -366,6 +200,7 @@ local specs = {
     { name = "overview", path = root .. "/overview_spec.lua" },
     { name = "normalize", path = root .. "/normalize_spec.lua" },
     { name = "sanitize", path = root .. "/sanitize_spec.lua" },
+    { name = "takesunit", path = root .. "/takesunit_spec.lua" },
     { name = "canonical", path = root .. "/canonical_spec.lua" },
     { name = "clickcast", path = root .. "/clickcast_spec.lua" },
     { name = "loopoff", path = root .. "/loopoff_spec.lua" },
@@ -375,6 +210,8 @@ local specs = {
     { name = "entry", path = root .. "/entry_spec.lua" },
     { name = "import", path = root .. "/import_spec.lua" },
     { name = "liveview", path = root .. "/liveview_spec.lua" },
+    { name = "storagepreview", path = root .. "/storagepreview_spec.lua" },
+    { name = "storagepreview/camelot", path = root .. "/storagepreview_spec.lua", client = "camelot" },
     { name = "pending", path = root .. "/pending_spec.lua" },
     { name = "switchimport", path = root .. "/switchimport_spec.lua" },
     { name = "keygroup", path = root .. "/keygroup_spec.lua" },
@@ -383,7 +220,8 @@ local specs = {
     { name = "switch", path = root .. "/switch_spec.lua" },
     { name = "clickswitch", path = root .. "/clickswitch_spec.lua" },
     { name = "bake", path = root .. "/bake_spec.lua" },
-    { name = "emit", path = root .. "/emit_spec.lua" },
+    { name = "emit", path = root .. "/emit_spec.lua", giveBack = true },
+    { name = "emit/off", path = root .. "/emit_spec.lua", giveBack = false },
     { name = "plan", path = root .. "/plan_spec.lua" },
     { name = "period", path = root .. "/period_spec.lua" },
     { name = "benchbridge", path = root .. "/benchbridge_spec.lua" },
@@ -392,12 +230,17 @@ local specs = {
     { name = "benchwindow", path = root .. "/benchwindow_spec.lua" },
     { name = "benchperiod", path = root .. "/benchperiod_spec.lua" },
     { name = "rebuildqueue", path = root .. "/rebuildqueue_spec.lua" },
+    { name = "profilewritten", path = root .. "/profilewritten_spec.lua" },
+    { name = "actionwrites", path = root .. "/actionwrites_spec.lua" },
+    { name = "updateactions", path = root .. "/updateactions_spec.lua" },
+    { name = "signals", path = root .. "/signals_spec.lua" },
     { name = "benchsaved", path = root .. "/benchsaved_spec.lua" },
     { name = "benchsaved/camelot", path = root .. "/benchsaved_spec.lua", client = "camelot" },
     { name = "describe", path = root .. "/describe_spec.lua" },
     { name = "castname", path = root .. "/castname_spec.lua" },
     { name = "spellname", path = root .. "/spellname_spec.lua" },
     { name = "itemname", path = root .. "/itemname_spec.lua" },
+    { name = "names", path = root .. "/names_spec.lua" },
     { name = "clique", path = root .. "/clique_spec.lua" },
     { name = "convert", path = root .. "/convert_spec.lua" },
     { name = "record", path = root .. "/record_spec.lua" },
@@ -407,31 +250,59 @@ local specs = {
     { name = "eval", path = root .. "/eval_spec.lua" },
     { name = "castchord", path = root .. "/castchord_spec.lua" },
     { name = "kitkeys", path = root .. "/kitkeys_spec.lua" },
+    { name = "kitisolation", path = root .. "/kitisolation_spec.lua" },
     { name = "judgment", path = root .. "/judgment_spec.lua", slow = true },
     { name = "judgmentloop", path = root .. "/judgmentloop_spec.lua" },
     { name = "keymap", path = root .. "/keymap_spec.lua" },
     { name = "specid", path = root .. "/specid_spec.lua" },
     { name = "boundkey", path = root .. "/boundkey_spec.lua" },
     { name = "giveback", path = root .. "/giveback_spec.lua" },
-    { name = "display", path = root .. "/display_spec.lua" },
-    { name = "selection", path = root .. "/selection_spec.lua" },
     { name = "hover", path = root .. "/hover_spec.lua" },
     { name = "reassemble", path = root .. "/reassemble_spec.lua" },
     { name = "unitwatch", path = root .. "/unitwatch_spec.lua" },
     { name = "role", path = root .. "/role_spec.lua" },
     { name = "options", path = root .. "/options_spec.lua" },
-    { name = "menukit", path = root .. "/menukit_spec.lua" },
-    { name = "actionmenu", path = root .. "/actionmenu_spec.lua" },
-    { name = "actionmenutree", path = root .. "/actionmenutree_spec.lua" },
     { name = "pet", path = root .. "/pet_spec.lua" },
     { name = "automatics", path = root .. "/automatics_spec.lua" },
     { name = "holder", path = root .. "/holder_spec.lua", cliqueFake = true },
+    { name = "public", path = root .. "/public_spec.lua", cliqueFake = true },
+    { name = "uidoor", path = root .. "/uidoor_spec.lua" },
+    { name = "uivars", path = root .. "/uivars_spec.lua" },
+    { name = "actiontext", path = root .. "/actiontext_spec.lua" },
+    { name = "actiontext/camelot", path = root .. "/actiontext_spec.lua", client = "camelot" },
+    { name = "actiontooltip", path = root .. "/actiontooltip_spec.lua" },
+    { name = "layernames", path = root .. "/layernames_spec.lua" },
+    { name = "tristate", path = root .. "/tristate_spec.lua" },
+    { name = "tristate/camelot", path = root .. "/tristate_spec.lua", client = "camelot" },
+    { name = "actionmenutree", path = root .. "/actionmenutree_spec.lua" },
+    { name = "actionmenu", path = root .. "/actionmenu_spec.lua" },
+    { name = "staticpopups", path = root .. "/staticpopups_spec.lua" },
+    { name = "keyassign", path = root .. "/keyassign_spec.lua" },
+    { name = "bindmode", path = root .. "/bindmode_spec.lua" },
+    { name = "cleanup", path = root .. "/cleanup_spec.lua" },
+    { name = "editmacro", path = root .. "/editmacro_spec.lua" },
+    { name = "help", path = root .. "/help_spec.lua" },
+    { name = "helpframe", path = root .. "/helpframe_spec.lua" },
+    { name = "catalog", path = root .. "/catalog_spec.lua" },
+    { name = "catalogsources", path = root .. "/catalogsources_spec.lua" },
+    { name = "catalogframe", path = root .. "/catalogframe_spec.lua" },
+    { name = "catalogunlearned", path = root .. "/catalogunlearned_spec.lua", client = "camelot" },
+    { name = "debindui", path = root .. "/debindui_spec.lua" },
+    { name = "switchestab", path = root .. "/switchestab_spec.lua" },
+    -- The tab asks the core to load the store, which `Public.lua` answers.
+    { name = "storagetab", path = root .. "/storagetab_spec.lua", cliqueFake = true },
+    { name = "switchsettings", path = root .. "/switchsettings_spec.lua" },
+    { name = "switchusage", path = root .. "/switchusage_spec.lua" },
+    { name = "overviewnarrowing", path = root .. "/overviewnarrowing_spec.lua" },
+    { name = "narrowingcontrols", path = root .. "/narrowingcontrols_spec.lua" },
+    { name = "listbinder", path = root .. "/listbinder_spec.lua" },
+    { name = "itemlist", path = root .. "/itemlist_spec.lua" },
+    { name = "helpers", path = root .. "/helpers_spec.lua" },
+    { name = "state", path = root .. "/state_spec.lua" },
     -- The client layer, once per client (`wow_shim.lua`'s `resetWorld`).
     { name = "client", path = root .. "/client_spec.lua" },
     { name = "client/camelot", path = root .. "/client_spec.lua", client = "camelot" },
     { name = "camelotdispel", path = root .. "/camelotdispel_spec.lua", client = "camelot" },
-    { name = "unlearned", path = root .. "/unlearned_spec.lua", client = "camelot" },
-    { name = "actionmenutree/camelot", path = root .. "/actionmenutree_spec.lua", client = "camelot" },
     { name = "customtarget", path = root .. "/customtarget_spec.lua" },
     { name = "customtarget/camelot", path = root .. "/customtarget_spec.lua", client = "camelot" },
 };
@@ -446,6 +317,33 @@ local ctx = {
     readFile = readFile,
     writeFile = writeFile,
 };
+
+--- `DebindUI`, in the order its TOC loads it (`toc.lua`). **Its XML declares the window's frames and
+--- templates, which the specs build themselves** (`listbinder_spec`'s `WindowShape`, its `TabButton`,
+--- `world.templates`): a `Frames/` file only defines what those frames use, so it runs headless.
+local UI_TOC = toc.Read(readFile, repoRoot .. "/DebindUI", "DebindUI.toc", { framesBuilt = true });
+local UI_FILES = toc.Without(UI_TOC, {
+    -- Catches Debind's private table off `_G`, which only a `LoadAddOn` inside the game puts there.
+    ["DebindUI.lua"] = true,
+    -- Binds the store to `DebindUIWindow`, an XML frame not built here, and starts the tick and the
+    -- inputs; a spec stands each of those up itself.
+    ["Main.lua"] = true,
+}, "DebindUI.toc");
+
+--- Every Lua file DebindUI loads, relative to its folder, `DebindUI.lua` (which takes the door off
+--- `_G`) among them: the files `uidoor_spec` reads for a way past the door.
+ctx.DebindUIFiles = {};
+for _, entry in ipairs(UI_TOC) do
+    ctx.DebindUIFiles[#ctx.DebindUIFiles + 1] = entry.path;
+end
+
+function ctx.LoadDebindUI(DebindPrivate)
+    local ui = shim.loadAddon(repoRoot .. "/DebindUI", toc.Paths((toc.Loads(UI_FILES, shim.world.client, "DebindUI.toc", shipped))),
+        { Core = DebindPrivate.UIDoor }, loadOpts);
+    -- What the game fires once DebindUI's saved variables are in, after its files have run (`DebindUI/UIVars.lua`).
+    ui.OnAddonLoaded("DebindUI");
+    return ui;
+end
 
 local canonical = dofile(root .. "/canonical.lua");
 ctx.HandMade = canonical.HandMade;
@@ -463,7 +361,7 @@ local function RunSpec(spec)
     canonical.Install(DebindPrivate, DebindStorage, function(message)
         totalFailures[#totalFailures + 1] = spec.name .. " / canonical: " .. message;
     end);
-    local result = chunk()(DebindPrivate, DebindStorage, ctx);
+    local result = chunk()(DebindPrivate, DebindStorage, ctx, spec);
     totalPassed = totalPassed + result.passed;
     for _, f in ipairs(result.failures) do
         totalFailures[#totalFailures + 1] = spec.name .. " / " .. f;

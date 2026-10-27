@@ -70,7 +70,7 @@ return function(DebindPrivate, _, ctx)
         };
         DebindPrivate.InitDB();
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
         if (not interp) then
             interp = restricted.new(DebindPrivate, shim.world);
         else
@@ -316,8 +316,7 @@ return function(DebindPrivate, _, ctx)
 
     -- The row says what the client's own keybinding panel says.
     test("the row is named with the client's binding name", function()
-        _G.BINDING_NAME_ACTIONBUTTON3 = "Action Button 3";
-        local name = DebindPrivate.DebindUI.NameAndIconForAction(
+        local name = DebindPrivate.NameAndIconForAction(
             { type = Constants.ACTIONBUTTON, value = "ACTIONBUTTON3" });
         check(name == "Action Button 3", "name " .. tostring(name));
     end);

@@ -10,6 +10,7 @@
 -- in `renumber_spec` read both.
 
 return function(DebindPrivate)
+    local Copies = require("copies")(DebindPrivate);
     local Constants = DebindPrivate.Constants;
     local castmod = require("castmod");
     local band, bor = bit.band, bit.bor;
@@ -50,7 +51,7 @@ return function(DebindPrivate)
             options = options,
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
     end
 
     --- The records the key came out with, or nil where it came out with none. The self and focus
@@ -250,7 +251,6 @@ return function(DebindPrivate)
             conditions = { units = { ["@"] = { reaction = Constants.REACTION_HELP } } } };
         local behind = { type = Constants.SPELL, value = 585, key = "DELETE", seq = 1 };
         Bind({ behind, subject });
-        check(DebindPrivate.IsConditionalAction(subject), "the action reads as unconditional");
         check(Values("DELETE") == "116 116", "the plain presses came out " .. Values("DELETE"));
         local records = Records("DELETE");
         check(records[1].unit == nil and records[2].unit == "player",
@@ -304,8 +304,8 @@ return function(DebindPrivate)
         local group = DebindPrivate.CollectKeyGroupActions("F4", 1);
         check(#group == 3, "the set did not come back together: " .. #group);
 
-        DebindPrivate.SetKeyForActions(group, "F4");
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        Copies.TakeBadgesOff(group);
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
         check(Values("F4") == "1 2 3", "the sender's order was not kept: " .. Values("F4"));
     end);
 
@@ -523,9 +523,11 @@ return function(DebindPrivate)
         check(DebindPrivate.GetBindingIssue(action) == Constants.BINDING_ISSUE_MISSING_MACRO,
             "the action carries " .. tostring(DebindPrivate.GetBindingIssue(action)));
         check(DebindPrivate.KeyMap["F6"] == nil, "the broken action reached a record");
+        check(DebindPrivate.IsKeyOurs("F6"), "a key held for a broken action was not held");
         check(DebindPrivate.IsKeyHandled("F6") == true, "a key held for a broken action reads as dead");
 
         Bind(broken(), nil, { giveBackWhenNoActionRuns = true });
+        check(not DebindPrivate.IsKeyOurs("F6"), "a key given back for a broken action is still held");
         check(DebindPrivate.IsKeyHandled("F6") == false,
             "a key given back for a broken action still reads as ours");
     end);

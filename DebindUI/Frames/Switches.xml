@@ -1,0 +1,267 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="Switches.lua"/>
+
+	<!-- The Name stops 92 short of the right edge, where the button of 72 and its gaps stand (the row moves the end to the Status while that is shown). -->
+	<Button name="DebindUISwitchRowTemplate" inherits="DebindUIShortRowTemplate" mixin="DebindUISwitchRowMixin" registerForClicks="LeftButtonUp" virtual="true">
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Name" inherits="GameFontNormal" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" x="8" y="0"/>
+						<Anchor point="RIGHT" x="-92" y="0"/>
+					</Anchors>
+				</FontString>
+				<!-- A fixed box, right aligned: the name stops at its left edge (DebindUISwitchRowMixin:Apply). -->
+				<FontString parentKey="Status" inherits="GameFontDisableSmall" maxLines="1" justifyH="RIGHT" hidden="true">
+					<Size x="140" y="20"/>
+					<Anchors>
+						<Anchor point="RIGHT" x="-6" y="0"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<!-- motionScriptsWhileDisabled: a button greyed in a fight still answers the cursor, so its tooltip can say why. Wide enough for the longer label, "Turn off". -->
+			<Button parentKey="Toggle" inherits="UIPanelButtonTemplate" motionScriptsWhileDisabled="true" hidden="true">
+				<Size x="72" y="20"/>
+				<Anchors>
+					<Anchor point="RIGHT" x="-6" y="0"/>
+				</Anchors>
+			</Button>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnClick method="OnClick"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+
+	<!--
+		One of this character's actions that names the picked switch, in the right column's Where Used list: the
+		action row of the Overview's look (the slot, the icon, the name over a second line), which says on that
+		line the layer it is in, in grey. It is not picked, takes no drop and opens no menu; a click goes to the
+		action. The mixin follows the action row's (name, icon, the wait for an item's name to load) and stands
+		over its tooltip and its leaving.
+	-->
+	<Button name="DebindUISwitchPlaceTemplate" inherits="DebindUISlotRowTemplate" mixin="DebindUIActionRowMixin, DebindUISwitchPlaceMixin" registerForClicks="LeftButtonUp" virtual="true">
+		<KeyValues>
+			<KeyValue key="tooltipAnchor" value="ANCHOR_RIGHT" type="string"/>
+		</KeyValues>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Name" inherits="GameFontNormal" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" relativeKey="$parent.Icon" relativePoint="RIGHT" x="5" y="7"/>
+						<Anchor point="RIGHT" x="-12" y="7"/>
+					</Anchors>
+				</FontString>
+				<FontString parentKey="LayerText" inherits="GameFontHighlightSmall" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" relativeKey="$parent.Icon" relativePoint="RIGHT" x="5" y="-8"/>
+						<Anchor point="RIGHT" x="-12" y="-8"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnClick method="OnClick"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+
+	<!--
+		A name and a number: one place the account has the picked switch written down, or one other switch whose
+		expression names it (which leaves the number empty). The number is declared before the name, which hangs
+		off it: a relativeKey naming a sibling that does not exist yet is dropped without a word, and a FontString
+		left with one horizontal point has no width and draws nothing (tools/check-xml.js).
+	-->
+	<Button name="DebindUISwitchUsageRowTemplate" inherits="DebindUIListRowTemplate" mixin="DebindUISwitchUsageRowMixin" virtual="true">
+		<Size y="24"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Count" inherits="GameFontDisable" maxLines="1" justifyH="RIGHT">
+					<Size x="120" y="0"/>
+					<Anchors>
+						<Anchor point="RIGHT" x="-6" y="0"/>
+					</Anchors>
+				</FontString>
+				<FontString parentKey="Name" inherits="GameFontHighlight" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" x="8" y="0"/>
+						<Anchor point="RIGHT" relativeKey="$parent.Count" relativePoint="LEFT" x="-6" y="0"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+
+	<!--
+		The heading over a group of the Where Used list: the key list's, minus what makes it a control. That one is
+		picked and right-clicked and stands for the rows under it; this one only names the group, so the mouse
+		comes off in OnLoad (without that the bar lights under the cursor and offers a press that does nothing).
+	-->
+	<Button name="DebindUISwitchGroupHeaderTemplate" inherits="DebindUIListHeaderTemplate" mixin="DebindUISwitchGroupHeaderMixin" virtual="true">
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Button>
+
+	<!--
+		Declared after the window, which it is a child of. The two columns are the overview's rectangle
+		(DebindUIFixedColumnTemplate).
+	-->
+	<Frame name="DebindUISwitchesPanel" parent="DebindUIWindow" parentKey="Switches" hidden="true" useParentLevel="true" setAllPoints="true" mixin="DebindUISwitchesPanelMixin">
+		<Frames>
+			<Frame parentKey="List" inherits="DebindUIFixedColumnTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" x="4" y="-85"/>
+					<Anchor point="BOTTOMLEFT" x="4" y="10"/>
+				</Anchors>
+			</Frame>
+			<!-- Declared after the list it hangs off. -->
+			<Frame parentKey="Detail" inherits="DebindUIListColumnTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.List" relativePoint="TOPRIGHT" x="22" y="0"/>
+					<Anchor point="BOTTOMRIGHT" x="-31" y="10"/>
+				</Anchors>
+				<Frames>
+					<!--
+						The two faces of the column, as tabs over it: the client's own top tab, the shape the housing
+						dashboard puts over its house info (Blizzard_HousingDashboardHouseInfoContent.xml).
+						TabSystemOwnerTemplate is not inherited, which is the part of that shape left behind: it swaps a
+						frame per tab, and here the settings are a frame of their own and the places a list in the
+						column's box. Spacing 0 and the width rule are the window's bottom tabs' (DebindUITopTabTemplate).
+						The strip stands above the column, in the band over it, which is empty on this panel.
+					-->
+					<Frame parentKey="TabSystem" inherits="TabSystemTemplate">
+						<KeyValues>
+							<KeyValue key="spacing" value="0" type="number"/>
+							<KeyValue key="tabTemplate" value="DebindUITopTabTemplate" type="string"/>
+						</KeyValues>
+						<Anchors>
+							<Anchor point="BOTTOMLEFT" relativePoint="TOPLEFT" x="8" y="-1"/>
+						</Anchors>
+					</Frame>
+				</Frames>
+			</Frame>
+			<!--
+				What the picked switch is set to, laid over the right column while one is picked. A frame of its own and
+				not an element of the column's list, so that nothing in it is handed back to a pool when the list is built
+				again. Above the column's list box (frame level 3), which would otherwise take the buttons' clicks.
+				The captions are placed outright and not off the control under them, as the frames come after the layers.
+			-->
+			<Frame parentKey="Settings" mixin="DebindUISwitchSettingsMixin" hidden="true" frameLevel="6">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.Detail" x="5" y="-5"/>
+					<Anchor point="BOTTOMRIGHT" relativeKey="$parent.Detail" x="-5" y="5"/>
+				</Anchors>
+				<Layers>
+					<Layer level="ARTWORK">
+						<FontString parentKey="NameLabel" inherits="GameFontNormal" justifyH="LEFT">
+							<Anchors>
+								<Anchor point="TOPLEFT" x="10" y="-14"/>
+							</Anchors>
+						</FontString>
+						<FontString parentKey="NameText" inherits="GameFontHighlightLarge" justifyH="LEFT" maxLines="1">
+							<Anchors>
+								<Anchor point="TOPLEFT" x="10" y="-36"/>
+							</Anchors>
+						</FontString>
+						<FontString parentKey="LayerLabel" inherits="GameFontNormal" justifyH="LEFT">
+							<Anchors>
+								<Anchor point="TOPLEFT" x="10" y="-74"/>
+							</Anchors>
+						</FontString>
+						<FontString parentKey="ModeLabel" inherits="GameFontNormal" justifyH="LEFT">
+							<Anchors>
+								<Anchor point="TOPLEFT" x="10" y="-134"/>
+							</Anchors>
+						</FontString>
+						<FontString parentKey="StartLabel" inherits="GameFontNormal" justifyH="LEFT">
+							<Anchors>
+								<Anchor point="TOPLEFT" x="10" y="-194"/>
+							</Anchors>
+						</FontString>
+						<FontString parentKey="ExprLabel" inherits="GameFontNormal" justifyH="LEFT">
+							<Anchors>
+								<Anchor point="TOPLEFT" x="10" y="-254"/>
+							</Anchors>
+						</FontString>
+					</Layer>
+				</Layers>
+				<Frames>
+					<!-- The dropdowns and the box stand at v1's places, 22 under each caption. -->
+					<DropdownButton parentKey="LayerDropdown" inherits="WowStyle1DropdownTemplate">
+						<Size x="260" y="26"/>
+						<Anchors>
+							<Anchor point="TOPLEFT" x="10" y="-96"/>
+						</Anchors>
+					</DropdownButton>
+					<DropdownButton parentKey="ModeDropdown" inherits="WowStyle1DropdownTemplate">
+						<Size x="260" y="26"/>
+						<Anchors>
+							<Anchor point="TOPLEFT" x="10" y="-156"/>
+						</Anchors>
+					</DropdownButton>
+					<DropdownButton parentKey="StartDropdown" inherits="WowStyle1DropdownTemplate">
+						<Size x="260" y="26"/>
+						<Anchors>
+							<Anchor point="TOPLEFT" x="10" y="-216"/>
+						</Anchors>
+					</DropdownButton>
+					<!-- 5 more to the left than the dropdowns: the template's left border art hangs that far outside the box, and the drawn edge is what lines up with them. -->
+					<EditBox parentKey="ExprBox" inherits="InputBoxTemplate" autoFocus="false">
+						<Size y="22"/>
+						<Anchors>
+							<Anchor point="TOPLEFT" x="15" y="-276"/>
+							<Anchor point="TOPRIGHT" x="-10" y="-276"/>
+						</Anchors>
+					</EditBox>
+					<Button parentKey="RenameButton" inherits="UIPanelButtonTemplate">
+						<Size x="100" y="22"/>
+						<Anchors>
+							<Anchor point="LEFT" relativeKey="$parent.NameText" relativePoint="RIGHT" x="12" y="0"/>
+						</Anchors>
+					</Button>
+					<Button parentKey="DeleteButton" inherits="UIPanelButtonTemplate">
+						<Size x="100" y="22"/>
+						<Anchors>
+							<Anchor point="BOTTOMRIGHT" x="-10" y="16"/>
+						</Anchors>
+					</Button>
+				</Frames>
+			</Frame>
+			<Frame parentKey="PortraitRow" inherits="DebindUIPortraitRowTemplate">
+				<Frames>
+					<Button parentKey="NewPortrait" inherits="DebindUIPortraitTemplate">
+						<KeyValues>
+							<KeyValue key="layoutIndex" value="1" type="number"/>
+							<KeyValue key="PortraitTexture" value="Interface\PaperDollInfoFrame\Character-Plus" type="string"/>
+						</KeyValues>
+					</Button>
+					<Button parentKey="HelpPortrait" inherits="DebindUIPortraitTemplate">
+						<KeyValues>
+							<KeyValue key="layoutIndex" value="2" type="number"/>
+							<KeyValue key="PortraitTexture" value="A:questlog-questtypeicon-quest" type="string"/>
+						</KeyValues>
+					</Button>
+				</Frames>
+			</Frame>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnShow method="OnShow"/>
+			<OnHide method="OnHide"/>
+			<OnEvent method="OnEvent"/>
+			<OnUpdate method="OnUpdate"/>
+		</Scripts>
+	</Frame>
+</Ui>

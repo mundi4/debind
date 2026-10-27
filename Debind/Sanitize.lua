@@ -52,23 +52,6 @@ local function Mask(value, all)
     return band(value, all);
 end
 
---- The names a row of `conditions.units` may be filed under: what the condition menu lists, and
---- `"@"`, the unit the press aims at. `none` is in that list as a target and is no unit a condition
---- can hang on (`ActionMenuNodes.lua`'s `BuildUnitConditionMenu`). Built on first use, since the
---- list is the window's file and loads after this one.
-local listedUnits;
-local function ListedUnits()
-    if (listedUnits == nil) then
-        listedUnits = { ["@"] = true };
-        for _, unit in ipairs(DebindPrivate.DebindUI.SORTED_UNIT_LIST) do
-            if (unit ~= "none") then
-                listedUnits[unit] = true;
-            end
-        end
-    end
-    return listedUnits;
-end
-
 --- The names a talent entry's lists go under, as a set (`Talents.LIST_NAMES`).
 local talentListNames;
 local function TalentListNames()
@@ -101,7 +84,7 @@ local function SanitizeUnitRow(units, unit, row)
         local expected = luatype(name) == "string" and UNIT_CONDITION_FIELDS[name];
         local all = expected and UNIT_CONDITION_MASKS[name];
         if (all) then
-            -- **All-on is stored as none in a row** (`ToggleUnitConditionMask`).
+            -- **All-on is stored as none in a row** (`ActionMenuTree.lua`'s `UnitAxisBox`).
             local mask = Mask(value, all);
             row[name] = mask ~= all and mask or nil;
         elseif (not expected or not Fits(expected, value)) then
@@ -153,7 +136,7 @@ local function SanitizeConditions(action, conditions)
             -- A class is not asked about: classes arrive with patches, and one this client does not
             -- know is never the one being played. **The bits are**, against every bit any client has.
             local bits = luatype(classID) == "number" and Mask(mask, Constants.SPEC_INDEX_ALL) or 0;
-            -- A class at 0 is the class missing, the shape the menu writes (`NormalizeSpecCondition`).
+            -- A class at 0 is the class missing, the shape the menu writes (`ActionMenuTree.lua`'s `WriteSpecs`).
             -- The set itself stays, even empty, where it reads as nothing picked.
             specs[classID] = bits ~= 0 and bits or nil;
         end
@@ -183,9 +166,8 @@ local function SanitizeConditions(action, conditions)
         -- **An old scalar row and the old row name `hover` go here like any other value**: version 8
         -- has no reading for either. Moving them by the meaning their own version gave them is the
         -- ladder's, and the 7 -> 8 step does it for every profile before this runs (§6-1).
-        local listed = ListedUnits();
         for unit, row in pairs(units) do
-            if (not listed[unit] or luatype(row) ~= "table") then
+            if (not DebindPrivate.IsConditionUnit(unit) or luatype(row) ~= "table") then
                 units[unit] = nil;
             else
                 SanitizeUnitRow(units, unit, row);
@@ -255,11 +237,21 @@ function DebindPrivate.SanitizeAction(action)
         end
     end
 
-    -- **An invalid action keeps its target**: what it was may have taken one, and [Replace] with a
-    -- type that does keeps it there.
-    if (action.unit ~= nil and action.type ~= Constants.INVALID
-            and not DebindPrivate.ActionTakesUnit(action)) then
-        action.unit = nil;
+    -- **An invalid action keeps a target its type would refuse**: what it was may have taken one,
+    -- and [Replace] with a type that does keeps it there. A name no list gives is no target for any
+    -- type, so that one goes from it as well. For every other action **one call drops all three**: a
+    -- type that takes no unit, a unit no list names and a unit this type refuses. A menu offering
+    -- only what the type takes keeps none of them out of a string, a hand edit or an old profile.
+    if (action.unit ~= nil) then
+        local keeps;
+        if (action.type == Constants.INVALID) then
+            keeps = DebindPrivate.IsTargetUnit(action.unit);
+        else
+            keeps = DebindPrivate.ActionTakesUnit(action, action.unit);
+        end
+        if (not keeps) then
+            action.unit = nil;
+        end
     end
 
     -- No window puts an action on Escape, and the key is the one that closes them.
@@ -301,7 +293,7 @@ function DebindPrivate.SanitizeAction(action)
     -- Last among the fields, since it also takes `conditions` off once nothing is left in it.
     DebindPrivate.DropFieldsTheTypeCannotHold(action);
 
-    -- **A keyless action has no place to hold** (`ClearActionKey`). A keyed one with a broken number
+    -- **A keyless action has no place to hold** (`ClearKey`). A keyed one with a broken number
     -- gets one where it enters a layer (§2-3), since only the layer knows the rest of its group.
     if (action.key == nil) then
         action.seq = nil;

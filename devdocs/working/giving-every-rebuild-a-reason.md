@@ -19,6 +19,11 @@ need-fixing에 적힌 고치는 길은 "직접 빌드가 끝까지 지었으면 
 
 ## 2. 정한 것
 
+> **`scope`는 2026-10-21에 걷었다(소유자).** `UpdateBindings(kinds, forceSync)`가 되었고, `scope`와 그 합집합(`_scope`, `_full`)과
+> `rebuildTaken`의 `scope` 보고는 없다. 빌드가 읽지 않았고 운영 코드에서 채우는 곳도 프로필 쓰기 끝이 `ProfileWritten`으로 바뀌며
+> 사라졌다. 이 절의 `scope`에 관한 말은 그때 정한 것의 기록이다. 어디가 바뀌었는지가 필요한 재사용(2-8)이 실제로 생기면 그때
+> 모양을 다시 정한다.
+
 ### 2-1. 진입점 하나와 이유
 
 - **`UpdateBindings(kinds, scope, forceSync)` 하나로 부른다.** `QueueUpdateBindings`는 없앤다. 실제로 짓는 본문은 안쪽 함수
@@ -266,6 +271,12 @@ debind-5a(세션 ID `d8ea0bdb-ac41-41ab-b9f4-c97e5c222902`)가 저장소 탭에�
   둘 다 안다. 그래서 기본 함수가 실제로 건드린 키를 모으고, DEBUG에서는 `fn`이 돌려준 `scope`가 그걸 다 덮는지 확인해 아니면
   오류를 낸다. 배포판은 둘의 합집합을 쓴다.
 
+**이 초안이 구현된 모양 (2026-10-21, `giving-the-ui-copies-of-actions.md`).** 관문(`WriteProfile`)은 없다. 연산마다 몸을 쓴 뒤 끝에서
+`ProfileWritten(kinds)`를 한 번 부르고, 그것이 `UpdateBindings(kinds)`와 `OnProfileChanged`를 맡는다. 위의 `scope` 기록(쓰기 기본 함수가
+모으는 키, `TouchKey`)과 DEBUG 그물은 두지 않았다. 까닭은 빌드가 `scope`를 읽지 않아서(`UpdateBindings.lua`의 "Carried, not read")
+그것을 채우고 점검하는 쪽만 코드를 키우고 있었다는 것이다. 좁은 재빌드가 실제로 생기면 어디가 바뀌었는지 아는 연산에 그때 붙인다.
+`UpdateBindings`의 `scope` 인자도 함께 걷었다(2절 머리).
+
 이 브랜치와 겹치는 곳: 편집 자리 40곳(이유를 넘기게 고친 자리를 관문이 다시 감싼다), 이유 플래그 표, 2-6의 UI 나누기, 2-7의 주석 셋.
 
 ## 4. 남은 일
@@ -331,3 +342,9 @@ debind-5a(세션 ID `d8ea0bdb-ac41-41ab-b9f4-c97e5c222902`)가 저장소 탭에�
 - 커밋 2를 어느 세션이 할지. debind-5a는 스위치 가져오기 UI를 만드는 세션이고, 이 브랜치가 들어갈 때까지 기다린다.
 - 매크로의 존재만 보고 요청을 거르는 처리(2-1의 `macros`)를 커밋 1에 넣을지, 재사용과 함께 나중에 할지. `scope`를 읽지 않아도
   할 수 있다.
+
+## 6. 생각해볼 것
+
+- **쓰다가 raise한 연산은 공지도 빌드도 없다.** `giving-the-ui-copies-of-actions.md` 3-6이 정한 대로 두었다. 그때까지 쓴 것은
+  프로필에 남고 `ProfileWritten`은 불리지 않는다. 옛 관문은 raise한 쓰기를 전부 쓴 것으로 보고 공지와 빌드를 했다. 고치지 않기로
+  했다(소유자).

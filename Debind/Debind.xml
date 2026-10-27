@@ -2,10 +2,10 @@
 
     <Script file="DebindBench.lua"/>
     <Script file="Constants.lua"/>
+    <Script file="Signals.lua"/>
     <Script file="Client/Classes.lua"/>
     <Script file="Client/SpellBook.lua"/>
     <Script file="Client/TalentTree.lua"/>
-    <Script file="Client/Atlases.lua"/>
     <Script file="SpecSpells.lua"/>
     <Script file="Spells.lua"/>
     <Script file="Conditions/Talents.lua"/>
@@ -18,13 +18,16 @@
     <Script file="Conditions/Known.lua"/>
     <Script file="ActionBindings.lua"/>
     <Script file="Issues.lua"/>
+    <Script file="ActionNames.lua"/>
     <Script file="MacroText.lua"/>
-    <Script file="ActionCatalog.lua"/>
     <Script file="BindingContexts.lua"/>
     <Script file="Debind.lua"/>
     <Script file="Flyout.lua"/>
     <Script file="Profile.lua"/>
     <Script file="Sanitize.lua"/>
+    <Script file="ProfileWritten.lua"/>
+    <Script file="Help/HelpTopics.lua"/>
+    <Script file="UI.lua"/>
     <Script file="Migration.lua"/>
     <Script file="Legacy.lua"/>
     <Script file="SecureBindings.lua"/>

@@ -1,0 +1,189 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="Window.lua"/>
+
+	<!-- 4 + 405 (left column) + 22 (its scroll bar) + 405 (right column) + 31 (its scroll bar) = 867, as in v1. -->
+	<Frame name="DebindUIWindow" inherits="PortraitFrameTemplate" parent="UIParent" toplevel="true" frameStrata="MEDIUM" enableMouse="true" hidden="true" movable="true" clampedToScreen="true" mixin="DebindUIWindowMixin" enableKeyboard="true" propagateKeyboardInput="true">
+		<Size x="867" y="620"/>
+		<!-- No anchor: OnShow places it (DebindUIWindowMixin:OnShow), and a second default here would hide an OnShow that failed. -->
+		<Layers>
+			<Layer level="ARTWORK">
+				<!-- The right end is anchored in OnLoad: the portrait row is declared below this layer, and an anchor to a later sibling is dropped. -->
+				<FontString parentKey="CombatNotice" inherits="GameFontRed" justifyH="LEFT" maxLines="1" hidden="true">
+					<Anchors>
+						<Anchor point="LEFT" relativePoint="TOPLEFT" x="60" y="-43"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<Frame parentKey="Overview" useParentLevel="true" setAllPoints="true">
+				<Frames>
+					<Frame parentKey="LayerPanel" useParentLevel="true" setAllPoints="true">
+						<Frames>
+							<Frame parentKey="List" inherits="DebindUIFixedColumnTemplate">
+								<Anchors>
+									<Anchor point="TOPRIGHT" x="-31" y="-85"/>
+									<Anchor point="BOTTOMRIGHT" x="-31" y="10"/>
+								</Anchors>
+							</Frame>
+							<DropdownButton parentKey="SortDropdown" inherits="WowStyle1FilterDropdownTemplate">
+								<Size x="97" y="18"/>
+								<Anchors>
+									<Anchor point="RIGHT" relativeKey="$parent.List.HeaderArea" relativePoint="RIGHT" x="-8" y="0"/>
+								</Anchors>
+							</DropdownButton>
+							<Button parentKey="Tab1" inherits="PanelTabButtonTemplate" id="1">
+								<Anchors>
+									<Anchor point="TOPLEFT" relativeKey="$parent.List" relativePoint="BOTTOMLEFT" x="8" y="-9"/>
+								</Anchors>
+							</Button>
+							<Button parentKey="Tab2" inherits="PanelTabButtonTemplate" id="2">
+								<Anchors>
+									<Anchor point="TOPLEFT" relativeKey="$parent.Tab1" relativePoint="TOPRIGHT" x="3" y="0"/>
+								</Anchors>
+							</Button>
+							<!-- y=-11: the tab art stands 11px above the button, and its visible top lines up with the list's. -->
+							<CheckButton parentArray="SideTabs" parentKey="SideTab1" inherits="DebindUISideTabTemplate" id="1">
+								<Anchors>
+									<Anchor point="TOP" relativeKey="$parent.List" relativePoint="TOP" x="0" y="-11"/>
+									<Anchor point="LEFT" relativePoint="RIGHT" x="2" y="0"/>
+								</Anchors>
+							</CheckButton>
+							<!-- 1 General, 2 the class, 2 + n specialization n. The rest are anchored as they are laid out (LayerTabs.Apply). -->
+							<CheckButton parentArray="SideTabs" parentKey="SideTab2" inherits="DebindUISideTabTemplate" id="2"/>
+							<CheckButton parentArray="SideTabs" parentKey="SideTab3" inherits="DebindUISideTabTemplate" id="3"/>
+							<CheckButton parentArray="SideTabs" parentKey="SideTab4" inherits="DebindUISideTabTemplate" id="4"/>
+							<CheckButton parentArray="SideTabs" parentKey="SideTab5" inherits="DebindUISideTabTemplate" id="5"/>
+							<CheckButton parentArray="SideTabs" parentKey="SideTab6" inherits="DebindUISideTabTemplate" id="6"/>
+						</Frames>
+					</Frame>
+					<Frame parentKey="ResultPanel" inherits="DebindUIListColumnTemplate">
+						<Anchors>
+							<Anchor point="TOPLEFT" x="4" y="-85"/>
+							<Anchor point="BOTTOMRIGHT" relativeKey="$parent.LayerPanel.List" relativePoint="BOTTOMLEFT" x="-22" y="0"/>
+						</Anchors>
+						<Frames>
+							<!--
+								Over the key list while the bind mode is on: the mode's target is the right column and this one stands
+								out of it. It covers the whole column, header included, above every row of the list (ScrollBox is level 3),
+								and takes the mouse so nothing reaches them. The backdrop's centre is translucent art and its alpha only
+								fades it further, so a solid fill stands under it. The fill is pulled in from the border because the
+								backdrop's corners are rounded and a fill to the very edge pokes out of them.
+							-->
+							<Frame parentKey="BindOverlay" inherits="TooltipBackdropTemplate" frameLevel="20" enableMouse="true" hidden="true">
+								<Anchors>
+									<Anchor point="TOPLEFT"/>
+									<Anchor point="BOTTOMRIGHT"/>
+								</Anchors>
+								<KeyValues>
+									<KeyValue key="backdropColor" value="BLACK_FONT_COLOR" type="global"/>
+									<KeyValue key="backdropBorderColor" value="DARKGRAY_COLOR" type="global"/>
+								</KeyValues>
+								<Layers>
+									<Layer level="BACKGROUND">
+										<Texture parentKey="Fill">
+											<Anchors>
+												<Anchor point="TOPLEFT" x="4" y="-4"/>
+												<Anchor point="BOTTOMRIGHT" x="-4" y="4"/>
+											</Anchors>
+											<Color r="0" g="0" b="0" a="1"/>
+										</Texture>
+									</Layer>
+									<Layer level="ARTWORK">
+										<FontString parentKey="Instruction" inherits="GameFontHighlightLarge" justifyH="CENTER" wordwrap="true">
+											<Size x="300" y="0"/>
+											<Anchors>
+												<Anchor point="CENTER" x="0" y="90"/>
+											</Anchors>
+										</FontString>
+										<FontString parentKey="UnbindHint" inherits="GameFontDisable" justifyH="CENTER" wordwrap="true">
+											<Size x="300" y="0"/>
+											<Anchors>
+												<Anchor point="TOP" relativeKey="$parent.Instruction" relativePoint="BOTTOM" x="0" y="-10"/>
+											</Anchors>
+										</FontString>
+									</Layer>
+								</Layers>
+								<Frames>
+									<Button parentKey="DoneButton" inherits="UIPanelButtonTemplate">
+										<Size x="130" y="22"/>
+										<Anchors>
+											<Anchor point="TOP" relativeKey="$parent.UnbindHint" relativePoint="BOTTOM" x="-68" y="-20"/>
+										</Anchors>
+										<NormalFont style="GameFontNormalLarge"/>
+										<HighlightFont style="GameFontHighlightLarge"/>
+										<DisabledFont style="GameFontDisableLarge"/>
+									</Button>
+									<Button parentKey="CancelButton" inherits="UIPanelButtonTemplate">
+										<Size x="130" y="22"/>
+										<Anchors>
+											<Anchor point="TOP" relativeKey="$parent.UnbindHint" relativePoint="BOTTOM" x="68" y="-20"/>
+										</Anchors>
+										<NormalFont style="GameFontNormalLarge"/>
+										<HighlightFont style="GameFontHighlightLarge"/>
+										<DisabledFont style="GameFontDisableLarge"/>
+									</Button>
+								</Frames>
+							</Frame>
+						</Frames>
+					</Frame>
+					<DropdownButton parentKey="FilterDropdown" inherits="WowStyle1FilterDropdownTemplate">
+						<Size x="97" y="18"/>
+						<Anchors>
+							<Anchor point="RIGHT" relativeKey="$parent.ResultPanel.HeaderArea" relativePoint="RIGHT" x="-8" y="0"/>
+						</Anchors>
+					</DropdownButton>
+					<EditBox parentKey="SearchBox" inherits="SearchBoxTemplate" letters="40">
+						<Size x="120" y="20"/>
+						<Anchors>
+							<Anchor point="RIGHT" relativeKey="$parent.FilterDropdown" relativePoint="LEFT" x="-6" y="0"/>
+						</Anchors>
+					</EditBox>
+					<Frame parentKey="PortraitRow" inherits="DebindUIPortraitRowTemplate">
+						<Frames>
+							<Button parentKey="AddPortrait" inherits="DebindUIPortraitTemplate">
+								<KeyValues>
+									<KeyValue key="layoutIndex" value="1" type="number"/>
+									<KeyValue key="PortraitTexture" value="Interface\PaperDollInfoFrame\Character-Plus" type="string"/>
+								</KeyValues>
+							</Button>
+							<Button parentKey="BindModePortrait" inherits="DebindUIPortraitTemplate">
+								<KeyValues>
+									<KeyValue key="layoutIndex" value="2" type="number"/>
+									<KeyValue key="PortraitTexture" value="A:NPE_Icon" type="string"/>
+								</KeyValues>
+							</Button>
+							<Button parentKey="CleanUpPortrait" inherits="DebindUIPortraitTemplate">
+								<KeyValues>
+									<KeyValue key="layoutIndex" value="3" type="number"/>
+									<KeyValue key="PortraitTexture" value="A:bags-button-autosort-up" type="string"/>
+								</KeyValues>
+							</Button>
+							<Button parentKey="HelpPortrait" inherits="DebindUIPortraitTemplate">
+								<KeyValues>
+									<KeyValue key="layoutIndex" value="4" type="number"/>
+									<KeyValue key="PortraitTexture" value="A:questlog-questtypeicon-quest" type="string"/>
+								</KeyValues>
+							</Button>
+						</Frames>
+					</Frame>
+					<Button parentKey="HelpPlateButton" inherits="MainHelpPlateButton">
+						<Anchors>
+							<Anchor point="TOPLEFT" x="39" y="20"/>
+						</Anchors>
+					</Button>
+				</Frames>
+			</Frame>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnShow method="OnShow"/>
+			<OnHide method="OnHide"/>
+			<OnDragStart method="OnDragStart"/>
+			<OnDragStop method="OnDragStop"/>
+			<OnKeyDown method="OnKeyDown"/>
+			<OnEvent method="OnEvent"/>
+		</Scripts>
+	</Frame>
+</Ui>

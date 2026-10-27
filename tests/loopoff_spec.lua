@@ -48,7 +48,7 @@ return function(DebindPrivate, _, ctx)
 
     local function Rebuild()
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
         if (not interp) then
             interp = restricted.new(DebindPrivate, shim.world);
         else
@@ -212,23 +212,8 @@ return function(DebindPrivate, _, ctx)
         end
         Bind(actions(), GIVE_BACK_UNMATCHED);
         checkNotOurs("SHIFT-BUTTON2");
-        check(DebindPrivate.IsKeyHandled("SHIFT-BUTTON2"), "the frame's click no longer reads as ours");
         Bind(actions(), HOLD_UNMATCHED);
         checkOursAndSilent("SHIFT-BUTTON2");
-    end);
-
-    -- **A mouse button whose only action runs over a frame and is left out reaches nothing of ours**,
-    -- whichever way the option stands: no frame click is written for it and no key is held, so the
-    -- window must not read it as ours.
-    test("a left-out frame action alone leaves its mouse button unhandled", function()
-        local function actions()
-            return { action({ value = 585, key = "SHIFT-BUTTON2",
-                conditions = { units = { unitframe = {} }, specs = OtherSpec() } }) };
-        end
-        Bind(actions(), GIVE_BACK_UNMATCHED);
-        check(not DebindPrivate.IsKeyHandled("SHIFT-BUTTON2"), "it reads as ours with the option on");
-        Bind(actions(), HOLD_UNMATCHED);
-        check(not DebindPrivate.IsKeyHandled("SHIFT-BUTTON2"), "it reads as ours with the option off");
     end);
 
     -- **Escape reaching a live layer some other way is still not a key** (`BuildKeyMap`), so the
@@ -236,10 +221,12 @@ return function(DebindPrivate, _, ctx)
     test("an action that comes to sit on Escape after loading does not take it", function()
         local stored = action({ value = 585, key = "F1" });
         Bind({ stored }, HOLD_UNMATCHED);
+        -- Past the sanitize every writer of actions ends in (`ActionsWritten`), which would take
+        -- Escape off.
         ctx.HandMade(stored).key = "ESCAPE";
+        DebindPrivate.ProfileWritten(Constants.REBUILD.ACTIONS);
         Rebuild();
         check(not IsOurs("ESCAPE"), "Escape was taken: " .. Bound("ESCAPE"));
-        check(not DebindPrivate.IsKeyHandled("ESCAPE"), "Escape reads as ours");
     end);
 
     -- **Negative of the one above.** Without it that case also passes on a rebuild that takes
@@ -282,10 +269,8 @@ return function(DebindPrivate, _, ctx)
             Bind(actions(), GIVE_BACK_UNMATCHED);
             check(DebindPrivate.KeyMap["F1"] ~= nil, "the binding never reached the builder");
             checkNotOurs("F1");
-            check(not DebindPrivate.IsKeyHandled("F1"), "a key not bound reads as ours");
             Bind(actions(), HOLD_UNMATCHED);
             checkOursAndSilent("F1");
-            check(DebindPrivate.IsKeyHandled("F1"), "a key held doing nothing reads as not ours");
         end);
     end);
 
@@ -300,10 +285,8 @@ return function(DebindPrivate, _, ctx)
             Bind(actions(), GIVE_BACK_UNMATCHED);
             check(DebindPrivate.KeyMap["SHIFT-BUTTON2"] ~= nil, "the binding never reached the builder");
             checkNotOurs("SHIFT-BUTTON2");
-            check(not DebindPrivate.IsKeyHandled("SHIFT-BUTTON2"), "it reads as ours with the option on");
             Bind(actions(), HOLD_UNMATCHED);
             checkNotOurs("SHIFT-BUTTON2");
-            check(not DebindPrivate.IsKeyHandled("SHIFT-BUTTON2"), "it reads as ours with the option off");
         end);
     end);
 

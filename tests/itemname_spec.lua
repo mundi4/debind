@@ -47,7 +47,7 @@ return function(DebindPrivate, DebindStorage)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
     end
 
     local function ItemOn(key)
@@ -80,7 +80,7 @@ return function(DebindPrivate, DebindStorage)
 
     test("a name is drawn from the cache where it is there, and as itself where not", function()
         installWorld();
-        local NameAndIcon = DebindPrivate.DebindUI.NameAndIconForAction;
+        local NameAndIcon = DebindPrivate.NameAndIconForAction;
 
         local _, icon, name = NameAndIcon({ type = ITEM, value = "Healthstone" });
         check(name == "Healthstone" and icon == 538745, "cached: " .. tostring(name) .. " / " .. tostring(icon));
@@ -93,9 +93,9 @@ return function(DebindPrivate, DebindStorage)
     test("a name converts to /use with the name", function()
         installWorld();
         local function convert(value)
-            local action = { type = ITEM, value = value };
-            check(DebindPrivate.ConvertToMacroText(action), "the conversion refused " .. tostring(value));
-            return action.value;
+            local entry = DebindPrivate.MacroTextEntryOf({ type = ITEM, value = value });
+            check(entry, "the conversion refused " .. tostring(value));
+            return entry.value;
         end
         check(convert("Healthstone") == "/use Healthstone", "name: " .. convert("Healthstone"));
         check(convert(HEALTHSTONE) == "/use item:5512", "id: " .. convert(HEALTHSTONE));

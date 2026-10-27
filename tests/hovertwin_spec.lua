@@ -6,8 +6,7 @@
 -- table is that rule written out per condition and per mode, and §5's is where each binding aims;
 -- both are walked here.
 --
--- Which record then wins at a press is `tests/eval_spec.lua`, and whether the tooltip draws any of
--- it is `tests/display_spec.lua`.
+-- Which record then wins at a press is `tests/eval_spec.lua`.
 
 return function(DebindPrivate)
     local Constants = DebindPrivate.Constants;
@@ -483,8 +482,6 @@ return function(DebindPrivate)
             "바인딩이 " .. #DebindPrivate.GetBindingsForAction(action) .. "개 나왔다");
         local issue = GetBindingIssue(action);
         check(issue == Constants.BINDING_ISSUE_NOTHING_RUNS, "reported: " .. tostring(issue));
-        check(DebindPrivate.GetNotRunningReason(action) == nil,
-            "reason: " .. tostring(DebindPrivate.GetNotRunningReason(action)));
         -- An empty list has no binding a neighbour could have covered.
         check(not DebindPrivate.IsUnreachableAction(action), "바인딩이 없는 액션이 이웃에 덮였다고 나온다");
     end);
@@ -506,7 +503,6 @@ return function(DebindPrivate)
             "바인딩이 " .. #DebindPrivate.GetBindingsForAction(action) .. "개 나왔다");
         check(GetBindingIssue(action) == Constants.BINDING_ISSUE_CONDITIONS_NEVER,
             "나온 것: " .. tostring(GetBindingIssue(action)));
-        check(DebindPrivate.GetNotRunningReason(action) == nil, "also given as a reason");
     end);
 
     --- The negative half: with the cast keys off, the twin at the usual target is enough to stand

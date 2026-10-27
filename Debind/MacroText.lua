@@ -8,9 +8,7 @@ local GetMountInfoByID        = C_MountJournal.GetMountInfoByID;
 local GetSpellCastName        = DebindPrivate.GetSpellCastName;
 local GetSpellNameAndIconID   = DebindPrivate.GetSpellNameAndIconID;
 local GetBindingInfoForAction = DebindPrivate.GetBindingInfoForAction;
-local CellsToUnitGroup        = DebindPrivate.CellsToUnitGroup;
-local UnitConditionForBinding = DebindPrivate.UnitConditionForBinding;
-local FoldUnitCondition       = DebindPrivate.FoldUnitCondition;
+local NameAndIconForAction    = DebindPrivate.NameAndIconForAction;
 
 local SUMMON_MOUNT_MACROTEXT = SLASH_SCRIPT1 .. " C_MountJournal.SummonByID(%d)";
 
@@ -35,93 +33,62 @@ function DebindPrivate.UnshiftsForAction(action)
     return DebindPrivate.UnshiftsWith(DebindPrivate.CastAutomaticOf(action, "autoUnshift"));
 end
 
---- 펫 명령(공격·따라가기·대기·태세…)을 보안 슬래시 명령으로 옮기는 표.
+--- The spellbook's `actionID` of a pet command -> the slash command key an action stores for it.
+--- DebindUI's spell list files a pet command under that key (`GetPetActionCommandByActionID`).
 ---
---- **키는 주문서의 `actionID`다.** 펫 바의 텍스처 이름으로 잡았다가 바꿨다 - 펫 바는 10칸뿐이라
---- 거기 못 올라간 명령(흑마 서큐버스에서 Stay·Defensive가 그랬다)이 목록에서 통째로 사라졌다.
---- 주문서에는 전부 있고, 주문서가 주는 손잡이는 이 값 하나다.
+--- **The id is the spellbook's, not a pet bar slot's.** The bar has ten slots, and a command that
+--- did not fit on it (Stay and Defensive on a warlock's succubus) vanished from the list; the book
+--- holds them all, and its `actionID` is the one handle it gives. The value is the same for every
+--- class and pet (measured on a warlock and a hunter), and it is not a slot number: attack in slot 1
+--- is `...02`, assist in slot 8 is `...03`.
 ---
---- **값은 위치와 무관하고 클래스·펫이 달라도 같다.** 실측으로 확인했다 - 흑마와 사냥꾼에서
---- 같은 값이 나왔고, 슬롯 1의 attack이 `…02`, 슬롯 8의 assist가 `…03`이라 슬롯 번호도 아니다.
+--- It is `(family << 24) | number`, `0x07` for a command and `0x06` for a stance, and **the numbers
+--- have gaps** (3 is missing among the commands, 1 and 2 among the stances), so only the ones
+--- measured are written. Two reasons an id is not here, not to be mixed up: its value was not
+--- measured (`PET_AGGRESSIVE`, `PET_DISMISS`), or its command is dead (`PET_DEFENSIVE`, below).
+--- The autocast three (`PET_AUTOCASTON/OFF/TOGGLE`) take a spell name as an argument, so they are
+--- no one pet command.
 ---
---- `(계열 << 24) | 번호` 꼴이다. `0x07`이 명령, `0x06`이 태세인데 **번호가 띄엄띄엄하다**
---- (명령에 3이 비고, 태세에 1·2가 빈다). 그래서 규칙으로 채우지 않고 확인한 것만 적는다.
----
---- **여기 없는 이유가 두 가지다. 섞으면 안 된다:**
----
----   값을 못 봤다      `PET_AGGRESSIVE`, `PET_DISMISS`. 없다는 뜻이 아니라 실측을 못 했다는 뜻이다
----   명령이 죽었다     `PET_DEFENSIVE`(`0x06000004`). **값은 안다** - 아래 주석 참고
----
---- 값은 `SlashCommands.lua`가 `CheckAddSecureSlashCommand`로 올린 것들이다.
----
---- **자동시전 셋(`PET_AUTOCASTON/OFF/TOGGLE`)은 보안이 아니라서가 아니라 - 그것들도 보안이다
---- (`Mainline/SlashCommandsOverrides.lua:7-26`) - 주문 이름을 인자로 받기 때문에 여기 없다.**
---- 펫 명령 하나에 대응하는 물건이 아니다.
----
---- 표에 없는 actionID는 목록에 안 올린다. 모르는 것을 대충 걸어두면 눌러도 아무 일이 없는
---- 바인딩이 되는데, 그게 제일 알아채기 어려운 고장이다.
+--- An id not in the table is not offered: an action bound to something unknown presses and does
+--- nothing, the failure hardest to notice.
 local PET_ACTION_SLASH_BY_ID = {
     [117440512] = "PET_STAY",     -- 0x07000000
     [117440513] = "PET_FOLLOW",   -- 0x07000001
     [117440514] = "PET_ATTACK",   -- 0x07000002
     [117440516] = "PET_MOVE_TO",  -- 0x07000004
     [100663296] = "PET_PASSIVE",  -- 0x06000000
-    -- 지원 태세는 **`PET_ASSIST`다.** `PET_DEFENSIVEASSIST`가 아니다.
-    --
-    -- 리테일 펫 바의 지원 버튼이 하는 일은 `C_PetInfo.PetAssistMode()`이고, 그걸 부르는 보안
-    -- 슬래시 명령이 `PET_ASSIST`다(`Blizzard_ChatFrameBase/Mainline/SlashCommandsOverrides.lua:1-5`).
-    -- **`PetAssistMode`만 `C_PetInfo`로 옮겨졌고**(`PetInfoDocumentation.lua`) 폐기 shim이 옛
-    -- 전역을 그쪽으로 다시 이어준다(`Deprecated_PetInfo.lua`). `PetDefensiveAssistMode`에는
-    -- 그게 둘 다 없다.
-    --
-    -- ※ 한때 이 자리에 *"`PetDefensiveAssistMode`는 트리에 정의가 없으니 죽었다"*고 적었는데
-    --   **그 논증은 아무것도 못 가른다** - `PetPassiveMode`·`PetAttack`·`PetFollow` 따위가
-    --   전부 똑같이 트리에 정의가 없다(엔진 쪽 전역이다). 위의 "옮겨졌는가"가 진짜 근거다.
+    -- The assist stance is `PET_ASSIST`, not `PET_DEFENSIVEASSIST`: the retail button calls
+    -- `C_PetInfo.PetAssistMode()`, which `PET_ASSIST` calls (`Blizzard_ChatFrameBase/Mainline/
+    -- SlashCommandsOverrides.lua:1-5`). Only `PetAssistMode` moved to `C_PetInfo`, and the
+    -- deprecation shim relinks the old global for it alone (`Deprecated_PetInfo.lua`).
     [100663299] = "PET_ASSIST",   -- 0x06000003
 
-    -- **방어 태세(`0x06000004` = 100663300)는 값을 아는데도 뺐다.**
-    --
-    -- **우리 버그가 아니라 게임 버그다.** `/petdefensive`는 지금도 등록돼 있고
-    -- (`SlashCommands.lua`가 `PET_DEFENSIVE`를 올린다) 슬래시 문자열도 살아 있는데,
-    -- 그게 부르는 `PetDefensiveMode()`가 **최소 5년째 아무 일도 안 한다**(실측).
-    -- 채팅창에 손으로 쳐도 마찬가지다.
-    --
-    -- 그래서 `GetPetActionMacroText`의 가드를 그냥 통과한다 - 그 가드가 보는 것은 슬래시
-    -- **문자열의 존재**뿐이고 그게 부르는 함수가 실제로 무언가를 하는지는 알 수 없다.
-    -- 넣어두면 **목록에 뜨는데 눌러도 아무 일이 없는 항목**이 되고, 그게 이 표가 막으려는
-    -- 바로 그 고장이다(아래 "표에 없는 actionID는 …").
-    --
-    -- 대신 이 애드온에는 **방어 태세를 거는 길이 없다.** 펫 바 버튼은 `CastPetAction(슬롯)`
-    -- 이라 되지만, 슬롯은 펫마다 다르고 전투 중에 못 고친다 - 이 타입을 슬래시로 만든 이유가
-    -- 그것이라 그쪽으로 돌아갈 수는 없다. 열린 항목으로 `.zzz/TODO.md`에 적어뒀다.
-    --
-    -- **블리자드가 고치면 이 한 줄을 되살리는 것으로 끝난다:**
-    --     `[100663300] = "PET_DEFENSIVE", -- 0x06000004`
-    --
-    -- 자동으로 살아나게 두지 않은 이유: 살았는지 물어볼 방법이 없다. 전역이 사라진 것이라면
-    -- `PetDefensiveMode == nil`로 가를 수 있지만, 그 이름이 남은 채 속이 빈 것이면 어떤 검사도
-    -- 통과한다. 게임에서 한 번 쳐보는 것이 유일한 판정이라 사람이 판단할 자리로 남겨둔다.
+    -- The defensive stance (`0x06000004` = 100663300) is left out although its value is known.
+    -- The game's bug and not ours: `/petdefensive` is still registered and its slash string is
+    -- alive, but the `PetDefensiveMode()` it calls has done nothing for at least five years
+    -- (measured, typed by hand in chat too). `GetPetActionMacroText`'s guard reads only that the
+    -- slash string exists, so it would let the row in: listed, and pressing it does nothing.
+    -- If Blizzard fixes it, restoring `[100663300] = "PET_DEFENSIVE", -- 0x06000004` is all there
+    -- is to do. It does not revive itself because nothing can ask whether it works; typing it once
+    -- in the game is the only test.
 };
 
---- 대상을 **실제로 쓰는** 명령. 확인된 것은 공격 하나다(`SlashCommands.lua:659`,
---- `PetAttack(target)`). 나머지 핸들러는 조건의 참·거짓만 보고 target을 버린다.
----
---- **여기 없는 명령에는 대상 메뉴가 아예 안 열린다**(`DropDownMenus.lua`) - 안 쓰는 값을
---- 고르게 두면 그 설정이 무언가를 한다고 읽힌다. `GetBindingInfoForAction`도 같은 표를 보고
---- `binding.unit`을 지운다.
----
---- **`PET_MOVE_TO`는 대상을 안 받는다.** 지면을 찍는 명령이라 유닛이 들어갈 자리가 아니다.
---- 핸들러가 `PetMoveTo(target)`으로 넘기는 것은 소스에 그렇게 적혀 있지만
---- (`SlashCommands.lua:676`), 그걸 근거로 넣으면 안 된다 - 고를 수는 있는데 아무 일도 안 하는
---- 항목이 된다.
-local PET_ACTION_TAKES_UNIT = {
-    PET_ATTACK = true,
-};
-
---- 주문서 `actionID` -> 우리가 저장할 값(슬래시 명령 키). 모르면 nil.
+--- Spellbook `actionID` -> the slash command key an action stores, nil for one not known.
 function DebindPrivate.GetPetActionCommandByActionID(actionID)
     return actionID and PET_ACTION_SLASH_BY_ID[actionID] or nil;
 end
+
+--- The pet commands that **really use** a target. Attack is the one found (`SlashCommands.lua:659`,
+--- `PetAttack(target)`); the other handlers read the condition's answer and drop the target.
+--- `GetBindingInfoForAction` reads this and clears `binding.unit` for the rest, since a target set
+--- on a command that ignores it reads as a setting that does something.
+---
+--- **`PET_MOVE_TO` takes none.** It aims at the ground, which no unit fills. Its handler does pass
+--- `PetMoveTo(target)` (`SlashCommands.lua:676`), and taking that as the reason to list it makes a
+--- target that can be picked and does nothing.
+local PET_ACTION_TAKES_UNIT = {
+    PET_ATTACK = true,
+};
 
 function DebindPrivate.PetActionTakesUnit(command)
     return command ~= nil and PET_ACTION_TAKES_UNIT[command] == true;
@@ -150,24 +117,6 @@ function DebindPrivate.GetPetActionMacroText(command, unit)
     return slash;
 end
 
---- 계정 매크로 칸 수와 캐릭터 매크로 칸 수.
----
---- **`MAX_ACCOUNT_MACROS` / `MAX_CHARACTER_MACROS` 전역은 없다.** 블리자드 트리 전체에
---- 그 이름의 정의가 0건이고, `Blizzard_MacroUI`조차 `Constants.MacroConsts`에서 읽는다.
---- 없는 값을 더하거나 비교하면 그 자리에서 터진다 - `GetMacrotextIcon`이 실제로 그러고
---- 있었고, 오류를 삼키는 애드온을 쓰면 조용히 그 함수만 죽는다.
----
---- 세 단계로 떨어진다. 전역이 살아 있던 클라이언트가 있을 수 있으니 그것도 보고,
---- 마지막은 상수의 문서값(120 / 30)이다 - 못 찾았다고 기능을 통째로 접는 것보다 낫다.
----
---- **`_G.Constants`인 것에 주의.** 애드온 파일들의 `Constants`는 우리 것이라 이름이 겹친다.
-function DebindPrivate.GetMacroSlotLimits()
-    local macroConsts = _G.Constants and _G.Constants.MacroConsts;
-    local account = (macroConsts and macroConsts.MAX_ACCOUNT_MACROS) or _G.MAX_ACCOUNT_MACROS or 120;
-    local character = (macroConsts and macroConsts.MAX_CHARACTER_MACROS) or _G.MAX_CHARACTER_MACROS or 30;
-    return account, character;
-end
-
 function DebindPrivate.GetMountMacroText(value, unshift)
     if (value == 268435455) then
         value = 0;
@@ -181,93 +130,25 @@ end
 
 --- The frame an on/off/toggle action clicks, by the name it answers to in a macro body.
 ---
---- **The string is out there in users' profiles.** `ConvertToMacroText` writes it, and `Legacy.lua`
+--- **The string is out there in users' profiles.** `MacroTextEntryOf` makes bodies with it, and `Legacy.lua`
 --- repairs the pre-rename spelling of it inside bodies people typed by hand, so a body naming a
 --- switch this way is a reference the same as a condition is. Written once because the readers
 --- below have to be looking for exactly what the writer put down (`Switches.lua` gives the frame
 --- this name).
 local SWITCH_CLICK_TARGET = "DebindSwitch";
 
---- The unit key a live `"@"` has to become, and **the stored table it has to be rewritten in**.
---- Nil where it stays `"@"`; a unit with no table where there is one this cannot rewrite.
----
---- **The binding is the judge of live, not the action.** A condition `GetBindingInfoForAction` did
---- not carry onto the binding is not reaching the key, and asking the action again would resurrect it.
----
---- **`none` never moves it.** Its body names `[@none]`, which is no unit to ask, and the macro text is
---- aimed the way `none` already was, like an action with no target. `binding.unit` there can be the
---- `unitframe` a `unitframe` condition filled in, which the body does not go to.
----
---- **It moves only where the body spells the unit out.** The macro text aims at nothing, so from
---- then on its `"@"` asks `target`, or the twins' units with a key held. A body reading
---- `[@focus]` goes to the focus whatever is held, and the condition has to follow it there. A body
---- with no unit in it aims the way the action did, and its `"@"` already resolves the same way:
---- moving it to `target` would keep the press with nothing held and break every held one.
-local function AimedUnitKeyForMacroText(action, binding)
-    local live = binding.conditions.units;
-    if (live == nil or live["@"] == nil) then
-        return nil;
-    end
-
-    local unit = binding.unit;
-    if (binding.castsAtNone or type(unit) ~= "string" or unit == ""
-            or not DebindPrivate.ActionTakesUnit(action)) then
-        return nil;
-    end
-
-    return unit, action.conditions.units;
-end
-
---- `"@"` and the row already stored under `unit`, folded the way the binding folds them
---- (`FoldUnitCondition`) and written back in stored shape. **nil where the answer has no stored
---- shape**: two group masks whose cells meet on "in a raid and in my subgroup" alone name no box
---- combination (`CellsToUnitGroup`), and any value written instead is a different condition.
----
---- **`at` is never switched off here**: the conversion moves only a `"@"` that reaches the binding
---- (`AimedUnitKeyForMacroText`). **A `taken` that is switched off is replaced, and what it
---- remembered goes with it**, since one key cannot hold two sets of remembered axes. A pair that both
---- say [when there is none] keeps `taken` as it was.
----
---- `ConditionsSurviveMacroText` refuses the conversion where either side is a value no build writes:
---- folded, it would be written back as a condition and the action would stop being marked
---- `INVALID_ACTION`.
-local function FoldStoredUnitConditions(unit, at, taken)
-    local a, b = UnitConditionForBinding(at), UnitConditionForBinding(taken);
-    -- **Folded even with nothing to meet**, so `"@"` comes out the same whether the unit had a row
-    -- or not: a role or frame type that counts on no unit but the frame's is dropped either way.
-    local folded = FoldUnitCondition(unit, FoldUnitCondition(unit, nil, a), b);
-    if (folded == false) then
-        if (b == nil) then
-            return at;
-        end
-        return taken;
-    end
-    local group;
-    if (folded.group ~= nil) then
-        group = CellsToUnitGroup(folded.group);
-        if (group == nil) then
-            return nil;
-        end
-    end
-    return { exists = true, reaction = folded.reaction, dead = folded.dead, group = group,
-        role = folded.role, frameTypes = folded.frameTypes };
-end
-
 --- Whether the conditions this action carries can come along into a macro body.
 ---
---- Two of them are about the action itself rather than about the world, and a body has nowhere to
---- put either. **Both are dropped by `GetBindingInfoForAction` the moment the type stops being what
---- they are about**, and dropped there is invisible: the row keeps drawing the condition out of
---- storage while the key fires without it.
+--- `known` is about the action itself rather than about the world, and a body has nowhere to put
+--- it. **It is dropped by `GetBindingInfoForAction` the moment the type stops being a spell**, and
+--- dropped there is invisible: the row keeps drawing the condition out of storage while the key
+--- fires without it. It is only offered on a type that casts a spell, and nothing takes it off a
+--- type that does not (`making-known-a-spell-name.md`).
 ---
---- `known` is only offered on a type that casts a spell, and nothing takes it off a type that does
---- not (`making-known-a-spell-name.md`). A body sitting in `value` is such a type, so the
---- condition would be dropped on the way out and the row would go on drawing it.
----
---- `"@"` points at the unit the action aims at, and where the body spells that unit out the key has
---- to become the unit's own name (`AimedUnitKeyForMacroText`). Where the name is already taken the
---- two fold into it (`FoldStoredUnitConditions`) -- **except where one is a value no build writes**,
---- which is the action's error and has to stay one (`FoldStoredUnitConditions`).
+--- **No other condition is touched by a conversion, `"@"` included** (2026-10-23, owner): it is the
+--- unit the press passes on, whether the body uses it (`[@@]`) or names another unit is the body's
+--- business, and moving a condition changes the action's band and scrambles the order of its key
+--- group.
 local function ConditionsSurviveMacroText(action)
     local binding = GetBindingInfoForAction(action);
 
@@ -281,26 +162,12 @@ local function ConditionsSurviveMacroText(action)
     -- **Twins do not keep an action from converting** (2026-09-16, owner). A twin stands whether or
     -- not the action takes a unit, and takes one (`deciding-what-a-press-runs.md` §4). Whether the body
     -- reads that unit is the action's business (`implementing-focus-and-self-cast.md` §4).
-
-    local unit, units = AimedUnitKeyForMacroText(action, binding);
-    if (unit) then
-        local taken = units[unit];
-        if (taken == nil) then
-            return true;
-        end
-        local at = units["@"];
-        if (type(at) ~= "table" or type(taken) ~= "table") then
-            return false;
-        end
-        return FoldStoredUnitConditions(unit, at, taken) ~= nil;
-    end
-
     return true;
 end
 
 --- Whether the menu stands [Convert to macro text] on this action.
 ---
---- **What enables it and what carries it out must not part company.** `ConvertToMacroText` does
+--- **What enables it and what carries it out must not part company.** `MacroTextEntryOf` does
 --- nothing at all when it cannot build a body, and a menu item that does nothing when pressed says
 --- why nowhere. A `MACRO` naming one that is not there is that case, and so is one holding no name.
 ---
@@ -337,34 +204,30 @@ function DebindPrivate.CanConvertToMacroText(action)
         or action.type == Constants.WORLDMARKER;
 end
 
-function DebindPrivate.ConvertToMacroText(action)
+--- The entry a conversion makes of `action` (`ReplaceActions`' contract), or nil where no body can
+--- be built. Nothing is written: the action is read and left as it is.
+---
+--- **A basic body made from the action as it is, and the reader edits the rest** (2026-10-23, owner).
+--- It does not try to keep what the key did before, and it never touches the conditions.
+local function Convert(action)
     local macrotext;
 
-    -- **The name is what the row called it a moment ago**, read before anything below rewrites the
-    -- action. A macro text action has nowhere to work a name out from, so this is its label from
-    -- now on. Reached through the table because `ActionDisplay.lua` loads after this file. The
-    -- third return is `"?"` for a name that did not resolve, which is nothing to store.
-    local _, _, name = DebindPrivate.DebindUI.NameAndIconForAction(action);
+    -- **The name is what the row called it a moment ago.** A macro text action has nowhere to work a
+    -- name out from, so this is its label from now on. The third return is `"?"` for a name that did
+    -- not resolve, which is nothing to store.
+    local _, _, name = NameAndIconForAction(action);
     if (name == "?") then
         name = nil;
     end
 
-    --- **Where the action aims, which is not always the field.** A hover condition with no target
-    --- chosen aims at the hovered unit, and that is derived rather than stored
-    --- (`GetBindingInfoForAction`). Read from the field, such an action converts to a body with no
-    --- target in it at all -- and a macro body is the only place a `MACROTEXT` can carry one, since
-    --- `SECURE_ACTIONS.macro` never looks at the button's unit. The aiming would simply be gone.
-    ---
-    --- The derived answer also carries the two refusals: `""` where the reader turned hover
-    --- targeting off, and nil for a pet command that takes no target.
-    ---
-    --- **Aiming and the `"@"` condition are two questions off one table**, and they part company on
-    --- exactly the derived case (`AimedUnitKeyForMacroText`). Both are read here, before anything
-    --- else asks for a binding: the table comes out of a cache and is refilled in place.
-    local binding = GetBindingInfoForAction(action);
-    local unit = DebindPrivate.CastUnitOf(binding);
-    local atUnit, atUnits = AimedUnitKeyForMacroText(action, binding);
-    if (unit == "") then
+    --- **The target in the body is the unit the reader picked, and only that.** A hover condition with
+    --- no target chosen aims at the hovered unit, which is derived and not stored
+    --- (`GetBindingInfoForAction`); it is not written into the body (2026-10-23, owner).
+    --- The `"@"` condition is left as stored whatever unit the body names here
+    --- (`ConditionsSurviveMacroText`): which unit the press resolves to and which the body names may
+    --- differ, and that is the reader's to settle in the body.
+    local unit = action.unit;
+    if (type(unit) ~= "string" or unit == "" or not DebindPrivate.ActionTakesUnit(action)) then
         unit = nil;
     end
 
@@ -431,8 +294,12 @@ function DebindPrivate.ConvertToMacroText(action)
         if (spellID and GetSpellNameAndIconID(spellID)) then
             macrotext = SLASH_CAST1 .. " " .. mountName;
         else
-            macrotext = DebindPrivate.GetMountMacroText(action.value,
-                DebindPrivate.UnshiftsForAction(action));
+            -- **No `/cancelform` line**: that would carry the action's `autoUnshift` into the body
+            -- (2026-10-23, owner). The action keeps the setting, and the body stays basic. What it
+            -- costs is known and accepted: `SummonByID` does not leave a form on its own, so a druid
+            -- who presses a converted journal-less mount in a form does not mount until the reader
+            -- writes the line into the body.
+            macrotext = DebindPrivate.GetMountMacroText(action.value);
         end
     elseif (action.type == Constants.PETACTION) then
         -- The same function the binding writes its body with.
@@ -449,30 +316,22 @@ function DebindPrivate.ConvertToMacroText(action)
     end
 
     if (macrotext) then
-        if (atUnit) then
-            local folded = FoldStoredUnitConditions(atUnit, atUnits["@"], atUnits[atUnit]);
-            if (folded == nil) then
-                return false;
-            end
-            atUnits[atUnit] = folded;
-            atUnits["@"] = nil;
-        end
-
-        action.type = Constants.MACROTEXT;
-        action.value = macrotext;
-        action.name = name;
-        -- **Always the question mark.** What the row drew was worked out at each draw -- the
-        -- trinket worn today, the spell a talent overrides it with -- and stored here it would be
-        -- that moment's for good. With the question mark the row asks the body instead
-        -- (`GetMacrotextIcon`), the way the client does for a macro of its own, and a body that
-        -- names nothing it can draw is honestly drawn as the question mark.
-        action.icon = Constants.QUESTION_MARK_ICON;
-        action.unit = nil;
-        -- The held rank and the resolved name are in the body now, and nothing reads them on a
-        -- custom macro.
-        DebindPrivate.DropFieldsTheTypeCannotHold(action);
-        return true;
+        -- **Always the question mark** (`QUESTION_MARK_ICON`). What the action was drawn with was
+        -- worked out at each draw -- the trinket worn today, the spell a talent overrides it with.
+        -- No `unit`: a custom macro takes none, and the entry's write clears the one the action had.
+        return {
+            type = Constants.MACROTEXT,
+            value = macrotext,
+            props = { name = name, icon = Constants.QUESTION_MARK_ICON },
+        };
     end
+end
+
+--- The entry converting `action` makes (`ReplaceActions`' contract), or nil where no body can be
+--- built. Reads the action and writes nothing: the write is the caller's, through `ReplaceActions`,
+--- which keeps the key, the conditions and the options and numbers the key group again.
+function DebindPrivate.MacroTextEntryOf(action)
+    return Convert(action);
 end
 
 do
@@ -666,46 +525,6 @@ end
 
 
 do
-    --- 조건절에서 `$상태` 토큰만 걷어낸 사본.
-    ---
-    --- 아이콘을 뽑을 때 쓴다. `GetMacrotextIcon`(ActionDisplay.lua)은 매크로텍스트를 **진짜 매크로
-    --- 슬롯에 써넣어서** 와우가 동적 아이콘을 계산하게 만드는데, 와우 파서는 조건을 훑다가 모르는
-    --- 옵션을 만나면 대화창에 "Unknown macro option: $state1"을 찍는다. 우리 상태 토큰이 전부
-    --- 여기 걸린다. 특수 유닛(`@custom1`)은 모르는 유닛이면 조건이 조용히 실패할 뿐이라 남겨둔다.
-    ---
-    --- 뺀 자리는 **채우지 않는다** = 그 조건을 참으로 치는 셈이고, 남은 토큰이 없으면 `[]`가
-    --- 되는데 빈 조건은 와우에서 항상 참이다. 보안 스니펫이 상태가 켜졌을 때 하는 일과 같다
-    --- (`SecureBindings.lua`; 꺼지면 `known:0`). 진짜 상태값은 보안 환경 안이라 못 읽으므로,
-    --- 아이콘은 "그 상태가 켜졌을 때 나갈 것"을 보여준다.
-    ---
-    --- `ParseMacroText`를 태우지 않는 이유: 그쪽은 `$[a-zA-Z0-9_]+`만 인자로 인정해서
-    --- `$foo-bar` 같은 어긋난 토큰을 리터럴로 흘려보내는데, 와우는 **그것도** 똑같이 오류를
-    --- 찍는다. 여기서는 `$`로 시작하는 토큰이면 전부 버린다.
-    local function isSwitchToken(token)
-        token = strtrim(token);
-        if (strsub(token, 1, 2) == "no") then
-            token = strsub(token, 3);
-        end
-        return strsub(token, 1, 1) == "$";
-    end
-
-    --- `$`가 없는 그룹은 nil을 돌려준다 = gsub이 원문을 그대로 둔다. 조건이 아닌 대괄호
-    --- (`/say [안녕]`)를 건드리지 않으려면 이 "손 안 댐"이 글자 단위로 지켜져야 한다.
-    local function stripGroup(body)
-        if (not strfind(body, "$", 1, true)) then
-            return nil;
-        end
-
-        local kept = {};
-        local tokens = { strsplit(",", body) };
-        for i = 1, #tokens do
-            if (not isSwitchToken(tokens[i])) then
-                kept[#kept + 1] = tokens[i];
-            end
-        end
-        return "[" .. table.concat(kept, ",") .. "]";
-    end
-
     local _renameFrom, _renameTo, _renameMerges;
 
     --- The switch one condition token names, and its `no` prefix.
@@ -797,7 +616,7 @@ do
     ---
     --- **This is a fifth place a body names a switch, and we are the ones who put it there.**
     --- [Convert to macro text] opens an on/off/toggle action out into one of these lines
-    --- (`ConvertToMacroText`), so a reference that used to sit in `action.value` where every walk
+    --- (`MacroTextEntryOf`), so a reference that used to sit in `action.value` where every walk
     --- could see it moves inside a string where none of them could.
     function DebindPrivate.ForEachClickedSwitch(str, fn)
         if (type(str) ~= "string" or not strfind(str, SWITCH_CLICK_TARGET, 1, true)) then
@@ -837,9 +656,8 @@ do
     --- this touches that was not exactly this switch is a macro they have to find and fix without
     --- being told it changed.
     ---
-    --- **Inside `[...]`, and after the frame name, and nowhere else.** The first boundary is the
-    --- one `StripSwitchConditions` keeps and for the same reason: `/say [$burst]` outside a
-    --- condition position is text. The second is a position too - what follows `DebindSwitch` is
+    --- **Inside `[...]`, and after the frame name, and nowhere else.** The first because
+    --- `/say [$burst]` outside a condition position is text. The second is a position too - what follows `DebindSwitch` is
     --- read as a switch by the handler on the other end, so a name there is as much a reference as
     --- one in a condition.
     ---
@@ -862,17 +680,5 @@ do
             str = renameClickedSwitch(str, from, to);
         end
         return str;
-    end
-
-    function DebindPrivate.StripSwitchConditions(str)
-        if (not str or not strfind(str, "$", 1, true)) then
-            return str;
-        end
-        -- 본문에서 `[`도 뺀다. `[^%]]*`만 쓰면 **닫히지 않은 대괄호**가 다음 그룹을 삼킨다 -
-        -- `[combat [$state1]`이 본문 `combat [$state1` 하나로 잡히고, 콤마로 가르면 토큰이
-        -- `combat [$state1` 한 덩어리라 `$`로 시작하지 않는다. 그대로 통과해서 `$state1`이
-        -- 게임까지 가고, 이 함수가 막으려던 바로 그 오류가 채팅에 찍힌다.
-        -- `[`를 빼면 안쪽 그룹부터 잡히므로 사용자가 친 대괄호가 어긋나 있어도 토큰은 걸러진다.
-        return (str:gsub("%[([^%[%]]*)%]", stripGroup));
     end
 end

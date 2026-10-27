@@ -48,7 +48,7 @@ return function(DebindPrivate)
     };
     DebindPrivate.InitDB();
     shim.world.spells[585] = { name = "Renew" };
-    check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild was refused");
+    check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild was refused");
     local interp = restricted.new(DebindPrivate, shim.world);
 
     --- Two people, each with a second name the header has to join: the reader, and one other.
@@ -280,7 +280,8 @@ return function(DebindPrivate)
         assert(ok, err);
 
         check(custom1() == "player", "the press moved @custom1 to " .. tostring(custom1()));
-        check(#said == 1 and said[1]:find("CUSTOM_TARGET_NAME_NOT_LOADED", 1, true),
+        local L = DebindPrivate.L;
+        check(#said == 1 and said[1] == format(L["CUSTOM_TARGET_NAME_NOT_LOADED"], L["UNIT_CUSTOM1"]),
             "expected the not-loaded line, got: " .. table.concat(said, " | "));
     end);
 
@@ -416,18 +417,15 @@ return function(DebindPrivate)
         interp:setCustomTarget("custom1", "party1");
         frames.drainTimers();
 
-        --- The harness loads no locale, so the line would be its key alone and name nobody.
         local said = {};
         local display = DebindPrivate.DisplayMessage;
         DebindPrivate.DisplayMessage = function(text) said[#said + 1] = text; end;
-        DebindPrivate.L.SPECIAL_UNIT_SET_MESSAGE = "%s - %s";
         local ok, err = pcall(function()
             solo();
             interp:rosterChanged();
             frames.drainTimers();
         end);
         DebindPrivate.DisplayMessage = display;
-        DebindPrivate.L.SPECIAL_UNIT_SET_MESSAGE = nil;
         assert(ok, err);
 
         local shown = DebindPrivate.JoinUnitName(THEM.name, THEM.second);
@@ -448,7 +446,7 @@ return function(DebindPrivate)
         check(custom1() == "player", "premise: the target never took");
 
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild was refused");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild was refused");
         interp:replay(frames.since(mark));
         check(custom1() == "player", ("after a rebuild @custom1 is %s"):format(tostring(custom1())));
     end);

@@ -14,6 +14,7 @@
 -- destination's range and the landing is fixed at the **end facing where it came from**.
 
 return function(DebindPrivate)
+    local Copies = require("copies")(DebindPrivate);
     local T = { passed = 0, failures = {} };
 
     local function test(name, fn)
@@ -93,7 +94,7 @@ return function(DebindPrivate)
     ---
     --- Records the solver dropped are not in it, which is the point of asking here.
     local function KeyMapOrder(key)
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
         -- Without the self and focus twins, which ride with their action and add nothing to its place.
         local bindings = require("castmod").without(Constants, DebindPrivate.KeyMap[key]);
         if (not bindings) then return "<none>"; end
@@ -102,38 +103,38 @@ return function(DebindPrivate)
         return table.concat(out, " ");
     end
 
-    local function Find(key, value)
-        for _, row in ipairs(DebindPrivate.CollectActionsForKey(key)) do
+    local function Find(key, value, arrivalID)
+        for _, row in ipairs(DebindPrivate.CollectActionsForKey(key, nil, arrivalID)) do
             if (row.action.value == value) then
                 return row.action;
             end
         end
     end
 
-    --- Turning one condition on or off in the game. **Writing the value and renumbering that key
-    --- group is the whole of it**, and those two are what `DropDownMenus.lua`'s
-    --- `onActionValueChanged` does.
-    --- 조건 하나를 켜거나 끈다. 메뉴가 하는 것과 같은 자리에 쓴다 - 조건은
-    --- `action.conditions` 안이고, 마지막 하나가 풀리면 표를 안 남긴다
-    --- (`DropDownMenus.lua`의 `PruneConditions`, `Profile.lua`의 `CleanUpDB`). 빈 표를
-    --- 남기면 조건이 하나도 없는 액션이 조건부로 분류돼 밴드가 안 갈린다.
+    --- Turning one condition on or off, on the action's copy. **Writing the value in the copy and
+    --- passing it to `UpdateActions` is the whole of it.** A condition sits inside
+    --- `action.conditions`, and the last one going leaves no table behind (`PruneConditions`,
+    --- `CleanUpDB`): an empty one would class an action with no condition as conditional, and the
+    --- bands would not split.
     local function Edit(action, field, value)
-        if (Constants.IsConditionField(field)) then
-            if (value == nil) then
-                if (action.conditions) then
-                    action.conditions[field] = nil;
-                    if (next(action.conditions) == nil) then
-                        action.conditions = nil;
+        Copies.Update({ action }, function(copies)
+            local copy = copies[1];
+            if (Constants.IsConditionField(field)) then
+                if (value == nil) then
+                    if (copy.conditions) then
+                        copy.conditions[field] = nil;
+                        if (next(copy.conditions) == nil) then
+                            copy.conditions = nil;
+                        end
                     end
+                else
+                    copy.conditions = copy.conditions or {};
+                    copy.conditions[field] = value;
                 end
             else
-                action.conditions = action.conditions or {};
-                action.conditions[field] = value;
+                copy[field] = value;
             end
-        else
-            action[field] = value;
-        end
-        DebindPrivate.RenumberKeyGroupForAction(action);
+        end);
     end
 
     --- One key holding two bands, with the numbers **deliberately planted out of step**.
@@ -267,7 +268,7 @@ return function(DebindPrivate)
         });
 
         local leaving = Find("F", 12);
-        DebindPrivate.ClearActionKey(leaving);
+        Copies.ClearKey({ leaving });
 
         check(leaving.seq == nil, "number kept: " .. tostring(leaving.seq));
         check(Seqs("F") == "1 2", "remaining group: " .. Seqs("F"));
@@ -283,10 +284,8 @@ return function(DebindPrivate)
         });
 
         local action = Find("F", 12);
-        DebindPrivate.ClearActionKey(action);
-
-        action.key = "F";
-        DebindPrivate.PlaceActionInKeyGroup(action);
+        Copies.ClearKey({ action });
+        Copies.SetKey({ action }, "F");
 
         check(Order("F") == "11 13 12", "order: " .. Order("F"));
         check(Seqs("F") == "1 2 3", "numbers: " .. Seqs("F"));
@@ -304,15 +303,14 @@ return function(DebindPrivate)
         });
 
         local wanderer = Find("F", 13);
-        DebindPrivate.ClearActionKey(wanderer);
-        wanderer.key = "G";
-        DebindPrivate.PlaceActionInKeyGroup(wanderer);
+        Copies.ClearKey({ wanderer });
+        Copies.SetKey({ wanderer }, "G");
 
         check(Order("G") == "21 22 23 24 13", "order: " .. Order("G"));
     end);
 
     -- An action being given a key for the first time goes through the same place. A newly bound key
-    -- always starting behind what was already there is why `seq` exists (`SetActionKey`).
+    -- always starting behind what was already there is why `seq` exists (`SetKey`).
     test("a first key lands at the back of that band", function()
         ResetProfile({
             general = { High(11, "F", 1), High(12, "F", 2), Plain(21, "F", 3) },
@@ -320,23 +318,40 @@ return function(DebindPrivate)
 
         local fresh = { type = Constants.SPELL, value = 14, priority = 2 };
         DebindPrivate.GetProfileLayer(1):Insert(fresh);
-        fresh.key = "F";
-        DebindPrivate.PlaceActionInKeyGroup(fresh);
+        Copies.SetKey({ fresh }, "F");
 
         -- The back of the important band, which is in front of the ordinary 21.
         check(Order("F") == "11 12 14 21", "order: " .. Order("F"));
+    end);
+
+    -- **Taking the badge off moves an action between groups** on the same key: out of its arrival's
+    -- `(F, 4)` and into the reader's own `(F, nil)`. It brings the number it had in the arrival's
+    -- group, which says nothing about the reader's, so left as it was it ties with the reader's own.
+    -- It lands at the back, in the order the arrival had, and both groups close up.
+    test("taking the badge off lands at the back of the reader's own group", function()
+        local function Arrived(value, seq)
+            local action = Plain(value, "F", seq);
+            action.arrivalID = 4;
+            return action;
+        end
+        ResetProfile({
+            general = { Plain(11, "F", 1), Plain(12, "F", 2), Arrived(41, 1), Arrived(42, 2), Arrived(43, 3) },
+        });
+
+        Copies.TakeBadgesOff({ Find("F", 42, 4), Find("F", 41, 4) });
+
+        check(Order("F") == "11 12 41 42", "order: " .. Order("F"));
+        check(Seqs("F") == "1 2 3 4", "the reader's group: " .. Seqs("F"));
+        check(Find("F", 43, 4).seq == 1, "the arrival's group: " .. tostring(Find("F", 43, 4).seq));
     end);
 
     ---------------------------------------------------------------------------
     -- The arrows, deleting, and moving between layers
     ---------------------------------------------------------------------------
 
-    --- What `ApplyOrderSwap` does with the redraw taken out. That function lives in `DebindUI.lua`
-    --- and cannot be called from here; these two lines are all of it that can. Nothing presses the
-    --- arrow buttons themselves.
+    --- A swap of two order numbers, the write `OrderSwapNeighbor` answers for.
     local function Swap(a, b)
-        a.seq, b.seq = b.seq, a.seq;
-        DebindPrivate.RenumberKeyGroupForAction(a);
+        check(Copies.Swap(a, b), "the swap was refused");
     end
 
     ---------------------------------------------------------------------------
@@ -457,7 +472,7 @@ return function(DebindPrivate)
 
     -- **Arriving with no key means arriving with no number.** A number is a place among the actions
     -- sharing a key, so one held while there is no key is a place in some group this action is not
-    -- in. Everything that reads `seq` now reads it unguarded (`MakeRow`, `SetKeyForActions`), and
+    -- in. Everything that reads `seq` now reads it unguarded (`MakeRow`, `SetKey`), and
     -- this line is what makes that safe.
     test("arriving with no key drops the number carried", function()
         ResetProfile({ general = {} });
@@ -489,8 +504,8 @@ return function(DebindPrivate)
         });
         -- Planted after loading, which numbers every group 1..n: a group already at 1..n would read
         -- the same whether the renumber reached it or not.
-        Find("G", 31).seq = 7;
-        Find("G", 32).seq = 9;
+        local planted = { Find("G", 31), Find("G", 32) };
+        planted[1].seq, planted[2].seq = 7, 9;
 
         Edit(Find("F", 21), "priority", 2);
 

@@ -16,6 +16,7 @@
 -- down with them is written at the case that lost it.
 
 return function(DebindPrivate, _, ctx)
+    local Copies = require("copies")(DebindPrivate);
     local Constants = DebindPrivate.Constants;
     local MODES = Constants.SWITCH_MODES;
     local shipped = ctx and ctx.shipped;
@@ -73,13 +74,19 @@ return function(DebindPrivate, _, ctx)
     --- asked is whether the key moved -- which needs the key to have been somewhere first.
     function Rebuild()
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
         if (not interp) then
             interp = restricted.new(DebindPrivate, shim.world);
         else
             interp:replay(frames.since(mark));
         end
         return interp;
+    end
+
+    --- A write to the switches on the loaded profile, ended as an edit would end.
+    local function WriteSwitches(write)
+        write();
+        DebindPrivate.ProfileWritten(Constants.REBUILD.SWITCHES);
     end
 
     --- What the client says the key is bound to, `""` for a key nothing holds. The same string the
@@ -144,8 +151,8 @@ return function(DebindPrivate, _, ctx)
         check(DebindPrivate.KeyMap["F1"] == nil, "a badged action stood in KeyMap");
         check(Bound("F1") == "", "a badged action was bound to the key it arrived on");
 
-        -- Taking the badge off is the whole of accepting (`ApproveArrivedActions`).
-        action.arrivalID = nil;
+        -- Taking the badge off is the whole of accepting.
+        Copies.TakeBadgesOff({ action });
         Rebuild();
 
         check(DebindPrivate.KeyMap["F1"], "the badge came off and KeyMap still refuses it");
@@ -174,7 +181,9 @@ return function(DebindPrivate, _, ctx)
         });
         check(Fires("F1"), "a true expression left the key dead, so the half below proves nothing");
 
-        DebindPrivate.Switches["$state1"] = { mode = MODES.EXPR, expr = "[$typo]" };
+        WriteSwitches(function()
+            DebindPrivate.Switches["$state1"] = { mode = MODES.EXPR, expr = "[$typo]" };
+        end);
         Rebuild();
         check(not Fires("F1"), "an undefined name made the expression true");
     end);
@@ -193,7 +202,9 @@ return function(DebindPrivate, _, ctx)
         });
         check(not Fires("F1"), "an off switch fired the key, so the half below proves nothing");
 
-        DebindPrivate.Switches["$state1"].mode = MODES.IGNORE;
+        WriteSwitches(function()
+            DebindPrivate.Switches["$state1"].mode = MODES.IGNORE;
+        end);
         Rebuild();
         check(Fires("F1"), "the switch was ignored and the condition still held the key down");
     end);
@@ -209,7 +220,9 @@ return function(DebindPrivate, _, ctx)
         });
         check(not Fires("F1"), "the inner switch was off and the key fired anyway");
 
-        DebindPrivate.Switches["$inner"].mode = MODES.IGNORE;
+        WriteSwitches(function()
+            DebindPrivate.Switches["$inner"].mode = MODES.IGNORE;
+        end);
         Rebuild();
         check(Fires("F1"), "the ignored name stayed in the clause");
     end);
@@ -365,12 +378,6 @@ return function(DebindPrivate, _, ctx)
         check(IsLive("F1"), "an action on a live layer handed its key back: " .. Bound("F1"));
         check(not Fires("F1"), "a key naming a macro that does not exist fired");
 
-        -- **The last thing the login does is talk to the window**, and `DebindUI.lua` needs frames
-        -- so the harness does not read it. Standing the one function in is the spec saying "this
-        -- part is UI and is somebody else's to check" -- everything above it in the handler is the
-        -- pipeline, which is what is wanted here.
-        DebindPrivate.ShowMigrationDialogIfPending =
-            DebindPrivate.ShowMigrationDialogIfPending or function() end;
         check(frames.fireEvent("PLAYER_LOGIN") > 0, "nothing is listening for PLAYER_LOGIN");
         _G.CreateMacro("Revive", 132219, "/say hello");
 
@@ -400,8 +407,6 @@ return function(DebindPrivate, _, ctx)
             local _, _, record = interp:evalKey("F1");
             check(record and record.spell == LATER, "before: " .. tostring(record and record.spell));
 
-            DebindPrivate.ShowMigrationDialogIfPending =
-                DebindPrivate.ShowMigrationDialogIfPending or function() end;
             check(frames.fireEvent("PLAYER_LOGIN") > 0, "nothing is listening for PLAYER_LOGIN");
             frames.drainTimers();
             shim.world.spells[LATER] = { name = "Later Spell" };

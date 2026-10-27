@@ -117,7 +117,7 @@ local function Problems(DebindPrivate, DebindStorage, action)
         local units = conditions.units;
         if (type(units) == "table") then
             local listed = { ["@"] = true };
-            for _, unit in ipairs(DebindPrivate.DebindUI.SORTED_UNIT_LIST) do
+            for _, unit in ipairs(DebindPrivate.SORTED_UNIT_LIST) do
                 if (unit ~= "none") then
                     listed[unit] = true;
                 end
@@ -144,8 +144,8 @@ local function Problems(DebindPrivate, DebindStorage, action)
             bad("known is false");
         elseif (known ~= nil and action.type ~= Constants.SPELL and not specResolved) then
             bad("known on a type that asks none");
-        elseif (known == true and specResolved) then
-            bad("known = true on a spec-resolved type (skipWhenUnusable)");
+        elseif (known ~= nil and specResolved) then
+            bad("known on a spec-resolved type (true is skipWhenUnusable, a name is not kept)");
         end
         local talents = conditions.talents;
         if (type(talents) == "table") then
@@ -350,8 +350,8 @@ end
 --- ran, and what a writer hands in. `report` is handed each finding once. `find` stands in for
 --- `Findings`, for the spec that tests the net itself.
 ---
---- **A request and the end of a build, both.** A forced or synchronous build is swept at its
---- request, ahead of the build, so one that raises is preceded by the finding naming the shape.
+--- **A request and the end of a build, both.** A forced build is swept at its request, ahead of
+--- the build, so one that raises is preceded by the finding naming the shape.
 --- A queued build reaches the build from a timer and never through `UpdateBindings` again, so it is
 --- swept at its end; the build writes no stored action (nothing under `Debind.lua`, `Rebuild/`,
 --- `UpdateBindings.lua`, `ActionBindings.lua` or `Solver.lua` does), so the lists there are the
@@ -359,8 +359,8 @@ end
 ---
 --- **Not covered: a queued build that raises over a shape written after its request**, by a write
 --- that asked for no rebuild. Every such write goes through `SanitizeWrittenActions`, the fourth
---- door: the window's edits (`ActionsChanged`), the switch rename and merge, and an import placed
---- without approval (`PlaceArrivedActions`, which asks for no rebuild).
+--- door: `ActionsWritten`, which every write of actions ends in, and an import placed with its
+--- badges on (`PlaceArrivedActions`, which asks for no rebuild).
 function M.Install(DebindPrivate, DebindStorage, report, find)
     find = find or Findings;
     local reported = {};
@@ -382,14 +382,15 @@ function M.Install(DebindPrivate, DebindStorage, report, find)
     end;
     -- A table of its own per net: the callbacks are filed by owner, and a second net filed under a
     -- shared one would take the first one's place.
-    DebindPrivate.RegisterCallback({}, "OnBindingsUpdated", function()
+    local Signals = DebindPrivate.Signals;
+    Signals:RegisterCallback(Signals.Event.OnBindingsUpdated, function()
         Sweep(DebindPrivate, DebindStorage, "at a rebuild", once, find);
-    end);
+    end, {});
 
     -- **The writers' own entry point sanitizes what it is handed**, so the sweeps above would only
     -- ever meet what it already fixed, and a writer that left a shape nothing stores would pass.
-    -- What it is handed is read here first. `ActionsChanged` and the two writers outside the window
-    -- (`PlaceArrivedActions`, the switch rename) all hand theirs to this one.
+    -- What it is handed is read here first. `ActionsWritten` and `PlaceArrivedActions` hand theirs
+    -- to this one.
     local sanitizeWritten = DebindPrivate.SanitizeWrittenActions;
     DebindPrivate.SanitizeWrittenActions = function(actions, ...)
         local frame;

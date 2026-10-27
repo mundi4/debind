@@ -1,5 +1,4 @@
 local _, DebindPrivate = ...;
-local L         = DebindPrivate.L;
 local Constants = DebindPrivate.Constants;
 
 local band      = bit.band;
@@ -16,8 +15,7 @@ local band      = bit.band;
 --- ran to 5 would ask for two specializations that do not exist.
 ---
 --- **The initial one has an id and no name**, and its row carries `name = nil` rather than a word
---- picked here. What a nameless specialization is called on screen is the drawing side's to say,
---- and it says it twice already (`ActionMenuNodes.lua`, `ActionTooltip.lua`).
+--- picked here. What a nameless specialization is called on screen is the drawing side's to say.
 ---
 --- `GetSpecializationInfoForClassID` is a global rather than one of `C_SpecializationInfo`'s, and
 --- it is the only way to name a specialization of a class that is not this character's.
@@ -37,7 +35,23 @@ function DebindPrivate.EnumerateClassSpecs(classID, out)
     return out;
 end
 
-local specCatalog, specMaskByClassID;
+--- The name of specialization `index` of the class `classFile`, or nil where the class or the client has none: a
+--- class this client does not have, an index past its last, the initial one. Nobody draws a specialization
+--- under a name that is not there, so a label made of it is not made at all.
+function DebindPrivate.SpecNameForClass(classFile, index)
+    local classID = type(classFile) == "string" and Constants.CLASS_IDS[classFile] or nil;
+    if (not classID) then
+        return nil;
+    end
+    for _, row in ipairs(DebindPrivate.EnumerateClassSpecs(classID)) do
+        if (row.index == index) then
+            return row.name;
+        end
+    end
+    return nil;
+end
+
+local specCatalog, specMaskByClassID, playableClassIDs;
 
 --- Every class somebody can play, in the client's own order, each carrying its specializations
 --- (`EnumerateClassSpecs`). The one enumeration behind both places that draw specializations by
@@ -60,7 +74,9 @@ function DebindPrivate.ClassSpecCatalog()
     end
     specCatalog = {};
     specMaskByClassID = {};
+    playableClassIDs = {};
     for _, class in ipairs(DebindPrivate.Client.PlayableClasses()) do
+        playableClassIDs[class.classFile] = class.id;
         local entry = {
             id = class.id,
             classFile = class.classFile,
@@ -79,8 +95,18 @@ function DebindPrivate.ClassSpecCatalog()
     return specCatalog;
 end
 
-local SPEC_LINE_NAME_LIMIT = 3;
-
+--- The id of `classFile` where somebody can play it on this client, else nil: the catalog's classes.
+---
+--- **The one judgment of a class nobody plays here**: `ImportAddress` turns such a cell away
+--- (`UNKNOWN_CLASS`) and the window paints the class grey. Not `Constants.CLASS_NAMES`, which answers
+--- for classes nobody plays (`Adventurer`): judged by it, a cell the import turns away would be drawn as
+--- one somebody plays.
+function DebindPrivate.PlayableClassID(classFile)
+    if (playableClassIDs == nil) then
+        DebindPrivate.ClassSpecCatalog();
+    end
+    return classFile ~= nil and playableClassIDs[classFile] or nil;
+end
 
 --- The bits one class actually carries. **The initial specialization is one of them**: it is a
 --- state a character of that class can be sitting in, so leaving it out would make "while I am a
@@ -118,14 +144,9 @@ local function MaskFor(specs, classID)
     return mask;
 end
 
---- Does this condition hold **every** specialization of one class.
----
---- **What is stored is what is picked.** A class with no key holds nothing, and the whole condition
---- being absent holds nothing at all: `nil` is the axis switched off, which the menu draws with
---- every box clear (2026-09-22, owner).
----
---- **One answer for the two places that ask.** The menu's class box is ticked by it and the tooltip
---- line folds a class to its name by it, so neither can disagree about what a whole class is.
+--- Whether a class's whole box is ticked: every specialization of the class, the initial one
+--- included. Half ticked is not whole, so the box has no third state to draw. One answer for the
+--- menu's class box and the tooltip line that folds a class to its name.
 function DebindPrivate.SpecSetHoldsClass(specs, classID)
     if (specs == nil) then
         return false;
@@ -158,9 +179,13 @@ end
 
 --- Put one whole class in, or take it out. **Out is written as no key at all**, which is the one
 --- shape a class holding nothing has, so an empty mask never has to be told from a missing one.
+---
+--- `specs` is the caller's own table, so a nil here is the caller's bug. The readers above accept
+--- nil because for them it means "no condition".
 function DebindPrivate.SetClassInSpecSet(specs, classID, turnOn)
-    if (turnOn) then
-        specs[classID] = DebindPrivate.ClassSpecMask(classID);
+    local mask = turnOn and DebindPrivate.ClassSpecMask(classID) or 0;
+    if (mask ~= 0) then
+        specs[classID] = mask;
     else
         specs[classID] = nil;
     end
@@ -210,92 +235,13 @@ end
 --- meant to see (`BINDING_ISSUE_SPECS_NONE_SELECTED`).
 ---
 --- **Unticking the last box is how the reader reaches it**, and the table is left standing for
---- exactly that (`NormalizeSpecCondition`): switching the axis off is the `Off` radio, and a
+--- exactly that (`ActionMenuTree.lua`'s `WriteSpecs`): switching the axis off is the `Off` radio, and a
 --- key that fires nowhere is told so rather than quietly becoming a key with no condition.
 function DebindPrivate.SpecSetIsEmpty(specs)
     if (specs == nil) then
         return false;
     end
     return not DebindPrivate.SpecSetHoldsAnything(specs);
-end
-
---- One `conditions.specs` set as a line to read, in one sentence: **this character's class (or
---- `viewClass`) is described by specialization and every other class by class.**
----
---- The reader plays one class, so those are the only specializations that can ever fire for them
---- and the only ones worth a name. What the rest of the set answers is "who else is this for",
---- which the class name says in a fraction of the room.
----
---- **A class picked whole is the class, not its specializations.** Ticking every box under one is
---- what "while I am a priest" is, and spelling that out as four names takes four times the space
---- to say something less. It is also what keeps the nameless initial specialization out of the
---- middle of a list, where it would read as a specialization called "None chosen".
----
---- **This character's own are never dropped**, however many they run to: they are the half
---- the reader can act on. What the overflow eats is other classes.
----
---- **Each name carries its class colour.** Specialization names repeat across classes -- Frost is
---- a mage's and a death knight's, Holy is a priest's and a paladin's -- so a name on its own does
---- not say which one was picked.
----
---- **No count on the overflow.** The named part is specializations on one side and classes on the
---- other, so a number after it would be counting two different things at once.
----
---- **Walked class by class rather than over the set.** `pairs` over the ids would order the names
---- differently between two draws of one action, an id this build cannot name would have nothing
---- to print, and the class a colour comes from is not in the set at all.
----
---- `viewClass` is the class the action is looked at as, this character's where nil: the Storage tab
---- draws a mage's action for a druid, and the mage's specializations are the ones it can fire on.
-function DebindPrivate.DescribeSpecCondition(specs, viewClass)
-    local myClass = viewClass or Constants.PLAYER_CLASS;
-    local mine, others = {}, {};
-    local catalog = DebindPrivate.ClassSpecCatalog();
-    for i = 1, #catalog do
-        local class = catalog[i];
-        local classSpecs = class.specs;
-        local color = GetClassColorObj(class.classFile) or NORMAL_FONT_COLOR;
-        local className = Constants.CLASS_NAMES[class.classFile];
-
-        local picked = {};
-        for j = 1, #classSpecs do
-            if (DebindPrivate.SpecSetHoldsIndex(specs, class.id, classSpecs[j].index)) then
-                picked[#picked + 1] = classSpecs[j].name or L["NO_SPECIALIZATION"];
-            end
-        end
-        local whole = DebindPrivate.SpecSetHoldsClass(specs, class.id);
-
-        if (#picked > 0) then
-            local out = (class.classFile == myClass) and mine or others;
-            if (out == others or whole) then
-                out[#out + 1] = color:WrapTextInColorCode(className);
-            else
-                for j = 1, #picked do
-                    out[#out + 1] = color:WrapTextInColorCode(picked[j]);
-                end
-            end
-        end
-    end
-
-    local shown = {};
-    for i = 1, #mine do
-        shown[i] = mine[i];
-    end
-    -- **Only the other classes are counted against the limit.** This character's are all in
-    -- `shown` before the loop starts, so a class of five picked whole leaves the loop with nothing
-    -- to add rather than pushing one of them out.
-    for i = 1, #others do
-        if (#shown >= SPEC_LINE_NAME_LIMIT) then
-            break;
-        end
-        shown[#shown + 1] = others[i];
-    end
-
-    local line = table.concat(shown, ", ");
-    if (#shown < #mine + #others) then
-        return format(L["LINE_TOOLTIP_SPEC_OVERFLOW"], line);
-    end
-    return line;
 end
 
 --- The id of one of **this character's** specializations, by index. nil where the index names
@@ -319,13 +265,10 @@ end
 --- none has been seen (`what-the-game-has-ready-at-login.md`). Should one come, the safe answer is
 --- the one that binds nothing, since the alternative is a key that fires the wrong action.
 ---
---- **`spec` is the world being asked about, and the rebuild is not the only caller.** The window
---- draws another specialization's order on request (`Profile.lua`'s `MakeRow`), and asking there
---- with the index the character happens to be on would mark the rows of the very specialization
---- the reader opened.
+--- `spec` is the world being asked about, nil for the one being played.
+---
 --- **An action answers this as well as a binding does.** What it reads is `conditions.specs`, and
---- `FillBinding` carries that field across untouched. The tooltip has the action in hand and
---- rebuilding a binding there would cost one per row per draw (`GetBindingInfoForAction`).
+--- `FillBinding` carries that field across untouched.
 function DebindPrivate.SpecConditionHolds(actionOrBinding, spec)
     local conditions = actionOrBinding.conditions;
     local specs = conditions and conditions.specs;
@@ -337,22 +280,14 @@ function DebindPrivate.SpecConditionHolds(actionOrBinding, spec)
     -- action is wrong, and it already has a word for that
     -- (`BINDING_ISSUE_SPECS_NONE_SELECTED`).
     --
-    -- Every caller here is asking the same question, "does this belong to a world other than the
-    -- one on screen", and for that shape the answer is no. Answering `false` instead put it in
-    -- the same bucket as an off-specialization action three times over: `BuildKeyMap` left it out
-    -- of `ActiveActions`, so the key heading -- which asks only active rows whether one is broken
-    -- -- drew plain over a dead key while the row under it showed the issue; and the tooltip added
-    -- "not the one being played" beside a line already saying nothing was chosen.
-    --
     -- **The issue gate is what keeps it off the key**, the same gate every other issue goes
-    -- through (`Debind.lua`). Nothing is lost by letting it past this one.
+    -- through (`Debind.lua`). Answered `false` here as well, `BuildKeyMap` would also leave it out
+    -- of `ActiveActions`, and a reader that asks only the actions in it would call a dead key
+    -- fine.
     --
     -- **A set whose masks are unreadable arrives here as an empty one and takes the same road.**
     -- `MaskFor` turns a value a shared string left under a class id into 0, so it holds nothing,
-    -- and `SPECS_NONE_SELECTED` is an OMIT outcome (`Constants.BINDING_ISSUE_OUTCOMES`): the key
-    -- is kept clear by the gate rather than by this answer. Answering `false` for it instead would
-    -- set `specExcluded` on a row that is also carrying the issue, which is the one pair
-    -- `MakeRow` is written to prevent (`Profile.lua`).
+    -- and `SPECS_NONE_SELECTED` is an OMIT outcome (`Constants.BINDING_ISSUE_OUTCOMES`).
     if (DebindPrivate.SpecSetIsEmpty(specs)) then
         return true;
     end

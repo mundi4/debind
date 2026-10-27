@@ -24,4 +24,5 @@ libs.xml
 DebindStorage.lua
 Export.lua
 Import.lua
+Preview.lua
 Clique.lua

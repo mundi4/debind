@@ -102,6 +102,32 @@ function DebindPrivate.AnnounceSwitchChange(name, value)
     DebindPrivate.DisplayMessage(format(L["SWITCH_CHANGED_MESSAGE"], name, valueText));
 end
 
+--- Turning a switch on or off by hand, from the Switches tab's row.
+---
+--- **Nothing in a fight.** The attribute frame is protected, so the client refuses the `SetAttribute`
+--- below, and the value written before it would leave the restricted side's `States` holding the
+--- other one for good: no report comes back to correct it. A key turns a switch from inside the
+--- restricted side, which is why one works in a fight and this does not.
+---
+--- **The value, and not `"toggle"`.** The restricted side may hold none: `BuildSwitchesSnippet` puts a
+--- value into `States` only for a switch some binding reads, and `ToggleSwitch` asked to flip a `nil`
+--- lands on on.
+---
+--- **Written here, not left to the report.** `SetSwitch` reports back through `C_Timer.After(0)`
+--- (`OnSwitchChanged`), so a second press in the same frame would flip the old value again; and only
+--- `SetSwitchValue` puts it on the character's memory. For the same reason the line is said here: the
+--- report that comes back moved nothing (`SwitchesChangedCallback`).
+function DebindPrivate.ToggleSwitchByHand(name)
+    if (InCombatLockdown() or not DebindPrivate.ResolveSwitchDefinition(name)) then
+        return;
+    end
+
+    local value = not DebindPrivate.GetSwitchValue(name);
+    DebindPrivate.SetSwitchValue(name, value);
+    SwitchesUpdaterFrame:SetAttribute(name, value);
+    DebindPrivate.AnnounceSwitchChange(name, value);
+end
+
 --- What the restricted side reported back, folded into the stored definitions.
 ---
 --- **It walks what changed, not the five numbers.** A macro can name any switch

@@ -24,9 +24,6 @@ return function(DebindPrivate)
     -- callback, and the harness queues those rather than running them where they were asked for.
     local frames = require("wow_frames");
 
-    -- `LoadProfile` fires "OnProfileLoaded", and so does the notifier every edit below ends in.
-    -- The bus is built in `Debind.lua`, which the runner does not load.
-    DebindPrivate.callbacks = DebindPrivate.callbacks or { Fire = function() end };
     DebindPrivate.log = function() end;
 
     local T = { passed = 0, failures = {} };
@@ -167,6 +164,32 @@ return function(DebindPrivate)
             "살아 있는 표가 새 이름을 모른다");
     end);
 
+    -- A caller that moves a pick to the new name takes it from this answer: the case is folded here, and
+    -- a name in the typed spelling is one nothing defines.
+    test("a rename that took answers true and the name it filed the switch under", function()
+        InitWith(Profile());
+        local ok, name = DebindPrivate.RenameSwitch("$state1", "$Burst");
+        check(ok == true and name == "$burst", "answered " .. tostring(ok) .. ", " .. tostring(name));
+        check(DebindPrivate.ResolveSwitchDefinition(name) ~= nil, "the name answered is not one the switch stands under");
+        -- Only the case changing is no move, and the answer still names what the switch is called.
+        local again, same = DebindPrivate.RenameSwitch("$burst", "$BURST");
+        check(again == true and same == "$burst", "a rename to the same name answered " .. tostring(again) .. ", " .. tostring(same));
+    end);
+
+    test("a rename that was refused answers false and the reason, and no name", function()
+        InitWith(Profile());
+        DebindPrivate.CreateSwitch("$taken");
+        local cases = {
+            { "$state1", "$taken", "SWITCH_NAME_ERROR_TAKEN" },
+            { "$state1", "$no spaces", "SWITCH_NAME_ERROR_INVALID" },
+            { "$nothere", "$free", "SWITCH_RENAME_ERROR_GONE" },
+        };
+        for _, case in ipairs(cases) do
+            local ok, why, extra = DebindPrivate.RenameSwitch(case[1], case[2]);
+            check(ok == false and why == case[3] and extra == nil, case[3] .. ": answered " .. tostring(ok) .. ", " .. tostring(why));
+        end
+    end);
+
     test("조건 키가 따라온다", function()
         local db = InitWith(Profile());
         DebindPrivate.RenameSwitch("$state1", "$burst");
@@ -235,7 +258,7 @@ return function(DebindPrivate)
 
     --- A body holds a switch name in one more place than a conditional, and **it is one we write**:
     --- [Convert to macro text] opens an on/off/toggle action out into `/click DebindSwitch
-    --- $name-mode` (`ConvertToMacroText`), so this shape is already in users' profiles.
+    --- $name-mode` (`MacroTextEntryOf`), so this shape is already in users' profiles.
     local function ClickBody(body)
         local db = Profile();
         table.insert(db.layers.account.GENERAL[0],
@@ -257,12 +280,12 @@ return function(DebindPrivate)
     --- types into a macro (owner, `reshaping-stored-layers.md` §4 1-2).
     test("a converted switch action clicks the switch frame by its name", function()
         InitWith(Profile());
-        local action = { type = Constants.SETSWITCH_ON, value = "$state1", key = "F9" };
-        check(DebindPrivate.ConvertToMacroText(action), "the conversion refused");
+        local entry = DebindPrivate.MacroTextEntryOf({ type = Constants.SETSWITCH_ON, value = "$state1", key = "F9", seq = 1 });
+        check(entry, "the conversion refused");
         local frameName = DebindPrivate.SwitchesUpdaterFrame:GetName();
         check(frameName == "DebindSwitch", "the frame is named " .. tostring(frameName));
-        check(action.type == Constants.MACROTEXT and action.value == "/click DebindSwitch $state1-on",
-            "the body is " .. tostring(action.value));
+        check(entry.type == Constants.MACROTEXT and entry.value == "/click DebindSwitch $state1-on",
+            "the body is " .. tostring(entry.value));
     end);
 
     -- A number is shorthand for a name (`_onclick` in `Switches.lua`). `/click DebindSwitch 1`
@@ -480,7 +503,7 @@ return function(DebindPrivate)
     -- Deleting
     --
     -- **References are left where they are.** An action pointing at a name with no definition is
-    -- marked (`GetUndefinedSwitch`), and the marked ones are the list of places the user goes to fix.
+    -- marked (`BINDING_ISSUE_UNDEFINED_SWITCH`), and the marked ones are the list of places the user goes to fix.
     -- Deleting the references here too would leave nothing on screen of what the user lost.
     ---------------------------------------------------------------------------
 
@@ -888,13 +911,12 @@ return function(DebindPrivate)
             "리빌드가 사용자가 끈 스위치를 도로 켰다");
     end);
 
-    -- **값이 움직였으면 카운터도 움직여야 한다.** `Switches` 탭은 값을 이 카운터로 당겨 본다
-    -- (`SwitchesUI.lua`의 `OnUpdate`) - 값 변경 이벤트가 없어진 뒤로 그것뿐이다. 리셋이
-    -- 카운터를 안 올리면 탭이 리셋을 못 본다. 전문화 전환은 리빌드를 **0.05초 미루는 수가
-    -- 있어서**(`Events.lua`) 그 사이 탭이 이미 다시 그려진 뒤다.
+    -- **A value that moved moves the counter.** A screen showing switch values reads them through
+    -- `switchValueSerial`, there being no event for a value changing, so a reset that left it alone
+    -- is a reset nothing shows.
     --
-    -- **제한 환경의 되보고도 못 살린다.** 그쪽은 방금 밀어넣은 값을 그대로 돌려주는데,
-    -- `SetSwitchValue`의 메아리 가드가 같은 값에서 먼저 돌아나간다(§4-9).
+    -- **The restricted side's report cannot make up for it.** It hands back the value just pushed,
+    -- and `SetSwitchValue`'s echo guard turns back on the same value first (§4-9).
     test("리셋이 값을 옮기면 카운터도 움직인다", function()
         InitWith(Profile());
         local before = DebindPrivate.switchValueSerial;
@@ -1237,9 +1259,9 @@ return function(DebindPrivate)
 
     -- **The lower-cased name goes back to whoever asked for it.** Two of the three places a switch
     -- is made write that name onto an action the moment it exists: a condition key, and an
-    -- on/off/toggle target (`DropDownMenus.lua`). Given the spelling the reader typed, an action
+    -- on/off/toggle target. Given the spelling the reader typed, an action
     -- ends up naming a switch nothing defines, so it is marked and drops out of `KeyMap`
-    -- (`GetUndefinedSwitch`) while the list shows the switch made and well.
+    -- (`BINDING_ISSUE_UNDEFINED_SWITCH`) while the list shows the switch made and well.
     test("만든 이름을 부른 쪽에 알려준다", function()
         InitWith(Profile());
         local ok, made = DebindPrivate.CreateSwitch("$ZZZ");
@@ -1267,6 +1289,80 @@ return function(DebindPrivate)
         check(DebindPrivate.RenameSwitch("$state1", "$STATE1"),
             "자기 자신으로 바꾸는 것이 '이미 있음'으로 거절됐다");
         check(Defs(db)["$state1"] ~= nil, "정의가 사라졌다");
+    end);
+
+    ---------------------------------------------------------------------------
+    -- Turning a switch by hand (ToggleSwitchByHand)
+    ---------------------------------------------------------------------------
+
+    --- What the three steps did, in the order they happened: the value the core holds, the attribute
+    --- the attribute frame was given and the line printed, each at the moment it was written.
+    local function WatchToggle(name)
+        local seen, said = {}, {};
+        local frame = DebindPrivate.SwitchesUpdaterFrame;
+        local setAttribute, display = frame.SetAttribute, DebindPrivate.DisplayMessage;
+        frame.SetAttribute = function(self, key, value)
+            if (key == name) then
+                seen[#seen + 1] = { "attribute", value, DebindPrivate.GetSwitchValue(name) };
+            end
+            return setAttribute(self, key, value);
+        end;
+        DebindPrivate.DisplayMessage = function(text)
+            seen[#seen + 1] = { "said", text };
+            said[#said + 1] = text;
+        end;
+        return seen, said, function()
+            frame.SetAttribute, DebindPrivate.DisplayMessage = setAttribute, display;
+        end;
+    end
+
+    test("ToggleSwitchByHand writes the value, hands it to the attribute frame as that value, and says so, in that order", function()
+        InitWith(Profile());
+        local seen, said, restore = WatchToggle("$state1");
+        local ok, err = pcall(function()
+            DebindPrivate.ToggleSwitchByHand("$state1");
+            check(DebindPrivate.GetSwitchValue("$state1") == true, "the value did not turn on");
+            check(DebindPrivate.db.charState.switches["$state1"] == true, "the character does not remember it");
+            check(seen[1] and seen[1][1] == "attribute" and seen[1][2] == true,
+                "the attribute frame was not given the value: " .. tostring(seen[1] and seen[1][2]));
+            check(seen[1][3] == true, "the attribute was set before the value was written");
+            check(seen[2] and seen[2][1] == "said" and #said == 1, "the line was not printed once");
+            check(said[1]:find("$state1", 1, true) and said[1]:find(DebindPrivate.L["SWITCH_CHANGED_MESSAGE_ON"], 1, true),
+                "the line reads " .. tostring(said[1]));
+            DebindPrivate.ToggleSwitchByHand("$state1");
+            check(DebindPrivate.GetSwitchValue("$state1") == false, "the second press in the same frame did not turn it off");
+            check(seen[3][1] == "attribute" and seen[3][2] == false, "the second press gave the attribute frame " .. tostring(seen[3][2]));
+            check(said[2]:find(DebindPrivate.L["SWITCH_CHANGED_MESSAGE_OFF"], 1, true), "the second line reads " .. tostring(said[2]));
+        end);
+        restore();
+        if (not ok) then
+            error(err, 0);
+        end
+    end);
+
+    -- The client refuses SetAttribute on the protected frame in a fight; the shim cannot, so the case
+    -- is that nothing is written at all, the value included.
+    test("ToggleSwitchByHand does nothing in a fight, and the value is not written without the attribute", function()
+        InitWith(Profile());
+        local seen, said, restore = WatchToggle("$state1");
+        local world = require("wow_shim").world;
+        world.inCombat = true;
+        local ok, err = pcall(DebindPrivate.ToggleSwitchByHand, "$state1");
+        world.inCombat = false;
+        restore();
+        check(ok, tostring(err));
+        check(DebindPrivate.GetSwitchValue("$state1") == false, "the value moved in a fight");
+        check(DebindPrivate.db.charState.switches["$state1"] ~= true, "the character remembers a value the restricted side never got");
+        check(#seen == 0 and #said == 0, "something was set or said in a fight");
+    end);
+
+    test("ToggleSwitchByHand of a name nothing defines does nothing at all", function()
+        InitWith(Profile());
+        local seen, _, restore = WatchToggle("$nothere");
+        DebindPrivate.ToggleSwitchByHand("$nothere");
+        restore();
+        check(#seen == 0, "something was written or said for a switch that is not there");
+        check(DebindPrivate.Switches["$nothere"] == nil, "a switch was made out of the name");
     end);
 
     return T;

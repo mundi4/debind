@@ -1,0 +1,280 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="EditMacro.lua"/>
+
+	<!--
+		One window with two views (BodyView, NameIconView), so the body draft is still there after a trip
+		to the name and icon. It stands beside the main window and is not its child
+		(DebindUIEditMacroMixin:UpdateSide); the strata of the dialog template keeps it above the main
+		window without being raised. It takes no keyboard: ESC reaches the main window, which sends
+		Escape (DebindUIWindowMixin:OnHide).
+
+		Both views are v1's, and the window is the size of the one showing (DebindUIEditMacroMixin:Apply):
+		the body view is v1's macro window (338 x 410), the name and icon view the client's icon picker
+		popup that v1 opened over it (IconSelectorPopupFrameTemplate, 525 x 495, with the numbers of its
+		XML). ContentArea is moved to v1's 14 from the border in OnLoad, which is where the body view's
+		numbers (DebindMacroFrame's Editor at 819e2ce) are measured from; the picker's are from the frame.
+	-->
+	<Frame name="DebindUIEditMacro" inherits="DebindUIDialogTemplate" mixin="DebindUIEditMacroMixin">
+		<Size x="338" y="410"/>
+		<Frames>
+			<Frame parentKey="BodyView" setAllPoints="true">
+				<Frames>
+					<Button parentKey="ChangeButton" inherits="UIPanelButtonTemplate">
+						<Size x="170" y="22"/>
+						<Anchors>
+							<Anchor point="TOPLEFT" relativeKey="$parent.$parent.ContentArea" relativePoint="TOPLEFT" x="55" y="-30"/>
+						</Anchors>
+					</Button>
+					<Frame parentKey="EditBackdrop" inherits="TooltipBackdropTemplate" enableMouse="true">
+						<Anchors>
+							<Anchor point="TOPLEFT" relativeKey="$parent.$parent.ContentArea" relativePoint="TOPLEFT" x="0" y="-86"/>
+							<Anchor point="BOTTOMRIGHT" relativeKey="$parent.$parent.ContentArea" relativePoint="BOTTOMRIGHT" x="0" y="32"/>
+						</Anchors>
+					</Frame>
+					<ScrollFrame parentKey="Editor" inherits="ScrollFrameTemplate">
+						<KeyValues>
+							<KeyValue key="scrollBarX" value="6" type="number"/>
+							<KeyValue key="scrollBarTopY" value="-4" type="number"/>
+							<KeyValue key="scrollBarBottomY" value="5" type="number"/>
+						</KeyValues>
+						<Anchors>
+							<Anchor point="TOPLEFT" relativeKey="$parent.EditBackdrop" relativePoint="TOPLEFT" x="10" y="-10"/>
+							<Anchor point="BOTTOMRIGHT" relativeKey="$parent.EditBackdrop" relativePoint="BOTTOMRIGHT" x="-24" y="10"/>
+						</Anchors>
+						<ScrollChild>
+							<EditBox parentKey="EditBox" multiLine="true" autoFocus="false" countInvisibleLetters="true">
+								<Size x="286" y="380"/>
+								<FontString inherits="GameFontHighlightSmall"/>
+							</EditBox>
+						</ScrollChild>
+					</ScrollFrame>
+					<!--
+						v1's help (i) for the page on writing a macro, at the far end of the label's line. It stays
+						hidden and does nothing: the v1 help window is gone, and where it goes is not decided.
+					-->
+					<Button parentKey="HelpButton" hidden="true">
+						<Size x="28" y="28"/>
+						<Anchors>
+							<Anchor point="RIGHT" relativeKey="$parent.$parent.ContentArea" relativePoint="TOPRIGHT" x="0" y="-76"/>
+						</Anchors>
+						<NormalTexture file="Interface\common\help-i"/>
+					</Button>
+					<Button parentKey="CancelButton" inherits="UIPanelButtonTemplate">
+						<Size x="90" y="22"/>
+						<Anchors>
+							<Anchor point="BOTTOMLEFT" relativeKey="$parent.$parent.ContentArea" relativePoint="BOTTOMLEFT" x="0" y="0"/>
+						</Anchors>
+					</Button>
+					<Button parentKey="SaveButton" inherits="UIPanelButtonTemplate">
+						<Size x="90" y="22"/>
+						<Anchors>
+							<Anchor point="BOTTOMRIGHT" relativeKey="$parent.$parent.ContentArea" relativePoint="BOTTOMRIGHT" x="0" y="0"/>
+						</Anchors>
+					</Button>
+				</Frames>
+				<Layers>
+					<Layer level="ARTWORK">
+						<Texture parentKey="SlotBackground" file="Interface\Buttons\UI-EmptySlot">
+							<Size x="64" y="64"/>
+							<Anchors>
+								<Anchor point="TOPLEFT" relativeKey="$parent.$parent.ContentArea" relativePoint="TOPLEFT" x="0" y="0"/>
+							</Anchors>
+						</Texture>
+						<FontString parentKey="Name" inherits="GameFontNormal" justifyH="LEFT" maxLines="1">
+							<Size x="200" y="16"/>
+							<Anchors>
+								<Anchor point="TOPLEFT" relativeKey="$parent.SlotBackground" relativePoint="TOPRIGHT" x="-4" y="-12"/>
+							</Anchors>
+						</FontString>
+						<FontString parentKey="EnterText" inherits="GameFontHighlightSmall" text="ENTER_MACRO_LABEL">
+							<Anchors>
+								<Anchor point="TOPLEFT" relativeKey="$parent.$parent.ContentArea" relativePoint="TOPLEFT" x="4" y="-70"/>
+							</Anchors>
+						</FontString>
+						<FontString parentKey="Count" inherits="GameFontHighlightSmall" justifyH="LEFT">
+							<Anchors>
+								<Anchor point="TOPLEFT" relativeKey="$parent.EditBackdrop" relativePoint="BOTTOMLEFT" x="4" y="0"/>
+							</Anchors>
+						</FontString>
+					</Layer>
+					<Layer level="OVERLAY">
+						<Texture parentKey="Icon">
+							<Size x="36" y="36"/>
+							<Anchors>
+								<Anchor point="TOPLEFT" relativeKey="$parent.SlotBackground" relativePoint="TOPLEFT" x="14" y="-14"/>
+							</Anchors>
+						</Texture>
+					</Layer>
+				</Layers>
+			</Frame>
+			<Frame parentKey="NameIconView" setAllPoints="true" hidden="true">
+				<Frames>
+					<EditBox parentKey="NameBox" historyLines="0" autoFocus="false">
+						<Size x="182" y="20"/>
+						<Anchors>
+							<Anchor point="TOPLEFT" relativeKey="$parent.$parent" relativePoint="TOPLEFT" x="29" y="-35"/>
+						</Anchors>
+						<Layers>
+							<Layer level="BACKGROUND">
+								<Texture parentKey="BorderLeft" file="Interface\ClassTrainerFrame\UI-ClassTrainer-FilterBorder">
+									<Size x="12" y="29"/>
+									<Anchors>
+										<Anchor point="TOPLEFT" x="-11" y="0"/>
+									</Anchors>
+									<TexCoords left="0" right="0.09375" top="0" bottom="1.0"/>
+								</Texture>
+								<Texture parentKey="BorderMiddle" file="Interface\ClassTrainerFrame\UI-ClassTrainer-FilterBorder">
+									<Size x="175" y="29"/>
+									<Anchors>
+										<Anchor point="LEFT" relativeKey="$parent.BorderLeft" relativePoint="RIGHT"/>
+									</Anchors>
+									<TexCoords left="0.09375" right="0.90625" top="0" bottom="1.0"/>
+								</Texture>
+								<Texture parentKey="BorderRight" file="Interface\ClassTrainerFrame\UI-ClassTrainer-FilterBorder">
+									<Size x="12" y="29"/>
+									<Anchors>
+										<Anchor point="LEFT" relativeKey="$parent.BorderMiddle" relativePoint="RIGHT"/>
+									</Anchors>
+									<TexCoords left="0.90625" right="1.0" top="0" bottom="1.0"/>
+								</Texture>
+							</Layer>
+						</Layers>
+						<FontString inherits="ChatFontNormal"/>
+					</EditBox>
+					<Frame parentKey="SelectedIconArea">
+						<Size x="275" y="45"/>
+						<Anchors>
+							<Anchor point="TOPRIGHT" relativeKey="$parent.$parent" relativePoint="TOPRIGHT" x="-13" y="-13"/>
+						</Anchors>
+						<Frames>
+							<Button parentKey="SelectedIconButton">
+								<Size x="36" y="36"/>
+								<Anchors>
+									<Anchor point="TOPRIGHT" x="-4.5" y="-3.5"/>
+								</Anchors>
+								<Layers>
+									<Layer level="BACKGROUND">
+										<Texture file="Interface\Buttons\UI-EmptySlot-Disabled">
+											<Size x="45" y="45"/>
+											<Anchors>
+												<Anchor point="CENTER" x="0" y="-1"/>
+											</Anchors>
+											<TexCoords left="0.140625" right="0.84375" top="0.140625" bottom="0.84375"/>
+										</Texture>
+									</Layer>
+								</Layers>
+								<NormalTexture parentKey="Icon">
+									<Size x="36" y="36"/>
+									<Anchors>
+										<Anchor point="CENTER" x="0" y="-1"/>
+									</Anchors>
+								</NormalTexture>
+								<HighlightTexture parentKey="Highlight" alphaMode="ADD" file="Interface\Buttons\ButtonHilight-Square"/>
+							</Button>
+							<Frame parentKey="SelectedIconText" inherits="VerticalLayoutFrame">
+								<KeyValues>
+									<KeyValue key="spacing" value="2" type="number"/>
+									<KeyValue key="expand" value="true" type="boolean"/>
+								</KeyValues>
+								<Anchors>
+									<Anchor point="TOPRIGHT" x="-46" y="-10.5"/>
+								</Anchors>
+								<Layers>
+									<Layer level="OVERLAY">
+										<FontString parentKey="SelectedIconHeader" inherits="GameFontNormalSmall" text="ICON_SELECTION_TITLE_CURRENT">
+											<KeyValues>
+												<KeyValue key="layoutIndex" value="1" type="number"/>
+												<KeyValue key="align" value="right" type="string"/>
+											</KeyValues>
+										</FontString>
+										<FontString parentKey="SelectedIconDescription" inherits="GameFontHighlightSmall">
+											<KeyValues>
+												<KeyValue key="layoutIndex" value="2" type="number"/>
+												<KeyValue key="align" value="right" type="string"/>
+											</KeyValues>
+										</FontString>
+									</Layer>
+								</Layers>
+							</Frame>
+						</Frames>
+					</Frame>
+					<!-- Shown while the cursor carries something that has an icon (DebindUIEditMacroMixin:OnEvent). -->
+					<Frame parentKey="IconDragArea" hidden="true">
+						<Size x="499" y="391"/>
+						<Anchors>
+							<Anchor point="TOPLEFT" relativeKey="$parent.$parent" relativePoint="TOPLEFT" x="13" y="-68"/>
+						</Anchors>
+						<Frames>
+							<Frame parentKey="IconDragAreaContent" inherits="HorizontalLayoutFrame">
+								<KeyValues>
+									<KeyValue key="spacing" value="5" type="number"/>
+									<KeyValue key="expand" value="true" type="boolean"/>
+								</KeyValues>
+								<Anchors>
+									<Anchor point="CENTER"/>
+								</Anchors>
+								<Layers>
+									<Layer level="OVERLAY">
+										<Texture parentKey="PlusIcon" atlas="communities-icon-addchannelplus" useAtlasSize="true" alphaMode="ADD">
+											<KeyValues>
+												<KeyValue key="layoutIndex" value="1" type="number"/>
+											</KeyValues>
+										</Texture>
+										<FontString parentKey="IconDragText" inherits="GameFontGreenLarge" text="ICON_SELECTION_DRAG">
+											<KeyValues>
+												<KeyValue key="layoutIndex" value="2" type="number"/>
+											</KeyValues>
+											<Size x="0" y="32"/>
+										</FontString>
+									</Layer>
+								</Layers>
+							</Frame>
+						</Frames>
+					</Frame>
+					<DropdownButton parentKey="IconTypeDropdown" inherits="WowStyle1DropdownTemplate">
+						<Anchors>
+							<Anchor point="TOPRIGHT" relativeKey="$parent.$parent" relativePoint="TOPRIGHT" x="-44" y="-68"/>
+						</Anchors>
+					</DropdownButton>
+					<Frame parentKey="IconSelector" inherits="ScrollBoxSelectorTemplate">
+						<Size x="494" y="361"/>
+						<Anchors>
+							<Anchor point="TOPLEFT" relativeKey="$parent.$parent" relativePoint="TOPLEFT" x="21" y="-97"/>
+						</Anchors>
+					</Frame>
+					<Button parentKey="CancelButton" inherits="UIPanelButtonNoTooltipTemplate">
+						<Size x="78" y="22"/>
+						<Anchors>
+							<Anchor point="BOTTOMRIGHT" relativeKey="$parent.$parent" relativePoint="BOTTOMRIGHT" x="-11" y="13"/>
+						</Anchors>
+					</Button>
+					<Button parentKey="OkayButton" inherits="UIPanelButtonNoTooltipTemplate">
+						<Size x="78" y="22"/>
+						<Anchors>
+							<Anchor point="RIGHT" relativeKey="$parent.CancelButton" relativePoint="LEFT" x="-2" y="0"/>
+						</Anchors>
+					</Button>
+				</Frames>
+				<Layers>
+					<Layer level="BORDER">
+						<FontString parentKey="NameLabel" inherits="GameFontHighlightSmall">
+							<Anchors>
+								<Anchor point="TOPLEFT" relativeKey="$parent.$parent" relativePoint="TOPLEFT" x="24" y="-21"/>
+							</Anchors>
+						</FontString>
+						<FontString parentKey="IconLabel" inherits="GameFontHighlightSmall" text="MACRO_POPUP_CHOOSE_ICON">
+							<Anchors>
+								<Anchor point="TOPLEFT" relativeKey="$parent.$parent" relativePoint="TOPLEFT" x="24" y="-79"/>
+							</Anchors>
+						</FontString>
+					</Layer>
+				</Layers>
+			</Frame>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnEvent method="OnEvent"/>
+		</Scripts>
+	</Frame>
+</Ui>

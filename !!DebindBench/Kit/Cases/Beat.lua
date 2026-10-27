@@ -10,9 +10,8 @@ local RegisterTest = Kit.RegisterTest
 local Pass = Kit.Pass
 local Fail = Kit.Fail
 local WaitUntil = Kit.WaitUntil
-local Scratch = Kit.Scratch
-local RequestReload = Kit.RequestReload
 local AddTeardown = Kit.AddTeardown
+local Write = Kit.Write
 local PeriodKit = Kit.PeriodKit
 local InsertAction = Kit.InsertAction
 local CleanupActions = Kit.CleanupActions
@@ -58,13 +57,13 @@ RegisterTest("Secure update path", {
         -- `SecureHandlerExecute` runs where it is called.
         local saved = DebindPrivate.Switches[SWITCH]
         AddTeardown(function()
-            DebindPrivate.Switches[SWITCH] = saved
+            Write(function() DebindPrivate.Switches[SWITCH] = saved end)
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true)
             end
         end)
         AddTeardown(CleanupActions)
-        DebindPrivate.Switches[SWITCH] = { mode = Constants.SWITCH_MODES.MANUAL, resetValue = true }
+        Write(function() DebindPrivate.Switches[SWITCH] = { mode = Constants.SWITCH_MODES.MANUAL, resetValue = true } end)
         InsertAction({ type = Constants.SPELL, value = 585, key = "CTRL-SHIFT-F10", [SWITCH] = true })
         ApplyBindings()
 
@@ -127,7 +126,8 @@ local counter = {}
 local function RebuildCount()
     if not rebuilds then
         rebuilds = 0
-        DebindPrivate.RegisterCallback(counter, "OnBindingsUpdated", function() rebuilds = rebuilds + 1 end)
+        local Signals = DebindPrivate.Signals
+        Signals:RegisterCallback(Signals.Event.OnBindingsUpdated, function() rebuilds = rebuilds + 1 end, counter)
     end
     return rebuilds
 end
@@ -178,12 +178,12 @@ RegisterTest("The driver is off Blizzard's beat", {
 
         local saved = DebindPrivate.Switches[SWITCH]
         AddTeardown(function()
-            DebindPrivate.Switches[SWITCH] = saved
+            Write(function() DebindPrivate.Switches[SWITCH] = saved end)
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true)
             end
         end)
-        DebindPrivate.Switches[SWITCH] = { mode = Constants.SWITCH_MODES.EXPR, expr = "[combat]" }
+        Write(function() DebindPrivate.Switches[SWITCH] = { mode = Constants.SWITCH_MODES.EXPR, expr = "[combat]" } end)
         HoldUnmatchedKeys()
         InsertAction({ type = Constants.SPELL, value = 585, key = KEY, [SWITCH] = true })
         InsertAction({ type = Constants.SPELL, value = 585, key = "CTRL-SHIFT-F12", combat = true })
@@ -319,23 +319,15 @@ end
 -- goes back to 0.2, Blizzard's events and the ones addons asked for come back, the gate holds again
 -- after those registrations, and a foreign period goes through the wrap now that the 0 is not ours.
 --
--- **A failure ends the session.** A wrap that cannot be taken off and a manager that has stopped
--- taking drivers outlive any rebuild, and the cases after would go red over this one. The message
--- crosses in `Scratch()` and is reported on the other side.
+-- **A failure here can leave the session broken**: a wrap that cannot be taken off and a manager
+-- that has stopped taking drivers outlive any rebuild, so the cases after may go red over this one.
 RegisterTest("Period: 0 comes and goes, and holds against a foreign period", {
     description = "0 with a beat makes the manager tick every frame with no event on it, and one registered later comes off; a foreign 0.2 goes back to 0 at once and again after the wrap; a driver registered from addon code under the wrap resolves; 0 comes off to 0.2 with every event back, the gate holds again and a foreign period goes through",
-    crossesReload = true,
-    run = function(phase)
+    run = function()
         local KEY = "CTRL-SHIFT-F11"
         local FRAMES = 20
         local DEFAULT = Constants.STATE_DRIVER_UPDATETIME_DEFAULT
         local manager = SecureStateDriverManager
-        local scratch = Scratch()
-        if phase == "failed" then
-            local failure = scratch.periodZeroFailure
-            scratch.periodZeroFailure = nil
-            return Fail(failure)
-        end
         if InCombatLockdown() then
             return Fail("rebuilds are deferred in combat")
         end
@@ -351,9 +343,8 @@ RegisterTest("Period: 0 comes and goes, and holds against a foreign period", {
             aspects[#aspects + 1] = format("%s=%s", where, ok and answer or ("error: " .. tostring(answer)))
         end
         local function Abort(message)
-            scratch.periodZeroFailure = format("%s [forbidden aspects: %s]", message,
-                #aspects > 0 and table.concat(aspects, ", ") or "none asked yet")
-            return RequestReload("failed")
+            return Fail(format("%s [forbidden aspects: %s] The cases after this one may have run on a manager this left broken.",
+                message, #aspects > 0 and table.concat(aspects, ", ") or "none asked yet"))
         end
 
         CleanupActions()
@@ -423,7 +414,7 @@ RegisterTest("Period: 0 comes and goes, and holds against a foreign period", {
         -- unregisters an event is documented as adding the `EventRegistrations` forbidden aspect,
         -- and `SecureHandlerWrapScript` refuses a frame with any (`SecureHandlers.lua`); whether
         -- what TakeEventsOff called puts one on the manager is this line's to answer. pcall'd so a
-        -- refusal raised out of the hook crosses the reload like any failure.
+        -- refusal raised out of the hook is reported with the aspects like any failure.
         --
         -- **A wrap from earlier in the session is already on** and does not come off, so a second
         -- run asks only that it is still the one standing.
@@ -475,7 +466,7 @@ RegisterTest("Period: 0 comes and goes, and holds against a foreign period", {
         end
 
         -- Whether an error in the wrapped handler comes out of `SetAttribute` is not known here, so
-        -- one that does is caught and crosses like any other failure; one that does not is seen by
+        -- one that does is caught and reported like any other failure; one that does not is seen by
         -- the attribute check.
         local function Gate(when)
             local gate = CreateFrame("Frame")
@@ -502,7 +493,7 @@ RegisterTest("Period: 0 comes and goes, and holds against a foreign period", {
         -- chosen is the default. The events go back on through insecure calls on the wrapped
         -- manager, which is the other order an aspect could arrive in.
         choose(nil)
-        local restored, restoreErr = pcall(DebindPrivate.UpdateBindings, Constants.REBUILD.EVERYTHING, nil, true)
+        local restored, restoreErr = pcall(DebindPrivate.UpdateBindings, Constants.REBUILD.EVERYTHING, true)
         if not restored then
             return Abort("taking 0 off raised: " .. tostring(restoreErr))
         end
@@ -1032,17 +1023,21 @@ RegisterTest("Tail: a switch set by hand moves the key through two computed swit
         end
         local savedStored = DebindPrivate.GetRememberedSwitch(HAND)
         AddTeardown(function()
-            for name, definition in pairs(saved) do
-                DebindPrivate.Switches[name] = definition or nil
-            end
+            Write(function()
+                for name, definition in pairs(saved) do
+                    DebindPrivate.Switches[name] = definition or nil
+                end
+            end)
             DebindPrivate.SetRememberedSwitch(HAND, savedStored)
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true)
             end
         end)
-        DebindPrivate.Switches[HAND] = { mode = MODES.MANUAL }
-        DebindPrivate.Switches[FIRST] = { mode = MODES.EXPR, expr = "[" .. HAND .. "]" }
-        DebindPrivate.Switches[SECOND] = { mode = MODES.EXPR, expr = "[" .. FIRST .. "]" }
+        Write(function()
+            DebindPrivate.Switches[HAND] = { mode = MODES.MANUAL }
+            DebindPrivate.Switches[FIRST] = { mode = MODES.EXPR, expr = "[" .. HAND .. "]" }
+            DebindPrivate.Switches[SECOND] = { mode = MODES.EXPR, expr = "[" .. FIRST .. "]" }
+        end)
         DebindPrivate.SetRememberedSwitch(HAND, nil)
 
         InsertAction({ type = Constants.SPELL, value = 585, key = KEY, [SECOND] = true })

@@ -1,0 +1,79 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="StoragePaste.lua"/>
+
+	<!--
+		Where a share code is pasted in, from the [+] menu. v1's dialog, shaped after the client's own loadout
+		import dialog: the box with its caption over it and the instruction inside it, a full-width name under it,
+		the refusal over the buttons, [Import] on the left and [Cancel] on the right.
+	-->
+	<Frame name="DebindUIStoragePaste" inherits="DebindUIDialogTemplate" mixin="DebindUIStoragePasteMixin">
+		<Size x="460" y="315"/>
+		<Frames>
+			<ScrollFrame parentKey="Input" inherits="InputScrollFrameTemplate">
+				<KeyValues>
+					<KeyValue key="hideCharCount" value="true" type="boolean"/>
+				</KeyValues>
+				<Size y="100"/>
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.ContentArea" relativePoint="TOPLEFT" x="0" y="-24"/>
+					<Anchor point="TOPRIGHT" relativeKey="$parent.ContentArea" relativePoint="TOPRIGHT" x="0" y="-24"/>
+				</Anchors>
+			</ScrollFrame>
+			<EditBox parentKey="NameBox" inherits="InputBoxTemplate" autoFocus="false">
+				<Size y="22"/>
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.Input" relativePoint="BOTTOMLEFT" x="6" y="-42"/>
+					<Anchor point="TOPRIGHT" relativeKey="$parent.Input" relativePoint="BOTTOMRIGHT" x="-6" y="-42"/>
+				</Anchors>
+				<Layers>
+					<Layer level="ARTWORK">
+						<FontString parentKey="Label" inherits="GameFontNormal" justifyH="LEFT">
+							<Anchors>
+								<Anchor point="BOTTOMLEFT" relativePoint="TOPLEFT" x="-6" y="4"/>
+							</Anchors>
+						</FontString>
+					</Layer>
+				</Layers>
+			</EditBox>
+			<Button parentKey="CancelButton" inherits="UIPanelButtonTemplate">
+				<Size x="120" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMLEFT" relativeKey="$parent.ContentArea" relativePoint="BOTTOM" x="5" y="0"/>
+				</Anchors>
+			</Button>
+			<Button parentKey="ImportButton" inherits="UIPanelButtonTemplate">
+				<Size x="120" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMRIGHT" relativeKey="$parent.ContentArea" relativePoint="BOTTOM" x="-5" y="0"/>
+				</Anchors>
+			</Button>
+		</Frames>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="InputLabel" inherits="GameFontNormal" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="BOTTOMLEFT" relativeKey="$parent.Input" relativePoint="TOPLEFT" x="0" y="10"/>
+						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.Input" relativePoint="TOPRIGHT" x="0" y="10"/>
+					</Anchors>
+				</FontString>
+				<!--
+					The refusal, over the two buttons and as wide as both. **No height**: it is as tall as its text, which
+					runs to several lines for some reasons and is cut by any fixed height, and the mixin grows the window by it.
+					Its left edge hangs off [Import], which stands on the left, and its right off [Cancel]; hung off the near
+					names the edges cross and the line comes out a word wide. In this block, after `<Frames>`, because the
+					buttons it hangs off have to exist when it is read.
+				-->
+				<FontString parentKey="ErrorText" inherits="GameFontRedSmall" justifyH="CENTER" wordwrap="true">
+					<Anchors>
+						<Anchor point="BOTTOMLEFT" relativeKey="$parent.ImportButton" relativePoint="TOPLEFT" x="-40" y="6"/>
+						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.CancelButton" relativePoint="TOPRIGHT" x="40" y="6"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Frame>
+</Ui>

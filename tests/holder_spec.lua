@@ -6,8 +6,7 @@
 -- nothing behind a holder goes missing -- writes, the rows we already had, a table swapped under
 -- the same metatable -- and that a locked table is left where it is.
 --
--- **This spec is the only one that loads `Public.lua` and `DebindCliqueFake`** (`run.lua`,
--- `cliqueFake`). Everything below reaches the addon through the global the way a unit frame addon
+-- **Loaded with `Public.lua` and `DebindCliqueFake`** (`run.lua`, `cliqueFake`). Everything below reaches the addon through the global the way a unit frame addon
 -- does, because that global is the thing being measured.
 
 return function(DebindPrivate)

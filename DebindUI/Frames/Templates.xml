@@ -1,0 +1,324 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="Templates.lua"/>
+
+	<Frame name="DebindUIInsetTemplate" virtual="true" useParentLevel="true" inherits="TooltipBackdropTemplate">
+		<KeyValues>
+			<KeyValue key="backdropBorderColor" value="DARKGRAY_COLOR" type="global"/>
+			<KeyValue key="backdropColor" value="BLACK_FONT_COLOR" type="global"/>
+		</KeyValues>
+	</Frame>
+
+	<!--
+		Deleting one row of a list, drawn the way the client draws it: the Edit Mode layout menu's
+		(`MenuVariants.CancelButtonTexture`) at its 16px, with the chat channel list's highlight. The red
+		square with the gold X (`UIPanelCloseButton`) is the client's window close button, not its delete.
+	-->
+	<Button name="DebindUIRowDeleteButtonTemplate" virtual="true">
+		<Size x="16" y="16"/>
+		<NormalTexture file="Interface\Buttons\UI-GroupLoot-Pass-Up"/>
+		<HighlightTexture file="Interface\Buttons\UI-GroupLoot-Pass-Up" alpha="0.5" alphaMode="ADD"/>
+	</Button>
+
+	<!-- ContentArea's top moves under HeaderArea when a header is asked for (DebindUIListColumnMixin:SetHeader). -->
+	<Frame name="DebindUIListColumnTemplate" virtual="true" useParentLevel="true" mixin="DebindUIListColumnMixin">
+		<Frames>
+			<Frame parentKey="Inset" inherits="DebindUIInsetTemplate" setAllPoints="true"/>
+			<Frame parentKey="HeaderArea" useParentLevel="true" hidden="true">
+				<Size y="1"/>
+				<Anchors>
+					<Anchor point="TOPLEFT" x="5" y="-5"/>
+					<Anchor point="TOPRIGHT" x="-5" y="-5"/>
+				</Anchors>
+			</Frame>
+			<Frame parentKey="ContentArea" useParentLevel="true">
+				<Anchors>
+					<Anchor point="TOPLEFT" x="5" y="-5"/>
+					<Anchor point="BOTTOMRIGHT" x="-5" y="5"/>
+				</Anchors>
+				<Frames>
+					<Button parentKey="ScrollBox" inherits="WowScrollBoxList" frameLevel="3" setAllPoints="true">
+						<Layers>
+							<Layer level="ARTWORK">
+								<FontString parentKey="EmptyText" hidden="true" inherits="GameFontDisable" justifyH="CENTER" wordwrap="true">
+									<Size x="345" y="0"/>
+									<Anchors>
+										<Anchor point="TOP" x="0" y="-40"/>
+									</Anchors>
+								</FontString>
+							</Layer>
+						</Layers>
+					</Button>
+					<EventFrame parentKey="ScrollBar" inherits="MinimalScrollBar">
+						<Anchors>
+							<Anchor point="TOPLEFT" relativeKey="$parent.$parent" relativePoint="TOPRIGHT" x="5" y="-5"/>
+							<Anchor point="BOTTOMLEFT" relativeKey="$parent.$parent" relativePoint="BOTTOMRIGHT" x="5" y="5"/>
+						</Anchors>
+					</EventFrame>
+				</Frames>
+			</Frame>
+		</Frames>
+	</Frame>
+
+	<!--
+		The column of a panel that keeps its width, the other column taking what is left, so that every panel
+		splits the window alike: 4 + 405 + 22 (its scroll bar) + 405 + 31 (the other's) = 867 (Window.xml).
+	-->
+	<Frame name="DebindUIFixedColumnTemplate" inherits="DebindUIListColumnTemplate" virtual="true">
+		<Size x="405" y="0"/>
+	</Frame>
+
+	<!--
+		The chrome of a dialog over the window: the dark border, a centred title, and the rectangle
+		everything inside is placed against, so the insets are one set of numbers. The size, what goes
+		inside and what the buttons say are each dialog's own.
+	-->
+	<Frame name="DebindUIDialogTemplate" virtual="true" parent="UIParent" frameStrata="FULLSCREEN_DIALOG" enableMouse="true" hidden="true">
+		<Anchors>
+			<Anchor point="CENTER"/>
+		</Anchors>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Title" inherits="GameFontHighlight">
+					<Size x="250"/>
+					<Anchors>
+						<Anchor point="TOP" y="-20"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<Frame parentKey="Border" inherits="DialogBorderDarkTemplate"/>
+			<Frame parentKey="ContentArea">
+				<Anchors>
+					<Anchor point="TOPLEFT" x="40" y="-40"/>
+					<Anchor point="BOTTOMRIGHT" x="-40" y="25"/>
+				</Anchors>
+			</Frame>
+		</Frames>
+	</Frame>
+
+	<Frame name="DebindUIPortraitRowTemplate" inherits="HorizontalLayoutFrame" useParentLevel="true" virtual="true">
+		<KeyValues>
+			<KeyValue key="spacing" value="5" type="number"/>
+		</KeyValues>
+		<Anchors>
+			<Anchor point="TOPRIGHT" x="-40" y="-40"/>
+		</Anchors>
+	</Frame>
+
+	<!--
+		What every list's row shares: the background, the mark of a picked row and the hover light. Each
+		list's row used to declare its own copy, and the copies drift apart; a row written without this
+		is how they come back. Its scripts and mixin are the row's own, since a script set here would be
+		replaced by the row's.
+
+		The hover light is a HIGHLIGHT layer and not an OnEnter, so that a row can be lit by locking it
+		(LockHighlight), which a light drawn by a script would not answer to.
+	-->
+	<Button name="DebindUIListRowTemplate" virtual="true">
+		<Layers>
+			<Layer level="BACKGROUND" textureSubLevel="-1">
+				<Texture parentKey="Background" atlas="ClickCastList-ButtonBackground" setAllPoints="true"/>
+			</Layer>
+			<Layer level="OVERLAY">
+				<Texture parentKey="SelectedHighlight" atlas="auctionhouse-ui-row-select" alpha=".8" hidden="true" alphaMode="ADD" setAllPoints="true"/>
+			</Layer>
+			<Layer level="HIGHLIGHT">
+				<Texture parentKey="FrameHighlight" atlas="ClickCastList-ButtonHighlight" setAllPoints="true" alphaMode="ADD">
+					<Color r="1" g="1" b="1" a="1"/>
+				</Texture>
+			</Layer>
+		</Layers>
+	</Button>
+
+	<!--
+		The two heights a list's row comes in, v1's, each declared once for every list for the reason the row
+		above is: a tall row carries an icon of an action slot and two lines, a short one a line. The list view
+		lays the rows out by the height it reads off the template (ScrollBoxListViewMixin:GetTemplateExtent),
+		which is the inherited one where the row declares none, as the client's calendar invite list has it.
+	-->
+	<Button name="DebindUITallRowTemplate" inherits="DebindUIListRowTemplate" virtual="true">
+		<Size y="46"/>
+	</Button>
+	<Button name="DebindUIShortRowTemplate" inherits="DebindUIListRowTemplate" virtual="true">
+		<Size y="28"/>
+	</Button>
+
+	<!-- A tall row of an action: the empty action slot, and the action's icon set in it. -->
+	<Button name="DebindUISlotRowTemplate" inherits="DebindUITallRowTemplate" virtual="true">
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture file="Interface\Buttons\UI-EmptySlot-Disabled">
+					<Size x="39" y="39"/>
+					<Anchors>
+						<Anchor point="LEFT" x="5" y="0"/>
+					</Anchors>
+					<TexCoords left="0.140625" right="0.84375" top="0.140625" bottom="0.84375"/>
+				</Texture>
+			</Layer>
+			<Layer level="ARTWORK">
+				<Texture parentKey="Icon">
+					<Size x="35" y="35"/>
+					<Anchors>
+						<Anchor point="LEFT" x="7" y="0"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+	</Button>
+
+	<!-- The box at the left end of a row or a heading. -->
+	<CheckButton name="DebindUIRowCheckTemplate" inherits="MinimalCheckboxArtTemplate" virtual="true">
+		<Size x="24" y="24"/>
+		<Anchors>
+			<Anchor point="LEFT" x="2" y="0"/>
+		</Anchors>
+	</CheckButton>
+
+	<!-- The heading over a group of a list, every list's. -->
+	<Button name="DebindUIListHeaderTemplate" inherits="ListHeaderVisualTemplate" virtual="true">
+		<Size y="26"/>
+	</Button>
+
+	<!-- A heading with the box that ticks the group in front of its title. -->
+	<Button name="DebindUICheckHeaderTemplate" inherits="DebindUIListHeaderTemplate" virtual="true">
+		<Frames>
+			<CheckButton parentKey="Check" inherits="DebindUIRowCheckTemplate"/>
+		</Frames>
+	</Button>
+
+	<!--
+		A frame and not a texture, because the reader who sees a mark puts the mouse on it and a row
+		tooltip standing there answers nothing they came for. It takes no clicks (they go to the row)
+		and no keys. Its motion goes to the row as well, so the row's highlight stays on over a mark
+		(DebindUIRowMarkMixin:OnLeave gives the row's tooltip back).
+	-->
+	<Frame name="DebindUIRowMarkTemplate" mixin="DebindUIRowMarkMixin" enableMouse="true" propagateMouseInput="Both" hidden="true" virtual="true">
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="Icon">
+					<Anchors>
+						<Anchor point="CENTER"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Frame>
+
+	<!--
+		The marks of a row in one line: the layout frame skips the hidden ones and stacks the rest.
+		layoutIndex is the order a press reaches them in: Hover Cast's twin stands right ahead of its
+		own original, then the conditions the order reads, and last whether the action works at all.
+	-->
+	<Frame name="DebindUIRowMarksTemplate" inherits="HorizontalLayoutFrame" virtual="true">
+		<KeyValues>
+			<KeyValue key="align" value="center" type="string"/>
+			<KeyValue key="spacing" value="2" type="number"/>
+		</KeyValues>
+		<Frames>
+			<Frame parentKey="Hover" inherits="DebindUIRowMarkTemplate">
+				<KeyValues>
+					<KeyValue key="kind" value="hover" type="string"/>
+					<KeyValue key="layoutIndex" value="1" type="number"/>
+				</KeyValues>
+			</Frame>
+			<Frame parentKey="Conditional" inherits="DebindUIRowMarkTemplate">
+				<KeyValues>
+					<KeyValue key="kind" value="conditional" type="string"/>
+					<KeyValue key="layoutIndex" value="2" type="number"/>
+				</KeyValues>
+			</Frame>
+			<Frame parentKey="Issue" inherits="DebindUIRowMarkTemplate">
+				<KeyValues>
+					<KeyValue key="kind" value="issue" type="string"/>
+					<KeyValue key="layoutIndex" value="3" type="number"/>
+				</KeyValues>
+			</Frame>
+		</Frames>
+	</Frame>
+
+	<!--
+		A tab over a list column, measured the way the window's bottom tabs are (PanelTemplates_TabResize). The art
+		follows this height and the text does not, which is why it is a size and not a scale
+		(DebindUITopTabMixin:Init). The art, the rotation and what a press does stay the template's.
+	-->
+	<Button name="DebindUITopTabTemplate" inherits="TabSystemTopButtonTemplate" mixin="DebindUITopTabMixin" virtual="true">
+		<Size x="10" y="28"/>
+	</Button>
+
+	<Button name="DebindUIPortraitTemplate" mixin="DebindUIPortraitMixin" motionScriptsWhileDisabled="true" virtual="true">
+		<Size x="31" y="31"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="Portrait" setAllPoints="true"/>
+			</Layer>
+			<Layer level="BORDER">
+				<MaskTexture file="Interface\CharacterFrame\TempPortraitAlphaMask" hWrapMode="CLAMPTOBLACKADDITIVE" vWrapMode="CLAMPTOBLACKADDITIVE">
+					<Anchors>
+						<Anchor point="TOPLEFT" x="2" y="-2"/>
+						<Anchor point="BOTTOMRIGHT" x="-2" y="2"/>
+					</Anchors>
+					<MaskedTextures>
+						<MaskedTexture childKey="Portrait"/>
+					</MaskedTextures>
+				</MaskTexture>
+			</Layer>
+			<Layer level="OVERLAY">
+				<Texture parentKey="Frame" atlas="Transmog-nav-slot-selected" useAtlasSize="true">
+					<Anchors>
+						<Anchor point="CENTER"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="OVERLAY" textureSubLevel="1">
+				<Texture parentKey="UnselectedFrame" atlas="Transmog-nav-slot-selected" useAtlasSize="true" hidden="true">
+					<Anchors>
+						<Anchor point="CENTER"/>
+					</Anchors>
+					<Color r="0" g="0" b="0" a="0.2"/>
+				</Texture>
+			</Layer>
+			<Layer level="HIGHLIGHT">
+				<Texture parentKey="Highlight" atlas="bags-roundhighlight" alphaMode="ADD">
+					<Size x="31" y="31"/>
+					<Anchors>
+						<Anchor point="CENTER" x="0" y="1"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Button>
+
+	<CheckButton name="DebindUISideTabTemplate" virtual="true" hidden="true" frameStrata="HIGH">
+		<Size x="32" y="32"/>
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture file="Interface\SpellBook\SpellBook-SkillLineTab">
+					<Size x="64" y="64"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" x="-3" y="11"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="OVERLAY">
+				<FontString inherits="NumberFontNormalSmall" parentKey="Count" justifyH="RIGHT">
+					<Anchors>
+						<Anchor point="BOTTOMRIGHT" x="0" y="1"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<NormalTexture/>
+		<HighlightTexture file="Interface\Buttons\ButtonHilight-Square" alphaMode="ADD"/>
+		<CheckedTexture file="Interface\Buttons\CheckButtonHilight" alphaMode="ADD"/>
+	</CheckButton>
+</Ui>

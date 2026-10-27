@@ -103,11 +103,10 @@ SEEDS[5] = function(guid)
                 { type = Constants.WORLDMARKER, value = 3, key = 2, seq = 1 },
                 { type = Constants.WORLDMARKER, value = 4, key = 2, seq = 2 },
                 { type = Constants.SETCUSTOM, value = 1, key = "SHIFT-F6", seq = 1 },
-                --- Click casting, so the frame menu and the hover half of the tooltip have a row.
-                --- Three fields ride along here because this is the only row they can sit on: the
-                --- menu enables the frame-type boxes only while a unit frame condition is on
-                --- (`ActionMenuNodes.lua`), and `GetBindingInfoForAction` drops them outright on a
-                --- binding that has no such condition. `ignoreHoverUnit` is `dbver` 5's spelling of
+                --- Click casting, so a seeded profile has a row with a hover answer and frame types.
+                --- Three fields ride along here because this is the only row they can sit on:
+                --- `GetBindingInfoForAction` drops them outright on a binding that has no unit
+                --- frame condition. `ignoreHoverUnit` is `dbver` 5's spelling of
                 --- Cast as usual, and the ladder moves it into `casting`.
                 ---
                 --- `frameTypes` is short of every bit on purpose - all-on is normalised back to
@@ -128,9 +127,9 @@ SEEDS[5] = function(guid)
                 --- unit and names no spell, so it stays class independent like everything else
                 --- here.
                 { type = Constants.TARGET, unit = "focus", key = "SHIFT-F9", seq = 1 },
-                --- Target and the `"@"` unit condition on one action. `"@"` is drawn under `Units`
-                --- as `RESOLVED_TARGET` (`ActionTooltip.lua`), and the target line beside it is the
-                --- other half, so neither row above reaches the pair.
+                --- A target and the `"@"` unit condition on one action. `"@"` asks about the unit
+                --- the action aims at (`ResolvedUnitOf`), so the two only mean something together,
+                --- and no row above carries both.
                 { type = Constants.ITEM, value = HEARTHSTONE, unit = "target",
                     key = "SHIFT-F10", seq = 1, checkedUnits = { ["@"] = {} } },
                 -- A key on the binding-context path: it goes to the game while an editor holds it
@@ -139,14 +138,14 @@ SEEDS[5] = function(guid)
                     value = "/say kept", name = "Say kept",
                     key = "SHIFT-F11", seq = 1 },
                 --- Mount, on the one value that resolves for every character alive: `0` is the
-                --- random favourite, drawn from a spell rather than the journal
-                --- (`ActionDisplay.lua`), so a client with nothing collected still gets a name and an
-                --- icon. A real `mountID` would be a row nothing can use on any character that has
-                --- not learned it.
+                --- random favourite, named from a spell rather than the journal
+                --- (`NameAndIconForAction`), so a client with nothing collected still gets a name
+                --- and an icon. A real `mountID` would be a row nothing can use on any character
+                --- that has not learned it.
                 { type = Constants.MOUNT, value = 0, key = "SHIFT-F12", seq = 1 },
                 --- The remaining two types that take a unit. Both come off the command tab with
-                --- no `value` and only `props = { unit = ... }` (`ActionCatalog.lua`), which is why
-                --- these rows carry a unit and nothing else. The unit is not free either:
+                --- no `value` and only a unit, which is why these rows carry a unit and nothing
+                --- else. The unit is not free either:
                 --- `UNIT_INFO` bars `focus` from `FOCUS` and `mouseover` from `TOGGLEMENU`.
                 { type = Constants.FOCUS, unit = "target", key = "CTRL-F1", seq = 1 },
                 { type = Constants.TOGGLEMENU, unit = "player", key = "CTRL-F2", seq = 1 },

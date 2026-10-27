@@ -1,4 +1,4 @@
--- 키 그룹째 키를 주는 것. `Profile.lua`의 `SetKeyForActions`와 그 앞에 서는 수집 함수.
+-- Giving a whole key group a key at once: `UpdateActions` over copies whose key changed, and the collectors in front of it.
 --
 -- **이 파일이 지키는 것은 보낸 사람의 순서다.** 도착분이 나르는 설계의 잔존물이 그것뿐인데
 -- (`building-export-import.md`), 액션에 하나씩 키를 주면 조용히 사라진다 - `seq`는 만진
@@ -14,6 +14,7 @@
 --   * **다른 직업의 레이어는 그 범위 밖이다.** 그쪽은 이 캐릭터의 키보드가 아니다.
 
 return function(DebindPrivate)
+    local Copies = require("copies")(DebindPrivate);
     local T = { passed = 0, failures = {} };
 
     local function test(name, fn)
@@ -96,7 +97,7 @@ return function(DebindPrivate)
 
         local group = DebindPrivate.CollectKeyGroupActions("Q", 1);
         check(#group == 3, "그룹 크기 " .. #group);
-        DebindPrivate.SetKeyForActions(group, "F");
+        Copies.SetKey(group, "F");
 
         -- 발동 순서를 그리는 쪽에 물어본다. `seq`를 직접 읽으면 방금 넣은 값을 되읽는 셈이다.
         local rows = DebindPrivate.CollectActionsForKey("F");
@@ -108,7 +109,7 @@ return function(DebindPrivate)
             general = { Bound(99, "F", 7), Arrived(10, "Q", 1), Arrived(20, "Q", 2) },
         });
 
-        DebindPrivate.SetKeyForActions(DebindPrivate.CollectKeyGroupActions("Q", 1), "F");
+        Copies.SetKey(DebindPrivate.CollectKeyGroupActions("Q", 1), "F");
 
         local rows = DebindPrivate.CollectActionsForKey("F");
         check(Values(rows) == "99 10 20", "차례: " .. Values(rows));
@@ -124,7 +125,7 @@ return function(DebindPrivate)
 
         local group = DebindPrivate.CollectKeyGroupActions("Q", 1);
         check(#group == 4, "그룹 크기 " .. #group);
-        DebindPrivate.SetKeyForActions(group, "F");
+        Copies.SetKey(group, "F");
 
         -- 직업/공용이 일반보다 위다(스코프). 그 안에서 99는 이미 4번을 들고 있으므로 앞이다.
         local rows = DebindPrivate.CollectActionsForKey("F");
@@ -135,7 +136,7 @@ return function(DebindPrivate)
         ResetProfile({ general = { Arrived(10, "Q", 1), Arrived(20, "Q", 2) } });
 
         local group = DebindPrivate.CollectKeyGroupActions("Q", 1);
-        DebindPrivate.SetKeyForActions(group, "F");
+        Copies.SetKey(group, "F");
 
         for _, action in ipairs(group) do
             check(action.key == "F", "키가 안 걸렸다: " .. tostring(action.value));
@@ -152,7 +153,7 @@ return function(DebindPrivate)
         });
 
         local group = DebindPrivate.CollectKeyGroupActions("Q", 1);
-        DebindPrivate.SetKeyForActions({ group[1] }, "Q");
+        Copies.TakeBadgesOff({ group[1] });
 
         local left = DebindPrivate.CollectKeyGroupActions("Q", 1);
         check(#left == 2, "남은 그룹 크기 " .. #left);
@@ -180,7 +181,7 @@ return function(DebindPrivate)
 
         -- **승인하면 선다.** 이게 없으면 위 줄은 "F는 원래 안 선다"와 구분이 안 되고, 게이트가
         -- 통째로 막혀 있어도 통과한다.
-        DebindPrivate.SetKeyForActions(DebindPrivate.CollectKeyGroupActions("F", 7), "F");
+        Copies.TakeBadgesOff(DebindPrivate.CollectKeyGroupActions("F", 7));
         DebindPrivate.BuildKeyMap();
         check(DebindPrivate.KeyMap["F"] ~= nil, "승인했는데 키맵에 안 선다");
     end);
@@ -221,7 +222,7 @@ return function(DebindPrivate)
 
         local group = DebindPrivate.CollectKeyGroupActions("F", 7);
         check(#group == 1, "도착 그룹 " .. #group);
-        DebindPrivate.SetKeyForActions(group, "F");
+        Copies.TakeBadgesOff(group);
 
         local rows = DebindPrivate.CollectActionsForKey("F");
         check(Values(rows) == "1 2", "차례: " .. Values(rows));
@@ -239,7 +240,7 @@ return function(DebindPrivate)
             },
         });
 
-        DebindPrivate.SetKeyForActions(DebindPrivate.CollectKeyGroupActions("F", 7), "F");
+        Copies.TakeBadgesOff(DebindPrivate.CollectKeyGroupActions("F", 7));
 
         local rows = DebindPrivate.CollectActionsForKey("F");
         check(Values(rows) == "2 1", "차례: " .. Values(rows));
@@ -254,7 +255,7 @@ return function(DebindPrivate)
             },
         });
 
-        DebindPrivate.SetKeyForActions(DebindPrivate.CollectKeyGroupActions("F", 7), "F");
+        Copies.SetKey(DebindPrivate.CollectKeyGroupActions("F", 7), "F");
 
         local other = DebindPrivate.CollectKeyGroupActions("F", 9);
         check(#other == 2, "옆 그룹 크기 " .. #other);
@@ -282,7 +283,7 @@ return function(DebindPrivate)
 
         local group = DebindPrivate.CollectKeyGroupActions("F");
         check(#group == 2, "그룹 크기 " .. #group);
-        DebindPrivate.SetKeyForActions(group, "G");
+        Copies.SetKey(group, "G");
 
         local rows = DebindPrivate.CollectActionsForKey("G");
         check(Values(rows) == "99 20 10", "차례: " .. Values(rows));
@@ -312,7 +313,7 @@ return function(DebindPrivate)
         local group, occupants = ArrivedGroupAndOccupiedF();
         check(#occupants == 2, "점유자 " .. #occupants);
 
-        DebindPrivate.MoveKeyGroupToKey(group, "F", occupants, false);
+        Copies.MoveKeyGroup(group, "F", occupants, false);
 
         local rows = DebindPrivate.CollectActionsForKey("F");
         check(Values(rows) == "50 60 10 20", "차례: " .. Values(rows));
@@ -321,7 +322,7 @@ return function(DebindPrivate)
     test("덮어쓰기 - 점유자는 키를 잃고 지워지지는 않는다", function()
         local group, occupants = ArrivedGroupAndOccupiedF();
 
-        DebindPrivate.MoveKeyGroupToKey(group, "F", occupants, true);
+        Copies.MoveKeyGroup(group, "F", occupants, true);
 
         local rows = DebindPrivate.CollectActionsForKey("F");
         check(Values(rows) == "10 20", "차례: " .. Values(rows));
@@ -351,7 +352,7 @@ return function(DebindPrivate)
         local occupants = DebindPrivate.CollectKeyGroupActions("F");
         check(#occupants == 1, "점유자 " .. #occupants);
 
-        DebindPrivate.MoveKeyGroupToKey(group, "F", occupants, true);
+        Copies.MoveKeyGroup(group, "F", occupants, true);
 
         local quarantined = DebindPrivate.CollectKeyGroupActions("F", 7);
         check(#quarantined == 1, "격리된 것이 없어졌다");
@@ -393,7 +394,7 @@ return function(DebindPrivate)
         check(#DebindPrivate.CollectKeyGroupActions("F") == 0,
             "점유자 " .. #DebindPrivate.CollectKeyGroupActions("F"));
 
-        DebindPrivate.SetKeyForActions(group, "F");
+        Copies.SetKey(group, "F");
 
         local stranger = _G.DebindVars.layers.account.MAGE[0];
         check(stranger[1].key == "Q", "남의 레이어의 멤버까지 키가 바뀌었다");
@@ -421,7 +422,7 @@ return function(DebindPrivate)
 
         local group = DebindPrivate.CollectKeyGroupActions("F");
         check(#group == 3, "그룹 크기 " .. #group);
-        DebindPrivate.ClearKeyForActions(group);
+        Copies.ClearKey(group);
 
         for _, action in ipairs(group) do
             check(action.key == nil, "키가 남았다: " .. tostring(action.value));
@@ -435,7 +436,7 @@ return function(DebindPrivate)
 
         local group = DebindPrivate.CollectKeyGroupActions("F");
         check(#group == 1, "그룹 크기 " .. #group);
-        DebindPrivate.ClearKeyForActions(group);
+        Copies.ClearKey(group);
 
         check(group[1].key == nil, "키가 남았다: " .. tostring(group[1].key));
         check(group[1].seq == nil, "번호가 남았다: " .. tostring(group[1].seq));
@@ -447,7 +448,7 @@ return function(DebindPrivate)
         ResetProfile({ general = { Bound(10, "F", 1), Bound(20, "F", 2) } });
 
         local group = DebindPrivate.CollectKeyGroupActions("F");
-        DebindPrivate.ClearKeyForActions(group);
+        Copies.ClearKey(group);
 
         for _, action in ipairs(group) do
             check(action.arrivalID == nil, "배지가 붙었다: " .. tostring(action.value));
@@ -460,67 +461,12 @@ return function(DebindPrivate)
 
         local group = DebindPrivate.CollectKeyGroupActions("F", 7);
         check(#group == 2, "그룹 크기 " .. #group);
-        DebindPrivate.ClearKeyForActions(group);
+        Copies.ClearKey(group);
 
         for _, action in ipairs(group) do
             check(action.key == nil, "키가 남았다: " .. tostring(action.value));
             check(action.arrivalID == 7, "배지가 떨어졌다: " .. tostring(action.value));
         end
-    end);
-
-    -- **한 벌인지 골라놓은 것인지를 이 함수 하나가 답한다**(`SharedKeyOf`). 창도 커밋도 여기서
-    -- 갈리므로, 둘이 서로 다른 답을 보면 화면이 그리는 것과 눌렀을 때 일어나는 일이 어긋난다.
-    --
-    -- **nil이 두 번 나오는 자리라 플래그를 같이 잰다.** "키를 안 나눠 쓴다"와 "다 같이 키가
-    -- 없다"는 첫 반환값이 똑같고, 둘을 섞으면 키 없는 여럿이 한 벌로 취급된다.
-    test("SharedKeyOf: 같은 키면 그 키와 참", function()
-        local shared = { { key = "F" }, { key = "F" }, { key = "F" } };
-        local key, ok = DebindPrivate.SharedKeyOf(shared);
-        check(key == "F", "키가 다르다: " .. tostring(key));
-        check(ok == true, "한 벌로 안 봤다");
-    end);
-
-    test("SharedKeyOf: 제각각이면 nil과 거짓", function()
-        local key, ok = DebindPrivate.SharedKeyOf({ { key = "F" }, { key = "G" } });
-        check(key == nil, "키가 나왔다: " .. tostring(key));
-        check(ok == false, "제각각인데 한 벌로 봤다");
-
-        -- 하나만 키가 없어도 제각각이다.
-        key, ok = DebindPrivate.SharedKeyOf({ { key = "F" }, {} });
-        check(ok == false, "키 없는 하나가 섞였는데 한 벌로 봤다");
-    end);
-
-    -- **키가 같아도 arrival이 갈리면 한 벌이 아니다.** 그 둘은 화면에서도 머리글이 둘이고, 한
-    -- 벌로 읽으면 [키 설정]이 격리된 것까지 같이 옮긴다.
-    test("SharedKeyOf: arrival이 갈리면 한 벌이 아니다", function()
-        local key, ok = DebindPrivate.SharedKeyOf({
-            { key = "F" }, { key = "F", arrivalID = 7 },
-        });
-        check(key == nil, "키가 나왔다: " .. tostring(key));
-        check(ok == false, "arrival이 갈렸는데 한 벌로 봤다");
-
-        _, ok = DebindPrivate.SharedKeyOf({
-            { key = "F", arrivalID = 7 }, { key = "F", arrivalID = 9 },
-        });
-        check(ok == false, "다른 두 arrival을 한 벌로 봤다");
-
-        key, ok = DebindPrivate.SharedKeyOf({
-            { key = "F", arrivalID = 7 }, { key = "F", arrivalID = 7 },
-        });
-        check(key == "F" and ok == true, "같은 arrival의 한 벌을 못 알아봤다");
-    end);
-
-    test("SharedKeyOf: 다 키가 없으면 nil과 참", function()
-        local key, ok = DebindPrivate.SharedKeyOf({ {}, {}, {} });
-        check(key == nil, "없는 키가 나왔다: " .. tostring(key));
-        check(ok == true, "키가 없는 것을 나눠 쓰는 것도 한 벌이다");
-    end);
-
-    test("SharedKeyOf: 빈 목록은 한 벌이 아니다", function()
-        local key, ok = DebindPrivate.SharedKeyOf({});
-        check(key == nil, "빈 목록에서 키가 나왔다: " .. tostring(key));
-        check(ok == false, "빈 목록을 한 벌로 봤다");
-        check(select(2, DebindPrivate.SharedKeyOf(nil)) == false, "nil을 한 벌로 봤다");
     end);
 
     return T;

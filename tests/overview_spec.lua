@@ -176,8 +176,8 @@ return function(DebindPrivate)
         end
     end);
 
-    -- 한 그룹이 레이어를 넘어도 한 묶음으로 선다. 도착할 때부터 그렇고(`PlanArrival`), 도착한 뒤
-    -- `MoveAction`이 더 벌려놓을 수도 있다.
+    -- One group stands together across layers. It does from the moment it arrives (`PlanArrival`), and
+    -- `MoveActions` can spread it further after that.
     test("도착 그룹이 레이어를 넘어도 한 묶음으로 모인다", function()
         ResetProfile({
             general = {
@@ -208,8 +208,6 @@ return function(DebindPrivate)
         });
 
         check(#DebindPrivate.CollectActionsForKey("SHIFT-Q", nil, 1) == 1, "그룹에 남이 끼었다");
-        local plain = DebindPrivate.CollectKeylessActionRows();
-        check(#plain == 1 and plain[1].action.value == 2, "키 없는 쪽이 안 나왔다");
     end);
 
     return T;

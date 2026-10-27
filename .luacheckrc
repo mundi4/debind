@@ -19,7 +19,9 @@ exclude_files = {
 ignore = {
 	"112", -- mutating non-standard global (Mixin method assignments)
 	"212/self",
-	"1/[A-Z][A-Z][A-Z0-9_]+", -- three letter+ uppercase constants (WoW convention)
+	-- **No pass for uppercase names.** "1/[A-Z][A-Z][A-Z0-9_]+" sat here as a WoW convention, and it
+	-- let `MACRO_CHAR_LIMIT` and `MACRO_NAME_CHAR_LIMIT` through: neither is a client global, and the
+	-- game raised on them (2026-10-23). A client constant or string is listed by name below.
 	-- **211 / 231 / 311 are on.** They were off from the day this file was born
 	-- (2026-04-09, the commit that added luacheck to CI) - the price of pointing a linter at a
 	-- codebase that had never seen one, not a decision anybody made. An unused local is code
@@ -45,9 +47,11 @@ ignore = {
 	"611", -- line contains only whitespace
 	"612", -- line contains trailing whitespace
 }
-globals = {
+-- **Read-only, every one of them, our own included.** A name here may be read anywhere and written
+-- nowhere; the files that do write one are given it under `files` below. Listed as writable,
+-- `NAME = info.name` with its `local` forgotten would overwrite the client's own string and pass.
+read_globals = {
 	-- Lua standard (exposed as WoW globals)
-	"abs",
 	"bit",
 	"floor",
 	"format",
@@ -60,22 +64,18 @@ globals = {
 	"strsplit",
 	"strsub",
 	"strtrim",
+	"strlenutf8",
 	"strupper",
 	"tinsert",
 	"tremove",
 	"wipe",
 	"hooksecurefunc",
-	"securecall",
 	"geterrorhandler",
-	"GenerateClosure",
-	"MergeTable",
 	"GetLocale",
 
 	-- WoW core API
 	"Enum",
 	"C_AddOns",
-	"C_Container",
-	"C_AssistedCombat",
 	"C_ClassTalents",
 	"C_ActionBar",
 	"C_CreatureInfo",
@@ -83,41 +83,39 @@ globals = {
 	"C_Item",
 	"C_KeyBindings",
 	"C_MountJournal",
+	"C_ToyBox",
+	"C_Container",
+	"C_AssistedCombat",
+	"PlayerHasToy",
+	"GetNumMacros",
 	"C_PaperDollInfo",
-	"C_PetBattles",
 	"C_Spell",
+	-- The atlas a tri-state box is drawn with is asked of the client (DebindUI/Frames/StorageDetail.lua).
 	"C_Texture",
 	"C_Traits",
-	"C_UnitAuras",
-	"C_ToyBox",
 	"C_SpellBook",
 	"C_SpecializationInfo",
 	-- **Not under `C_SpecializationInfo`, despite naming a specialization.** A plain global, the
 	-- way `Blizzard_ClassMenu` and the character create screen call it. Naming a spec of a class
 	-- that is not this character's has no other route, and the namespaced spelling raised in the
 	-- game while luacheck saw an ordinary field read on a known table.
-	"ALL_SPECS",
-	"UNCHECK_ALL",
 	"GetNumClasses",
 	"GetClassInfo",
 	"GetSpecializationInfoForClassID",
-	"SecureCmdItemParse",
 	"GetInventoryItemTexture",
 	"INVSLOT_FIRST_EQUIPPED",
 	"INVSLOT_LAST_EQUIPPED",
 	"C_Timer",
-	"EventRegistry",
 	"C_TradeSkillUI",
-	-- The professions' spells, which sit past every skill line (`ActionCatalog.lua`).
+	"TextureKitConstants",
+	"EventRegistry",
+	-- The professions' spells, which sit past every skill line (`Flyout.lua`).
 	"GetProfessions",
 	"GetProfessionInfo",
-	"C_TooltipInfo",
 
 	-- Frame / Secure handler
 	"CreateFrame",
 	"RegisterUnitWatch",
-	"UnregisterUnitWatch",
-	"UnitWatchRegistered",
 	"RegisterAttributeDriver",
 	"UnregisterAttributeDriver",
 	"SecureHandlerSetFrameRef",
@@ -137,7 +135,8 @@ globals = {
 	"UnitSex",
 	"UnitFactionGroup",
 	"GetNormalizedRealmName",
-	"GetRealmName",
+	"FormatShortDate",
+	"date",
 	"UnitExists",
 	"UnitIsUnit",
 	"UnitIsPlayer",
@@ -156,8 +155,6 @@ globals = {
 	"issecretvalue",
 
 	-- Spell / macro / binding
-	"GetShapeshiftFormInfo",
-	"PlayerHasToy",
 	"GetFlyoutInfo",
 	"GetFlyoutSlotInfo",
 	-- Filters the empty slots out of the Call Pet flyout. Blizzard calls it for the same reason
@@ -166,21 +163,11 @@ globals = {
 	-- Turns the flyout's background pieces (`Blizzard_SharedXMLBase/TextureUtil.lua`).
 	"SetClampedTextureRotation",
 	"GetMacroInfo",
-	"GetMacroIndexByName",
-	"GetNumMacros",
-	"CreateMacro",
-	"EditMacro",
-	"DeleteMacro",
 	"GetNumBindings",
 	"GetBinding",
-	"GetActionTexture",
-	"GetPetActionInfo",
 	"GetBindingKey",
 	"GetBindingAction",
 	"GetBindingText",
-	"GetConvertedKeyOrButton",
-	"CreateKeyChordStringFromTable",
-	"IsMetaKey",
 	"SecureGroupHeader_OnLoad",
 	"SecureGroupHeader_Update",
 	"SecureGroupPetHeader_OnLoad",
@@ -194,162 +181,102 @@ globals = {
 	"HealBot_Action_RegisterUnitEvents",
 	"HealBot_Emerg_Button",
 	"GetCVarBool",
-	"ACTION_BUTTON_USE_KEY_DOWN",
 	"GetTime",
 	"debugprofilestop",
 	"debugstack",
 	"time",
-	"date",
-	-- `C_AddOns.EnableAddOn` does nothing until the next reload, so the migration overlay's
-	-- enable-and-reload button does both (Legacy.lua).
+	-- `C_AddOns.EnableAddOn` does nothing until the next reload, so `EnableLegacyAddonAndReload`
+	-- does both.
 	"ReloadUI",
 
-	-- Cursor / Input
+	-- The shapeshift forms and the client's word for "no"
+	"GetShapeshiftFormInfo",
+	"NO",
+
+	-- The client's icon lists, for the macro window's own
+	"CreateAndInitFromMixin",
+	"ScrollingEdit_OnTextChanged",
+	"ScrollingEdit_OnCursorChanged",
+	"ScrollingEdit_OnUpdate",
+	"EditBox_ClearFocus",
+	"IconDataProviderMixin",
 	"GetCursorInfo",
-	"GetCursorPosition",
 	"ClearCursor",
 	"GetMouseFoci",
-	"GetCurrentKeyBoardFocus",
-	"DoesAncestryInclude",
+	"DoesAncestryIncludeAny",
+	"C_PetJournal",
+	"C_TransmogOutfitInfo",
+	"ChatFontNormal",
+	"GameFontHighlightSmall",
+	"GameFontDisableSmall",
+	"GameFontDisable",
+	"GameFontHighlightMedium",
+	"IconDataProviderExtraType",
+	"GetLooseMacroIcons",
+	"GetMacroIcons",
+	"GetLooseMacroItemIcons",
+	"GetMacroItemIcons",
+
+	-- Cursor / Input
 	"IsAltKeyDown",
 	"IsControlKeyDown",
 	"IsShiftKeyDown",
-	"IsMetaKeyDown",
-	"IsLeftAltKeyDown",
-	"IsRightAltKeyDown",
-	"IsLeftControlKeyDown",
-	"IsRightControlKeyDown",
-	"IsLeftShiftKeyDown",
-	"IsRightShiftKeyDown",
-	"PlaySound",
+	"GetCurrentKeyBoardFocus",
+	"GetConvertedKeyOrButton",
+	"IsMetaKey",
+	"CreateKeyChordStringUsingMetaKeyState",
 
 	-- UI utility
 	"CreateColor",
 	"GetClassColorObj",
-	-- The class icon on a storage row, built out of the class name and drawn inline in the text.
-	"GetClassAtlas",
-	"CreateAtlasMarkup",
-	"CreateSimpleTextureMarkup",
 	"CopyTable",
 	"CreateTableEnumerator",
-	"CreateDataProvider",
-	"CreateScrollBoxListLinearView",
-	"CreateScrollBoxListGridView",
-	-- InputScrollFrameTemplate's own setter for the placeholder inside the box. The XML KeyValue
-	-- the template documents resolves a global name, and our strings are `L` keys.
-	"InputScrollFrame_SetInstructions",
-	-- The same template's `OnTextChanged`. Chained rather than replaced: it is what hides that
-	-- placeholder once anything is typed.
-	"InputScrollFrame_OnTextChanged",
-	-- `UIPanelDynamicResizeButtonTemplate`'s own sizer. The template calls it from an `OnLoad`,
-	-- which is before a panel's `OnLoad` has put a label on the button, so the two storage buttons
-	-- call it again once they have one.
-	"DynamicResizeButton_Resize",
-	"CreateAndInitFromMixin",
+	"CallbackRegistryMixin",
 	"CreateFromMixins",
-	"TextureKitConstants",
-	"PixelUtil",
 
 	-- FrameXML: panels, tooltips, menus
-	"AUTO_SELF_CAST_KEY_TEXT",
-	"FOCUS_CAST_KEY_TEXT",
-	"OFF",
 	"GetModifiedClick",
-	"ALT_KEY",
-	"CTRL_KEY",
-	"SHIFT_KEY",
-	"NONE_KEY",
-	"GameFontHighlightSmall",
-	"GameFontHighlightLarge",
-	"GameFontNormalLarge",
 	"GameFontNormal",
-	"GameFontHighlightMedium",
-	"GameFontDisable",
 	"GameTooltip",
 	"GameTooltip_SetTitle",
-	"GameTooltip_AddErrorLine",
-	"GameTooltip_AddDisabledLine",
+	"GameTooltip_AddInstructionLine",
 	"GameTooltip_AddNormalLine",
 	"GameTooltip_AddHighlightLine",
-	"GameTooltip_AddInstructionLine",
-	"SquareButton_SetIcon",
-	"SetPortraitTexture",
-	"GameTooltip_AddBlankLineToTooltip",
+	"GameTooltip_AddDisabledLine",
+	"GameTooltip_AddErrorLine",
 	"GameTooltip_AddColoredLine",
 	"GameTooltip_AddColoredDoubleLine",
+	"GameTooltip_AddBlankLineToTooltip",
 	"GameTooltip_Hide",
-	-- **The client's own `HelpTip` is deliberately not here.** We keep a copy of it
-	-- (`Debind/HelpTip.lua`) because its frame pool is one table for the whole game, and taking a
-	-- frame out of it from here taints what the action bar reads. Listing the global would let the
-	-- next call go straight back to theirs without anyone noticing.
-	"StaticPopup_Show",
-	"StaticPopupSpecial_Show",
-	"StaticPopupSpecial_Hide",
-	"StaticPopup_ShowCustomGenericConfirmation",
-	"StaticPopup_ShowCustomGenericInputBox",
-	"StaticPopup_FindVisible",
-	"StaticPopup_Hide",
-	"StaticPopup_ForEachShownDialog",
-	"StaticPopup_IsCustomGenericConfirmationShown",
-	"StaticPopup_StandardEditBoxOnEscapePressed",
-	"PanelTemplates_SelectTab",
-	"PanelTemplates_TabResize",
-	"PanelTemplates_SetNumTabs",
-	"PanelTemplates_SetTab",
-	"PanelTemplates_SetTabEnabled",
-	"ScrollUtil",
-	"ScrollBoxConstants",
-
-	-- Settings API (`Blizzard_Settings_Shared`)
-	"Settings",
-	"SettingsPanel",
-	"SettingsListSectionHeaderMixin",
-	"CreateSettingsButtonInitializer",
-	"CreateSettingsCheckboxDropdownInitializer",
-	"CreateMinimalSliderFormatter",
-	"SettingsCheckboxMixin",
-	"SettingsTooltip",
-	"DefaultTooltipMixin",
-	"ButtonStateBehaviorMixin",
-	"TabSystemButtonMixin",
-	"Mixin",
-	"CreateSettingsListSectionHeaderInitializer",
-	"MinimalSliderWithSteppersMixin",
-
-	-- Menu API
-	"Menu",
-	"MenuUtil",
+	"DynamicResizeButton_Resize",
+	"InputScrollFrame_SetInstructions",
+	"InputScrollFrame_OnTextChanged",
 	"MenuResponse",
 	"MenuTemplates",
+	"MenuUtil",
 	"MenuVariants",
-	"IconSelectorPopupFrameModes",
-	"IconSelectorPopupFrameIconFilterTypes",
-	"IconSelectorPopupFrameTemplateMixin",
-	"IconDataProviderMixin",
-	"IconDataProviderExtraType",
-	"IconDataProviderIconType",
-	"GetLooseMacroIcons",
-	"GetLooseMacroItemIcons",
-	"GetMacroIcons",
-	"GetMacroItemIcons",
-	"DropdownButtonMixin",
-	"ListHeaderMixin",
-	"InputBoxInstructions_OnTextChanged",
-	"SearchBoxTemplate_OnEditFocusLost",
-	"SearchBoxTemplate_OnEditFocusGained",
-	"SearchBoxTemplateClearButton_OnClick",
-	"HideAllInputBoxes",
+	"CreateAtlasMarkup",
+	"PanelTemplates_SetNumTabs",
+	"PanelTemplates_DisableTab",
+	"PanelTemplates_EnableTab",
+	"PanelTemplates_SetTab",
+	"PanelTemplates_TabResize",
+	"TabSystemButtonMixin",
+	"PixelUtil",
+	"PlaySound",
+	"CANCEL",
+	"StaticPopup_Hide",
+	"StaticPopup_Show",
+	"StaticPopup_StandardEditBoxOnEscapePressed",
+	"StaticPopupDialogs",
+
+	-- Settings API (`Blizzard_Settings_Shared`)
+
 
 	-- FrameXML: frames
 	"UIParent",
-	-- Blizzard's tile mixin, worn by the tiles our own plate makes from their `HelpPlateTile`
-	-- template (`Debind/HelpPlate.lua` says why the plate is ours and the art is theirs).
-	"HelpPlateTileMixin",
 	"UISpecialFrames",
-	"RegisterGameMenuEscHandler", -- 12.1+
-	"GameMenuEscPriority",        -- 12.1+
 	"GameMenuFrame",
-	"MacroFrame",
 	"PlayerFrame",
 	"PetFrame",
 	"TargetFrame",
@@ -362,7 +289,6 @@ globals = {
 	"CompactUnitFrame_SetUpFrame",
 	"SecureGroupHeader_OnEvent",
 	"SecureGroupPetHeader_OnEvent",
-	"ScrollingEdit_OnTextChanged",
 
 	-- WoW constants
 	"MAX_PARTY_MEMBERS",
@@ -370,59 +296,95 @@ globals = {
 	"MAX_ARENA_ENEMIES",
 	"MAX_BOSS_FRAMES",
 	-- MAX_ACCOUNT_MACROS / MAX_CHARACTER_MACROS are **not globals.** Blizzard's whole tree defines
-	-- them nowhere; they live in Constants.MacroConsts now. While they were listed here luacheck let
-	-- them through, and code comparing against nil broke only in the game. Use
-	-- DebindPrivate.GetMacroSlotLimits().
-	"NUM_WORLD_RAID_MARKERS",
-	"WORLD_RAID_MARKER_ORDER",
-	"SOUNDKIT",
+	-- them nowhere; they live in Constants.MacroConsts. While they were listed here luacheck let them
+	-- through, and code comparing against nil broke only in the game.
 	"ChatTypeInfo",
 	"DEFAULT_CHAT_FRAME",
+	"ITEM_QUALITY_COLORS",
+	"LIST_DELIMITER",
+	"NUM_WORLD_RAID_MARKERS",
+	"SOUNDKIT",
+	"WORLD_RAID_MARKER_ORDER",
 
-	-- Binding headers
-	"BINDING_HEADER_MOVEMENT",
-	"BINDING_HEADER_INTERFACE",
-	"BINDING_HEADER_CHAT",
-	"BINDING_HEADER_TARGETING",
-	"BINDING_HEADER_RAID_TARGET",
-	"BINDING_HEADER_VEHICLE",
-	"BINDING_HEADER_CAMERA",
-	"BINDING_HEADER_MISC",
+	-- The client's own words (`GlobalStrings`), shown where the client already has the word.
+	"ADD",
+	"AUTO_DISMOUNT_FLYING_TEXT",
+	"AUTO_SELF_CAST_KEY_TEXT",
+	"AUTO_SELF_CAST_TEXT",
 	"BINDING_HEADER_OTHER",
+	"CHANGE_MACRO_NAME_ICON",
+	"CHARACTER_SPECIFIC_MACROS",
+	"CLICK_BINDING_OPEN_MENU",
+	"COVENANT_RENOWN_TOAST_REWARD_COMBINER",
+	"DELETE",
+	"ENABLE_MOUSEOVER_CAST",
+	"FOCUS_CAST_KEY_TEXT",
+	"GENERAL_MACROS",
+	"HOUSING_CHEST_SORT_TYPE_ALPHABETICAL",
+	"HOUSING_CHEST_SORT_TYPE_DATE_ADDED",
+	"HUD_CLASS_TALENTS_IMPORT_LOADOUT_ACCEPT_BUTTON",
+	"HUD_EDIT_MODE_ARENA_FRAMES_LABEL",
+	"HUD_EDIT_MODE_BOSS_FRAMES_LABEL",
+	"HUD_EDIT_MODE_PARTY_FRAMES_LABEL",
+	"HUD_EDIT_MODE_PET_FRAME_LABEL",
+	"HUD_EDIT_MODE_PLAYER_FRAME_LABEL",
+	"HUD_EDIT_MODE_RAID_FRAMES_LABEL",
+	"HUD_EDIT_MODE_TARGET_AND_FOCUS",
+	"ICON_FILTER_ALL",
+	"ICON_FILTER_ITEM",
+	"ICON_FILTER_SPELL",
+	"ICON_SELECTION_CLICK",
+	"ICON_SELECTION_NOTINLIST",
+	"LEVEL",
+	"NAME",
+	"NONE",
+	"NOT_BOUND",
+	"OFF",
+	"OKAY",
+	"OTHER",
+	"PVP_TALENTS",
+	"SAVE",
+	"SET_FOCUS",
+	"SHOW_PET_BATTLES_ON_MAP_TEXT",
+	"SPECIALIZATION",
+	"SPELLBOOK_AVAILABLE_AT",
+	"TALENT",
+	"TOY_BOX",
+	"TRADE_SKILLS",
+	"UNKNOWNOBJECT",
+	"VIEW",
+	"YES",
+
 
 	-- Slash command constants
 	"SLASH_SCRIPT1",
 	"SLASH_CANCELFORM1",
 	"SLASH_CAST1",
 	"SLASH_USE1",
+	"SLASH_DEBIND1",
+	"SLASH_DEBIND2",
+	"SLASH_DEBIND3",
 
 	-- Color objects
 	"GRAY_FONT_COLOR",
-	"DISABLED_FONT_COLOR",
 	"ERROR_COLOR",
-	"INACTIVE_COLOR",
 	"HIGHLIGHT_FONT_COLOR",
-	"HELP_TIP_BUTTON_GOT_IT",
-	"BLUE_FONT_COLOR",
 	"BRIGHTBLUE_FONT_COLOR",
-	"WARNING_FONT_COLOR",
+	"DISABLED_FONT_COLOR",
+	"INACTIVE_COLOR",
+	"NORMAL_FONT_COLOR",
 	"ORANGE_FONT_COLOR",
 	"GREEN_FONT_COLOR",
+	"BLUE_FONT_COLOR",
+	"RED_FONT_COLOR",
+	"WARNING_FONT_COLOR",
 	"FULL_PLAYER_NAME",
-	"YES",
-	"NO",
-	"OTHER",
-	-- Per-class localized names, for saying which class a received string came from.
-	-- The drawer's rows carry the date a string arrived. **The client owns the field order** -
-	-- enUS puts the month first and koKR the year, and both are in its own globals.
-	"FormatShortDate",
 
 	-- Libraries
 	"LibStub",
 
-	-- Addon globals (set by this addon)
+	-- Addon globals (set by this addon, where `files` below says)
 	"DebindPublic",
-	"DebindPrivate",
 	"DebindVars",
 	"DebindMigrationVars",
 	"Debind_CompartmentFunc",
@@ -439,79 +401,19 @@ globals = {
 	"Debounce_CompartmentFunc",
 	"SlashCmdList",
 
-	-- Mixin globals (for XML templates)
-	"DebindDialogMixin",
-	"DebindLayerRowMixin",
-	"DebindKeyHeaderMixin",
-	"DebindRowMarkMixin",
-	"DebindOrderLineMixin",
-	"DebindTabMixin",
-	"DebindPanelTabMixin",
-	"DebindSideTabMixin",
-	"DebindOptionsButtonMixin",
-	"DebindPortraitMixin",
-	"DebindFrameMixin",
-	"DebindMigrationDialogMixin",
-	"DebindTailNoticeMixin",
-	"DebindLayerPanelMixin",
-	"DebindResultPanelMixin",
-	"DebindMacroFrameMixin",
-	"DebindHelpLinkMixin",
-	"DebindHelpTipMixin",
-	"DebindIconSelectorFrameMixin",
-	"DebindSpellPickerFrameMixin",
-	"DebindMessageFrameMixin",
-	-- Blizzard's, mixed into `DebindFrame` (`SharedUIPanelTemplates.lua`).
-	"CallbackRegistryMixin",
-	"DebindStoragePanelMixin",
-	"DebindStorageEntryRowMixin",
-	"DebindStorageLiveRowMixin",
-	"DebindStoragePreviewRowMixin",
-	"DebindStoragePreviewLayerMixin",
-	"DebindCopyFrameMixin",
-	"DebindPasteFrameMixin",
-	"DebindEntryTextFrameMixin",
-	"DebindAddFrameMixin",
-	"DebindKeyCaptureFrameMixin",
-	"DebindStorageSwitchHeaderMixin",
-	"DebindStorageSwitchRowMixin",
-	"DebindSpellPickerHeaderMixin",
-	"DebindSpellPickerRowMixin",
-	"DebindSpellPickerUserRowMixin",
-	"DebindSpellPickerAddRowMixin",
-	"DebindSpellPickerTabMixin",
-	"DebindSwitchesPanelMixin",
-	"DebindSwitchRowMixin",
-	"DebindSwitchUsageRowMixin",
-	"DebindSwitchUsageActionMixin",
-	"DebindSwitchSettingsMixin",
-	"DebindSwitchGroupHeaderMixin",
-	"DebindTopTabMixin",
-
 	-- Named frames
-	"DebindFrame",
-	"DebindMigrationDialog",
-	"DebindTailNotice",
-	"DebindLayerPanel",
-	"DebindResultPanel",
-	"DebindMacroFrame",
-	"DebindIconSelectorFrame",
-	"DebindActionPlacerFrame",
-	"DebindSpellPickerFrame",
-	"DebindSwitchesPanel",
-	"DebindStoragePanel",
-	"DebindCopyFrame",
-	"DebindPasteFrame",
-	"DebindEntryTextFrame",
-	"DebindAddFrame",
-	"DebindKeyCaptureFrame",
-	"DebindMessageFrame",
-	"DebindHelpPlateCanvas",
-	"DebindHelpPlateTooltip",
+	"DebindUIWindow",
+	"DebindUIKeyAssign",
+	"DebindUIEditMacro",
+	"DebindUIEntryText",
+	"DebindUIStorageAdd",
+	"DebindUIStorageCopy",
+	"DebindUIStoragePaste",
+	"DebindUICatalog",
+	"DebindUIHelp",
 
 	-- The font of the output box. A generated string is long and has no line breaks, so it needs
 	-- a narrow font to fold into a readable number of lines inside the box.
-	"ChatFontNormal",
 
 	-- Optional third-party addons
 	"Clique",
@@ -522,24 +424,78 @@ globals = {
 
 -- **The in-game kit reaches client API Debind itself never calls.** Listed above, Debind could start
 -- calling them with nothing said, so they are allowed for the kit alone.
+--
+-- **And it writes what nothing else may**: a case stands in for parts of the window it drives
+-- (`WindowV2.lua`), and marks Blizzard's player frame as one to leave where it is (`ClickCast.lua`).
 files["!!DebindBench/Kit"] = {
+	globals = { "DebindUIWindow" },
 	read_globals = {
+		PlayerFrame = { other_fields = true, fields = { debindTestLeaveAlone = { read_only = false } } },
+		"CreateMacro",
+		"date",
+		"DeleteMacro",
+		"FrameUtil",
 		"GetActionInfo",
 		"GetBuildInfo",
+		"GetMacroIndexByName",
 		"HasExtraActionBar",
 		"issecurevariable",
 		"MenuInputContext",
+		"SecureCmdItemParse",
+		"seterrorhandler",
+		"Settings",
 		"StaticPopup_EscapePressed",
 		"StaticPopup_Visible",
+		"UnitWatchRegistered",
+	},
+}
+
+-- The bench's own windows, its feature probes and its written profile, for the same reason. It adds
+-- `/debbench` to the client's `SlashCmdList`.
+files["!!DebindBench/Core"] = {
+	read_globals = {
+		"ChatFontNormal",
+		"date",
+		"GameFontNormalLarge",
+		"Settings",
+		SlashCmdList = { other_fields = true, fields = { DEBBENCH = { read_only = false } } },
+	},
+}
+files["!!DebindBench/Features"] = {
+	read_globals = {
+		"GetBuildInfo",
+		"LoadBindings",
+		"Settings",
+	},
+}
+files["!!DebindBench/LoadProbe.lua"] = {
+	read_globals = {
+		"Item",
+		"Spell",
+	},
+}
+files["!!DebindBench/Seed"] = {
+	read_globals = {
+		"NO",
+		"Settings",
+		"StaticPopup_ShowCustomGenericConfirmation",
+		"YES",
 	},
 }
 
 -- The camelot probe's, for the same reason.
 files["!!DebindBench/Camelot"] = {
 	read_globals = {
+		"C_AssistedCombat",
+		"C_Container",
 		"C_GameRules",
 		"C_MerchantFrame",
+		"C_Texture",
+		"C_ToyBox",
+		"C_TooltipInfo",
 		"C_Trainer",
+		"C_UnitAuras",
+		"date",
 		"GetBonusBarOffset",
 		"GetBuildInfo",
 		"GetMerchantItemID",
@@ -547,7 +503,9 @@ files["!!DebindBench/Camelot"] = {
 		"GetNumShapeshiftForms",
 		"GetNumSpecGroups",
 		"GetNumTrainerServices",
+		"GetRealmName",
 		"GetShapeshiftForm",
+		"GetShapeshiftFormInfo",
 		"GetTrainerServiceInfo",
 		"GetTrainerServiceTypeFilter",
 		"SetTrainerServiceTypeFilter",
@@ -555,5 +513,111 @@ files["!!DebindBench/Camelot"] = {
 		"strjoin",
 		"tostringall",
 		"UnitFullName",
+		"WOW_PROJECT_ID",
+	},
+}
+
+-- The two addons that catch Debind's private table as they load (`Public.lua`'s `LoadWithPrivate`
+-- parks it on `_G` for the length of that call and nowhere else, DEBUG included). Nothing else may
+-- name it as a global.
+--
+-- DebindUI is handed the door instead (`LoadUIAddOn` parks it on `_G.DebindUIDoor`, and `DebindUI.lua`
+-- reads it as `_G.DebindUIDoor`). It is not declared here on purpose: declared, a bare `DebindUIDoor`
+-- would pass in that file, and spelled this way it is flagged everywhere.
+files["DebindStorage/DebindStorage.lua"] = {
+	-- Writes `Store` into it: that is how Debind finds this addon.
+	globals = { "DebindPrivate" },
+}
+files["DebindCliqueFake/DebindCliqueFake.lua"] = {
+	read_globals = { "DebindPrivate" },
+}
+
+-- DebindUI's chat window, for the same reason.
+files["DebindUI/DebindUI.lua"] = {
+	read_globals = {
+		"Constants",
+		"FCF_GetChatFrameByID",
+		"FCF_IsChatWindowIndexActive",
+		"FCF_OpenNewWindow",
+		"GetChatWindowInfo",
+	},
+}
+
+-- DebindUI's lists, and the load a row asks for, for the same reason.
+--
+-- **The mixins are written here and read nowhere else in Lua**: the XML templates name them. The
+-- three dialogs are the entries this folder adds to the client's `StaticPopupDialogs`, and the only
+-- fields of it anything here may write.
+files["DebindUI/Frames"] = {
+	globals = {
+		"DebindUIWindowMixin",
+		"DebindUIKeyAssignMixin",
+		"DebindUIEditMacroMixin",
+		"DebindUICatalogMixin",
+		"DebindUICatalogRowMixin",
+		"DebindUICatalogUserRowMixin",
+		"DebindUICatalogAddRowMixin",
+		"DebindUICatalogHeaderMixin",
+		"DebindUICatalogHeaderBarMixin",
+		"DebindUIHelpMixin",
+		"DebindUIListColumnMixin",
+		"DebindUIMovedForSessionMixin",
+		"DebindUIPortraitMixin",
+		"DebindUIActionRowMixin",
+		"DebindUILayerRowMixin",
+		"DebindUIRowMarkMixin",
+		"DebindUIKeyHeaderMixin",
+		"DebindUIKeyRowMixin",
+		"DebindUISwitchRowMixin",
+		"DebindUISwitchPlaceMixin",
+		"DebindUISwitchUsageRowMixin",
+		"DebindUISwitchGroupHeaderMixin",
+		"DebindUITopTabMixin",
+		"DebindUISwitchesPanelMixin",
+		"DebindUISwitchSettingsMixin",
+		"DebindUIStoragePanelMixin",
+		"DebindUIStorageEntryMixin",
+		"DebindUIStorageLiveMixin",
+		"DebindUIStorageHeaderMixin",
+		"DebindUIStorageDetailHeaderMixin",
+		"DebindUIStorageDetailRowMixin",
+		"DebindUIStorageSwitchHeaderMixin",
+		"DebindUIStorageSwitchRowMixin",
+		"DebindUIEntryTextMixin",
+		"DebindUIStorageAddMixin",
+		"DebindUIStorageCopyMixin",
+		"DebindUIStoragePasteMixin",
+	},
+	read_globals = {
+		"CreateDataProvider",
+		"CreateScrollBoxListGridView",
+		"CreateScrollBoxListLinearView",
+		"FrameUtil",
+		"Item",
+		"ScrollBoxConstants",
+		"ScrollUtil",
+		"Spell",
+		StaticPopupDialogs = { other_fields = true, fields = {
+			DEBIND_KEY_CONFLICT = { read_only = false },
+			DEBIND_SWITCH_DELETE = { read_only = false },
+			DEBIND_ADD_USER_SPELL = { read_only = false },
+		} },
+	},
+}
+
+-- What other addons and the client reach Debind by: the public table, the addon compartment's three
+-- functions and the slash command.
+files["Debind/Public.lua"] = {
+	globals = {
+		"DebindPublic",
+		"Debind_CompartmentFunc",
+		"Debind_CompartmentOnEnter",
+		"Debind_CompartmentOnLeave",
+		"SLASH_DEBIND1",
+		"SLASH_DEBIND2",
+		"SLASH_DEBIND3",
+	},
+	read_globals = {
+		SlashCmdList = { other_fields = true, fields = { DEBIND = { read_only = false } } },
 	},
 }

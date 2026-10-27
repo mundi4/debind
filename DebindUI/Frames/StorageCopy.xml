@@ -1,0 +1,49 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="StorageCopy.lua"/>
+
+	<!--
+		Text to copy with Ctrl-C: a share code or a Custom Macro's text. v1's dialog: the box, the line under it that
+		only a macro's text has (the mixin grows the height for it), and the one button, since the copy is Ctrl-C.
+		It outlives the panel and stands beside the other windows, so it is moved by a drag, for the session
+		(DebindUIMovedForSessionMixin).
+	-->
+	<Frame name="DebindUIStorageCopy" inherits="DebindUIDialogTemplate" movable="true" clampedToScreen="true" registerForDrag="LeftButton" mixin="DebindUIStorageCopyMixin, DebindUIMovedForSessionMixin">
+		<Size x="460" y="185"/>
+		<Frames>
+			<ScrollFrame parentKey="Output" inherits="InputScrollFrameTemplate">
+				<KeyValues>
+					<!-- Nobody types here; a character counter over a generated string is noise. -->
+					<KeyValue key="hideCharCount" value="true" type="boolean"/>
+				</KeyValues>
+				<Size y="80"/>
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.ContentArea" relativePoint="TOPLEFT"/>
+					<Anchor point="TOPRIGHT" relativeKey="$parent.ContentArea" relativePoint="TOPRIGHT"/>
+				</Anchors>
+			</ScrollFrame>
+			<!-- `CLOSE` is the client's own, so it is already in every language. -->
+			<Button parentKey="CloseButton" inherits="UIPanelButtonTemplate" text="CLOSE">
+				<Size x="120" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOM" relativeKey="$parent.ContentArea" relativePoint="BOTTOM" x="0" y="0"/>
+				</Anchors>
+			</Button>
+		</Frames>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Note" inherits="GameFontDisable" justifyH="CENTER" maxLines="1" hidden="true">
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.Output" relativePoint="BOTTOMLEFT" x="0" y="-12"/>
+						<Anchor point="TOPRIGHT" relativeKey="$parent.Output" relativePoint="BOTTOMRIGHT" x="0" y="-12"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnDragStart method="OnDragStart"/>
+			<OnDragStop method="OnDragStop"/>
+		</Scripts>
+	</Frame>
+</Ui>

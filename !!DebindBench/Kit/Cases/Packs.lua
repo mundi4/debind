@@ -256,7 +256,7 @@ RegisterTest("EllesmereUI: the single unit frames are wired, and read for what t
     description = "EllesmereUI's unit frames are registered as their own kind",
     applies = EllesmereLoaded(EUI_UNITFRAMES_FRAME),
     run = function()
-        return CheckNamedFrames("EUI unit frames", {
+        return CheckNamedFrames({
             { "EllesmereUIUnitFrames_Player",       Constants.FRAMETYPE_PLAYER },
             { "EllesmereUIUnitFrames_Pet",          Constants.FRAMETYPE_PET },
             { "EllesmereUIUnitFrames_Target",       Constants.FRAMETYPE_TARGET },
@@ -292,7 +292,7 @@ RegisterTest("EllesmereUI: the standalone party and raid frames are wired as gro
             entries[#entries + 1] = { "ERFExtraFrame" .. i, Constants.FRAMETYPE_GROUP };
             i = i + 1;
         end
-        return CheckNamedFrames("EUI standalone group frames", entries);
+        return CheckNamedFrames(entries);
     end,
 })
 

@@ -93,5 +93,32 @@ return function(DebindPrivate)
         check(not reached, "a rebuild still registers the Blizzard frames");
     end);
 
+    --- **Every option comes back to its default, and the blacklist keeps its shape**: its two kinds of
+    --- name stay tables, which every reader of them indexes outright.
+    test("ResetOptions puts every option back to its default", function()
+        local options = DebindPrivate.Options;
+        options.selfCast = false;
+        options.hoverCastMode = "unitframe";
+        options.stateDriverPeriod = 0.1;
+        options.giveBackWhenNoActionRuns = false;
+        exclude("tank", true);
+        options.frameBlacklist.blizzard.raid = true;
+        options.frameBlacklist.addons.Grid2 = true;
+        options.frameBlacklist.other = true;
+
+        DebindPrivate.ResetOptions();
+
+        for _, name in ipairs({ "selfCast", "hoverCastMode", "stateDriverPeriod",
+                "giveBackWhenNoActionRuns", "excludePlayer" }) do
+            check(options[name] == nil, name .. " stayed at " .. tostring(options[name]));
+        end
+        local blacklist = options.frameBlacklist;
+        check(type(blacklist.blizzard) == "table" and next(blacklist.blizzard) == nil,
+            "the Blizzard side was not emptied in place");
+        check(type(blacklist.addons) == "table" and next(blacklist.addons) == nil,
+            "the addon side was not emptied in place");
+        check(blacklist.other == nil, "other stayed");
+    end);
+
     return T;
 end

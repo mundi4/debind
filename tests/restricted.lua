@@ -391,6 +391,9 @@ function handleMethods:GetAttribute(name)
     tally(self.__interp, "handle:GetAttribute");
     return self.__frame:GetAttribute(name);
 end
+--- The game walks up through `useparent-<name>` / `useparent*` to answer this. Nothing headless
+--- reads an inherited one yet, so the handle answers from the frame itself and will need the walk
+--- the day something does.
 function handleMethods:GetEffectiveAttribute(name) return self.__frame:GetAttribute(name); end
 
 --- **Setting an attribute is what drives the beat**, so this is where the handler fires. **It fires
@@ -915,13 +918,14 @@ function Interp:landing(mods, base)
 end
 
 --- Whether a body sees `mod` down: what the edge being run shows (`seeing`), and outside a press
---- the `alt`, `ctrl` and `shift` a spec set.
+--- what the world holds (`world.modifiers`), which the insecure side's `IsShiftKeyDown` reads too:
+--- one held key answers both, as in the client.
 function Interp:modifierDown(mod)
     local visible = self.visible;
     if (visible) then
         return visible[mod] == true;
     end
-    return self.state[mod:lower()] == true;
+    return self.world.modifiers[mod] == true;
 end
 
 --- **The modifiers the client shows on an edge**: the ones held, less those in the name of the
@@ -1399,9 +1403,6 @@ function M.new(DebindPrivate, world, opts)
         bonusbar = 0,
         group = "none",
         known = {},
-        alt = false,
-        ctrl = false,
-        shift = false,
         modifiedClick = {},
     };
 

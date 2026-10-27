@@ -3,7 +3,6 @@ self:RunAttribute("UpdateGivenBackKeys")
 
 ### Debind.lua #1 SecureHandlerExecute
 	DelegateFrames = newtable()
-	DelegateFrameNames = newtable()
 
 
 ### Debind.lua #2 SecureHandlerExecute
@@ -13,7 +12,6 @@ if (unit) then
 	DelegateFrames[unit] = frame
 end
 DelegateFrames[frame:GetName()] = frame
-DelegateFrameNames[frame] = frame:GetName()
 
 
 ### Flyout.lua #1 SecureHandlerWrapScript
@@ -64,8 +62,6 @@ DelegateFrameNames[frame] = frame:GetName()
 
 	Overs = newtable()
 
-	MacroMap = newtable()
-	
 	DefaultClickFrame = self:GetFrameRef("clickFrame")
 	DefaultClickFrameName = DefaultClickFrame:GetName()
 	CastFrame = self:GetFrameRef("castFrame")
@@ -273,8 +269,6 @@ DelegateFrameNames[frame] = frame:GetName()
 	RoleOwners = false
 
 	States = newtable()
-
-	OldStates = newtable()
 
 
 
@@ -4553,10 +4547,6 @@ self:RunAttribute("ClearRoleUnits", %q)
     
 
 ### UpdateBindings.lua #1 SecureHandlerExecute
-wipe(OldStates)
-for k, v in pairs(States) do
-    OldStates[k] = v
-end
 wipe(ClickTimeKeys)
 wipe(ClickTimeTiers)
 

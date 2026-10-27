@@ -1,0 +1,73 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="KeyList.lua"/>
+
+	<Button name="DebindUIKeyHeaderTemplate" inherits="DebindUIListHeaderTemplate" mixin="DebindUIKeyHeaderMixin" registerForClicks="LeftButtonUp, RightButtonUp" virtual="true">
+		<KeyValues>
+			<KeyValue key="tooltipAnchor" value="ANCHOR_LEFT" type="string"/>
+		</KeyValues>
+		<Frames>
+			<Frame parentKey="IssueMark" inherits="DebindUIRowMarkTemplate">
+				<KeyValues>
+					<KeyValue key="kind" value="groupIssue" type="string"/>
+				</KeyValues>
+				<Anchors>
+					<Anchor point="RIGHT" x="-8" y="0"/>
+				</Anchors>
+			</Frame>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnClick method="OnClick"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+
+	<!--
+		A key list row: the icon, the name, and at the right end one word about the row when it has one (the
+		reason it does not run, or that it has a problem). The word is as wide as its text up to a limit
+		(DebindUIKeyRowMixin:Apply). The room the word does not use goes to the name, which ends 6 short of where
+		the word starts, so on a row with nothing to say it ends 12 from the row's edge.
+	-->
+	<Button name="DebindUIKeyRowTemplate" inherits="DebindUIShortRowTemplate" mixin="DebindUIActionRowMixin, DebindUIKeyRowMixin" registerForClicks="LeftButtonUp, RightButtonUp" virtual="true">
+		<KeyValues>
+			<KeyValue key="tooltipAnchor" value="ANCHOR_LEFT" type="string"/>
+		</KeyValues>
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="Icon">
+					<Size x="20" y="20"/>
+					<Anchors>
+						<Anchor point="LEFT" x="5" y="0"/>
+					</Anchors>
+				</Texture>
+				<FontString parentKey="ReasonText" inherits="GameFontHighlightSmall" justifyH="RIGHT" maxLines="1">
+					<Anchors>
+						<Anchor point="RIGHT" x="-6" y="0"/>
+					</Anchors>
+				</FontString>
+				<FontString parentKey="Name" inherits="GameFontNormal" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" relativeKey="$parent.Icon" relativePoint="RIGHT" x="7" y="0"/>
+						<Anchor point="RIGHT" relativeKey="$parent.ReasonText" relativePoint="LEFT" x="-6" y="0"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+			<Layer level="OVERLAY">
+				<!-- An action that came by import and has not been taken, as on the layer list's row. -->
+				<Texture parentKey="NewDot" atlas="plunderstorm-new-dot-lg" hidden="true">
+					<Size x="18" y="18"/>
+					<Anchors>
+						<Anchor point="CENTER" relativeKey="$parent.Icon" relativePoint="TOP"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnClick method="OnClick"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+</Ui>

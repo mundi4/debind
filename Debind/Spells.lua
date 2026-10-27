@@ -37,9 +37,8 @@ end
 ---                         stands in a list twice and costs a client call each time.
 ---   nameBySpellID         what that question answered, so the id filed a second time still has
 ---                         its name to merge a level under.
----   talentSpellIDs        the spells the talent tree grants, taken or not, as a set. What the
----                         spell list offers on a client whose book holds only what is learned
----                         (`ActionCatalog.lua`'s `AddUnlearnedSpellEntries`)
+---   talentSpellIDs        the spells the talent tree grants, taken or not, as a set. DebindUI's spell
+---                         list offers them on a client whose book holds only what is learned
 local function NewWalk()
     return {
         learnLevelBySpellID = {},
@@ -108,9 +107,8 @@ local function AddSpellBook(out, api)
                 local info = api.GetSpellBookItemInfo(slot, bank);
                 local level = info and api.GetSpellBookItemLevelLearned(slot, bank);
                 if (level) then
-                    -- Three keys because which one a binding carries is not fixed: the catalog
-                    -- stores the base id (`ActionCatalog.lua:469`) and `binding.spell` arrives by
-                    -- other routes.
+                    -- Three keys because which one a binding carries is not fixed: an action may
+                    -- store the base id, and `binding.spell` arrives by other routes.
                     --
                     -- **`actionID` is a spell id only on a row that is a spell.** On a flyout it
                     -- is the flyout id and on a pet action the pet action id, and neither is
@@ -212,23 +210,15 @@ function Spells.Build(api)
     return out.learnLevelBySpellID, out.obtainableIDsByName, out.learnLevelByName, out.talentSpellIDs;
 end
 
---- The same walk, turned the other way up: `뿌리 spellID -> { spellID, ... }`, every spell this
---- specialization can obtain grouped under the one it ultimately replaces. The root stands in its
---- own list.
----
---- **What it is for is the `known` row's choices.** A reader who stored one branch has to be
---- offered the whole family to pick a question from, and one stored id reaches all of it: up to
---- the root with `ResolveBase`, then out through this table.
----
---- **Ordered root first and then by depth**, because the family is a chain and the rows should
---- read as one. Equal depth falls back to the id, which is not meaningful in itself -- it is there
---- so two walks of the same world cannot hand the reader the rows in a different order.
+--- `base spell id -> { spellID, ... }`: every obtainable spell filed under the base the client
+--- places it under, root first and then by depth, then by id, so two walks of the same world cannot
+--- hand the reader the rows in a different order.
 ---
 --- **Built on demand and not kept.** Only a menu asks, a menu opening is not a hot path, and a
 --- third cache would be a third thing to invalidate. Walking again also means a menu cannot
 --- inherit a half-filled walk from login (`EnsureWalked` turns away an empty one, not a short
 --- one).
-function Spells.BuildBranches(api)
+function Spells.BuildFamilies(api)
     local out = NewWalk();
     AddSpellBook(out, api);
     AddTraits(out, api);
@@ -320,17 +310,16 @@ function Spells.GetObtainableIDsByName()
     return byName;
 end
 
+--- `BuildFamilies` against the client. A stored id reaches its own family by way of
+--- `ResolveBaseSpell`, whose answer is the key into this.
+function Spells.GetFamilies()
+    return Spells.BuildFamilies(LiveAPI());
+end
+
 --- `spellID -> true`, for every spell the talent tree of this specialization grants.
 function Spells.GetTalentSpellIDs()
     local _, _, _, talents = EnsureWalked();
     return talents;
-end
-
---- `BuildBranches` against the client. **A fresh walk every call**, so it is for a menu and not
---- for a rebuild. A stored id reaches its own family by way of `ResolveBaseSpell`, whose answer
---- is the key into this.
-function Spells.GetBranches()
-    return Spells.BuildBranches(LiveAPI());
 end
 
 --- Whether a `true` from this spell's `[known:]` stands until the next rebuild. A spell in the
@@ -380,8 +369,8 @@ function Spells.SettleKnown(value)
     return nil;
 end
 
---- Whether the row should say the spell is not there. **Not a settled answer**: the binding stays
---- on the key and the press asks again, so this is what the row shows until the next rebuild.
+--- Whether the overview should say the spell is not there. **Not a settled answer**: the binding stays
+--- on the key and the press asks again, so this is what the overview shows until the next rebuild.
 function Spells.KnownMissing(value)
     return IsFixed(value) and not Spells.MeasureKnown(value);
 end

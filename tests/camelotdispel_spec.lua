@@ -54,7 +54,7 @@ return function(DebindPrivate, _, ctx)
         DebindPrivate.InitDB();
 
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
 
         if (not interp) then
             interp = restricted.new(DebindPrivate, shim.world);
@@ -162,17 +162,63 @@ return function(DebindPrivate, _, ctx)
         shim.world.specIndex = nil;
     end);
 
+    -- **The row names the first spell known, and the last where none is** (2026-09-29, owner): the
+    -- last is the one the character learns first.
+    test("the row shows the first spell known, the last where none is", function()
+        druidWorld();
+        local a = action({ type = Constants.DISPEL2, key = "F3" });
+        check(DebindPrivate.SpecSpells.SpellForType(Constants.DISPEL2) == CURE,
+            "with neither known: " .. tostring(DebindPrivate.SpecSpells.SpellForType(Constants.DISPEL2)));
+        local _, icon = DebindPrivate.NameAndIconForAction(a);
+        check(icon == 136067, "row icon with neither known: " .. tostring(icon));
+
+        shim.world.knownSpells[ABOLISH] = true;
+        check(DebindPrivate.SpecSpells.SpellForType(Constants.DISPEL2) == ABOLISH,
+            "with the upper known: " .. tostring(DebindPrivate.SpecSpells.SpellForType(Constants.DISPEL2)));
+        _, icon = DebindPrivate.NameAndIconForAction(a);
+        check(icon == 136068, "row icon with the upper known: " .. tostring(icon));
+        shim.world.specIndex = nil;
+    end);
+
+    -- **The overview says the spell is not there only while no entry is known.** The original asks about
+    -- the lower spell, and a druid who knows only the upper one still casts it from this key.
+    --
+    -- The world is stood up before the rebuild: `Spells` builds its table once, and a spell it
+    -- cannot date is never called missing.
+    test("the action is not called spell-less while another entry is known", function()
+        druidWorld();
+        shim.world.spells[ABOLISH].levelLearned = 26;
+        shim.world.spells[CURE].levelLearned = 14;
+        shim.world.spellbook[ABOLISH] = true;
+        shim.world.spellbook[CURE] = true;
+
+        shim.world.knownSpells[ABOLISH] = true;
+        Bind({ action({ type = Constants.DISPEL2, key = "F4", skipWhenUnusable = true }) });
+        local stored = DebindPrivate.CollectActionsForKey("F4")[1].action;
+        check(DebindPrivate.ActionHasNoSpell(stored) == false, "called spell-less with the upper spell known");
+
+        shim.world.knownSpells[ABOLISH] = nil;
+        Bind({ action({ type = Constants.DISPEL2, key = "F4", skipWhenUnusable = true }) });
+        stored = DebindPrivate.CollectActionsForKey("F4")[1].action;
+        check(DebindPrivate.ActionHasNoSpell(stored) == true, "not called spell-less with neither known");
+        shim.world.specIndex = nil;
+    end);
+
     -- **The tooltip names every spell the action can cast** (2026-10-11, owner), whichever is known:
     -- the row draws one, and a tooltip naming only that one read as the key never casting the other.
     test("the tooltip names both dispels, known or not", function()
         druidWorld();
-        local a = action({ type = Constants.DISPEL2, key = "F3" });
+        local ActionTooltip = ctx.LoadDebindUI(DebindPrivate).ActionTooltip;
         local ok, err = pcall(function()
+            Bind({ action({ type = Constants.DISPEL2, key = "F3" }) });
+            local copy = DebindPrivate.CollectCopiesForKey("F3")[1].action;
             for _, known in ipairs({ false, true }) do
                 shim.world.knownSpells[ABOLISH] = known or nil;
-                local tooltip = shim.newTooltip();
-                DebindPrivate.AddActionToTooltip(tooltip, a, { suppressInactive = true });
-                local text = tooltip:text():gsub("\n", " | ");
+                local texts = {};
+                for i, line in ipairs(ActionTooltip.Lines(copy, {})) do
+                    texts[i] = line.text or "";
+                end
+                local text = table.concat(texts, " | ");
                 check(text:find("Abolish Poison", 1, true) and text:find("Cure Poison", 1, true),
                     "upper known " .. tostring(known) .. ": " .. text);
             end
@@ -182,50 +228,6 @@ return function(DebindPrivate, _, ctx)
         if (not ok) then
             error(err, 0);
         end
-    end);
-
-    -- **The row names the first spell known, and the last where none is** (2026-09-29, owner): the
-    -- last is the one the character learns first.
-    test("the row shows the first spell known, the last where none is", function()
-        druidWorld();
-        local a = action({ type = Constants.DISPEL2, key = "F3" });
-        check(DebindPrivate.SpecSpells.SpellForType(Constants.DISPEL2) == CURE,
-            "with neither known: " .. tostring(DebindPrivate.SpecSpells.SpellForType(Constants.DISPEL2)));
-        local _, icon = DebindPrivate.DebindUI.NameAndIconForAction(a);
-        check(icon == 136067, "row icon with neither known: " .. tostring(icon));
-
-        shim.world.knownSpells[ABOLISH] = true;
-        check(DebindPrivate.SpecSpells.SpellForType(Constants.DISPEL2) == ABOLISH,
-            "with the upper known: " .. tostring(DebindPrivate.SpecSpells.SpellForType(Constants.DISPEL2)));
-        _, icon = DebindPrivate.DebindUI.NameAndIconForAction(a);
-        check(icon == 136068, "row icon with the upper known: " .. tostring(icon));
-        shim.world.specIndex = nil;
-    end);
-
-    -- **The row says the spell is not there only while no entry is known.** The original asks about
-    -- the lower spell, and a druid who knows only the upper one still casts it from this key.
-    --
-    -- The world is stood up before the rebuild: `Spells` builds its table once, and a spell it
-    -- cannot date is never called missing.
-    test("the row is not marked missing while another entry is known", function()
-        druidWorld();
-        shim.world.spells[ABOLISH].levelLearned = 26;
-        shim.world.spells[CURE].levelLearned = 14;
-        shim.world.spellbook[ABOLISH] = true;
-        shim.world.spellbook[CURE] = true;
-
-        shim.world.knownSpells[ABOLISH] = true;
-        Bind({ action({ type = Constants.DISPEL2, key = "F4", skipWhenUnusable = true }) });
-        local row = DebindPrivate.CollectActionsForKey("F4")[1];
-        check(row and row.noSpell == nil, "marked with the upper spell known: "
-            .. tostring(row and row.noSpell));
-
-        shim.world.knownSpells[ABOLISH] = nil;
-        Bind({ action({ type = Constants.DISPEL2, key = "F4", skipWhenUnusable = true }) });
-        row = DebindPrivate.CollectActionsForKey("F4")[1];
-        check(row and row.noSpell == true, "not marked with neither known: "
-            .. tostring(row and row.noSpell));
-        shim.world.specIndex = nil;
     end);
 
     return T;

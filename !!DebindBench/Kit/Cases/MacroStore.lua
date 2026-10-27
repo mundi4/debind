@@ -41,7 +41,7 @@ local LastWinner = Kit.LastWinner
 RegisterTest("Macro store: creating the missing macro revives the key", {
     description = "Creating the missing macro revives the key with no reload",
     run = function()
-        local KEY = "CTRL-SHIFT-F6"
+        local KEY = "CTRL-SHIFT-BACKSPACE"
         local MACRO = "DebindTestRevive"
 
         if InCombatLockdown() then

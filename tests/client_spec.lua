@@ -65,18 +65,6 @@ return function(DebindPrivate, DebindStorage, harness)
         check(DebindPrivate.ClassSpecMask(11) ~= 0, "Druid's mask is 0");
     end);
 
-    -- **Offset 5 is named after the skyriding flyout, which camelot does not have and raises for.**
-    -- The tooltip line and the condition menu both build these labels on first use, so a raise
-    -- there stops both.
-    test("every bonus bar offset has a label", function()
-        for offset = 0, DebindPrivate.Constants.MAX_BONUSBAR_OFFSET do
-            local ok, label = pcall(DebindPrivate.BonusBarLabel, offset);
-            check(ok, "offset " .. offset .. " raised: " .. tostring(label));
-            check(type(label) == "string" and label:find("^%[bonusbar:" .. offset .. "%]"),
-                "offset " .. offset .. " is labelled " .. tostring(label));
-        end
-    end);
-
     -- **A flyout action can name a flyout this client does not have**: a string from retail carries
     -- its flyout ids across. Camelot raises for one where retail answers nothing, and the list, the
     -- icon and the button all ask.
@@ -86,21 +74,6 @@ return function(DebindPrivate, DebindStorage, harness)
             DebindPrivate.GetFlyoutCastableSlots(229);
         end);
         check(ok, tostring(err));
-    end);
-
-    -- **A class of one specialization has no specialization layers to open.** Its one
-    -- specialization is the class itself, so those two layers would hold what the class and
-    -- character layers already hold. Retail's druid has four and opens all eleven.
-    test("the layers a character can open skip specializations when the class has one", function()
-        local expected = camelot and { 1, 2, 7 } or { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
-        check(Ids(DebindPrivate.GetOpenableLayerIDs()) == Ids(expected),
-            "openable " .. Ids(DebindPrivate.GetOpenableLayerIDs()) .. ", expected " .. Ids(expected));
-        local overridable = {};
-        for i = 2, #expected do
-            overridable[#overridable + 1] = expected[i];
-        end
-        check(Ids(DebindPrivate.GetOverridableLayerIDs()) == Ids(overridable),
-            "overridable " .. Ids(DebindPrivate.GetOverridableLayerIDs()) .. ", expected " .. Ids(overridable));
     end);
 
     -- **A string lands where this client has a place for it** (2026-09-25, owner). A specialization
@@ -114,6 +87,27 @@ return function(DebindPrivate, DebindStorage, harness)
         scope, class, spec = Address("1", DebindPrivate.Constants.PLAYER_CLASS, 3);
         check(scope == "character" and spec == (camelot and 0 or 3),
             "character 3 -> " .. tostring(scope) .. "/" .. tostring(spec));
+    end);
+
+    -- The rule the arriving strings go by above, held for what is loaded and walked too: camelot's
+    -- character is in specialization 1 of 1, which once loaded and walked layers 3 and 8 that no tab
+    -- could open.
+    test("a class of one specialization loads no specialization layer, and walks none", function()
+        _G.DebindVars = { dbver = DebindPrivate.Constants.DB_VERSION,
+            layers = { account = { GENERAL = { [0] = {} } } }, characters = {}, migrated = {} };
+        DebindPrivate.InitDB();
+        check((DebindPrivate.GetProfileLayer(3) == nil) == camelot and (DebindPrivate.GetProfileLayer(8) == nil) == camelot,
+            "layer 3 loaded " .. tostring(DebindPrivate.GetProfileLayer(3) ~= nil)
+            .. ", layer 8 loaded " .. tostring(DebindPrivate.GetProfileLayer(8) ~= nil));
+        local walked = {};
+        for _, layer in DebindPrivate.EnumerateProfileLayers() do
+            walked[#walked + 1] = layer.layerID;
+        end
+        local expected = camelot and "7,2,1" or "8,7,3,2,1";
+        check(Ids(walked) == expected, "walked " .. Ids(walked) .. ", expected " .. expected);
+        local count, current = DebindPrivate.CharacterSpecLayers();
+        check(count == (camelot and 0 or 4) and current == (not camelot and 1 or nil),
+            "spec layers " .. tostring(count) .. ", in " .. tostring(current));
     end);
 
     test("a class this client cannot play has no place, and says so", function()
@@ -175,63 +169,11 @@ return function(DebindPrivate, DebindStorage, harness)
             characters = {}, migrated = {}, legacyNeeded = false,
         };
         DebindPrivate.InitDB();
-        DebindPrivate.ShowMigrationDialogIfPending =
-            DebindPrivate.ShowMigrationDialogIfPending or function() end;
         check(frames.fireEvent("PLAYER_LOGIN") > 0, "nothing is listening for PLAYER_LOGIN");
         DebindPrivate.CleanUpDB();
         local entry = _G.DebindVars.characters[guid];
         check(entry and entry.name == WholeName(),
             "stored " .. tostring(entry and entry.name) .. ", expected " .. WholeName());
-    end);
-
-    -- **A layer label is one value.** It goes last into `GameTooltip_SetTitle`, `format` and
-    -- `SetText`, so a second return from the client call behind it lands in the next parameter:
-    -- camelot's `UnitName("player")` adds the surname and the tab tooltip took it for its colour.
-    test("the tab and side tab labels are one value each", function()
-        local DebindUI = DebindPrivate.DebindUI;
-        for tab = 1, 2 do
-            local n = select("#", DebindUI.GetTabLabel(tab));
-            check(n == 1, "tab " .. tab .. " answers " .. n .. " values");
-        end
-        for sideTab = 1, 3 do
-            local n = select("#", DebindUI.GetSideTabLabel(sideTab));
-            check(n == 1, "side tab " .. sideTab .. " answers " .. n .. " values");
-        end
-    end);
-
-    -- **A character has one class, so its layer below the specializations is that class** and sits
-    -- on the class side tab. A label reading "General" there names a side tab the account tab has
-    -- too, and a reader following it lands in the account-wide layer.
-    test("the character's own layer is its class", function()
-        local DebindUI = DebindPrivate.DebindUI;
-        local tab, sideTab = DebindUI.GetLayerTabs(7);
-        check(tab == 2 and sideTab == 2, "layer 7 sits at " .. tostring(tab) .. ", " .. tostring(sideTab));
-        -- The side half: the shim's locale answers "ORDER_LAYER_LABEL" for the whole label.
-        local mine = select(3, DebindUI.GetColoredLayerLabel(7));
-        local class = UnitClass("player");
-        check(mine and mine:find(class, 1, true), "own side half " .. tostring(mine) .. ", expected " .. class);
-        local theirs = select(3, DebindUI.GetColoredLayerLabel(7, "MAGE", "Bob"));
-        local mage = DebindPrivate.Constants.CLASS_NAMES.MAGE;
-        check(theirs and theirs:find(mage, 1, true), "named side half " .. tostring(theirs) .. ", expected " .. mage);
-    end);
-
-    -- **A layer is named by what sets it apart and nothing more**: the account-wide layer is
-    -- General, an account class layer its class, a character layer its character. "Account" is a
-    -- tab's word and is left out; a name with no character in it is the account's.
-    test("a layer below the specializations is one word", function()
-        local DebindUI = DebindPrivate.DebindUI;
-        local LLL = DebindPrivate.L;
-        local mage = DebindPrivate.Constants.CLASS_NAMES.MAGE;
-        local cases = {
-            { DebindUI.GetLayerLabel(1), LLL["GENERAL"] },
-            { DebindUI.GetLayerLabel(2), (UnitClass("player")) },
-            { DebindUI.GetLayerLabel(2, "MAGE"), mage },
-            { DebindUI.GetLayerLabel(7), WholeName() },
-            { DebindUI.GetLayerLabel(7, "MAGE", "Bob"), "Bob" },
-        };
-        for i, case in ipairs(cases) do
-            check(case[1] == case[2], "case " .. i .. ": " .. tostring(case[1]) .. ", expected " .. case[2]);
-        end
     end);
 
     -- **A spell's subtext rides into its cast name to tell same-named spells apart**, which retail
@@ -244,36 +186,7 @@ return function(DebindPrivate, DebindStorage, harness)
         check(name == expected, "cast name " .. tostring(name) .. ", expected " .. expected);
     end);
 
-    -- **The class tab's icon is the class line's.** Retail's book keeps that at index 2; camelot's
-    -- index 2 is a talent tree (Restoration for a druid) and the class line is asked for apart.
-    -- Retail's shim book holds one line, so this is asked of camelot alone.
-    if (camelot) then
-        test("the class line is the class's, not the book's second line", function()
-            local line = DebindPrivate.Client.ClassSkillLine();
-            check(line and line.name == "Druid", "class line " .. tostring(line and line.name));
-        end);
-    end
-
-    -- **Each rank is its own book item and its own id.** With every rank listed, the spell list
-    -- stands one row per rank, and a cast name without its rank casts the highest anyway. The
-    -- client's own book hides the lower ranks unless `ShowAllSpellRanks` is on, and the list
-    -- follows the same setting.
-    local function SpellRowIds()
-        local ActionCatalog = DebindPrivate.ActionCatalog;
-        local ids = {};
-        for _, category in ipairs(ActionCatalog.GetCategories()) do
-            if (category.source == "spellbook") then
-                ActionCatalog.Invalidate(category.source);
-                for _, entry in ipairs(ActionCatalog.GetEntries(category)) do
-                    if (entry.value ~= nil) then
-                        ids[entry.value] = true;
-                    end
-                end
-            end
-        end
-        return ids;
-    end
-
+    -- **Each rank is its own book item and its own id.**
     local function TwoRanks()
         shim.world.spells[5185] = { name = "Healing Touch", subtext = "Rank 1" };
         shim.world.spells[5186] = { name = "Healing Touch", subtext = "Rank 2" };
@@ -281,53 +194,6 @@ return function(DebindPrivate, DebindStorage, harness)
         shim.world.spellbook[5186] = true;
         shim.world.lowRanks[5185] = true;
     end
-
-    test("the spell list holds one row per spell, not per rank", function()
-        TwoRanks();
-        local ids = SpellRowIds();
-        check(ids[5186], "the highest rank has no row");
-        if (camelot) then
-            check(not ids[5185], "the lower rank has a row of its own");
-        else
-            check(ids[5185], "a spell the client does not call a low rank lost its row");
-        end
-    end);
-
-    -- **Retail's picker has no Dispel 2** (2026-09-29, owner): there it casts Dispel's spell under
-    -- Dispel's name and description, so the reader would see one row twice. Camelot's two dispels
-    -- remove different debuffs and both are offered.
-    test("the spell list offers the second dispel only where it differs", function()
-        local C = DebindPrivate.Constants;
-        local ActionCatalog = DebindPrivate.ActionCatalog;
-        local offered = {};
-        for _, category in ipairs(ActionCatalog.GetCategories()) do
-            if (category.source == "spellbook") then
-                ActionCatalog.Invalidate(category.source);
-                for _, entry in ipairs(ActionCatalog.GetEntries(category)) do
-                    if (C.SPEC_RESOLVED_TYPES[entry.type]) then
-                        offered[#offered + 1] = entry.type;
-                    end
-                end
-            end
-        end
-        table.sort(offered);
-        local expected = camelot and "dispel,dispel2,raidbuff,resurrect" or "dispel,raidbuff,resurrect";
-        check(table.concat(offered, ",") == expected, "offered " .. table.concat(offered, ","));
-    end);
-
-    -- **The book showing every rank does not change the list** (2026-10-01, owner): the list adds a
-    -- spell by name at the highest rank known, and a rank is pinned only from the action's own
-    -- settings, so a lower rank's row would add the same thing as the highest's.
-    test("with every rank shown in the book, the list is the same", function()
-        TwoRanks();
-        shim.world.cvars.ShowAllSpellRanks = true;
-        local ids = SpellRowIds();
-        shim.world.cvars.ShowAllSpellRanks = nil;
-        check(ids[5186], "the highest rank has no row");
-        if (camelot) then
-            check(not ids[5185], "the lower rank has a row of its own");
-        end
-    end);
 
     -- **A rank can also be pinned, per action** (2026-09-24, owner): classic players cast a lower
     -- rank on purpose. `value` says which spell and `pinnedSpell` which rank, an id or the cast
@@ -344,7 +210,7 @@ return function(DebindPrivate, DebindStorage, harness)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
     end
 
     local function CastOn(key)
@@ -374,7 +240,7 @@ return function(DebindPrivate, DebindStorage, harness)
         TwoRanks();
         local SPELL = DebindPrivate.Constants.SPELL;
         local function Shown(action)
-            return tostring(select(3, DebindPrivate.DebindUI.NameAndIconForAction(action)));
+            return tostring(select(3, DebindPrivate.NameAndIconForAction(action)));
         end
         local shown = Shown({ type = SPELL, value = 5185, pinnedSpell = 5186 });
         local text = Shown({ type = SPELL, value = 5185, pinnedSpell = "Healing Touch(Rank 3)" });
@@ -382,54 +248,6 @@ return function(DebindPrivate, DebindStorage, harness)
         check(shown:find("Healing Touch(Rank 2)", 1, true), "pinned shows " .. shown);
         check(text:find("Healing Touch(Rank 3)", 1, true), "pinned by text shows " .. text);
         check(not plain:find("Rank", 1, true), "unpinned shows " .. plain);
-    end);
-
-    -- The pin belongs to the spell it was set on. Putting another spell in the action's place
-    -- keeps everything else about the action, and a pin carried across would pin the new spell to
-    -- another spell's rank.
-    -- **A spell goes in on its first rank** (`keeping-a-pinned-rank-apart-from-the-spell.md` §5),
-    -- whichever rank it was picked or dropped as, so two actions of one spell store one id. Picking,
-    -- dropping and replacing all come through `SetActionEntry`.
-    test("a spell put in an action goes in on its first rank", function()
-        local spells = DebindPrivate.CamelotSpells;
-        DebindPrivate.CamelotSpells = { [686] = { 1 }, [705] = 686 };
-        local SPELL, ITEM = DebindPrivate.Constants.SPELL, DebindPrivate.Constants.ITEM;
-        local higher, first, unknown, item = {}, {}, {}, {};
-        DebindPrivate.SetActionEntry(higher, SPELL, 705);
-        DebindPrivate.SetActionEntry(first, SPELL, 686);
-        DebindPrivate.SetActionEntry(unknown, SPELL, 424242);
-        DebindPrivate.SetActionEntry(item, ITEM, 705);
-        DebindPrivate.CamelotSpells = spells;
-        check(higher.value == 686, "a higher rank: " .. tostring(higher.value));
-        check(first.value == 686, "the first rank: " .. tostring(first.value));
-        check(unknown.value == 424242, "an id the table does not know: " .. tostring(unknown.value));
-        check(item.value == 705, "an item: " .. tostring(item.value));
-    end);
-
-    test("putting another spell in an action's place drops the pin", function()
-        local action = { type = DebindPrivate.Constants.SPELL, value = 5185, pinnedSpell = 5186 };
-        DebindPrivate.SetActionEntry(action, DebindPrivate.Constants.SPELL, 774, "Rejuvenation", nil, nil);
-        check(action.pinnedSpell == nil, "the pin stayed on the new spell");
-    end);
-
-    -- **Unpinning leaves `value` as it is** (2026-10-01, owner). It used to hold the pinned rank's id
-    -- and keep it after the pin went, so three unpinned actions of one spell stored three ids. The
-    -- character unpinning may not even have the spell in its book.
-    test("picking a rank pins it and the highest unpins it, and value stays", function()
-        TwoRanks();
-        local ActionMenu = DebindPrivate.ActionMenu;
-        local action = { type = DebindPrivate.Constants.SPELL, value = 5185, key = "F1" };
-        Bind({ action });
-        local ctx = { actions = { action } };
-        ActionMenu.SetRank({ ctx = ctx, id = 5186 });
-        check(action.pinnedSpell == 5186 and action.value == 5185,
-            "after pinning: " .. tostring(action.pinnedSpell) .. " " .. tostring(action.value));
-        check(ActionMenu.RankIs({ ctx = ctx, id = 5186 }) and not ActionMenu.RankIs({ ctx = ctx }),
-            "the radio does not follow the pin");
-        ActionMenu.SetRank({ ctx = ctx });
-        check(action.pinnedSpell == nil and action.value == 5185,
-            "after unpinning: " .. tostring(action.pinnedSpell) .. " " .. tostring(action.value));
-        check(ActionMenu.RankIs({ ctx = ctx }), "the highest rank's radio is dark");
     end);
 
     -- The ranks the rank menu offers: every book item under the spell's name, in book order.
@@ -446,34 +264,22 @@ return function(DebindPrivate, DebindStorage, harness)
         check(table.concat(got, ",") == expected, "ranks " .. table.concat(got, ","));
     end);
 
-    if (camelot) then
-        test("a row picked from the list comes unpinned, with every rank shown in the book", function()
-            TwoRanks();
-            shim.world.cvars.ShowAllSpellRanks = true;
-            local ActionCatalog = DebindPrivate.ActionCatalog;
-            local pinned;
-            for _, category in ipairs(ActionCatalog.GetCategories()) do
-                if (category.source == "spellbook") then
-                    ActionCatalog.Invalidate(category.source);
-                    for _, entry in ipairs(ActionCatalog.GetEntries(category)) do
-                        if (entry.props and entry.props.pinRank) then
-                            pinned = entry.name;
-                        end
-                    end
-                end
-            end
-            shim.world.cvars.ShowAllSpellRanks = nil;
-            check(pinned == nil, tostring(pinned) .. " comes pinned");
-        end);
-    end
-
-    -- **The tri-state checkbox's middle mark is an atlas camelot does not have** (`common-icon-minus`,
-    -- 69977), and a missing atlas is a mark that draws nothing. The first of the names the client
-    -- has is the one drawn.
-    test("an atlas the client lacks gives way to one it has", function()
-        local name = DebindPrivate.Client.FirstAtlas("common-icon-minus", "common-button-list-minus");
-        local expected = camelot and "common-button-list-minus" or "common-icon-minus";
-        check(name == expected, "drawn with " .. tostring(name));
+    -- **A skill line the client has a number for may still have no description.** The book is
+    -- walked by number, and one the client cannot describe has to be passed over like the one in
+    -- `Spells.lua`'s walk, not raise inside the menu that asked.
+    test("a skill line the client cannot describe is passed over, and the ranks still come", function()
+        TwoRanks();
+        local count, info = C_SpellBook.GetNumSpellBookSkillLines, C_SpellBook.GetSpellBookSkillLineInfo;
+        local real = count();
+        C_SpellBook.GetNumSpellBookSkillLines = function() return real + 1; end;
+        C_SpellBook.GetSpellBookSkillLineInfo = function(index)
+            if (index > real) then return nil; end
+            return info(index);
+        end;
+        local ok, ranks = pcall(DebindPrivate.Client.SpellRanks, 5186);
+        C_SpellBook.GetNumSpellBookSkillLines, C_SpellBook.GetSpellBookSkillLineInfo = count, info;
+        check(ok, "it raised: " .. tostring(ranks));
+        check(#ranks == (camelot and 2 or 0), "ranks: " .. #ranks);
     end);
 
     return T;

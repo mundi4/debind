@@ -6,8 +6,9 @@
 // writing-a-help-page.md is the format, rebuilding-in-game-help.md the
 // reasons.
 //
-// **The output ships and nothing rebuilds it at package time**, so the check is the only thing
-// standing between an edited page and a release carrying the old text.
+// **Nothing rebuilds the output at package time**, so the check is the only thing keeping it in step
+// with the pages. **Nothing in Debind loads it**: the bodies are the format whatever shows the pages
+// has to read.
 
 const fs = require("fs");
 const path = require("path");
@@ -17,12 +18,11 @@ const sourceDir = path.join(root, "docs", "ingamehelp");
 const HELP_DIR = "Debind/Locales/Help";
 const REGISTRY_FILE = "Debind/Help/HelpTopics.lua";
 const outDir = path.join(root, HELP_DIR);
-const localesXml = path.join(root, "Debind", "locales.xml");
 const BASE = "enUS";
 const CHECK = process.argv.includes("--check");
 
-// `*menu name*`, `**lead**` and `[text](page.md)`. **A menu name is the blue `MenuKit` gives a row
-// that holds a value**, so a word in it reads as a row the reader can find. **A link is green, not
+// `*menu name*`, `**lead**` and `[text](page.md)`. **A menu name is the blue a menu row holding a
+// value wears**, so a word in it reads as a row the reader can find. **A link is green, not
 // `LINK_FONT_COLOR`**: that one and the blue could not be told apart in game, and green is what the
 // help row in a menu and the (i) tooltip's "click for more info" already wear, so everything that
 // opens a help page looks the same (2026-09-17, owner).
@@ -36,10 +36,9 @@ function fail(where, message) {
     errors.push(`${where}: ${message}`);
 }
 
-// **The same cut as `ParseHelpText` in `HelpText.lua`, and the two must agree.** The tags are
-// converted per block rather than per line because a paragraph folded in the source puts a tag's
-// two ends on different lines, and each block goes out on one line so the game's parse of the
-// output lands on exactly these blocks.
+// **The cut a reader of the output makes again, so the two must agree.** The tags are converted per
+// block rather than per line because a paragraph folded in the source puts a tag's two ends on
+// different lines, and each block goes out on one line so that parse lands on exactly these blocks.
 function parseBlocks(text) {
     const blocks = [];
     let current = null;
@@ -155,7 +154,7 @@ function renderBody(blocks, where, titleOf) {
     const out = [];
     let previous = null;
     for (const block of blocks) {
-        // A paragraph right after another block would be joined onto it by the game's parse, so it
+        // A paragraph right after another block would be joined onto it by a reader's parse, so it
         // needs the blank line. Headings and items start a block on their own; the blank line
         // between them is only kept where the source reads better with it.
         if (previous && !(previous.kind === "item" && block.kind === "item")) {
@@ -273,7 +272,7 @@ function buildRegistry(basePages) {
     const where = "docs/ingamehelp/index.md";
     const file = path.join(sourceDir, "index.md");
     if (!fs.existsSync(file)) {
-        fail(where, "missing; it is what puts a page in the help window");
+        fail(where, "missing; it is what lists the pages");
         return null;
     }
 
@@ -340,40 +339,7 @@ function buildRegistry(basePages) {
     return lines.join("\n") + "\n";
 }
 
-// **A file written and never loaded is the quiet failure here**: the check passes, and the game
-// shows the key name where the page should be, or no page at all.
-function checkLoaded(outputs) {
-    const toc = fs.readFileSync(path.join(root, "Debind", "Debind.toc"), "utf8").split(/\r?\n/);
-    const tocLine = path.posix.relative("Debind", REGISTRY_FILE);
-    const registryAt = toc.indexOf(tocLine);
-    if (registryAt < 0) {
-        fail("Debind/Debind.toc", `does not load ${tocLine}`);
-    } else if (registryAt > toc.indexOf("DebindMessageFrame.lua")) {
-        fail("Debind/Debind.toc", `${tocLine} has to come before DebindMessageFrame.lua, which reads it as it loads`);
-    }
-
-    const xml = fs.readFileSync(localesXml, "utf8");
-    for (const out of outputs.keys()) {
-        if (!out.startsWith(`${HELP_DIR}/`)) {
-            continue;
-        }
-        const locale = path.basename(out, ".lua");
-        const entry = `<Script file="Locales/Help/${locale}.lua"/>`;
-        const at = xml.indexOf(entry);
-        if (at < 0) {
-            fail("Debind/locales.xml", `does not load ${entry}`);
-            continue;
-        }
-        // Each help file overwrites what its locale file set, so it has to come after that file.
-        const own = xml.indexOf(`<Script file="Locales/${locale}.lua"/>`);
-        if (own < 0 || own > at) {
-            fail("Debind/locales.xml", `${entry} has to come after Locales/${locale}.lua`);
-        }
-    }
-}
-
 const outputs = build();
-checkLoaded(outputs);
 
 if (errors.length > 0) {
     for (const e of errors) {
@@ -382,7 +348,7 @@ if (errors.length > 0) {
     process.exit(1);
 }
 
-// A locale folder deleted from docs leaves its Lua behind, still loaded and still overwriting enUS.
+// A locale folder deleted from docs leaves its Lua behind.
 const stale = fs.existsSync(outDir)
     ? fs.readdirSync(outDir).filter((f) => f.endsWith(".lua")).map((f) => `${HELP_DIR}/${f}`).filter((f) => !outputs.has(f))
     : [];

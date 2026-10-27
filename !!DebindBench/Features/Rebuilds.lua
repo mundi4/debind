@@ -49,13 +49,12 @@ local function KindNames(kinds)
 end
 
 --- What the rebuild just reported was built for: onto `last` when it built, onto `refused.last`
---- when it did not. `scope` nil is the whole profile.
-Bench.OnReport("rebuildTaken", function(kinds, scope, built)
+--- when it did not.
+Bench.OnReport("rebuildTaken", function(kinds, built)
     local record = Bench.Records("rebuild");
     local entry = built and record.last or (record.refused and record.refused.last);
     if (entry) then
         entry.kinds = KindNames(kinds);
-        entry.scope = scope;
     end
     Bench.Refresh("rebuild");
 end);
@@ -87,20 +86,7 @@ local function ForWhat(entry)
     if (not entry.kinds) then
         return "not reported";
     end
-    local text = table.concat(entry.kinds, ", ");
-    if (not entry.scope) then
-        return text .. " (whole profile)";
-    end
-    local fields = {};
-    for field, set in pairs(entry.scope) do
-        local n = 0;
-        for _ in pairs(set) do
-            n = n + 1;
-        end
-        fields[#fields + 1] = format("%s %d", field, n);
-    end
-    table.sort(fields);
-    return text .. " (" .. table.concat(fields, ", ") .. ")";
+    return table.concat(entry.kinds, ", ");
 end
 
 local function Text(record)
@@ -138,7 +124,7 @@ local function ForceRebuild()
         return;
     end
     local record = Bench.Records("rebuild");
-    if (debind.UpdateBindings(debind.Constants.REBUILD.EVERYTHING, nil, true)) then
+    if (debind.UpdateBindings(debind.Constants.REBUILD.EVERYTHING, true)) then
         Bench.Print(format("Rebuild: %.2f ms", record.last.total));
     else
         Bench.Print("Rebuild refused: " .. tostring(record.refused and record.refused.last.why));

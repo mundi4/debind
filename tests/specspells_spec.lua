@@ -56,7 +56,7 @@ return function(DebindPrivate, _, ctx)
         DebindPrivate.InitDB();
 
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
 
         if (not interp) then
             interp = restricted.new(DebindPrivate, shim.world);
@@ -247,20 +247,39 @@ return function(DebindPrivate, _, ctx)
         shim.world.specIndex = nil;
     end);
 
-    -- **A `known` naming a spell of its own is a different question and stays in the build.** What
-    -- the filter above answers is "there is nothing to ask about", which only `true` can be
-    -- (`making-known-a-spell-name.md`); a name asks the same thing whatever this
-    -- specialization resolves to.
-    test("a known that names a spell survives a specialization with none", function()
+    -- **The same action reads as having no spell, though the spell is not missing but never asked about**
+    -- (`ActionHasNoSpell`): some classes have no such spell in any specialization. An action with no
+    -- `known` condition does not.
+    test("a known with no spell to ask about reads as no spell", function()
+        shim.world.specIndex = 1;
+        withNoDispel(function()
+            Bind({
+                action({ type = Constants.DISPEL, key = "F2", skipWhenUnusable = true }),
+                action({ type = Constants.SPELL, value = 585, key = "F3" }),
+            });
+            check(DebindPrivate.ActionHasNoSpell(DebindPrivate.CollectActionsForKey("F2")[1].action) == true,
+                "the action with no spell to ask about was not called spell-less");
+            check(DebindPrivate.ActionHasNoSpell(DebindPrivate.CollectActionsForKey("F3")[1].action) == false,
+                "an action with no known condition was called spell-less");
+        end);
+        shim.world.specIndex = nil;
+    end);
+
+    -- **A `known` naming a spell is not kept on these types.** What decides the spell is the
+    -- specialization, so a name pinned to one removes the reason to use the type
+    -- (`making-known-a-spell-name.md` section 5); the load drops it like any other value the type
+    -- cannot hold, and the build never meets one.
+    test("a known that names a spell is dropped at the load, whatever the specialization resolves to", function()
         shim.world.specIndex = 1;
         shim.world.spells[8936] = { name = "Regrowth" };
         withNoDispel(function()
-            Bind({
-                action({ type = Constants.DISPEL, key = "F2",
-                    conditions = { known = "Regrowth" } }),
-            });
-            check(recordField("F2", 1, "known") == "[known:Regrowth]",
-                "known: " .. tostring(recordField("F2", 1, "known")));
+            local planted = ctx.HandMade(action({ type = Constants.DISPEL, key = "F2",
+                conditions = { known = "Regrowth" } }));
+            Bind({ planted });
+            check(planted.conditions == nil, "the name stayed on the stored action");
+            for _, record in ipairs(castmod.without(Constants, interp:recordsFor("F2")) or {}) do
+                check(record.known ~= "[known:Regrowth]", "the dropped name was baked into a record");
+            end
         end);
         shim.world.specIndex = nil;
     end);
@@ -363,7 +382,7 @@ return function(DebindPrivate, _, ctx)
 
             -- **The row is drawn off the first id and not off what is cast.** Taken from the
             -- button, a warlock's dispel would wear Command Demon's icon.
-            local _, icon = DebindPrivate.DebindUI.NameAndIconForAction(a);
+            local _, icon = DebindPrivate.NameAndIconForAction(a);
             check(icon == 135795, "row icon: " .. tostring(icon));
         end);
     end);
@@ -402,22 +421,22 @@ return function(DebindPrivate, _, ctx)
         end);
     end);
 
-    -- A `known` naming a spell is a different question and takes the ordinary road: no split, and
-    -- no id on the record because the conditional carries a name.
-    test("a named known on a gated dispel stays one binding", function()
+    -- A name planted on a gated dispel is dropped at the load, so the action splits as it does
+    -- without one: the name never turns it into a single binding on the ordinary road.
+    test("a named known on a gated dispel is dropped and the dispel splits as before", function()
         withGate(WARLOCK_GATE, function()
             warlockWorld();
             shim.world.spells[8936] = { name = "Regrowth" };
 
-            local a = action({ type = Constants.DISPEL, key = "F4",
-                conditions = { known = "Regrowth" } });
-            local list = castmod.without(Constants, DebindPrivate.GetBindingsForAction(a));
-            check(#list == 1, "list length: " .. #list);
-
-            Bind({ a });
-            check(recordField("F4", 1, "known") == "[known:Regrowth]",
-                "known: " .. tostring(recordField("F4", 1, "known")));
-            check(recordField("F4", 1, "knownID") == nil, "a name went out with an id beside it");
+            local planted = ctx.HandMade(action({ type = Constants.DISPEL, key = "F4",
+                conditions = { known = "Regrowth" } }));
+            Bind({ planted });
+            check(planted.conditions == nil, "the name stayed on the stored action");
+            local list = castmod.without(Constants, DebindPrivate.GetBindingsForAction(planted));
+            local clean = ctx.HandMade(action({ type = Constants.DISPEL, key = "F5" }));
+            Bind({ clean });
+            local cleanList = castmod.without(Constants, DebindPrivate.GetBindingsForAction(clean));
+            check(#list == #cleanList, "list length " .. #list .. ", without the name " .. #cleanList);
         end);
     end);
 
@@ -692,6 +711,32 @@ return function(DebindPrivate, _, ctx)
             check(DebindPrivate.CanConvertToMacroText(action({ type = Constants.DISPEL, key = "F3",
                 conditions = { known = true } })) == false, "the ticked dispel offered conversion");
         end);
+    end);
+
+    -- A resurrection's switch stands where some specialization has its spell, and on a client whose
+    -- data holds none of that kind it stands nowhere.
+    test("AnySpecHas answers whether any specialization's data has the field", function()
+        local real = DebindPrivate.SpecSpellData;
+        local ok, err = pcall(function()
+            DebindPrivate.SpecSpellData = { [1] = { rezSingle = 1 }, [2] = { rezMass = 2 } };
+            check(DebindPrivate.SpecSpells.AnySpecHas("rezMass") == true, "a field one entry has");
+            check(DebindPrivate.SpecSpells.AnySpecHas("rezBattle") == false, "a field no entry has");
+            DebindPrivate.SpecSpellData = nil;
+            check(DebindPrivate.SpecSpells.AnySpecHas("rezMass") == false, "no data at all");
+        end);
+        DebindPrivate.SpecSpellData = real;
+        check(ok, tostring(err));
+    end);
+
+    -- DebindUI's spell list offers one row per type here (`SpecSpellPickerTypes`).
+    test("the types the spell list offers are spec-resolved ones, each once", function()
+        local seen = {};
+        check(#DebindPrivate.SpecSpellPickerTypes > 0, "no type is offered");
+        for _, actionType in ipairs(DebindPrivate.SpecSpellPickerTypes) do
+            check(Constants.SPEC_RESOLVED_TYPES[actionType], actionType .. " is not resolved by the specialization");
+            check(not seen[actionType], actionType .. " is offered twice");
+            seen[actionType] = true;
+        end
     end);
 
     return T;

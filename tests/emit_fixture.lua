@@ -58,13 +58,16 @@ return function(DebindPrivate, shim)
     end
 
     --- `InitDB` reads exactly this shape. `switches` is account-wide and sits beside `layers`.
-    function M.profile()
+    ---
+    --- **Built once with `giveBackWhenNoActionRuns` on and once with the options left alone**, a
+    --- golden each (`emit_spec.lua`). On puts every key whose actions can all fail into the judge
+    --- loop, and only that golden locks what the loop emits. Off is what a reader who never opened
+    --- the settings runs, and only that golden locks the paths off alone takes: the block
+    --- `WithBlocks` puts at a held key's end, and a key held from `KeysOnLiveLayers` alone.
+    function M.profile(giveBack)
         return {
             dbver = Constants.DB_VERSION,
-            --- **On, whatever the default is**: it puts every key whose actions can all fail into
-            --- the judge loop, and the golden locks what that loop emits. Off, a key with no tail
-            --- keeps no item and that part of the golden is gone; `loopoff_spec.lua` holds off.
-            options = { giveBackWhenNoActionRuns = true },
+            options = giveBack and { giveBackWhenNoActionRuns = true } or {},
             layers = {
                 account = {
                     GENERAL = { [0] = M.generalLayer() },
@@ -281,8 +284,17 @@ return function(DebindPrivate, shim)
             --- that has a slash command. A pet command is turned into macro text carrying its
             --- target, which is why the target does not go out as a unit.
             action({ type = Constants.FLYOUT, value = 66, key = "ALT-F10" }),
-            action({ type = Constants.PETACTION, value = "PETATTACK", key = "ALT-F11",
+            action({ type = Constants.PETACTION, value = "PET_ATTACK", key = "ALT-F11",
                 unit = "target" }),
+
+            --- **Alone on its key and left out before the key map**, for the other specialization.
+            --- The key is in `KeysOnLiveLayers` and not in `KeyMap`, so only the off golden has it:
+            --- held there with its blocks and nothing else, and not held at all with the option on.
+            --- **A key no other key here chords onto**: the cast keys put ALT and CTRL on every base,
+            --- and a key that is one of those chords would stand in the chord's place in the off
+            --- golden instead of beside it.
+            action({ type = Constants.SPELL, value = 585, key = "NUMPAD5",
+                conditions = { specs = { [Constants.CLASS_IDS.DRUID] = Constants.SpecIndexFlag(2) } } }),
 
             --- A custom target, which is set by an action rather than measured.
             action({ type = Constants.SETCUSTOM, value = 1, key = "ALT-F6" }),
@@ -293,9 +305,9 @@ return function(DebindPrivate, shim)
 
     --- Stands the profile up and hands the addon a world to ask about. Returns nothing: everything
     --- it did is in `DebindPrivate.db` and the shim's globals.
-    function M.install()
+    function M.install(giveBack)
         M.installWorld();
-        _G.DebindVars = M.profile();
+        _G.DebindVars = M.profile(giveBack);
         DebindPrivate.InitDB();
     end
 

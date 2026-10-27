@@ -14,10 +14,6 @@
 --      has deleted in between
 
 return function(DebindPrivate, _, ctx)
-    -- `LoadProfile` fires "OnProfileLoaded". The callback machinery is built in Debind.lua, which
-    -- drags in a pile of frames, so here it just gets an ear that does not listen.
-    DebindPrivate.callbacks = DebindPrivate.callbacks or { Fire = function() end };
-
     -- The import narrates what it did. That is for a person watching in-game; here it would just
     -- interleave with the test output. (Without DevTool present `log` falls back to `print`.)
     DebindPrivate.log = function() end;
@@ -126,8 +122,7 @@ return function(DebindPrivate, _, ctx)
 
         local db = _G.DebindVars;
         check(db.spellPicker == nil and db.ui == nil, "the old window state came across");
-        check(DebindPrivate.UIVars.spellPicker == nil and DebindPrivate.UIVars.main == nil,
-            "the old window state came across into DebindUIVars");
+        check(_G.DebindUIVars == nil, "the old window state came across into a DebindUIVars the core made");
         check(db.somethingAddedLater == nil, "a key the pre-rename addon never wrote came across");
         check(db.overviewui == nil, "the dead key overviewui came across");
     end);
@@ -324,8 +319,6 @@ return function(DebindPrivate, _, ctx)
             dbver = 3,
             GENERAL = { { type = "spell", value = 774, key = "F1", seq = 1, disabled = false } },
         };
-        DebindPrivate.ShowMigrationDialogIfPending =
-            DebindPrivate.ShowMigrationDialogIfPending or function() end;
         -- The import copies what it brings, so what it loads is marked as planted here.
         local load = DebindPrivate.LoadProfile;
         DebindPrivate.LoadProfile = function(...)
@@ -401,7 +394,7 @@ return function(DebindPrivate, _, ctx)
 
     -- **No key, no number.** This used to split a keyless action's number off another's as well --
     -- back when taking a key away kept the number, and coming back on a collision left no place to
-    -- keep. Taking the key away now drops the number with it (`Profile.lua`'s `ClearActionKey`), so
+    -- keep. Taking the key away now drops the number with it (`Profile.lua`'s `ClearKey`), so
     -- an action like this only exists in an older profile, and this is where it is cleared out.
     test("키 없는 액션의 번호는 청소가 지운다", function()
         local actions = LoadLayerAndClean({
@@ -2230,6 +2223,32 @@ return function(DebindPrivate, _, ctx)
             "리셋 직후인데 공유 레이어에 액션이 있다");
     end);
 
+    -- **The first step wipes nothing, and outside the stood-down state there is no command.** Either
+    -- one gone makes the wipe reachable by a slip: one word typed, or the command typed on a profile
+    -- that reads fine. `confirm` is the only second word.
+    test("the first step of the reset erases nothing, and only a stood-down profile takes it", function()
+        FreshInit();
+        check(not DebindPrivate.HandleNewerProfileReset({ "reset" }),
+            "a readable profile took /deb reset, which makes it an always-available wipe");
+
+        NewerInit();
+        local before = _G.DebindVars;
+        local reloaded = false;
+        local realReload = _G.ReloadUI;
+        _G.ReloadUI = function() reloaded = true; end;
+        local ok, first, other = pcall(function()
+            return DebindPrivate.HandleNewerProfileReset({ "reset" }),
+                DebindPrivate.HandleNewerProfileReset({ "reset", "yes" });
+        end);
+        _G.ReloadUI = realReload;
+
+        check(ok, tostring(first));
+        check(first, "stood down and nobody took /deb reset");
+        check(other, "a second word that is not confirm was not taken at all");
+        check(_G.DebindVars == before and not reloaded,
+            "a step before confirm replaced the stored table or reloaded");
+    end);
+
     -- 되돌아온 자리. 물러섰던 세션 다음에 정상 프로필로 들어오면 깃발이 서 있으면 안 된다.
     test("정상 프로필로 돌아오면 깃발이 내려간다", function()
         NewerInit();
@@ -2317,7 +2336,7 @@ return function(DebindPrivate, _, ctx)
     -- and the switch still comes up wrong.
     test("dbver 6 keeps what each switch comes up as", function()
         InitWith(OldSwitchAccount());
-        DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
+        DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true);
         local Get = DebindPrivate.GetSwitchValue;
         check(Get("$state1") == true, "로그인 때 켜짐이 안 켜졌다");
         check(Get("$state3") == false, "로그인 때 꺼짐이 안 꺼졌다");
@@ -2929,14 +2948,14 @@ return function(DebindPrivate, _, ctx)
             "a second run moved the new shape again");
     end);
 
-    --- **Only the closed tips cross over** to `DebindUIVars`; positions, the sort and the filters
-    --- start over.
-    test("dbver 8 carries the closed tips into DebindUIVars and drops the rest", function()
+    --- **Only the closed tips cross over**, into a `DebindUIVars` that is there; positions, the sort and
+    --- the filters start over.
+    test("dbver 8 carries the closed tips into a DebindUIVars that is there and drops the rest", function()
         local profile = ProfileAt7();
         profile.tipsSeen = { settingsGear = true };
         profile.ui = { main = { x = 1, y = 2 }, binSort = "key" };
         profile.spellPicker = { spell = { showOffSpec = true } };
-        _G.DebindUIVars = nil;
+        _G.DebindUIVars = { version = Constants.UI_VARS_VERSION };
         local db = InitWith(profile);
         check(db.tipsSeen == nil and db.ui == nil and db.spellPicker == nil,
             "the window's values stayed in DebindVars");
@@ -2946,22 +2965,29 @@ return function(DebindPrivate, _, ctx)
             "a position or a filter crossed over");
     end);
 
-    --- **A new shape empties the table and keeps the tips and the spells added by id.** It does not
-    --- ride the ladder.
-    test("a DebindUIVars of another version is emptied but for the closed tips and added spells", function()
-        _G.DebindUIVars = {
-            version = Constants.UI_VARS_VERSION - 1,
-            main = { pos = { x = 1, y = 2 } },
-            tipsSeen = { settingsGear = true },
-            userSpells = { [8690] = true },
-        };
+    --- **The core makes no `DebindUIVars`.** What the window keeps is DebindUI's own saved variable
+    --- (`uivars_spec`); with no table to hand them on to, the closed tips of a profile at dbver 7 are
+    --- dropped with the rest (owner, 2026-10-24).
+    test("dbver 8 makes no DebindUIVars when there is none, and the closed tips go with the profile's window values", function()
+        local profile = ProfileAt7();
+        profile.tipsSeen = { settingsGear = true };
+        _G.DebindUIVars = nil;
+        local db = InitWith(profile);
+        check(db.tipsSeen == nil, "the window's values stayed in DebindVars");
+        check(_G.DebindUIVars == nil, "the core made a DebindUIVars");
+    end);
+
+    --- A login with no ladder to run does not make one either, nor change the one that is there: it is
+    --- the source DebindUI reads once.
+    test("a login leaves DebindUIVars as it found it, absent or whatever shape it has", function()
+        _G.DebindUIVars = nil;
         InitWith({});
-        local vars = _G.DebindUIVars;
-        check(vars.version == Constants.UI_VARS_VERSION, "the version was not stamped");
-        check(vars.main == nil, "a value of the old shape stayed");
-        check(vars.tipsSeen and vars.tipsSeen.settingsGear == true, "the closed tips were dropped");
-        check(vars.userSpells and vars.userSpells[8690] == true, "the spells added by id were dropped");
-        check(DebindPrivate.UIVars == vars, "the addon reads another table than the one saved");
+        check(_G.DebindUIVars == nil, "the core made a DebindUIVars");
+        local stored = { version = Constants.UI_VARS_VERSION - 1, main = { pos = { x = 1, y = 2 } }, tipsSeen = { a = true } };
+        _G.DebindUIVars = stored;
+        InitWith({});
+        check(_G.DebindUIVars == stored and stored.main ~= nil and stored.version == Constants.UI_VARS_VERSION - 1,
+            "the core changed the DebindUIVars it found");
     end);
 
     --- **The entry names the layers.** Whoever reads `layers[guid]` from another character has only
@@ -3093,21 +3119,36 @@ return function(DebindPrivate, _, ctx)
             "nothing says the ladder failed, so the login goes on over the empty profile");
     end);
 
-    -- **The dialog is the shipped answer; a development build has the raw error.** The client
-    -- hides Lua errors by default, so without the dialog a released addon would be dead with no
-    -- word.
-    test("a failed ladder raises the dialog at login, and only in a released build", function()
+    --- **A case whose released-build half is deferred work**, not settled behaviour: what told the
+    --- reader went with the v1 window, and what tells them instead comes with the new one. It is red
+    --- on purpose, in both runs, with the reason, and the game raises nothing over it.
+    local function Deferred(what, why)
+        error("DEFERRED: " .. what .. " -- " .. why, 0);
+    end
+
+    --- Fires the login and answers the lines it printed, as one string.
+    local function LoginTold()
+        local printed = {};
+        local display = DebindPrivate.DisplayMessage;
+        DebindPrivate.DisplayMessage = function(message) printed[#printed + 1] = message; end;
+        shim.frames.fireEvent("PLAYER_LOGIN");
+        DebindPrivate.DisplayMessage = display;
+        return table.concat(printed, " | ");
+    end
+
+    -- **A development build has the raw error; a released build has to tell the reader.** The client
+    -- hides Lua errors by default, so a released addon that stood down without a word looks dead.
+    test("a failed ladder is told at login, and only in a released build", function()
         _G.DebindMigrationVars = nil;
         WithBrokenStep(8936, function() InitWith(OldProfileWithSpell()); end);
         TakeReportedErrors();
-        wipe(shim.world.popups);
-        shim.frames.fireEvent("PLAYER_LOGIN");
-
-        local raised = shim.world.popups[1] and shim.world.popups[1][1];
+        local told = LoginTold();
         if (Constants.DEBUG) then
-            check(raised == nil, "a development build raised " .. tostring(raised));
-        else
-            check(raised == "DEBIND_MIGRATION_FAILED", "the login raised " .. tostring(raised));
+            check(told == "", "a development build told the reader: " .. told);
+        end
+        if (Constants.DEBUG or told == "") then
+            Deferred("a released build says nothing at login after a failed migration",
+                "the dialog that told the reader went with the v1 window, and what tells them instead comes with the new one");
         end
     end);
 
@@ -3125,14 +3166,12 @@ return function(DebindPrivate, _, ctx)
         WithBrokenStep(8936, function() InitWith(stored); end);
         local reported = TakeReportedErrors();
         check(DebindPrivate.migrationFailed, "a kept failure did not stand the session down");
-        wipe(shim.world.popups);
-        shim.frames.fireEvent("PLAYER_LOGIN");
+        local told = LoginTold();
         if (Constants.DEBUG) then
             check(reported == 1, "a development build honoured the hold");
         else
             check(reported == 0, "the same build ran the ladder it was told to keep away from");
-            check(DebindPrivate.migrationHeld, "the session does not know it was held");
-            check(shim.world.popups[1] == nil, "a kept failure asked again at login");
+            check(told == "", "a kept failure was told again at login: " .. told);
         end
 
         -- Another version, where the step works.
@@ -3142,6 +3181,10 @@ return function(DebindPrivate, _, ctx)
         DebindPrivate.GetVersionLabel = realLabel;
         check(not DebindPrivate.migrationFailed, "another version did not try again");
         check(_G.DebindMigrationVars == nil, "the hold outlived the profile it was about");
+
+        -- **Not told again proves nothing while nothing tells it the first time** (the case above).
+        Deferred("a kept failure is not told again at login",
+            "nothing tells a failed migration at login on this branch, so the hold has no telling to keep away; it can be asked once the case above is answered");
     end);
 
     test("resetting after a failure wipes the profile and the hold", function()
@@ -3281,7 +3324,7 @@ return function(DebindPrivate, _, ctx)
         loader:GetScript("OnEvent")(loader, "ADDON_LOADED", "Debind");
 
         local shown, printed = nil, {};
-        local realPrint = _G.print;
+        local realPrint, realConfirmation = _G.print, _G.StaticPopup_ShowCustomGenericConfirmation;
         _G.StaticPopup_ShowCustomGenericConfirmation = function(info) shown = info; end
         _G.print = function(text) printed[#printed + 1] = tostring(text); end
         shim.world.reloadedUI = nil;
@@ -3304,7 +3347,7 @@ return function(DebindPrivate, _, ctx)
             check(settings.pending == Constants.DB_VERSION, "with no dbver it saved " .. tostring(settings.pending));
         end);
         _G.print = realPrint;
-        _G.StaticPopup_ShowCustomGenericConfirmation = nil;
+        _G.StaticPopup_ShowCustomGenericConfirmation = realConfirmation;
         _G.DebindVars = savedVars;
         shim.world.reloadedUI = nil;
         Unload();

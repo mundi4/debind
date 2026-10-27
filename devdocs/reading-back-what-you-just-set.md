@@ -6,7 +6,7 @@ back the old value" in a test, in the UI, and at a `/dump` in the game.
 
 This is not the question of when an option the user changed reaches the game. That one is about
 rebuilds and combat lockdown, and it is answered in `testing-a-change.md` and in the code around
-`UpdateBindings`'s `SYNC` and `LATE`. This file is about a single call and the frame it runs in.
+`UpdateBindings`'s `LATE`. This file is about a single call and the frame it runs in.
 
 The short answer is that almost all of it is synchronous, including the parts that look like they
 could not be. Two things are not.
@@ -35,16 +35,16 @@ directly, so `GetBindingAction(key, true)` answers with the new binding on the n
 
 **A rebuild that runs finishes everything.** It runs every snippet it built through
 `SecureHandlerExecute` on the way out, and by the above that means the bindings are real before it
-returns. Nothing is left over for a later frame to finish. **Which calls run one now is the
-caller's to know**: a forced `UpdateBindings(kinds, nil, true)`, or one whose kinds are in `SYNC`
-(the edits), out of combat. That is why a test can force one and compare `GetBindingAction` on the
-next line, and why `SetMockState` (which ends in a forced rebuild) needs nothing after it.
+returns. Nothing is left over for a later frame to finish. **Only a forced one runs now**:
+`UpdateBindings(kinds, true)`, out of combat. That is why a test can force one and compare
+`GetBindingAction` on the next line, and why `SetMockState` (which ends in a forced rebuild) needs
+nothing after it. An edit to the profile is not one of them (`ProfileWritten`).
 
 ---
 
 ## Deferred — needs at least one more frame
 
-**A *queued* rebuild.** `UpdateBindings(kinds)` with no kind in `SYNC` ORs the kinds into what is
+**A *queued* rebuild.** `UpdateBindings(kinds)` that is not forced ORs the kinds into what is
 waiting and hands the work to `C_Timer.After(0)`, so it lands next frame. Ask
 `DebindPrivate.IsUpdateBindingsQueued()`. Note what is waiting is taken **before** the rebuild
 runs, so "queue is empty" does not mean "the rebuild has finished" — that is why the kit's
@@ -83,7 +83,7 @@ Two things follow.
 
 * **A handler for that event may not ask the flag whether a fight is on.** It gets a truthful "not
   locked", which is a different question, and that drew the switch toggle enabled at the moment it
-  had to go dead (`SwitchesUI.lua`, `DebindSwitchesPanelMixin:OnEvent`). The event is the answer. Blizzard reads
+  had to go dead (the Switches tab's `OnEvent`). The event is the answer. Blizzard reads
   the flag inside no regen handler of its own.
 * **Protected work started from that handler still lands.** The window is real, not a race won by
   luck: the restriction is measurably off for the whole of the dispatch.

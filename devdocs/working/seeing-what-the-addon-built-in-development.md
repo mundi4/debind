@@ -82,7 +82,6 @@
 |---|---|---|
 | `DebindPrivate.dump(name, t)` | DEBUG이고, `Constants.lua`가 돌 때 DevTool이나 ViragDevTool이 이미 로드돼 있어야 한다(`Constants.lua:1105-1119`). 아니면 빈 함수다 | **참조를 넘긴다.** 다음 리빌드가 비우는 표라서 옛 항목도 지금 내용을 보여 준다. 스니펫 글 dump만 `CopyTable`로 넘겨 리빌드마다 남는다 |
 | `DebindPrivate.log(...)` | DEBUG. 500줄 링(`logLines`)이 DevTool 항목 하나로 보인다(`Constants.lua:1127-1154`) | 채팅에 나오지 않는다. `logLines`는 DebindDev에서 읽는 곳이 없다 |
-| `_G.DebindPrivate` | DEBUG(`Debind.lua:457-458`) | `DebindPrivate` 필드만 닿는다. 리빌드 파일들의 `local _x` 표는 닿지 않는다 |
 | 킷의 restricted 리더 | 전투 밖. `SecureHandlerExecute` + `CallMethod`(`TestHarness.lua:1167-1273`) | `ReadKeyMembership`, `ReadRoleMap`, `ReadSecureState`, `ReadSecureUnit` 넷과 `Judge.text`(`Tests/Beat.lua:1036`)뿐이다. 사람이 보는 창은 없다 |
 | 헤드리스 emit 골든 | `tests/emit_spec.lua` | 픽스처 프로필 하나만 본다. 사용자의 프로필은 보지 않는다 |
 

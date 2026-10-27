@@ -15,7 +15,8 @@ local Fail = Kit.Fail
 -----------------------------------------------------------
 
 -- **The client decides which files load, so only the client can say.** `Debind.toc` loads
--- `Locales/Camelot/enUS.lua` behind game type conditions; headless loads no locale at all.
+-- `Locales/Camelot/enUS.lua` behind game type conditions; headless loads it by `tests/gametype.lua`'s
+-- reading of those conditions, which is ours and not the client's.
 -- The interface number is how this case knows which client it is on: camelot's is 16001.
 --
 -- **What it reads is the menu row and the tooltip heading coming out the same.** They differ in every
@@ -163,18 +164,30 @@ end
 -- resolves it to that rank's own id rather than the highest, so it is asked of every rank of every
 -- spell in this character's book.
 local function RankedBookSpells()
-    local ranked, seen = {}, {}
+    local byName, order = {}, {}
+    if not DebindPrivate.Client.SPELLS_HAVE_RANKS then
+        return {}
+    end
     local bank = Enum.SpellBookSpellBank.Player
     for line = 1, C_SpellBook.GetNumSpellBookSkillLines() or 0 do
         local info = C_SpellBook.GetSpellBookSkillLineInfo(line)
         for slot = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
             local item = C_SpellBook.GetSpellBookItemInfo(slot, bank)
-            local ranks = item and item.spellID and not seen[item.name]
-                and DebindPrivate.Client.SpellRanks(item.spellID)
-            if ranks and #ranks > 1 then
-                seen[item.name] = true
-                ranked[#ranked + 1] = ranks
+            local name = item and item.spellID and C_Spell.GetSpellName(item.spellID)
+            if name then
+                if not byName[name] then
+                    byName[name] = {}
+                    order[#order + 1] = name
+                end
+                local ranks = byName[name]
+                ranks[#ranks + 1] = { id = item.spellID, subtext = C_Spell.GetSpellSubtext(item.spellID) }
             end
+        end
+    end
+    local ranked = {}
+    for i = 1, #order do
+        if #byName[order[i]] > 1 then
+            ranked[#ranked + 1] = byName[order[i]]
         end
     end
     return ranked

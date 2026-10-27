@@ -1,0 +1,27 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+	<Script file="Frames\Tick.lua"/>
+	<Script file="Frames\KeyInput.lua"/>
+	<Script file="Frames\ListBinder.lua"/>
+	<Script file="Frames\LayerNames.lua"/>
+	<Script file="Frames\ActionText.lua"/>
+	<Script file="Frames\Menus\ActionMenuTree.lua"/>
+	<Script file="Frames\ActionTooltip.lua"/>
+	<Script file="Frames\StaticPopups.lua"/>
+	<Script file="Frames\Menus\ActionMenu.lua"/>
+	<Include file="Frames\Templates.xml"/>
+	<Include file="Frames\Overview\LayerRow.xml"/>
+	<Include file="Frames\Overview\KeyList.xml"/>
+	<Script file="Frames\Overview\LayerTabs.lua"/>
+	<Script file="Frames\Overview\Narrowing.lua"/>
+	<Include file="Frames\KeyAssign.xml"/>
+	<Include file="Frames\EditMacro.xml"/>
+	<Include file="Frames\Catalog.xml"/>
+	<Include file="Frames\Help.xml"/>
+	<Include file="Frames\Window.xml"/>
+	<Include file="Frames\Switches.xml"/>
+	<Include file="Frames\Storage.xml"/>
+	<Include file="Frames\EntryText.xml"/>
+	<Include file="Frames\StorageAdd.xml"/>
+	<Include file="Frames\StorageCopy.xml"/>
+	<Include file="Frames\StoragePaste.xml"/>
+</Ui>

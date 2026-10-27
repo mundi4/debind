@@ -169,8 +169,8 @@ end
 --- The modifiers of the Self Cast Key and the Focus Cast Key a press reads, each nil where it is
 --- off (`CastModifier`).
 function DebindPrivate.CastKeyModifiers()
-    return CastModifier(DebindPrivate.SelfCastEnabled(), "SELFCAST"),
-        CastModifier(DebindPrivate.FocusCastEnabled(), "FOCUSCAST");
+    return CastModifier(DebindPrivate.AccountSelfCastEnabled(), "SELFCAST"),
+        CastModifier(DebindPrivate.AccountFocusCastEnabled(), "FOCUSCAST");
 end
 
 local _boundBare = {};

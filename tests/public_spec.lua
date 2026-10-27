@@ -1,0 +1,271 @@
+-- `DebindPublic:ToggleUI`, the door `/deb` and the addon compartment button both come through.
+-- No WoW client needed.
+--
+-- **Loaded with `Public.lua`** (`run.lua`, `cliqueFake`), which nothing else in the pipeline reads.
+
+return function(DebindPrivate)
+    local Constants = DebindPrivate.Constants;
+
+    local T = { passed = 0, failures = {} };
+
+    local function test(name, fn)
+        local ok, err = pcall(fn);
+        if (ok) then
+            T.passed = T.passed + 1;
+        else
+            T.failures[#T.failures + 1] = name .. ": " .. tostring(err);
+        end
+    end
+
+    local function check(cond, msg)
+        if (not cond) then
+            error(msg or "check failed", 2);
+        end
+    end
+
+    --- Presses the door and answers whether it raised and every chat line it printed.
+    local function Press(door)
+        local said = {};
+        local addMessage = DEFAULT_CHAT_FRAME.AddMessage;
+        DEFAULT_CHAT_FRAME.AddMessage = function(_, message)
+            said[#said + 1] = message;
+        end;
+        local ok = pcall(door);
+        DEFAULT_CHAT_FRAME.AddMessage = addMessage;
+        return not ok, table.concat(said, " | ");
+    end
+
+    local function Doors()
+        return {
+            { "ToggleUI", function() DebindPublic:ToggleUI(); end },
+            { "the compartment button", function() Debind_CompartmentFunc(); end },
+            { "/deb", function() SlashCmdList["DEBIND"](""); end },
+            { "/deb overview", function() SlashCmdList["DEBIND"]("overview"); end },
+        };
+    end
+
+    --- How many times each of the two requests for the window was sent while `fn` ran.
+    local function RequestCounts(fn)
+        local Signals, owner, counts = DebindPrivate.Signals, {}, {};
+        for _, name in ipairs({ "OnWindowRequested", "OnOverviewRequested" }) do
+            counts[name] = 0;
+            Signals:RegisterCallback(Signals.Event[name], function()
+                counts[name] = counts[name] + 1;
+            end, owner);
+        end
+        fn();
+        for name in pairs(counts) do
+            Signals:UnregisterCallback(Signals.Event[name], owner);
+        end
+        return counts;
+    end
+
+    --- How many times the window was asked for while `fn` ran, by either request.
+    local function WindowRequests(fn)
+        local counts = RequestCounts(fn);
+        return counts.OnWindowRequested + counts.OnOverviewRequested;
+    end
+
+    --- **A case whose released-build half is deferred work**, not settled behaviour: what it answered
+    --- there went with the v1 window, and what answers instead comes with the new one. It is red on
+    --- purpose, in both runs, with the reason, and the game raises nothing over it.
+    local function Deferred(what, why)
+        error("DEFERRED: " .. what .. " -- " .. why, 0);
+    end
+
+    -- **A failed ladder is loud in a development build, and a released build tells the reader at the
+    -- door**: before the v1 window went, the door showed the failed-migration dialog.
+    test("after a failed ladder the door raises in a development build and tells the reader in a release", function()
+        local restore = DebindPrivate.migrationFailed;
+        DebindPrivate.migrationFailed = true;
+        local silent = {};
+        local ok, err = pcall(function()
+            for _, door in ipairs(Doors()) do
+                local raised, said = Press(door[2]);
+                if (Constants.DEBUG) then
+                    check(raised, door[1] .. " went through quietly");
+                else
+                    check(not raised, door[1] .. " raised");
+                    if (said == "") then
+                        silent[#silent + 1] = door[1];
+                    end
+                end
+            end
+        end);
+        DebindPrivate.migrationFailed = restore;
+        check(ok, tostring(err));
+        if (Constants.DEBUG or #silent > 0) then
+            Deferred("a released build's door says nothing after a failed migration",
+                "the dialog that told the reader went with the v1 window, and what tells them instead comes with the new one");
+        end
+    end);
+
+    -- **The window is DebindUI, which only a development build has until it ships** (`.pkgmeta`); a
+    -- released build has to say something rather than nothing.
+    test("the door opens the window in a development build and answers a release", function()
+        local silent = {};
+        for _, door in ipairs(Doors()) do
+            local raised, said;
+            local requests = WindowRequests(function()
+                raised, said = Press(door[2]);
+            end);
+            check(not raised, door[1] .. " raised");
+            if (Constants.DEBUG) then
+                check(requests == 1, door[1] .. " asked for the window " .. requests .. " times");
+                check(said == "", door[1] .. " said: " .. said);
+            else
+                check(requests == 0, door[1] .. " asked for a window a released build does not have");
+                if (said == "") then
+                    silent[#silent + 1] = door[1];
+                end
+            end
+        end
+        if (Constants.DEBUG or #silent > 0) then
+            Deferred("a released build's door answers nothing",
+                "there is no window behind it until the new one ships, and what it says until then is not decided");
+        end
+    end);
+
+    -- `/deb overview` is typed to see the overview, so the toggle, which closes a window already up, is not
+    -- what it asks for.
+    test("/deb overview asks for the overview and never for the toggle", function()
+        check(DebindPrivate.Signals.Event.OnOverviewRequested ~= nil, "the core has no request for the overview");
+        local raised, said;
+        local counts = RequestCounts(function()
+            raised, said = Press(function() SlashCmdList["DEBIND"]("OVERVIEW"); end);
+        end);
+        check(not raised, "/deb overview raised");
+        check(counts.OnWindowRequested == 0, "/deb overview asked for the toggle");
+        if (Constants.DEBUG) then
+            check(counts.OnOverviewRequested == 1, "/deb overview asked for the overview " .. counts.OnOverviewRequested .. " times");
+            check(said == "", "/deb overview said: " .. said);
+        else
+            check(counts.OnOverviewRequested == 0, "/deb overview asked for a window a released build does not have");
+        end
+    end);
+
+    -- **One door, so one place that keeps it shut.** The profile a stood-down addon holds is the empty
+    -- one `StandDown` handed out, which saves nothing.
+    test("a stood-down addon opens the window at no door", function()
+        for _, flag in ipairs({ "profileIsNewer", "migrationFailed" }) do
+            local restore = DebindPrivate[flag];
+            DebindPrivate[flag] = true;
+            local requests = {};
+            local ok, err = pcall(function()
+                for _, door in ipairs(Doors()) do
+                    requests[door[1]] = WindowRequests(function()
+                        Press(door[2]);
+                    end);
+                end
+            end);
+            DebindPrivate[flag] = restore;
+            check(ok, tostring(err));
+            for name, count in pairs(requests) do
+                check(count == 0, name .. " asked for the window with " .. flag .. " set");
+            end
+        end
+    end);
+
+    test("the game menu keeps the window shut, and the door says why", function()
+        GameMenuFrame:Show();
+        local said, requests = {}, {};
+        local ok, err = pcall(function()
+            for _, door in ipairs(Doors()) do
+                requests[door[1]] = WindowRequests(function()
+                    local _;
+                    _, said[door[1]] = Press(door[2]);
+                end);
+            end
+        end);
+        GameMenuFrame:Hide();
+        check(ok, tostring(err));
+        for name, count in pairs(requests) do
+            check(count == 0, name .. " asked for the window over the game menu");
+            if (Constants.DEBUG) then
+                check(said[name]:find(DebindPrivate.L["CANNOT_OPEN_WITH_GAME_MENU"], 1, true), name .. " said: " .. said[name]);
+            end
+        end
+    end);
+
+    --- What `_G` carries at the moment `LoadAddOn(name)` runs, for the one call `load` makes.
+    local function SeenByLoad(load)
+        local real, seen = C_AddOns.LoadAddOn, nil;
+        C_AddOns.LoadAddOn = function(name)
+            seen = { name = name, door = _G.DebindUIDoor, private = _G.DebindPrivate };
+            return true;
+        end;
+        local ok, err = pcall(load);
+        C_AddOns.LoadAddOn = real;
+        check(ok, tostring(err));
+        return seen;
+    end
+
+    --- Runs `fn` with something already on both globals a load parks a value on, and puts the real ones
+    --- back. A load has to give back what it found there, which a nil never shows.
+    local PREVIOUS_DOOR, PREVIOUS_PRIVATE = "the door before", "the table before";
+    local function WithPreviousGlobals(fn)
+        local door, private = _G.DebindUIDoor, _G.DebindPrivate;
+        _G.DebindUIDoor, _G.DebindPrivate = PREVIOUS_DOOR, PREVIOUS_PRIVATE;
+        local ok, err = pcall(fn);
+        _G.DebindUIDoor, _G.DebindPrivate = door, private;
+        check(ok, tostring(err));
+    end
+
+    -- **DebindUI is closed off from the core by what it is handed**, so what stands on `_G` while it
+    -- loads is the door and not the private table, and what was there before is back once it returns.
+    test("DebindUI loads with the door on _G and without the private table", function()
+        WithPreviousGlobals(function()
+            local seen = SeenByLoad(function() DebindPrivate.LoadUIAddOn(); end);
+            check(seen and seen.name == "DebindUI", "DebindUI was not the addon loaded");
+            check(seen.door == DebindPrivate.UIDoor, "the door was not on _G during the load");
+            check(seen.private ~= DebindPrivate, "the private table was on _G during the load");
+            check(_G.DebindUIDoor == PREVIOUS_DOOR, "the door's global was left changed");
+            check(_G.DebindPrivate == PREVIOUS_PRIVATE, "the private table's global was left changed");
+        end);
+    end);
+
+    -- **A load that raises is reported to the error handler, which carries the stack of the failure,
+    -- and answers as a load that failed**: it takes what it was handed off `_G` all the same, and a
+    -- raise out of `Public.lua`'s own top level would take the file down with it.
+    test("a load that raises is reported, answered as a failed load, and takes what it was handed off _G", function()
+        local real, store = C_AddOns.LoadAddOn, DebindPrivate.Store;
+        C_AddOns.LoadAddOn = function() error("boom", 0); end;
+        DebindPrivate.Store = nil;
+        local errors = require("wow_shim").world.reportedErrors;
+        local before = #errors;
+        local answers = {};
+        local ok, err = pcall(function()
+            WithPreviousGlobals(function()
+                answers.ui = { DebindPrivate.LoadUIAddOn() };
+                answers.store = { DebindPrivate.LoadStore() };
+                check(_G.DebindUIDoor == PREVIOUS_DOOR, "the door stayed on _G after a load that raised");
+                check(_G.DebindPrivate == PREVIOUS_PRIVATE, "the private table stayed on _G after a load that raised");
+            end);
+        end);
+        C_AddOns.LoadAddOn, DebindPrivate.Store = real, store;
+        local reported = {};
+        while (#errors > before) do
+            reported[#reported + 1] = table.remove(errors, before + 1);
+        end
+        check(ok, tostring(err));
+        check(answers.ui[1] == false and answers.ui[2] == "boom", "LoadUIAddOn answered " .. tostring(answers.ui[1]) .. ", " .. tostring(answers.ui[2]));
+        check(answers.store[1] == false, "LoadStore answered " .. tostring(answers.store[1]));
+        check(#reported == 2 and reported[1] == "boom" and reported[2] == "boom", "the error handler was told: " .. table.concat(reported, " | "));
+    end);
+
+    test("DebindStorage is still handed the private table and no door", function()
+        local store = DebindPrivate.Store;
+        DebindPrivate.Store = nil;
+        local seen;
+        local ok, err = pcall(function()
+            seen = SeenByLoad(function() DebindPrivate.LoadStore(); end);
+        end);
+        DebindPrivate.Store = store;
+        check(ok, tostring(err));
+        check(seen and seen.name == "DebindStorage", "DebindStorage was not the addon loaded");
+        check(seen.private == DebindPrivate, "the private table was not on _G during the load");
+        check(seen.door == nil, "the door was on _G during the load");
+    end);
+
+    return T;
+end

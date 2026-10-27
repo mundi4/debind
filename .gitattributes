@@ -18,3 +18,7 @@ tools/snippet-golden.txt -text
 # The same file for the shape a user gets. The two are separate recordings because the shipped
 # shape emits different bytes -- DEBUG-only lines are gone and the driver frame is unnamed there.
 tests/emit-shipped-golden.txt -text
+
+# The same two with `giveBackWhenNoActionRuns` left off (`tests/emit_fixture.lua`).
+tests/emit-off-golden.txt -text
+tests/emit-off-shipped-golden.txt -text

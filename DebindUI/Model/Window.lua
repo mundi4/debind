@@ -1,0 +1,170 @@
+local _, DebindUI = ...;
+
+local State = DebindUI.State;
+local NONE = State.NONE;
+
+local Window = {};
+DebindUI.Window = Window;
+
+Window.declaration = {
+	open = false,
+	-- The panel the window shows, a key of Window.PANELS. It outlives the window being closed.
+	panel = "overview",
+	-- The panels whose tab is dark, { [key] = true }, read from the client when the window first opens and not
+	-- again: what the session was started with is what the tabs stand on.
+	disabledPanels = NONE,
+};
+
+-- The tabs along the bottom of the window, left to right: the panel each opens, the name on the tab (an
+-- L key) and what the tab's tooltip says.
+Window.PANELS = {
+	{ key = "overview", title = "OVERVIEW", desc = "OVERVIEW_DESC" },
+	{ key = "switches", title = "SWITCHES", desc = "SWITCHES_DESC" },
+	{ key = "storage", title = "STORAGE_TITLE", desc = "STORAGE_MENU_DESC" },
+};
+
+-- The panels whose tab cannot be picked, asked of the client. The Storage panel reads what DebindStorage
+-- keeps, so its tab is dark while the client has that addon switched off or does not have it.
+local function ReadDisabledPanels()
+	local disabled = {};
+	if (not DebindUI.Core.StoreEnabled()) then
+		disabled.storage = true;
+	end
+	return disabled;
+end
+
+-- Whether the tab of a panel can be picked, as the window was opened on it.
+function Window.PanelEnabled(model, key)
+	local disabled = model.state.window.disabledPanels;
+	return not (disabled ~= nil and disabled[key]);
+end
+
+local function IsPanel(key)
+	for _, panel in ipairs(Window.PANELS) do
+		if (panel.key == key) then
+			return true;
+		end
+	end
+	return false;
+end
+
+-- A request for a menu (Overview.PressForMenu) or to show a row is one the window's click made, and
+-- nothing is left to handle it once the window is gone: left standing, the window opening again would
+-- open a menu nobody asked for. The question a static popup asks is withdrawn the same way, and no
+-- answer is written. The popup comes down with the flush after this, one frame after the window, and
+-- nothing closes it sooner on purpose: a person cannot answer inside that frame (ESC goes to the popup
+-- before the window, and the game menu is a click of its own), and an answer that does arrive names a
+-- question already withdrawn, which AnswerPopup drops.
+local function Close(model)
+	model.state.window.open = false;
+	model.state.overview.menuRequest = nil;
+	DebindUI.Overview.ClearReveals(model.state.overview);
+	DebindUI.StaticPopup.Close(model);
+	DebindUI.Switches.CloseMergeRequest(model);
+	DebindUI.KeyAssign.Close(model);
+	DebindUI.EditMacro.Close(model);
+	DebindUI.Catalog.Close(model);
+	DebindUI.BindMode.Cancel(model);
+	DebindUI.EntryText.Close(model);
+	DebindUI.StorageAdd.Close(model);
+	DebindUI.StoragePaste.Close(model);
+	DebindUI.StorageCopy.Close(model);
+	DebindUI.Storage.ForgetRequests(model);
+end
+
+-- What stands over the overview's picks or points at its rows goes with it: the windows over the selection
+-- would be on a panel nobody sees. The question a static popup asks is not the panel's, and stays, unless
+-- its kind names the panel it belongs to: a switch question left over the overview would answer into a
+-- list nobody is looking at. The bind mode lets no panel be picked (BindMode.Allows), so it is never on
+-- here. A function and not only the handler's body: a command that takes the window to a panel on its way
+-- (Switches' GoToAction) goes by the same rules.
+function Window.SelectPanel(model, panel)
+	if (not IsPanel(panel)) then
+		error("DebindUI: SelectPanel with " .. tostring(panel) .. ", which is no panel", 0);
+	end
+	local node = model.state.window;
+	if (node.panel == panel) then
+		return;
+	end
+	if (not Window.PanelEnabled(model, panel)) then
+		return;
+	end
+	-- The store is a load-on-demand addon, loaded when its panel is first asked for. A panel is not shown
+	-- without the store: one that cannot be loaded leaves the window where it was.
+	if (panel == "storage" and not DebindUI.Core.LoadStore()) then
+		return;
+	end
+	node.panel = panel;
+	DebindUI.StaticPopup.CloseForPanel(model, panel);
+	DebindUI.Switches.CloseMergeRequest(model);
+	model.state.overview.menuRequest = nil;
+	DebindUI.Overview.ClearReveals(model.state.overview);
+	DebindUI.KeyAssign.Close(model);
+	DebindUI.EditMacro.Close(model);
+	DebindUI.Catalog.Close(model);
+	DebindUI.EntryText.Close(model);
+	DebindUI.StorageAdd.Close(model);
+	DebindUI.StoragePaste.Close(model);
+	DebindUI.Storage.ForgetRequests(model);
+end
+
+local function Open(model)
+	model.state.window.open = true;
+	if (model.state.window.disabledPanels == nil) then
+		model.state.window.disabledPanels = ReadDisabledPanels();
+	end
+	DebindUI.Overview.LoadSort(model);
+	DebindUI.StorageDetail.LoadView(model);
+end
+
+Window.handlers = {
+	ToggleWindow = DebindUI.Store.Intent(function(model)
+		if (model.state.window.open) then
+			Close(model);
+		else
+			Open(model);
+		end
+	end),
+	-- The panel is taken as its tab takes it, so what stands over another panel goes the same way.
+	ShowOverview = DebindUI.Store.Intent(function(model)
+		if (not model.state.window.open) then
+			Open(model);
+		end
+		Window.SelectPanel(model, "overview");
+	end),
+	CloseWindow = DebindUI.Store.Intent(Close),
+	SelectPanel = DebindUI.Store.Intent(function(model, command)
+		Window.SelectPanel(model, command.panel);
+	end),
+	-- ESC reached the main window. It closes the first window of ours that stands, in this order, and the
+	-- main window when none does. The copy window comes first: it opens from a press made over the name, the
+	-- paste or the add window as readily as over the panel, so it is the one most likely put up last, and it
+	-- outlives the panel, so it can stand alone over another. The name, paste and add windows of the Storage
+	-- panel come next: they stand on a panel the others never stand on and each closes the other two as it
+	-- opens, so at most one of them stands and their order among themselves is only a choice. The static popup
+	-- takes ESC before this (hideOnEscape). The key assign window reads the keyboard itself and takes ESC before
+	-- it gets here; it is in the order all the same, so that an ESC that does reach this does not take the main
+	-- window down with it. The catalog is last of them, after the macro window as in v1. The bind mode stands
+	-- with none of them, and ESC with nothing else to close ends it without writing what it held.
+	Escape = DebindUI.Store.Intent(function(model)
+		if (DebindUI.StorageCopy.IsOpen(model)) then
+			DebindUI.StorageCopy.Close(model);
+		elseif (DebindUI.EntryText.IsOpen(model)) then
+			DebindUI.EntryText.Close(model);
+		elseif (DebindUI.StoragePaste.IsOpen(model)) then
+			DebindUI.StoragePaste.Close(model);
+		elseif (DebindUI.StorageAdd.IsOpen(model)) then
+			DebindUI.StorageAdd.Close(model);
+		elseif (DebindUI.EditMacro.IsOpen(model)) then
+			DebindUI.EditMacro.Escape(model);
+		elseif (DebindUI.KeyAssign.IsOpen(model)) then
+			DebindUI.KeyAssign.Close(model);
+		elseif (DebindUI.Catalog.IsOpen(model)) then
+			DebindUI.Catalog.Close(model);
+		elseif (DebindUI.BindMode.IsOn(model)) then
+			DebindUI.BindMode.Cancel(model);
+		else
+			Close(model);
+		end
+	end),
+};

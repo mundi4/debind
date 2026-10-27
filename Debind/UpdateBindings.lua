@@ -117,10 +117,6 @@ end
 --- "a custom target survives a rebuild" is what holds that.
 local function ClearPreviousBindings()
     SecureHandlerExecute(DebindPrivate.BindingDriver, [[
-wipe(OldStates)
-for k, v in pairs(States) do
-    OldStates[k] = v
-end
 wipe(ClickTimeKeys)
 wipe(ClickTimeTiers)
 -- **`ClearOverrideBindings` below takes every key off**, so what a record list remembered about
@@ -679,10 +675,9 @@ local function FinishBindingUpdate()
     DebindPrivate.StateDriverPeriod.OutOfCombat();
 
     -- **For what reads this build's results**: which rows run, which keys are handled, the switch
-    -- values. It comes a frame after most edits, and not until the fight ends during one, so a
-    -- screen that only needs to know the profile moved is late on it. The ones listening for that
-    -- do so because the profile has no signal of its own (`giving-every-rebuild-a-reason.md` 2-6).
-    DebindPrivate.callbacks:Fire("OnBindingsUpdated");
+    -- values. It comes a frame after every edit, and not until the fight ends during one, so what
+    -- shows the profile listens to the write instead (`OnProfileChanged`).
+    DebindPrivate.Signals:TriggerEvent(DebindPrivate.Signals.Event.OnBindingsUpdated);
 
     if (DEBUG) then
         dump("UpdateBindings", {
@@ -699,7 +694,7 @@ local function BuildBindings()
     local ok, why = CanBuildBindings();
     if (not ok) then
         DebindPrivate.updateBindingsSuspended = true;
-        DebindPrivate.callbacks:Fire("OnBindingsSuspended");
+        DebindPrivate.Signals:TriggerEvent(DebindPrivate.Signals.Event.OnBindingsSuspended);
         local Bench = DebindPrivate.Bench;
         if (Bench) then
             Bench.Report("rebuildRefused", why);
@@ -733,78 +728,28 @@ for _, kind in pairs(REBUILD) do
     ALL = bor(ALL, kind);
 end
 
---- **Built before the call returns: the edits.** Everything else waits for the next frame, so a
---- burst of requests -- several in one frame, or another addon calling a hooked function as often
---- as it likes -- builds once. **Not the first call of a burst now and the rest later**: the first
---- call is where the state is least finished. An addon re-setting its overrides clears them first
---- and sets them right after, so a build on the clear sees a free key and takes it;
---- `UPDATE_BINDINGS` comes at login while the cast keys still read NONE; `UPDATE_MACROS` comes on a
---- half-typed name.
-local SYNC = bor(REBUILD.ACTIONS, REBUILD.SWITCHES);
-
 --- **A value that may arrive after the event**, so only the queued build, a frame later, reads it.
---- A build that runs in between -- a forced or synchronous one, or the one before the lockdown --
+--- A build that runs in between -- a forced one, or the one before the lockdown --
 --- leaves the request standing; for every other kind it has read what the request was waiting
 --- for, and the queued build is dropped. A frame has been enough so far; that is an observation,
 --- not a measurement.
 ---
 --- - `GAME_BINDINGS`: at login `UPDATE_BINDINGS` comes several times while the cast keys move from
 ---   NONE to their final values (`handing-the-rest-of-a-key-to-the-game.md`).
---- - `TALENTS`, `SPELLS`: the spell book catches up after a talent or specialization change
----   (`SpellPicker.lua`'s `OnEvent`), and after a level up.
+--- - `TALENTS`, `SPELLS`: the spell book catches up after a talent or specialization change, and
+---   after a level up.
 ---
 --- **Each is a whole-profile kind**: which actions such a change reaches cannot be told before the
---- build (`giving-every-rebuild-a-reason.md` 2-8), so one put back carries no scope.
+--- build.
 local LATE = bor(REBUILD.TALENTS, REBUILD.SPELLS, REBUILD.GAME_BINDINGS);
 local NOT_LATE = bnot(LATE);
 
---- What a scope may name, each a set. **Carried, not read**: every build is still a whole one.
-local SCOPE_FIELDS = { keys = true, switches = true, flyouts = true, macros = true };
-
---- The requests since the last build took them: the kinds OR-ed, the scopes as one union, and
---- `_full` once any request named no scope -- a union of the rest alone would lose that one.
+--- The kinds requested since the last build took them, OR-ed.
 local _kinds = 0;
-local _scope = {};
-local _full = false;
 local _timerArmed = false;
-
-local function Request(kinds, scope)
-    _kinds = bor(_kinds, kinds);
-    if (scope == nil) then
-        _full = true;
-    end
-    if (_full) then
-        return;
-    end
-    for field, set in pairs(scope) do
-        local into = _scope[field];
-        if (not into) then
-            into = {};
-            _scope[field] = into;
-        end
-        for name in pairs(set) do
-            into[name] = true;
-        end
-    end
-end
 
 local function IsKinds(kinds)
     return type(kinds) == "number" and kinds > 0 and kinds % 1 == 0 and band(kinds, ALL) == kinds;
-end
-
-local function IsScope(scope)
-    if (scope == nil) then
-        return true;
-    end
-    if (type(scope) ~= "table") then
-        return false;
-    end
-    for field, set in pairs(scope) do
-        if (not SCOPE_FIELDS[field] or type(set) ~= "table") then
-            return false;
-        end
-    end
-    return true;
 end
 
 --- **The requests are taken before the build, not cleared after it.** One made while it runs or
@@ -814,18 +759,15 @@ end
 --- `updateBindingsSuspended`, and that one is `EVERYTHING`. Kept, the requests would have the timer
 --- spin through the whole fight.
 local function BuildPending(fromTimer)
-    local kinds, scope = _kinds, (not _full) and _scope or nil;
-    _kinds, _scope, _full = 0, {}, false;
+    local kinds = _kinds;
+    _kinds = 0;
     local built = BuildBindings();
     local Bench = DebindPrivate.Bench;
     if (Bench) then
-        Bench.Report("rebuildTaken", kinds, scope, built);
+        Bench.Report("rebuildTaken", kinds, built);
     end
     if (built and not fromTimer) then
-        local late = band(kinds, LATE);
-        if (late ~= 0) then
-            Request(late, nil);
-        end
+        _kinds = bor(_kinds, band(kinds, LATE));
     end
     return built;
 end
@@ -853,29 +795,36 @@ local function ArmTimer()
     end
 end
 
---- Asks for a rebuild: `kinds` says what changed (`Constants.REBUILD`, OR-ed), `scope` where, nil
---- for the whole profile. Returns true when it built, false when the build was refused, and nil
---- when it was queued.
+--- Asks for a rebuild: `kinds` says what changed (`Constants.REBUILD`, OR-ed). Returns true when it
+--- built, false when the build was refused, and nil when it was queued.
 ---
---- **Only `SYNC` builds before this returns, and in a fight nothing does**: the build is refused
---- and owed until it ends, and `OnBindingsUpdated` waits with it. So a caller never takes the line
---- after this one for a finished build; what has to follow the build listens for that signal.
+--- **Every request waits for the next frame**, so a burst -- several in one frame, or another addon
+--- calling a hooked function as often as it likes -- builds once. **Not the first call of a burst
+--- now and the rest later**: the first call is where the state is least finished. An addon
+--- re-setting its overrides clears them first and sets them right after, so a build on the clear
+--- sees a free key and takes it; `UPDATE_BINDINGS` comes at login while the cast keys still read
+--- NONE; `UPDATE_MACROS` comes on a half-typed name.
 ---
---- `forceSync` builds now whatever was asked for. It does not drop what other callers queued: what
---- is settled is settled by the build, not by who asked for it.
-function DebindPrivate.UpdateBindings(kinds, scope, forceSync)
-    if (not IsKinds(kinds) or not IsScope(scope)) then
+--- **The reader's own edits wait too.** In a fight they were refused and owed until it ended anyway,
+--- so nothing could take the line after this one for a finished build: what follows the build
+--- listens for `OnBindingsUpdated`, and what follows the edit for `OnProfileChanged`
+--- (`ProfileWritten`).
+---
+--- `forceSync` builds now whatever was asked for: the kit, the bench and the specs, which read the
+--- result on the next line. It does not drop what other callers queued: what is settled is settled
+--- by the build, not by who asked for it.
+function DebindPrivate.UpdateBindings(kinds, forceSync)
+    if (not IsKinds(kinds)) then
         -- A user's build does not stop the edit that asked. Not knowing what changed, it builds
         -- everything, a frame later; the development one says which caller got it wrong.
         if (DEBUG) then
-            error(format("UpdateBindings: %s is not a rebuild kind with a scope",
-                tostring(kinds)), 2);
+            error(format("UpdateBindings: %s is not a rebuild kind", tostring(kinds)), 2);
         end
-        kinds, scope = REBUILD.EVERYTHING, nil;
+        kinds = REBUILD.EVERYTHING;
     end
-    Request(kinds, scope);
+    _kinds = bor(_kinds, kinds);
     local built;
-    if (forceSync or band(kinds, SYNC) ~= 0) then
+    if (forceSync) then
         built = BuildPending(false);
     end
     ArmTimer();

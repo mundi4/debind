@@ -282,7 +282,7 @@ return function(DebindPrivate)
             { type = Constants.SPELL, value = 774, key = "F6", seq = 2,
                 conditions = { specs = otherSpec } },
         }, { giveBackWhenNoActionRuns = false });
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
         check(DebindPrivate.IsKeyOurs("F6"), "the key nobody claimed was not held");
         check(DebindPrivate.IsKeyOurs("F5"), "the yielded key was not held");
 
@@ -323,8 +323,6 @@ return function(DebindPrivate)
     local function LogIn()
         if (not loggedIn) then
             loggedIn = true;
-            DebindPrivate.ShowMigrationDialogIfPending =
-                DebindPrivate.ShowMigrationDialogIfPending or function() end;
             check(frames.fireEvent("PLAYER_LOGIN") > 0, "nothing is listening for PLAYER_LOGIN");
         end
         frames.drainTimers();
@@ -360,6 +358,22 @@ return function(DebindPrivate)
         check(Crossings(mark) == 1, "the claimed keys crossed " .. Crossings(mark) .. " times");
         frames.drainTimers();
         check(Crossings(mark) == 1, "the claimed keys crossed again: " .. Crossings(mark));
+        Reset();
+    end);
+
+    -- The editor opening or closing fires HouseEditor.StateUpdated and no mode change
+    -- (BindingContexts.lua's two triggers), so that one has to rework the claimed keys on its own.
+    test("the editor opening yields its keys through HouseEditor.StateUpdated", function()
+        LogIn();
+        Profile({ { type = Constants.SPELL, value = 585, key = "F5", seq = 1 } });
+        World(
+            { { action = "HOUSING_MODE_DECOR", keys = { "F5" } } },
+            { HOUSING_MODE_DECOR = HOUSING },
+            { [HOUSING] = true });
+        check(not DebindPrivate.IsKeyYielded("F5"), "bad premise: F5 was yielded before the editor said anything");
+        EventRegistry:TriggerEvent("HouseEditor.StateUpdated");
+        frames.drainTimers();
+        check(DebindPrivate.IsKeyYielded("F5"), "F5 is not yielded once the editor opened");
         Reset();
     end);
 

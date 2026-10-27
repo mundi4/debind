@@ -92,7 +92,7 @@ function DebindPrivate.CompareActionOrder(lhs, rhs)
     -- RenumberKeyGroup).
     --
     -- **Every action being compared here has a key**, so it has a number: no key, no number
-    -- (`ClearActionKey`), and this comparator is only ever asked about actions sharing one. An
+    -- (`ClearKey`), and this comparator is only ever asked about actions sharing one. An
     -- arrival keeps the key it was sent on, so it is a key group like any other
     -- (`building-export-import.md` 12절) -- there used to be a second field read in this
     -- slot for sets that had no key of their own, and it is gone with that case.
@@ -140,11 +140,12 @@ function DebindPrivate.GetDecidingOrderAxis(lhs, rhs)
 end
 
 --- Is this row on a layer that belongs to a specialization other than the one being drawn? **A
---- question about the words on the row and the overview's filter, and not about whether its arrows
---- can move it.**
+--- question about what the row says and whether a filter keeps it, and not about whether it can be
+--- moved.**
 ---
 --- **Only the layer answers.** A row on a live layer whose own condition leaves this specialization
---- out (`specExcluded`), or whose `known` has nothing to ask about (`noSpell`), is not one of these:
+--- out (`SpecConditionHolds`), or whose `known` has nothing to ask about (`KnownConditionCanHold`),
+--- is not one of these:
 --- it is on its key as an action whose condition never holds, so the key does what such a key does
 --- (`Debind.lua`'s `KeysOnLiveLayers`, `giveBackWhenNoActionRuns`), where another specialization's
 --- layer is simply not in play. Filed together, the reader took the first for something that comes
@@ -153,44 +154,43 @@ end
 --- **Never ask this about a swap.** The comparator decides a row out by its layer on `specRank`
 --- before `seq` is reached, while the two above tie on `specRank` and are settled by `seq` against
 --- the rows either side.
+-- UNCALLED-SINCE-V1: its callers were the v1 window's row drawing and filter, which went with it.
 function DebindPrivate.IsRowOffSpec(row)
     return (row.specRank or 0) ~= 0;
 end
 
---- rows(발동 순서로 정렬된 상태)의 targetIndex번째와 **순서 번호를 맞바꿀 이웃 행**을
---- 돌려준다. direction은 -1(위로) / 1(아래로).
+--- **The neighbour row to swap order numbers with** the `targetIndex`th of `rows` (sorted in firing
+--- order). `direction` is -1 (up) or 1 (down).
 ---
---- 순서를 가르는 게 seq뿐일 때만 가능하다. 그때는 layerRank도 specRank도 같아서 둘이 같은
---- 레이어에 있고, 번호를 맞바꾸면 정확히 한 칸만 움직인다. 밴드도 조건도 스코프도 안 건드린다.
+--- Only when `seq` alone decides between them. Then `layerRank` and `specRank` are equal as well, so
+--- the two share a layer, and swapping the numbers moves exactly one place without touching a band,
+--- a condition or a scope.
 ---
---- **그 레이어가 지금 도는 전문화의 것일 필요는 없다.** 다른 전문화의 레이어에 든 두 행도
---- 같은 `seq` 공간에 있어서, 맞바꾸면 그 전문화가 돌아왔을 때 실제로 한 칸 움직인다. 그
---- 레이어도 같은 프로필 파일에 있고 `RenumberKeyGroup`이 그 그룹을 1..n으로 닫는다.
+--- **The layer need not be the specialization being played.** Two rows in another one's layer share
+--- a `seq` space too, and the swap moves them one place when that specialization comes round;
+--- `RenumberKeyGroup` closes that group to 1..n like any other.
 ---
---- **맞바꿔도 다른 액션은 안 흔들린다.** seq는 같은 키의 행끼리만 비교되는 값이라(비교자가
---- 그 전에 키로 갈라 놓은 목록이다), 두 번호 사이에 다른 키의 액션이 몇 개 끼어 있든 그쪽
---- 순서에는 영향이 없다. 이웃은 이 키의 행 중 바로 옆이므로 한 칸이 맞다.
+--- **Nothing else moves.** `seq` is compared only between rows of one key, so however many actions
+--- of other keys sit between the two numbers, their order is untouched.
 ---
---- **이웃은 rows에서 바로 옆이고, 건너뛰는 자리는 없다.** rows가 곧 화면에 그려진 목록이라
---- (`BuildKeyboardElements`), 한때 순서에서 빠진 행을 건너뛰던 것이 아래에 줄이 보이는 행에
---- "이미 맨 아래"라고 답하게 만들었다. 옆 행과 맞바꿀 수 없으면 그 사유를 대는 것이 맞다.
+--- **The neighbour is the next row in `rows`, with nothing skipped.** Skipping the rows out of the
+--- running once answered "already last" for a row with another under it; a neighbour it cannot swap
+--- with gets its reason instead.
 ---
---- 못 하면 nil과 이유를 돌려준다:
----   "ALREADY_FIRST" | "ALREADY_LAST" - 끝이라 움직일 데가 없음
----   "IMPORTED" - 대상이 아직 받아들이지 않은 도착분이다
----   "IMPORTANCE" | "CONDITIONAL" | "LAYER" | "SPEC" - 그 단계에서 갈려서 seq까지 안 내려옴
+--- nil and the reason where it cannot:
+---   "ALREADY_FIRST" | "ALREADY_LAST" - at an end, with nowhere to go
+---   "IMPORTED" - the target is an arrival not yet accepted
+---   "IMPORTANCE" | "CONDITIONAL" | "LAYER" | "SPEC" - decided at that step, before `seq`
 ---
---- 대상 자리도 범위 안이어야 한다. 지금 부르는 쪽은 rows를 돌면서 찾은 값을 주므로 그럴
---- 일이 없지만, 이 함수는 "못 하면 이유를 돌려준다"고 약속해 놓고 대신 터지면 안 된다.
-function DebindPrivate.ComputeOrderSwap(rows, targetIndex, direction)
+--- An index out of range answers a reason too, rather than raising.
+function DebindPrivate.OrderSwapNeighbor(rows, targetIndex, direction)
     if (targetIndex == nil or targetIndex < 1 or targetIndex > #rows) then
         return nil, direction < 0 and "ALREADY_FIRST" or "ALREADY_LAST";
     end
 
     -- **A badged row is not on the key at all** (`BuildKeyMap` leaves it out), so a number swapped
-    -- with it moves a row on screen and settles nothing. Neither caller can reach this - the row
-    -- puts the accept button where the arrows go, and the menu offers accept and reject instead -
-    -- but both of those are drawing decisions, and this is the one place the swap itself is refused.
+    -- with it moves a row on screen and settles nothing. Whatever draws may keep the reader from
+    -- asking, and this is the one place the swap itself is refused.
     local target = rows[targetIndex];
     if (target.arrivalID) then
         return nil, "IMPORTED";
@@ -211,194 +211,90 @@ function DebindPrivate.ComputeOrderSwap(rows, targetIndex, direction)
     return rows[neighborIndex];
 end
 
---- 같은 물음을, **그룹과 자리를 손에 들고 있지 않은 쪽**을 위해 감싼 것. 액션만 주면 그 키의
---- 그룹을 다시 세우고 그 안에서 자기 자리를 찾아서 묻는다.
----
---- 우클릭 메뉴가 이 길로 온다. 메뉴는 뜬 채로 목록이 다시 지어질 수 있는 자리라 - 열 때
---- 붙잡아 둔 그룹은 `UpdateBindings` 한 번이면 순서가 갈린다 - 누를 때 다시 물어야 한다.
---- 목록 행은 반대다: 그릴 때 이미 그룹과 자리가 손에 있고(`elementData.rows/index`) 그것이
---- 곧 화면에 그려진 순서라, 저쪽은 `ComputeOrderSwap`을 그대로 부른다.
----
---- 키가 없거나 그룹에서 못 찾으면 사유를 낸다. `ComputeOrderSwap`이 범위 밖 인덱스에 대해
---- 이미 그렇게 답하므로 여기서 따로 갈래를 만들지 않는다.
-function DebindPrivate.ComputeOrderSwapForAction(action, direction)
-    local rows = action.key and DebindPrivate.CollectActionsForKey(action.key) or {};
-
-    local targetIndex;
-    for i, row in ipairs(rows) do
-        if (row.action == action) then
-            targetIndex = i;
-            break;
-        end
-    end
-
-    return DebindPrivate.ComputeOrderSwap(rows, targetIndex, direction);
-end
-
 do
     local SORT_KEYS = {
-        LALT = 1,
-        RALT = 2,
-        LCTRL = 3,
-        RCTRL = 4,
-        LSHIFT = 5,
-        RSHIFT = 6,
-        LMETA = 7,
-        RMETA = 8,
-        ALT = 9,
-        CTRL = 10,
-        SHIFT = 11,
-        META = 12,
+        LALT = 1, RALT = 2, LCTRL = 3, RCTRL = 4, LSHIFT = 5, RSHIFT = 6, LMETA = 7, RMETA = 8,
+        ALT = 9, CTRL = 10, SHIFT = 11, META = 12,
 
-        BUTTON1 = 21,
-        BUTTON2 = 22,
-        BUTTON3 = 23,
-        BUTTON4 = 24,
-        BUTTON5 = 25,
-        MOUSEWHEELUP = 26,
-        MOUSEWHEELDOWN = 27,
+        MOUSEWHEELUP = 52, MOUSEWHEELDOWN = 53,
 
-        UP = 61,
-        DOWN = 62,
-        LEFT = 63,
-        RIGHT = 64,
-        PAGEUP = 65,
-        PAGEDOWN = 66,
-        BACKSPACE = 67,
-        TAB = 68,
-        SPACE = 69,
-        ENTER = 70,
-        ESCAPE = 71,
-        INSERT = 72,
-        DELETE = 73,
-        HOME = 74,
-        END = 75,
-        PRINTSCREEN = 76,
-        PAUSE = 77,
-        CAPSLOCK = 78,
-        SCROLLLOCK = 79,
+        UP = 61, DOWN = 62, LEFT = 63, RIGHT = 64, PAGEUP = 65, PAGEDOWN = 66, BACKSPACE = 67,
+        TAB = 68, SPACE = 69, ENTER = 70, ESCAPE = 71, INSERT = 72, DELETE = 73, HOME = 74,
+        END = 75, PRINTSCREEN = 76, PAUSE = 77, CAPSLOCK = 78, SCROLLLOCK = 79,
 
-        NUMPAD1 = 91,
-        NUMPAD2 = 92,
-        NUMPAD3 = 93,
-        NUMPAD4 = 94,
-        NUMPAD5 = 95,
-        NUMPAD6 = 96,
-        NUMPAD7 = 97,
-        NUMPAD8 = 98,
-        NUMPAD9 = 99,
-        NUMPAD0 = 100,
-        NUMPADDECIMAL = 101,
-        NUMLOCK = 102,
-        NUMPADDIVIDE = 103,
-        NUMPADMULTIPLY = 104,
-        NUMPADMINUS = 105,
+        NUMPAD1 = 91, NUMPAD2 = 92, NUMPAD3 = 93, NUMPAD4 = 94, NUMPAD5 = 95, NUMPAD6 = 96,
+        NUMPAD7 = 97, NUMPAD8 = 98, NUMPAD9 = 99, NUMPAD0 = 100, NUMPADDECIMAL = 101,
+        NUMLOCK = 102, NUMPADDIVIDE = 103, NUMPADMULTIPLY = 104, NUMPADMINUS = 105,
         NUMPADPLUS = 106,
 
-        F1 = 121,
-        F2 = 122,
-        F3 = 123,
-        F4 = 124,
-        F5 = 125,
-        F6 = 126,
-        F7 = 127,
-        F8 = 128,
-        F9 = 129,
-        F10 = 130,
-        F11 = 131,
-        F12 = 132,
+        F1 = 121, F2 = 122, F3 = 123, F4 = 124, F5 = 125, F6 = 126, F7 = 127, F8 = 128,
+        F9 = 129, F10 = 130, F11 = 131, F12 = 132,
     };
+    -- The client names mouse buttons up to 31 (KEY_BUTTON31). Compared as text, BUTTON10 would stand
+    -- before BUTTON6, and both among the letters.
+    for n = 1, 31 do
+        SORT_KEYS["BUTTON" .. n] = 20 + n;
+    end
 
-    local _parsedKeys = {};
+    local parsedKeys = {};
 
-    -- strsplit("-", key)와 같은 의미로 쪼갠다: 빈 조각을 보존하고 마지막 조각이 실제 키다.
-    -- ("SHIFT--"는 mods = {"SHIFT", ""}, lastKey = "" - `-`도 구분자로 먹으므로 뒤가
-    -- 빈다. strsplit도 "SHIFT", "", ""로 같게 쪼갠다.) strsplit을 안 쓰는 건 이 파일이
-    -- WoW 전역 없이 로드돼야 하기 때문이다.
+    -- "-" is a key as well as the separator, and a binding ending in it ("SHIFT--") is that key. Split
+    -- by hand: strsplit is a client global, and this file loads without one.
     local function ParseKey(key)
-        local parsed = _parsedKeys[key];
+        local parsed = parsedKeys[key];
         if (parsed) then
             return parsed;
         end
-
-        local mods = {};
-        local pos = 1;
-        while (true) do
-            local first, last = strfind(key, "-", pos, true);
-            if (not first) then
-                break;
+        local rest, lastKey;
+        if (string.sub(key, -1) == "-") then
+            rest, lastKey = string.sub(key, 1, -2), "-";
+        else
+            local last = string.find(key, "-[^-]*$");
+            if (last) then
+                rest, lastKey = string.sub(key, 1, last - 1), string.sub(key, last + 1);
+            else
+                rest, lastKey = "", key;
             end
-            mods[#mods + 1] = strsub(key, pos, first - 1);
-            pos = last + 1;
         end
-
-        parsed = { key = key, lastKey = strsub(key, pos), mods = mods };
-        _parsedKeys[key] = parsed;
+        local mods = {};
+        for mod in string.gmatch(rest, "[^-]+") do
+            mods[#mods + 1] = mod;
+        end
+        parsed = { key = key, lastKey = lastKey, mods = mods };
+        parsedKeys[key] = parsed;
         return parsed;
     end
 
-    --- 두 키 문자열("SHIFT-F" 등)의 표시 순서를 비교한다.
-    --- 실제 키 먼저(SORT_KEYS 순, 모르는 키는 사전순으로 뒤), 같으면 수식키가 적은 쪽,
-    --- 그것도 같으면 수식키를 앞에서부터 비교.
-    ---
-    --- **A number is a key whose real one has not been decided yet** and it sorts after every real
-    --- key, in the slot the unbound pile sits in (`building-export-import.md`). It has no
-    --- modifiers and no key name to rank, so nothing below this could say anything about it -- and
-    --- comparing a number against a string there is what raises **inside `table.sort`**, which
-    --- leaves the column half drawn.
+    -- A name SORT_KEYS does not know sorts after every known one and among its kind by text. Without
+    -- that, a hand-edited key compares nil with a number and raises inside table.sort, which stops a
+    -- list half built.
+    local function CompareNames(lhs, rhs)
+        local l, r = SORT_KEYS[lhs], SORT_KEYS[rhs];
+        if (l and r) then
+            return l < r;
+        elseif (l or r) then
+            return l ~= nil;
+        end
+        return lhs < rhs;
+    end
+
+    --- Which of two binding strings ("SHIFT-F1") is listed first: the real key, then fewer
+    --- modifiers, then the modifiers from the front. Two strings that differ never tie, so a list sorts
+    --- the same way every time.
     function DebindPrivate.CompareKeys(lhs, rhs)
-        local lhsSynthetic = type(lhs) == "number";
-        local rhsSynthetic = type(rhs) == "number";
-        if (lhsSynthetic or rhsSynthetic) then
-            if (lhsSynthetic and rhsSynthetic) then
-                return lhs < rhs;
-            end
-            return rhsSynthetic;
-        end
-
         lhs, rhs = ParseKey(lhs), ParseKey(rhs);
-
         if (lhs.lastKey ~= rhs.lastKey) then
-            local l = SORT_KEYS[lhs.lastKey];
-            local r = SORT_KEYS[rhs.lastKey];
-
-            if (l and r) then
-                return l < r;
-            elseif (l) then
-                return true;
-            elseif (r) then
-                return false;
-            else
-                return lhs.lastKey < rhs.lastKey;
-            end
+            return CompareNames(lhs.lastKey, rhs.lastKey);
         end
-
         if (#lhs.mods ~= #rhs.mods) then
             return #lhs.mods < #rhs.mods;
         end
-
-        -- 모르는 수식키도 lastKey와 같은 규칙으로 다룬다. 여기만 가드가 없으면 SORT_KEYS에
-        -- 없는 조각이 하나라도 섞였을 때 nil과 숫자를 비교하다가 **table.sort 안에서**
-        -- 터진다 - 목록이 반쯤 섞인 채로 그리기가 멈춘다. 양쪽 다 모르면 nil ~= nil이
-        -- 거짓이라 그냥 지나가서, 서로 다른 키가 같은 것으로 판정돼 헤더가 겹쳐 나온다.
-        -- 애드온이 만드는 키로는 닿지 않지만 SavedVariables는 손으로 고칠 수 있다.
         for i = 1, #lhs.mods do
             local lm, rm = lhs.mods[i], rhs.mods[i];
             if (lm ~= rm) then
-                local a = SORT_KEYS[lm];
-                local b = SORT_KEYS[rm];
-                if (a and b) then
-                    if (a ~= b) then
-                        return a < b;
-                    end
-                elseif (a) then
-                    return true;
-                elseif (b) then
-                    return false;
-                else
-                    return lm < rm;
-                end
+                return CompareNames(lm, rm);
             end
         end
+        return lhs.key < rhs.key;
     end
 end

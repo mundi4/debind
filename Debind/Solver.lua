@@ -100,7 +100,7 @@ local KNOWN_ANY = KNOWN_YES + KNOWN_NO;
 --   forms 10      -- `GetNumShapeshiftForms()`. Druid has the most and is nowhere near it;
 --                    Blizzard's own edit-mode placeholder is 10 (`StanceBar.lua:32`).
 --   bonusbars 5   -- `GetBonusBarOffset()`, a fixed set. Shapeshift and stance bars plus
---                    skyriding at 5, which `DropDownMenus.lua` names from flyout 229.
+--                    skyriding at 5 (`Constants.BONUSBAR_SKYRIDING`).
 --                    Not the vehicle/possess/override bars -- those are `bartakeover`.
 --   groups 2      -- none/party/raid. Cannot grow.
 --   bartakeover 2 -- none/replaced/pet battle. Cannot grow: the replaced bars are one cell.

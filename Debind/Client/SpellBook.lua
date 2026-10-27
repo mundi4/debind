@@ -7,11 +7,6 @@ local Client = DebindPrivate.Client;
 --- anything (it spells the value `DescribeBinding` does).
 Client.SPELLS_HAVE_RANKS = C_SpellBook.IsSpellBookItemLowRank ~= nil;
 
---- Whether a book item is a lower rank of a spell the book holds a higher rank of.
-function Client.IsLowRank(slotIndex, bank)
-    return Client.SPELLS_HAVE_RANKS and C_SpellBook.IsSpellBookItemLowRank(slotIndex, bank) or false;
-end
-
 --- The ranks of a spell the character has, as `{ id =, subtext = }` in book order: every player
 --- book item under the spell's name. Empty where spells have no ranks.
 function Client.SpellRanks(spellID)
@@ -23,11 +18,13 @@ function Client.SpellRanks(spellID)
     local bank = Enum.SpellBookSpellBank.Player;
     for line = 1, C_SpellBook.GetNumSpellBookSkillLines() or 0 do
         local info = C_SpellBook.GetSpellBookSkillLineInfo(line);
-        for slot = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
-            local item = C_SpellBook.GetSpellBookItemInfo(slot, bank);
-            local id = item and item.spellID;
-            if (id and C_Spell.GetSpellName(id) == name) then
-                out[#out + 1] = { id = id, subtext = C_Spell.GetSpellSubtext(id) };
+        if (info) then
+            for slot = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
+                local item = C_SpellBook.GetSpellBookItemInfo(slot, bank);
+                local id = item and item.spellID;
+                if (id and C_Spell.GetSpellName(id) == name) then
+                    out[#out + 1] = { id = id, subtext = C_Spell.GetSpellSubtext(id) };
+                end
             end
         end
     end
@@ -45,21 +42,4 @@ function Client.FlyoutInfo(flyoutID)
         return nil;
     end
     return name, description, numSlots, isKnown;
-end
-
---- The spellbook's class line, as `GetSpellBookSkillLineInfo` answers a line.
----
---- **Camelot's book has no class line among its lines**: one line per talent tree, so its second
---- line is a tree (Restoration for a druid, 69977). Its own book borrows the class line from
---- `GetClassSkillLineInfo`, which only that client has (`Camelot/SpellBook/Blizzard_SpellBookFrame.lua`).
-function Client.ClassSkillLine()
-    if (C_SpellBook.GetClassSkillLineInfo) then
-        return C_SpellBook.GetClassSkillLineInfo();
-    end
-    return C_SpellBook.GetSpellBookSkillLineInfo(Enum.SpellBookSkillLineIndex.Class);
-end
-
---- The spellbook's General line, as `GetSpellBookSkillLineInfo` answers a line.
-function Client.GeneralSkillLine()
-    return C_SpellBook.GetSpellBookSkillLineInfo(Enum.SpellBookSkillLineIndex.General);
 end

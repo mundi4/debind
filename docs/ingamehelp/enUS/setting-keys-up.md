@@ -70,7 +70,7 @@ box with no path to it.
 
 **Selecting several is here and not left to the window** (2026-09-22, owner). Shift and control
 clicking are the ordinary shortcuts, but nothing on screen says the right-click menu writes to the
-whole selection or that `SetKeyForActions` takes a set, and that is what turns it from a shortcut
+whole selection or that `UpdateActions` takes a set, and that is what turns it from a shortcut
 into the way this window is worked. **The shortcuts get one clause and the news gets the sentence**,
 since the first half is what every list in the client already does.
 

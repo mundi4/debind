@@ -39,58 +39,12 @@ function DebindPrivate.IsKeyInvalidForAction(action, key)
     end
 end
 
---- The first switch this action names that nothing defines, or nil.
----
---- **An action names a switch in four places, and they fail in different directions.**
----
---- One is a condition key, `action.conditions["$burst"]`. That one is already harmless and already
---- dead: codegen bakes the condition whether or not anything defines the name, and the restricted
---- side compares `States[name] ~= v` against a `nil`, so the binding matches on neither `true` nor
---- `false`. **Which is exactly why it needs saying out loud** -- the row draws like any other
---- conditional binding and the key does nothing, for ever, with no reason on screen. It could not
---- happen until §6-B: the five always had definitions, and the `dbver` 6 step keeps every
---- definition a condition still names. Deleting a switch is what makes it reachable, along with an
---- imported string naming one this profile never had.
----
---- Another is hand-written macro text, the one place a name is typed rather than picked:
---- `ParseMacroText` lets any `[a-zA-Z0-9_]+` through, and a name nothing defines used to reach
---- codegen and bake to `""` -- `[$typo]` became `[]`, which is **always true**. In a keybinding
---- addon that is the worst direction to fail in: the binding does not stop firing, it starts
---- firing everywhere.
----
---- The third is the target of an on/off/toggle action, which is `action.value`. That one is picked
---- from a list, so it cannot be mistyped. But the switch it was picked for can be deleted
---- afterwards, and a string from someone else arrives naming switches this profile has never had,
---- because an import plants no definitions (`building-export-import.md`). Nothing goes
---- wide there: the press sets a name nothing reads and the row draws clean. **Which is the
---- problem.** The reader's only sign that the key does nothing is that nothing happens, and this
---- mark is the only thing that can say so out loud.
----
---- The last is that same target after [Convert to macro text] has opened it out into
---- `/click DebindSwitch $burst-on` (`ForEachClickedSwitch`). It fails the way the third one does,
---- and it is here because otherwise converting an action would be a way of taking the mark off it.
----
---- Either way the action is marked, and the mark's outcome keeps it out of `KeyMap` entirely
---- (`Constants.BINDING_ISSUE_OUTCOMES`). Dropping the switch action loses nothing that was working:
---- it was a key that did nothing on press, the same trade the `MISSING_MACRO` branch below makes.
----
---- **The question is whether anything defines the name**, which is `ResolveSwitchDefinition` and
---- nothing else (`Profile.lua`). It used to be whether the name was one of the five, from when
---- those five always had a definition whether anybody had made one or not.
----
---- That makes this and codegen ask the same door, which they did not before: this side read the
---- name off the parser and codegen read what the compile had found. They are the same answer now,
---- and it has to stay that way -- a name codegen bakes to `known:0` with no mark on the action is
---- a binding whose macro quietly lost a clause.
----
---- Not memoized on purpose: `ParseMacroText` caches its own result per string, so a repeated
---- call here is a table lookup plus a walk over a handful of args.
 --- The switch this action's **conditions** name that nothing defines, or nil.
 ---
---- Split out from the whole answer below because the condition menu asks exactly this: it colours
---- the box that owns switch conditions, and a macro body's typo must not mark that box -- the
---- conditions in it would be fine and the reader would go looking in the wrong place
---- (`CreateSwitchConditionMenu`).
+--- Apart from the body's (`GetUndefinedSwitchInBody`) because the condition menu asks exactly this: it colours
+--- the box that owns switch conditions by the issue this raises under `CONDITION_SWITCHES`, and a macro body's
+--- typo must not mark that box -- the conditions in it would be fine and the reader would go looking in the
+--- wrong place (`ActionMenuTree.lua`'s `Groups.Switches`).
 ---
 --- **The lowest name, not the first one `pairs` hands over.** One name gets printed, and a message
 --- that names a different one each time it is opened cannot be acted on. Compared rather than
@@ -111,34 +65,14 @@ function DebindPrivate.GetUndefinedSwitchCondition(action)
     return undefined;
 end
 
-function DebindPrivate.GetUndefinedSwitch(action)
-    -- **Conditions before the value, because they hang off every type.** A spell action carries a
-    -- number and a command carries nothing, and both can be conditioned on a switch -- a guard on
-    -- `action.value` in front of this would read the conditions of macro-shaped actions only.
-    local condition = DebindPrivate.GetUndefinedSwitchCondition(action);
-    if (condition) then
-        return condition;
-    end
-
-    if (type(action.value) ~= "string") then
-        return nil;
-    end
-
-    if (Constants.SETSWITCH_MODES[action.type]) then
-        if (DebindPrivate.ResolveSwitchDefinition(action.value)) then
-            return nil;
-        end
-        return action.value;
-    end
-
-    return DebindPrivate.GetUndefinedSwitchInBody(action);
-end
-
 --- The switch a `MACROTEXT` body names, read or worked, that nothing defines, or nil.
 ---
---- Apart from the whole answer above for the reason the condition half is: the issue check labels
+--- Apart from the conditions' for the same reason: the issue check labels
 --- each place a name is written with the menu it is fixed in, and a typo in a body is fixed in the
 --- body.
+---
+--- Not memoized on purpose: `ParseMacroText` caches its own result per string, so a repeated
+--- call here is a table lookup plus a walk over a handful of args.
 function DebindPrivate.GetUndefinedSwitchInBody(action)
     if (action.type ~= Constants.MACROTEXT or type(action.value) ~= "string") then
         return nil;
@@ -171,7 +105,7 @@ end
 --- The switch a computed switch's own `expr` names that nothing defines, or nil.
 ---
 --- **A fifth place a name is written down, and the only one that is not in an action.** The four
---- above are asked of an action and answered by `GetUndefinedSwitch`; an `expr` belongs to a
+--- above are asked of an action and answered by the `switches` rows of `ACTION_CHECKS`; an `expr` belongs to a
 --- definition, so there is no action to hand over and nothing above ever sees it. What that costs
 --- is the quietest failure this system has: codegen bakes the dead name to `known:0`
 --- (`EmitMacroTextArg` in `Rebuild.lua`), so the switch computed from it is false for ever
@@ -246,11 +180,9 @@ function DebindPrivate.GetMissingMacroName(action)
     -- right now, and that is a guess at what was meant, not a recovery of it.
     --
     -- So a value that is not a string is reported missing rather than resolved, which drops the
-    -- action out of `KeyMap` entirely (`GetBindingIssue` -> `BuildKeyMap`). Nothing in the addon
-    -- writes one: the picker (`ActionCatalog.lua`) reads a name out of the index it is looping
-    -- over, the cursor drop (`GetActionTypeAndValueFromCursorInfo`) does the same and builds no
-    -- action when no name comes back, and `SanitizeAction` turns a loaded or pasted one that is no
-    -- string into a broken action (`INVALID`). This is the backstop under all three.
+    -- action out of `KeyMap` entirely (`GetBindingIssue` -> `BuildKeyMap`). `SanitizeAction` turns
+    -- a loaded or pasted one that is no string into a broken action (`INVALID`), and this is the
+    -- backstop under whatever writes one.
     local value = action.value;
     if (type(value) ~= "string") then
         -- Truthy whatever it holds, so the action is flagged instead of bound. An action with no
@@ -268,38 +200,9 @@ function DebindPrivate.GetMissingMacroName(action)
     return value;
 end
 
---- Does a key group's heading wear the issue mark?
----
---- **Only rows that got into the build are asked**, which keeps the heading from being marked over
---- things the reader cannot act on now: an off-spec or badged row is inactive for a reason of its own
---- and already says so in its own slot. A problem does not keep an action out of `ActiveActions`
---- (`BuildKeyMap` sets that outside the gate), so what is left is exactly "would run, except for
---- this".
-function DebindPrivate.GroupHasIssue(rows)
-    for i = 1, #rows do
-        if (rows[i].issue and not DebindPrivate.IsInactiveAction(rows[i].action)) then
-            return true;
-        end
-    end
-    return false;
-end
-
 --- What an issue code does to its action, defaulting to OMIT (`Constants.BINDING_ISSUE_OUTCOMES`).
 local function IssueOutcome(code)
     return Constants.BINDING_ISSUE_OUTCOMES[code] or Constants.ISSUE_OUTCOME_OMIT;
-end
-
---- What colour a problem is drawn in: **one for every code** (`Constants.lua` above the outcomes).
---- **Grey is not it**: grey says an action is not running, which is the other axis, and the window
---- paints it from there (a keyless row, an off-specialization one, one every neighbour covers).
----
---- **nil for no issue**, so a caller can write `color = GetIssueColor(issue)` and leave the
---- no-problem case to whatever it already had.
-function DebindPrivate.GetIssueColor(issue)
-    if (issue == nil) then
-        return nil;
-    end
-    return ORANGE_FONT_COLOR;
 end
 
 --- Of the issue already found and one a branch just raised, the one that is reported, by outcome
@@ -530,12 +433,11 @@ local ACTION_CHECKS = {
         end
     end },
     -- **The name is handed to the conditional parser as it stands**, and a comma or a `]` there
-    -- raises nothing: the key answers a question nobody asked. Only a type `FillBinding` keeps
-    -- `known` on is asked; on any other the value never reaches a binding.
+    -- raises nothing: the key answers a question nobody asked. Only a spell keeps a name there; on any
+    -- other type the value never reaches a binding.
     { category = "known", label = "CONDITION_KNOWN", check = function(action)
         local known = (action.conditions or EMPTY_CONDITIONS).known;
-        if (type(known) == "string" and known:find("[,%]]")
-                and (action.type == Constants.SPELL or Constants.SPEC_RESOLVED_TYPES[action.type])) then
+        if (type(known) == "string" and known:find("[,%]]") and action.type == Constants.SPELL) then
             return Constants.BINDING_ISSUE_KNOWN_NAME_UNPARSABLE;
         end
     end },
@@ -562,8 +464,38 @@ local ACTION_CHECKS = {
             return Constants.BINDING_ISSUE_BARTAKEOVER_NONE_SELECTED;
         end
     end },
-    -- **Each place a switch is named carries the menu it is fixed in.** One label for all of them
-    -- sent a typo in a macro body to the switch conditions.
+    -- **An action names a switch in four places, and they fail in different directions.** Each
+    -- place carries the menu it is fixed in, so a typo in a macro body is not sent to the switch
+    -- conditions.
+    --
+    -- One is a condition key, `action.conditions["$burst"]`. Codegen bakes the condition whether or
+    -- not anything defines the name, and the restricted side compares `States[name] ~= v` against a
+    -- nil, so the binding matches on neither true nor false. **Which is why it needs saying out
+    -- loud**: the row draws like any other conditional binding and the key does nothing, for ever,
+    -- with no reason on screen. Deleting a switch makes it reachable, and so does an imported string
+    -- naming one this profile never had.
+    --
+    -- Another is hand-written macro text, the one place a name is typed rather than picked:
+    -- `ParseMacroText` lets any `[a-zA-Z0-9_]+` through. Baked to `""`, `[$typo]` would become `[]`,
+    -- which is **always true**: the worst direction for a keybinding to fail in, firing everywhere.
+    --
+    -- The third is the target of an on/off/toggle action, `action.value`. It is picked from a list,
+    -- but the switch can be deleted afterwards, and an import plants no definitions
+    -- (`building-export-import.md`). The press sets a name nothing reads and the row draws clean, so
+    -- this mark is the only thing that says the key does nothing.
+    --
+    -- The last is that same target after [Convert to macro text] has opened it out into
+    -- `/click DebindSwitch $burst-on` (`ForEachClickedSwitch`). It fails the way the third does, and
+    -- is checked so that converting an action is no way of taking the mark off it.
+    --
+    -- Either way the mark's outcome keeps the action out of `KeyMap` (`Constants.BINDING_ISSUE_OUTCOMES`).
+    -- Dropping it loses nothing that was working: it was a key that did nothing on press, the same
+    -- trade the `MISSING_MACRO` row makes.
+    --
+    -- **The question is whether anything defines the name**, which is `ResolveSwitchDefinition` and
+    -- nothing else (`Profile.lua`). Codegen asks the same door and has to go on asking it: a name
+    -- codegen bakes to `known:0` with no mark on the action is a binding whose macro quietly lost a
+    -- clause.
     --
     -- **Not chosen yet is asked first**: an on/off/toggle action arrives from the picker with no
     -- target, and "nothing defines nil" has no name to print. The binding builder keeps the same
@@ -721,18 +653,6 @@ local function NoBindingCause(action, list)
         return "NONE_LEFT";
     end
     return "CONTRADICTION";
-end
-
---- Why this action does not run although nothing about it is wrong, or nil: `"DISABLED"`.
---- **A reason, not an issue.** The reader said so, and a mark on what they asked for is a mark with
---- nothing to fix. Cast Options that leave no plain press are the other way to stand still and that
---- one **is** an issue, because turning the action off is a way to close it
---- (`BINDING_ISSUE_NOTHING_RUNS`).
-function DebindPrivate.GetNotRunningReason(action)
-    if (action and action.disabled) then
-        return "DISABLED";
-    end
-    return nil;
 end
 
 local function EvaluateIssues(action, category, notCategory, arg, collected)
@@ -965,7 +885,7 @@ end
 ---
 --- Apart from the folding call because the askers differ: a colour or a gate needs the strongest
 --- one and is cheaper stopping there, and only what tells the reader what is wrong needs them all.
-function DebindPrivate.GetBindingIssues(action, category, arg)
+function DebindPrivate.ListBindingIssues(action, category, arg)
     local collected = {};
     EvaluateIssues(action, category, nil, arg, collected);
     return collected;

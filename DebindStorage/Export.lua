@@ -172,9 +172,9 @@ local IDENTITY_FIELDS    = {
 --- does, so a backup without them is not the setup it was taken from, while a reader adding someone
 --- else's actions keeps their own.
 ---
---- **Not part of the account backup**: `DebindUIVars` (window positions, filters, `tipsSeen`), and
---- the remembered switch values and `CustomTargets`, which are one character's state rather than a
---- setting (`reshaping-stored-layers.md` 1-1).
+--- **Not part of the account backup**: `DebindUIVars2`, the window's own saved variable (window
+--- positions, filters, `tipsSeen`, `userSpells`), and the remembered switch values and `CustomTargets`,
+--- which are one character's state rather than a setting (`reshaping-stored-layers.md` 1-1).
 ---
 --- **What sits inside the two tables is not filtered**: `excludePlayer` is read by unit name and
 --- `frameBlacklist` by frame type or addon folder, so a name nothing knows is never asked for.
@@ -537,20 +537,27 @@ local KNOWN_ADDONS = {
     [DebindStorage.FROM_ADDON_CLIQUE] = true,
 };
 
---- Whether `payload` is another addon's data. **The one place that asks**, for the share button and
---- `ExportEntry` alike.
+--- Whether `payload` is another addon's data. **The one place that asks**, for the share button (the entry
+--- records' `foreign`) and `ExportPayload` alike.
 function DebindStorage.IsForeignPayload(payload)
     return luatype(payload) == "table" and payload.fromAddon ~= nil;
 end
 
+--- The latest moment a `created` may name, 31 Dec 3000: where the Windows client's `date` stops
+--- answering (`_localtime64`). Past it `date` returns nil, and the row that prints the time indexes it.
+local MAX_CREATED = 32535215999;
+
 --- Drops a `META_FIELDS` value of the wrong type, in place. **The field goes and the string stays**:
---- none of these says anything about the actions, so a bad one is no reason to refuse them. NaN and
---- the infinities are not a time.
+--- none of these says anything about the actions, so a bad one is no reason to refuse them. A number
+--- is kept only above zero and up to `MAX_CREATED`: NaN, zero, the negatives and what is past it (the
+--- infinities included) are not a time `date` can print, and a row that prints the time cannot take its
+--- nil. Only what would raise is dropped here: a fraction `date` takes as it is, and a time that prints
+--- oddly is the sender's.
 local function DropBadMeta(payload)
     for field, want in pairs(META_FIELDS) do
         local value = payload[field];
         if (value ~= nil and (luatype(value) ~= want
-                or (want == "number" and (value ~= value or value == math.huge or value == -math.huge)))) then
+                or (want == "number" and (value ~= value or value <= 0 or value > MAX_CREATED)))) then
             payload[field] = nil;
         end
     end
@@ -601,16 +608,11 @@ local function AnswerRow(owner, class, spec, mode, resetValue, expr)
              row = { mode = mode, resetValue = resetValue, expr = expr } };
 end
 
---- The table that becomes the string.
+--- The table that becomes the string: every action this character's layers hold, walked here, which
+--- is what puts the payload in storage shape.
 ---
---- `selection` is a set of the action tables to send, or nil for everything stored. The export
---- window checks actions, so a set of actions is what it has; layers are walked here rather than
---- asked for, which is what puts the payload in storage shape and leaves the window a filter.
----
---- **`IsExportable` is asked before the selection is**, so a badged action does not go out even if
---- it is ticked. The window drops those from its own list, but it outlives the window that takes
---- badges off - a badge can come off, or land, while this one stands open holding a stale set.
---- A key can therefore go out half, and that is right: the badged one is not part of the setting yet.
+--- **A badged action does not go out** (`IsExportable`). A key can therefore go out half, and that is
+--- right: the badged one is not part of the setting yet.
 ---
 --- **The sender's keys go out as they are.** There used to be an option to replace them with
 --- numbers, and it withheld nothing worth withholding: somebody who hands their setup to another
@@ -630,13 +632,13 @@ end
 --- receiving side shows it marked, and the user deletes it; that one rule removes a whole class of
 --- questions. What a copy does go through is `SanitizeAction` (`TakeAction`), which reads nothing
 --- about the client either: a broken action goes out as `INVALID`, the shape a load would give it.
-function DebindStorage.BuildExportPayload(selection)
+function DebindStorage.BuildExportPayload()
     local payload, exported, layers = NewPayload(), {}, {};
 
     for _, layer in DebindPrivate.EnumerateAllProfileLayers() do
         layers[#layers + 1] = layer;
         for _, action in layer:Enumerate() do
-            if (DebindStorage.IsExportable(action) and (selection == nil or selection[action])) then
+            if (DebindStorage.IsExportable(action)) then
                 TakeAction(payload, exported, action, LayerCell(layer));
             end
         end
@@ -704,8 +706,10 @@ end
 --- `BuildExportPayload` for every cell the account holds rather than the layers this character
 --- reaches: other classes' account cells and every character's own.
 ---
---- `selection` is as there. The live row passes its ticks (`BuildLiveView`), which are the stored
---- action tables themselves.
+--- `selection` is a set of the action tables to send, or nil for everything stored. The live row
+--- passes its ticks (`BuildLiveView`), which are the stored action tables themselves. **A badged
+--- action does not go out even if it is ticked** (`ForEachAccountAction` asks `IsExportable` before
+--- the ticks are read): it is not part of the setting yet, ticked or not.
 function DebindStorage.BuildAccountPayload(selection)
     local payload, exported = NewPayload(), {};
 
@@ -724,6 +728,17 @@ end
 --- The profile whose cells `BuildLiveView` last sanitized in place, so it does that once a session.
 local sanitizedAccount;
 
+--- Every cell of the account made safe to read, once a session (`SanitizeUnloadedLayers`). Whatever draws
+--- a cell the login did not load comes through here first: the live row's view and its preview.
+--- Marked after the sanitize returns, so one that raised is run again by the next call rather than
+--- trusted.
+function DebindStorage.SanitizeAccountOnce()
+    if (sanitizedAccount ~= DebindPrivate.db.global) then
+        DebindPrivate.SanitizeUnloadedLayers();
+        sanitizedAccount = DebindPrivate.db.global;
+    end
+end
+
 --- The Storage tab's live row: every cell the account holds, in a payload's shape
 --- (`layers[owner][class][spec]`, `switches`, `characters`), **holding the stored action tables
 --- themselves** (`showing-live-bindings-in-storage.md` 2-1). The panel's ticks are keyed by the
@@ -740,12 +755,7 @@ local sanitizedAccount;
 ---
 --- `switches` and `characters` are copies, made the way `BuildAccountPayload` makes them.
 function DebindStorage.BuildLiveView()
-    -- Marked after the sanitize returns, so one that raised is run again by the next build rather
-    -- than trusted.
-    if (sanitizedAccount ~= DebindPrivate.db.global) then
-        DebindPrivate.SanitizeUnloadedLayers();
-        sanitizedAccount = DebindPrivate.db.global;
-    end
+    DebindStorage.SanitizeAccountOnce();
 
     local view, held = NewPayload(), {};
     ForEachAccountAction(function(action, owner, class, spec)
@@ -757,6 +767,17 @@ function DebindStorage.BuildLiveView()
     view.switches = BuildSwitchCells(held, AccountSwitchRows);
     view.characters = BuildCharacters(view, DebindPrivate.GetCharacterIdentity);
     return view;
+end
+
+--- What the live row's second line counts: classes, characters, keys and actions of the whole account,
+--- counted the way an entry made from it would be (`DescribePayload` and `CountEntry` over the view).
+--- Counted here and not by the window, because the view holds the profile's own action tables and
+--- must not leave this file.
+function DebindStorage.CountLive()
+    local view = DebindStorage.BuildLiveView();
+    local held = DebindStorage.DescribePayload(view);
+    local keys, actions = DebindStorage.CountEntry({ payload = view });
+    return { classes = #held.classes, characters = #held.characters, keys = keys, actions = actions };
 end
 
 --- Takes out of `selected`, a set of action tables, every one `view` no longer holds. **The live
@@ -1171,9 +1192,8 @@ end
 --- did not make: one has just deserialized bytes somebody else wrote, the other has read a table
 --- out of SavedVariables. Neither may error, and the answer is the same refusal, so asking twice
 --- would be the same question in two places. It caught one a development build had left (2026-08-20;
---- every released version stores a table here): an entry with no payload draws in Storage
---- perfectly well, because the two that draw the row guard it (`CountEntry`, `EntryClass`), and
---- then threw the moment the row was opened. So what it guards against is a hand-edited file.
+--- every released version stores a table here): an entry with no payload drew in Storage and then
+--- threw the moment the row was opened. So what it guards against is a hand-edited file.
 function DebindStorage.BringPayloadForward(payload)
     if (luatype(payload) ~= "table") then
         return nil, "BAD_PAYLOAD";
@@ -1266,7 +1286,8 @@ function DebindStorage.DecodeExportString(str)
     return raised, refusal;
 end
 
---- What the window calls: an entry and what is ticked in it, string out.
+--- A payload and what is ticked in it, string out. **The payload is one `GetEntryPayload` answered**:
+--- whether the entry can be read is the caller's to have asked, and nothing here asks it again.
 ---
 --- **Another addon's data does not go out** (`FOREIGN_PAYLOAD`, owner, 2026-10-03). Nobody has
 --- checked it yet: what it holds is a conversion, part of it still in that addon's own shape
@@ -1277,13 +1298,10 @@ end
 --- **The profile is not read here.** It was, while the export window built a string straight out of
 --- the layers, and the entry is what stands between them now: making one is the moment the profile
 --- is read (`CreateEntry`), and everything after that -- deleting from it, ticking part of it,
---- handing it out -- is about the entry. So an entry that arrived in somebody else's string goes
---- back out through this same call, which is what makes passing one on cost nothing to build.
-function DebindStorage.ExportEntry(entry, selection)
-    local payload, reason = DebindStorage.GetEntryPayload(entry);
-    if (not payload) then
-        return nil, reason;
-    end
+--- handing it out -- is about the payload the entry holds. So the payload of an entry that arrived in
+--- somebody else's string goes back out through this same call, which is what makes passing one on
+--- cost nothing to build.
+function DebindStorage.ExportPayload(payload, selection)
     if (DebindStorage.IsForeignPayload(payload)) then
         return nil, "FOREIGN_PAYLOAD";
     end

@@ -1,11 +1,10 @@
 local _, Bench = ...;
 local Kit = Bench.Kit;
 
---- **Records hold what a run reported, settings what a run carries across a reload.** `last` and
---- `lastFailures` are the report. `pending` (the run in flight), `autorun` (a run asked to start
---- after the reload) and `scratch` (what a case keeps for its next phase) are neither a choice nor
---- an observation; they sit under settings because they have to survive the reload and must not be
---- handed out by the copy button with the report.
+--- **Records hold what a run reported, settings what the next session reads.** `last` and
+--- `lastFailures` are the report. `pending` (the run in flight) and `autorun` (a run asked to start
+--- after [Reload, then run]) are neither a choice nor an observation; they sit under settings because
+--- they have to survive the session and must not be handed out by the copy button with the report.
 Bench.Saves("testRun");
 
 local DebindPrivate;
@@ -15,8 +14,7 @@ local inert = "the kit starts at login";
 local tests, testOrder = Kit.tests, Kit.testOrder;
 
 --- Verdicts by case name: `{ status = "pass"|"fail"|"error"|"skip", detail =, ms = }`. The window,
---- the tally and the report are all made from this, so they agree before, during and after a run and
---- in the session that resumes one.
+--- the tally and the report are all made from this, so they agree before, during and after a run.
 local results = {};
 local run;
 
@@ -30,10 +28,8 @@ local function Carried()
     return Bench.Settings("testRun");
 end
 
---- **Written after every case, not at the end.** A reload can come at any case, and a session that
---- dies leaves a record of how far it got, the one outcome that otherwise reports nothing.
---- `expectReload` is set only while a reload is deliberately in flight; its absence in a stored run
---- is what tells "went away on purpose" from "died here".
+--- **Written after every case, not at the end**, so a session that dies during a run leaves a record
+--- of how far it got, the one outcome that otherwise reports nothing.
 local function Persist()
     if (not run) then
         Carried().pending = nil;
@@ -41,12 +37,8 @@ local function Persist()
     end
     Carried().pending = {
         index = run.index,
-        phase = run.phase,
-        reloads = run.reloads,
-        crossReloads = run.crossReloads,
         began = run.began,
         results = results,
-        expectReload = run.expectReload,
     };
 end
 
@@ -158,61 +150,10 @@ end
 --- `timeout`.
 local TEST_TIMEOUT = 30;
 
---- A case that keeps asking for a reload would reload forever, and that loop cannot be interrupted
---- from inside the game.
-local MAX_RELOADS = 4;
-
---- **`ReloadUI` is protected**: from an `OnUpdate` it is blocked, so the reload rides the click on
---- this popup. Declining ends the run, rather than leaving a stored one to surprise the next login.
---- Defined on first use: the headless specs load the bench's files, and the dialog table is the
---- client's.
-local function ShowReloadPopup(name)
-    StaticPopupDialogs["DEBINDBENCH_KIT_RELOAD"] = {
-        text = "Debind Bench kit: %s\n\nThis case has to cross a /reload. Reloading carries the run on from here.",
-        button1 = RELOAD_UI,
-        button2 = CANCEL,
-        OnAccept = function()
-            ReloadUI();
-        end,
-        OnCancel = function()
-            Carried().pending = nil;
-            Kit.SetIsolated(false);
-            Window.SetRunning(false);
-            Bench.Print("the reload was cancelled, so the run stopped.");
-        end,
-        timeout = 0,
-        whileDead = true,
-        hideOnEscape = true,
-        preferredIndex = 3,
-    };
-    StaticPopup_Show("DEBINDBENCH_KIT_RELOAD", name);
-end
-
---- **Progress is stored before anything is undone and after the teardowns.** What the teardowns undo
---- must not outlive the session, and a store left until after something that raised would be the
---- previous case's, with no `expectReload`, so the next session would report a death. The layer swap
---- is not undone: it lives in memory and dies with the session.
-local function DoReload(phase)
-    run.phase = phase;
-    run.reloads = run.reloads + 1;
-    run.expectReload = true;
-    run.co, run.wait = nil, nil;
-    Kit.RunTeardowns();
-    pcall(Kit.CleanupActions);
-    Persist();
-
-    local name = run.name;
-    run = nil;
-    Bench.Print(format("%s is waiting for a /reload (%s)", name, phase));
-    ShowReloadPopup(name);
-end
-
 local function NextCase()
     Kit.RunTeardowns();
     run.co = nil;
     run.index = run.index + 1;
-    -- Cleared on every way out of a case, so the next one does not start on this one's phase.
-    run.phase = nil;
     Persist();
 end
 
@@ -249,11 +190,6 @@ local function Step()
         run.started = nil;
         Window.SetActive(name);
 
-        -- Ending the session is opt-in.
-        if (test.crossesReload and not run.crossReloads) then
-            Skip(name, "run it with [With reload]");
-            return true;
-        end
         -- **Asked now, not at load**: what it depends on is whether another addon's frames are up,
         -- and the kit loads before the login that builds them. A skip and not a pass: a case about
         -- another addon has nothing to assert without it.
@@ -281,26 +217,17 @@ local function Step()
             NextCase();
             return true;
         end
-        -- From here, so the cleanup before it is not the case's. A case that crosses a reload is run
-        -- again from the top afterwards, and its time is that last run's.
+        -- From here, so the cleanup before it is not the case's.
         run.started = debugprofilestop();
         run.co = coroutine.create(test.run);
         run.timeout = test.timeout or TEST_TIMEOUT;
     end
 
-    -- The phase is handed in: a case resumed after a reload runs from the top and has nothing of
-    -- its own to remember it with.
-    local ok, a, b = coroutine.resume(run.co, run.phase);
+    local ok, a, b = coroutine.resume(run.co);
     if (not ok) then
         Record(run.name, "error", a);
     elseif (coroutine.status(run.co) == "dead") then
         Record(run.name, a and "pass" or "fail", b);
-    elseif (a == Kit.RELOAD_REQUEST) then
-        if (run.reloads < MAX_RELOADS) then
-            DoReload(b);
-            return false;
-        end
-        Record(run.name, "error", format("asked for more than %d reloads", MAX_RELOADS));
     else
         run.wait = tonumber(a) or 0;
         return false;
@@ -342,77 +269,45 @@ driver:SetScript("OnUpdate", function(self, elapsed)
 end);
 
 --- **The reader's profile is put aside for the length of a run** (`Kit.SetIsolated`). Undoing that is
---- the runner's, so a case that fails early cannot leave it switched.
-local function RunAll(crossReloads)
+--- the runner's, so a case that fails early cannot leave it switched. **Isolated before the run
+--- stands**: a swap that raises is given back and reported, rather than leaving a run no driver steps
+--- and the reader's profile swapped out.
+local function RunAll()
     if (run) then
         Bench.Print("a run is already going.");
         return;
     end
+    Kit.StartRunProfile();
+    local isolated, err = pcall(Kit.SetIsolated, true);
+    if (not isolated) then
+        pcall(Kit.SetIsolated, false);
+        Bench.Print("putting the profile aside raised, so nothing was run: " .. tostring(err));
+        return;
+    end
     wipe(results);
     Kit.DropTeardowns();
-    run = { index = 1, reloads = 0, crossReloads = crossReloads, began = date("%Y-%m-%d %H:%M") };
+    run = { index = 1, began = date("%Y-%m-%d %H:%M") };
     Persist();
     Window.PaintAll();
-    Kit.SetIsolated(true);
     Window.SetRunning(true);
     driver:Show();
 end
 
---- A run that cannot be carried on, reported as it stood with `why` against the case it was on.
-local function ReportCutOff(pending, why)
-    local stored = pending.results or {};
-    local name = testOrder[pending.index];
-    if (name) then
-        stored[name] = { status = "error", detail = why };
-    end
-    StoreReport(stored, pending.began);
-end
-
---- **A stored run that did not expect a reload means the session died under it**, and is reported
---- rather than carried on: carrying on would erase the one fact worth keeping. **The stored run is
---- cleared only once the resumed one stands**, so a resume that raises still leaves its report.
-local function ResumeStoredRun()
+--- **A stored run at login means the session ended under it**, and is reported as it stood, the case
+--- it was on marked as where it ended. Nothing carries a run across a session.
+local function ReportCutOffRun()
     local pending = Carried().pending;
     if (not pending) then
         return;
     end
-
-    if (not pending.expectReload) then
-        Carried().pending = nil;
-        Bench.Print(format("the previous run was cut off at %s, with no reload asked for. It is not carried on.",
-            testOrder[pending.index] or "?"));
-        ReportCutOff(pending, "the session ended partway through this case");
-        return;
+    Carried().pending = nil;
+    local name = testOrder[pending.index];
+    Bench.Print(format("the previous run was cut off at %s.", name or "?"));
+    local stored = pending.results or {};
+    if (name) then
+        stored[name] = { status = "error", detail = "the session ended partway through this case" };
     end
-
-    wipe(results);
-    for name, result in pairs(pending.results or {}) do
-        results[name] = result;
-    end
-    Kit.DropTeardowns();
-    run = {
-        index = pending.index, reloads = pending.reloads, phase = pending.phase,
-        crossReloads = pending.crossReloads, began = pending.began,
-    };
-    Bench.Print(format("carrying on after the reload: %s (%s)", testOrder[run.index] or "?", tostring(run.phase)));
-
-    local ok, err = pcall(function()
-        Window.Open();
-        Kit.SetIsolated(true);
-        Window.SetRunning(true);
-        driver:Show();
-    end);
-    if (ok) then
-        -- The resumed run in place of the stored one, with no `expectReload`: a session that dies
-        -- inside the case carried on is then reported as having died there.
-        Persist();
-    else
-        Carried().pending = nil;
-        run = nil;
-        driver:Hide();
-        Bench.Print("picking the run back up raised: " .. tostring(err));
-        ReportCutOff(pending, "picking the run back up raised: " .. tostring(err));
-    end
+    StoreReport(stored, pending.began);
 end
 
 --- **A freshly logged-in session is not the one a tester has played in**, and a suite reading
@@ -422,8 +317,6 @@ local function RequestFreshRun()
         Bench.Print("a run is already going.");
         return;
     end
-    -- The button says from the top, so a stored run is dropped rather than carried on.
-    Carried().pending = nil;
     Carried().autorun = true;
     ReloadUI();
 end
@@ -436,7 +329,7 @@ local function StartRequestedRun()
     Carried().autorun = nil;
     Bench.Print("running from the top after the reload.");
     Window.Open();
-    RunAll(false);
+    RunAll();
 end
 
 -----------------------------------------------------------
@@ -517,9 +410,6 @@ function Window.Paint(name)
     else
         -- Before a case runs its description is shown, so the list reads as a plan first.
         text = text .. "  |cff666666" .. (test.description or "") .. "|r";
-        if (test.crossesReload) then
-            text = text .. " |cff7788aa[reload]|r";
-        end
     end
     row.text:SetText(text);
     row.highlight:SetShown(activeName == name);
@@ -550,7 +440,6 @@ function Window.SetRunning(running)
     end
     frame.runButton:SetEnabled(not running);
     frame.runButton:SetText(running and "Running" or "Run");
-    frame.reloadButton:SetEnabled(not running);
     frame.freshButton:SetEnabled(not running);
 end
 
@@ -631,22 +520,17 @@ local function Build()
     frame.TitleText:SetText("Debind Bench: test kit");
 
     frame.runButton = AddButton("Run", 100, nil, function()
-        RunAll(false);
+        RunAll();
     end);
     frame.runButton:SetPoint("TOPRIGHT", -30, -30);
-    frame.reloadButton = AddButton("With reload", 120,
-        "Runs the cases that have to cross a /reload as well. The session is cut once, at that point.", function()
-            RunAll(true);
-        end);
-    frame.reloadButton:SetPoint("RIGHT", frame.runButton, "LEFT", -6, 0);
     frame.freshButton = AddButton("Reload, then run", 130,
-        "Reloads now and runs from the top on the way back, to measure a freshly logged-in session rather than whatever this one has gathered. The cases that cross a /reload are skipped, as with Run.",
+        "Reloads now and runs from the top on the way back, to measure a freshly logged-in session rather than whatever this one has gathered.",
         RequestFreshRun);
     frame.freshButton:SetPoint("TOPRIGHT", -30, -58);
     local copy = AddButton("Copy", 100, nil, function()
         ShowStored("last", "Test kit: last run");
     end);
-    copy:SetPoint("RIGHT", frame.reloadButton, "LEFT", -6, 0);
+    copy:SetPoint("RIGHT", frame.runButton, "LEFT", -6, 0);
     local copyFailures = AddButton("Copy failures", 100,
         "Just the failures and errors of the last run, under the same heading and tally. Skips are left out.", function()
             ShowStored("lastFailures", "Test kit: failures");
@@ -684,7 +568,7 @@ end
 -----------------------------------------------------------
 
 --- `/debbench test` opens and closes the window; **opening never runs**, since the cases cast and
---- reload and a window opened to read the last results should start none of that.
+--- bind, and a window opened to read the last results should start none of that.
 Bench.AddCommand("test", "open the in-game test kit; \"test last\" shows the last run's report", function(rest)
     if (inert) then
         Bench.Print("the test kit is off: " .. inert .. ".");
@@ -699,8 +583,17 @@ Bench.AddCommand("test", "open the in-game test kit; \"test last\" shows the las
     end
 end);
 
---- **At login, not at Debind's `ADDON_LOADED`**: a resumed run drives bindings and unit frames at
---- once, and the profile and the player are in place only from here.
+--- **At login, not at Debind's `ADDON_LOADED`**: a run asked for by [Reload, then run] drives
+--- bindings and unit frames at once, and the profile and the player are in place only from here.
+---
+--- **The run itself starts when Debind says its login is through** (`enteredWorld`, the end of
+--- `Events.lua`'s `PLAYER_ENTERING_WORLD`). Nothing puts a handler of the bench's after Debind's, since
+--- the bench loads first, and a run started before Debind's login is through hands that login (the
+--- legacy import, the options it applies, the frames it attaches) the run's profile.
+---
+--- **A Debind that stood down never says so**: its login returns before it registers the event, and a
+--- run would drive an addon that does nothing. The kit stays off there, and a run asked for waits for
+--- a login Debind does not stand down in.
 local loader = CreateFrame("Frame");
 loader:RegisterEvent("PLAYER_LOGIN");
 loader:SetScript("OnEvent", function(self)
@@ -711,12 +604,14 @@ loader:SetScript("OnEvent", function(self)
         inert = "Debind did not hand the bench its private table (a packaged Debind, or Debind not loaded)";
     elseif (not DebindPrivate.Constants.DEBUG) then
         inert = "the cases use hooks only a DEBUG Debind carries; turn DEBUG on in Constants.lua";
+    elseif (DebindPrivate.profileIsNewer or DebindPrivate.migrationFailed) then
+        inert = "Debind stood down at this login, so there is nothing running to test";
     end
     if (inert) then
         Bench.Print("the test kit is off: " .. inert .. ".");
         return;
     end
     Kit.HandDebind(DebindPrivate);
-    ResumeStoredRun();
-    StartRequestedRun();
+    ReportCutOffRun();
+    Bench.OnReport("enteredWorld", StartRequestedRun);
 end);

@@ -1,0 +1,799 @@
+local _, Bench = ...
+local Kit = Bench.Kit
+
+local RegisterTest = Kit.RegisterTest
+local Pass = Kit.Pass
+local Fail = Kit.Fail
+local AddTeardown = Kit.AddTeardown
+local InsertAction = Kit.InsertAction
+
+local DebindPrivate, Constants
+Kit.OnDebind(function(private)
+    DebindPrivate, Constants = private, private.Constants
+end)
+
+--- The new window (`DebindUI`), loaded and toggled by `/deb` in a development build. The headless
+--- specs stop at the model with a recording subscriber; what is held here is the frame side: `Apply`,
+--- the close button, `OnHide` telling ESC from another window's sweep of `UISpecialFrames`, and the
+--- client showing and hiding the lists that subscribe in their own `OnShow`.
+
+local function ToggleV2()
+    SlashCmdList["DEBIND"]("")
+end
+
+--- The parts of DebindUI this file reads (`Overview`, `ItemList`), which DebindUI hands the bench as it
+--- loads (`DebindUI/DebindBench.lua`): asked after the window has been opened, which is what loads it.
+local function UIParts()
+    return Bench.debindUI or error("the bench was handed nothing of DebindUI", 0)
+end
+
+--- The store runs what is sent to it on a later frame (`Frames/Tick.lua`), so a case lets the queue
+--- drain before it reads the window, and before it drives a binder that the next flush would apply
+--- the store's own list over. The phase is asked too: the queue is emptied before the draw step runs,
+--- so a store stopped in it holds an empty queue. So is a list not drawn yet: one that subscribed
+--- outside a flush (another window's sweep) is drawn by the next. A store that never settles has
+--- stopped on a failure, and the first error is the one to read.
+---
+--- `WaitUntil`'s half second is not a race with the tick, however long a frame takes: the tick is a
+--- `C_Timer.After(0)` callback, and a frame runs those before its OnUpdate pass, where the runner
+--- resumes the case (measured 2026-10-16), so the flush of the frame the case resumes in is done. A
+--- case sends from that OnUpdate pass, so what it sends is flushed on the next frame.
+local function Settled()
+    if DebindUIWindow and not Kit.WaitUntil(function()
+        local store = DebindUIWindow.store
+        return store.phase == nil and not store.undrawn and #store.queue == 0
+    end) then
+        error("DebindUI's store did not run what was sent to it", 0)
+    end
+end
+
+--- Opens it whatever state the last case left, on the overview, and closes it again after the case. The
+--- window opens on the panel it was closed on (`window.panel`), and a reader who left it on another panel
+--- would leave every case below here with lists nobody draws.
+local function OpenV2()
+    Settled()
+    if not (DebindUIWindow and DebindUIWindow:IsShown()) then
+        ToggleV2()
+        Settled()
+    end
+    DebindUIWindow.store:Dispatch({ type = "SelectPanel", panel = "overview" })
+    Settled()
+    AddTeardown(function()
+        if DebindUIWindow:IsShown() then
+            DebindUIWindow.CloseButton:Click()
+        end
+    end)
+end
+
+--- A function that sends the window's chosen layer back to where it stands now, sent through the store
+--- like a press, and the layer tab it stands under. The account tab's General or class goes back
+--- first: a case that passes through it moves where the account tab comes back to.
+local function LayerKept(store)
+    local overview = store.model.state.overview
+    local tab, side = UIParts().Overview.Tabs(overview.layer)
+    local accountBase = overview.accountBase
+    return function()
+        store:Dispatch({ type = "PickLayerTab", tab = 1 })
+        store:Dispatch({ type = "PickSideTab", side = accountBase })
+        store:Dispatch({ type = "PickLayerTab", tab = tab })
+        store:Dispatch({ type = "PickSideTab", side = side })
+    end, tab
+end
+
+RegisterTest("UI v2: /deb opens the window and closes it again", {
+    description = "The command loads DebindUI on first use and toggles its window, and the close button closes it",
+    run = function()
+        OpenV2()
+        if not DebindUIWindow:IsShown() then
+            return Fail("the first /deb did not show the window")
+        end
+        ToggleV2()
+        Settled()
+        if DebindUIWindow:IsShown() then
+            return Fail("the second /deb did not close it")
+        end
+        ToggleV2()
+        Settled()
+        DebindUIWindow.CloseButton:Click()
+        Settled()
+        if DebindUIWindow:IsShown() then
+            return Fail("the close button did not close it")
+        end
+        ToggleV2()
+        Settled()
+        if not DebindUIWindow:IsShown() then
+            return Fail("closed by the button, the model did not know: the next /deb did not open it")
+        end
+        return Pass("opened, closed, closed by X, opened again")
+    end,
+})
+
+--- **The bare `Hide` is the sweep**: it is the one thing `CloseSpecialWindows`
+--- does to this frame. With the key stamped first in the same frame, it is ESC.
+RegisterTest("UI v2: ESC closes the window, another window's sweep does not", {
+    description = "OnHide with ESC stamped closes the window in the model; an unmarked hide puts it straight back",
+    run = function()
+        OpenV2()
+
+        DebindUIWindow:Hide()
+        Settled()
+        if not DebindUIWindow:IsShown() then
+            return Fail("swept out by somebody else's CloseSpecialWindows and stayed down")
+        end
+
+        DebindUIWindow:OnKeyDown("ESCAPE")
+        DebindUIWindow:Hide()
+        Settled()
+        if DebindUIWindow:IsShown() then
+            return Fail("ESC did not close it")
+        end
+        ToggleV2()
+        Settled()
+        if not DebindUIWindow:IsShown() then
+            return Fail("closed by ESC, the model did not know: the next /deb did not open it")
+        end
+        return Pass("the sweep was undone, ESC closed it, and the model followed")
+    end,
+})
+
+--- **The event, not the game menu itself**: opening the menu would take whatever else the tester had
+--- up, and what the window answers is `GameMenuFrame.Shown`. Without it the sweep that comes with
+--- the menu reads as somebody else's close and the window comes back over the menu.
+RegisterTest("UI v2: the game menu closes the window", {
+    description = "GameMenuFrame.Shown closes the window in the model, so the next /deb opens it",
+    run = function()
+        OpenV2()
+        EventRegistry:TriggerEvent("GameMenuFrame.Shown")
+        Settled()
+        if DebindUIWindow:IsShown() then
+            return Fail("still standing after GameMenuFrame.Shown")
+        end
+        ToggleV2()
+        Settled()
+        if not DebindUIWindow:IsShown() then
+            return Fail("closed for the game menu, the model did not know: the next /deb did not open it")
+        end
+        return Pass("closed for the game menu, and opened again")
+    end,
+})
+
+--- **In the client's order**: `ShowUIPanel` sweeps `UISpecialFrames` before it shows the menu, whose
+--- `OnShow` fires `GameMenuFrame.Shown` (`UIParentPanelManager.lua`, `GameMenuFrame.lua`). `OnHide`
+--- puts the swept window back, and the window has to be down again on the stack that shows the menu:
+--- `CloseWindow` waits for the tick, and until then the window would stand over the menu.
+RegisterTest("UI v2: the game menu takes the window down on the stack that shows it", {
+    description = "The sweep's bare Hide, which OnHide undoes, then GameMenuFrame.Shown: the window is down before the store runs, still down after, the model closed, and the next /deb opens it",
+    run = function()
+        OpenV2()
+        DebindUIWindow:Hide()
+        if not DebindUIWindow:IsShown() then
+            return Fail("the sweep was not put back")
+        end
+        EventRegistry:TriggerEvent("GameMenuFrame.Shown")
+        if DebindUIWindow:IsShown() then
+            return Fail("standing over the game menu until the store runs")
+        end
+        Settled()
+        if DebindUIWindow:IsShown() then
+            return Fail("standing over the game menu once the store ran")
+        end
+        if DebindUIWindow.store.model.state.window.open then
+            return Fail("down on screen, but the model still holds the window open")
+        end
+        ToggleV2()
+        Settled()
+        if not DebindUIWindow:IsShown() then
+            return Fail("closed for the game menu, the next /deb did not open it")
+        end
+        return Pass("put back after the sweep, down on the menu's stack and after the store ran, and opened again")
+    end,
+})
+
+--- **Measurements of the client, run once and kept for the next client version.** What DebindUI's
+--- store stands on that no change of ours can move, so they are left out of every run. Measured
+--- 2026-10-20 on 12.1.5 (70448), from a timer callback as the tick runs:
+---   * a child's OnShow runs inside its parent's Show, and its OnHide inside the parent's Hide;
+---   * an error in that OnShow does not reach the Lua that called Show: the client hands it to the
+---     error handler and Show returns. This is why a frame's draw never runs in its own OnShow
+---     (Store:Subscribe);
+---   * a parent that shows itself again in its own OnHide (the window after another window's sweep)
+---     leaves its child's OnHide and OnShow alternating, ending shown.
+--- Take the block comment off and run them when the client's version changes.
+--[==[
+--- A parent and a child of the kit's own, the child left shown, so that whether it can be seen follows
+--- the parent alone, as the window's lists follow the window. Made once: a frame cannot be destroyed.
+local probeParent, probeChild
+local function VisibilityProbe()
+    if not probeParent then
+        probeParent = CreateFrame("Frame", nil, UIParent)
+        probeChild = CreateFrame("Frame", nil, probeParent)
+    end
+    probeParent:Hide()
+    probeChild:Show()
+    AddTeardown(function()
+        probeChild:SetScript("OnShow", nil)
+        probeChild:SetScript("OnHide", nil)
+        probeParent:SetScript("OnHide", nil)
+        probeParent:Hide()
+    end)
+    return probeParent, probeChild
+end
+
+--- Runs `fn` from a `C_Timer.After(0)` callback, where the tick runs the store's flush and so the
+--- window's render (`Frames/Tick.lua`), and answers what it answered.
+local function InTimerCallback(fn)
+    local done, answer = false, nil
+    C_Timer.After(0, function()
+        answer = fn()
+        done = true
+    end)
+    if not Kit.WaitUntil(function() return done end) then
+        error("the timer callback did not run", 0)
+    end
+    return answer
+end
+
+--- **What the lists' subscription stands on**: a list subscribes in its own `OnShow`, and the window's
+--- draw only shows the window. The list is drawn further down the same draw step only if the client
+--- calls the child's `OnShow` inside the parent's `Show`; called later, the list would be drawn a frame
+--- late. Measured on frames of the kit's own, since a hook on the window's would stay for the session.
+RegisterTest("UI v2: a child shown with its parent gets OnShow inside the parent's Show", {
+    description = "From a timer callback, as the tick renders: a hidden parent's Show calls a shown child's OnShow before it returns",
+    run = function()
+        local parent, child = VisibilityProbe()
+        local order = InTimerCallback(function()
+            local steps = {}
+            child:SetScript("OnShow", function() steps[#steps + 1] = "OnShow" end)
+            steps[#steps + 1] = "Show"
+            parent:Show()
+            steps[#steps + 1] = "returned"
+            return table.concat(steps, " ")
+        end)
+        if order ~= "Show OnShow returned" then
+            return Fail(format("the child's OnShow ran %q", order))
+        end
+        return Pass("OnShow ran inside the parent's Show")
+    end,
+})
+
+--- **The other half**: a list lets go of its subscription in its own `OnHide`, and nothing else tells
+--- it that the window went down, by our render, ESC, the game menu or another window's sweep. Were
+--- `OnHide` not called for a child that stays shown while its parent hides, a closed window's lists
+--- would go on drawing.
+RegisterTest("UI v2: a child hidden with its parent gets OnHide inside the parent's Hide", {
+    description = "From a timer callback, as the tick renders: a shown parent's Hide calls a shown child's OnHide before it returns",
+    run = function()
+        local parent, child = VisibilityProbe()
+        parent:Show()
+        local order = InTimerCallback(function()
+            local steps = {}
+            child:SetScript("OnHide", function() steps[#steps + 1] = "OnHide" end)
+            steps[#steps + 1] = "Hide"
+            parent:Hide()
+            steps[#steps + 1] = "returned"
+            return table.concat(steps, " ")
+        end)
+        if order ~= "Hide OnHide returned" then
+            return Fail(format("the child's OnHide ran %q", order))
+        end
+        if not child:IsShown() then
+            return Fail("the child's own shown flag went with the parent")
+        end
+        return Pass("OnHide ran inside the parent's Hide, and the child stays shown")
+    end,
+})
+
+--- **Why a list does not draw in its own `OnShow`** (`Store:Subscribe`). The client guards the
+--- scripts it calls: an error raised in a child's `OnShow` is handed to the error handler, and the
+--- parent's `Show` returns to the Lua that called it. A draw failing there would leave the flush
+--- running instead of stopping the store. Passes while the client still guards it. The error handler
+--- is swapped for one that records, so the error does not reach the screen; an error addon that
+--- refuses the swap is reported as such.
+RegisterTest("UI v2: an error in a child's OnShow is handed to the error handler, and the parent's Show returns", {
+    description = "From a timer callback, as the tick renders: a hidden parent's Show inside pcall, with the shown child's OnShow raising; pcall answers true and the line after Show runs if the client guards it
+    run = function()
+        local parent, child = VisibilityProbe()
+        local previous = geterrorhandler()
+        AddTeardown(function() seterrorhandler(previous) end)
+        local handled = {}
+        local result = InTimerCallback(function()
+            child:SetScript("OnShow", function() error("DebindKit OnShow boom", 0) end)
+            local function Record(err) handled[#handled + 1] = tostring(err) end
+            seterrorhandler(Record)
+            local swapped = geterrorhandler() == Record
+            local after = false
+            local ok, err = pcall(function()
+                parent:Show()
+                after = true
+            end)
+            seterrorhandler(previous)
+            return { ok = ok, err = err, after = after, swapped = swapped }
+        end)
+        local seen = format("pcall %s (%s), the line after Show %s, handler swapped %s, handler got %d: %s",
+            tostring(result.ok), tostring(result.err), result.after and "ran" or "did not run",
+            tostring(result.swapped), #handled, table.concat(handled, " / "))
+        if not (result.ok and result.after) then
+            return Fail("raised to the caller: " .. seen)
+        end
+        return Pass("guarded by the client: " .. seen)
+    end,
+})
+
+--- **Whether the lists stay subscribed through another window's sweep.** `CloseSpecialWindows` hides
+--- the window, and the window's `OnHide` shows it again on the spot (`Frames/Window.lua`). The lists
+--- stay subscribed only if each gets its `OnHide` and then its `OnShow`, in that order, and ends
+--- shown. With the parent's `OnHide` first, the child's `OnShow` could come while it is still
+--- subscribed, or its `OnHide` after the parent is back.
+RegisterTest("UI v2: a child's OnHide and OnShow alternate when the parent shows itself again in its own OnHide", {
+    description = "From a timer callback: a shown parent whose OnHide shows it again is hidden as a sweep hides it; the shown child's events alternate, end with OnShow, and leave it visible",
+    run = function()
+        local parent, child = VisibilityProbe()
+        parent:Show()
+        local result = InTimerCallback(function()
+            local steps = {}
+            child:SetScript("OnShow", function() steps[#steps + 1] = "child OnShow" end)
+            child:SetScript("OnHide", function() steps[#steps + 1] = "child OnHide" end)
+            parent:SetScript("OnHide", function(self)
+                steps[#steps + 1] = "parent OnHide"
+                self:Show()
+            end)
+            parent:Hide()
+            steps[#steps + 1] = "returned"
+            return { order = table.concat(steps, ", "), steps = steps, visible = child:IsVisible() }
+        end)
+        local childEvents = {}
+        for _, step in ipairs(result.steps) do
+            if step:find("^child") then
+                childEvents[#childEvents + 1] = step
+            end
+        end
+        local alternate = #childEvents > 0 and childEvents[#childEvents] == "child OnShow"
+        for i, step in ipairs(childEvents) do
+            if step ~= (i % 2 == 1 and "child OnHide" or "child OnShow") then
+                alternate = false
+            end
+        end
+        local seen = format("%s; the child %s visible", result.order, result.visible and "is" or "is not")
+        if not (alternate and result.visible) then
+            return Fail(seen)
+        end
+        return Pass(seen)
+    end,
+})
+]==]
+
+--- The headless specs hold what a panel draws once its `OnShow` and `OnHide` run; what only the
+--- game answers is the client running them for the window's own panels as the window goes up and
+--- down. Read off the store's subscribers.
+RegisterTest("UI v2: the window's panels are subscribed while it is up, and drawn from the store", {
+    description = "Opening the window subscribes both lists and the layer tabs and draws the store's builds in the flush that opened it; another window's sweep leaves all three subscribed; closing it by /deb or ESC lets all three go",
+    run = function()
+        OpenV2()
+        local overview, store = DebindUIWindow.Overview, DebindUIWindow.store
+        local function Subscribed()
+            local n = 0
+            for _, panel in ipairs({ overview.LayerPanel, overview.LayerPanel.List, overview.ResultPanel }) do
+                if store.subscribed[panel] then
+                    n = n + 1
+                end
+            end
+            return n
+        end
+        if Subscribed() ~= 3 then
+            return Fail(format("open: %d of 3 panels subscribed", Subscribed()))
+        end
+        -- Pulled outside a flush, these build nothing: an input moves only in a handler, and Settled
+        -- left no command waiting, so each hands back the build the last draw applied.
+        local model = store.model
+        if DebindUIWindow.layerList.built ~= model.lists.layerList(model) or DebindUIWindow.keyList.built ~= model.lists.keyList(model) then
+            return Fail("open: a list does not show the store's build")
+        end
+        if overview.LayerPanel.layerTab ~= UIParts().Overview.LayerTabsView(model).layerTab then
+            return Fail("open: the layer tabs do not show the store's layer tab")
+        end
+        DebindUIWindow:Hide()
+        Settled()
+        if Subscribed() ~= 3 then
+            return Fail(format("after another window's sweep: %d of 3 panels subscribed", Subscribed()))
+        end
+        ToggleV2()
+        Settled()
+        if Subscribed() ~= 0 then
+            return Fail(format("closed by /deb: %d panels still subscribed", Subscribed()))
+        end
+        OpenV2()
+        DebindUIWindow:OnKeyDown("ESCAPE")
+        DebindUIWindow:Hide()
+        Settled()
+        if Subscribed() ~= 0 then
+            return Fail(format("closed by ESC: %d panels still subscribed", Subscribed()))
+        end
+        return Pass("both lists and the layer tabs subscribed and drawn while open and through a sweep, none after /deb or ESC")
+    end,
+})
+
+--- A tab never passed to `PanelTemplates_SetTab` draws its active and inactive art on top of each other.
+RegisterTest("UI v2: the layer tabs are selected when the window opens", {
+    description = "The first render selects the layer tab the model holds, so the tab art is not doubled",
+    run = function()
+        OpenV2()
+        local selected = DebindUIWindow.Overview.LayerPanel.selectedTab
+        if selected ~= 1 then
+            return Fail(format("selectedTab is %s, not 1", tostring(selected)))
+        end
+        return Pass("tab 1 selected")
+    end,
+})
+
+--- **Through the store, which moves only the window's chosen layer**: nothing is written, and the
+--- teardown sends back the account tab's General or class and then the layer by the same presses.
+--- The headless specs hold which layer each press picks and how the side tabs are laid out; what
+--- only the game answers is the client's tab template running the press, the selected tab refusing
+--- one, a CheckButton turning its own check over before OnClick, and the icons the client hands the
+--- side tabs.
+RegisterTest("UI v2: the layer tabs and the side tabs pick the layer the list shows", {
+    description = "Clicking the character tab selects it, hides General and checks the class side tab; clicking the checked side tab leaves it checked and sends nothing; clicking another checks it once drawn; every standing side tab has an icon",
+    run = function()
+        OpenV2()
+        local panel = DebindUIWindow.Overview.LayerPanel
+        local store = DebindUIWindow.store
+        local overview = store.model.state.overview
+        local SendLayerBack, tab = LayerKept(store)
+        AddTeardown(function()
+            SendLayerBack()
+            Settled()
+        end)
+        if tab ~= 1 then
+            panel.Tabs[1]:Click()
+            Settled()
+        end
+        if panel.Tabs[2]:GetText() ~= DebindPrivate.GetUnitFullName("player") then
+            return Fail(format("the character tab reads %q", tostring(panel.Tabs[2]:GetText())))
+        end
+        for _, entry in ipairs(UIParts().Overview.LayerTabsView(store.model).sideTabs) do
+            if not panel.SideTabs[entry.side]:GetNormalTexture():GetTexture() then
+                return Fail(format("side tab %d stands with no icon", entry.side))
+            end
+        end
+
+        panel.Tabs[2]:Click()
+        Settled()
+        local _, sideAfter = UIParts().Overview.Tabs(overview.layer)
+        if panel.selectedTab ~= 2 or not DebindPrivate.GetProfileLayer(overview.layer).isCharacterSpecific then
+            return Fail(format("after the character tab: tab %s selected, layer %s", tostring(panel.selectedTab), tostring(overview.layer)))
+        end
+        if panel.SideTabs[1]:IsShown() then
+            return Fail("General stands under the character tab")
+        end
+        local checkedTab = panel.SideTabs[sideAfter]
+        if not (checkedTab:IsShown() and checkedTab:GetChecked()) then
+            return Fail(format("side tab %d, the layer's, is not shown checked", sideAfter))
+        end
+
+        local layer = overview.layer
+        checkedTab:Click()
+        Settled()
+        if not checkedTab:GetChecked() or overview.layer ~= layer then
+            return Fail("clicking the checked side tab unchecked it or moved the layer")
+        end
+        -- A class of one specialization has only the class's side tab under the character tab.
+        local other = panel.SideTabs[sideAfter == 2 and 3 or 2]
+        if not other:IsShown() then
+            return Pass("the character tab and its one side tab; no second side tab stands to move the check to")
+        end
+        other:Click()
+        if other:GetChecked() then
+            return Fail("the clicked side tab checked itself before the store drew it")
+        end
+        Settled()
+        if not other:GetChecked() or checkedTab:GetChecked() then
+            return Fail("after the store drew it, the check did not move to the clicked side tab")
+        end
+        return Pass("the character tab, its side tabs and the check moved by the store")
+    end,
+})
+
+--- **The binder is driven with lists of its own rather than through the profile**, so the case
+--- chooses each row's elementData and the name it is given again. The headless specs hold what the
+--- binder does to the provider; what only the game answers is what the real ScrollBox does with it:
+--- the frame it keeps for an elementData that stays, and the row template it draws.
+RegisterTest("UI v2: the layer list keeps a row's frame across an edit and draws what it is given", {
+    description = "A row whose elementData stays keeps its frame when a row is added above it or the order turns round, and shows the name it is given again",
+    run = function()
+        OpenV2()
+        local ItemList = UIParts().ItemList
+        local binder = DebindUIWindow.layerList
+        local names = {}
+        local function List(built)
+            return { built = built, Row = function(elementData)
+                return { name = names[elementData.item], icon = 134400 }
+            end }
+        end
+
+        local first, second, added = {}, {}, {}
+        names[first], names[second], names[added] = "DebindKit first", "DebindKit second", "DebindKit added"
+        local built = ItemList.Items(nil, { first, second })
+        binder:Apply(List(built))
+        local secondData = built.itemData[second]
+        local frame = binder.scrollBox:FindFrame(secondData)
+        if not frame then
+            return Fail("no frame on screen for the second row")
+        end
+        if frame.Name:GetText() ~= "DebindKit second" then
+            return Fail(format("the second row reads %q", tostring(frame.Name:GetText())))
+        end
+
+        names[second] = "DebindKit renamed"
+        built = ItemList.Items(built, { added, first, second })
+        binder:Apply(List(built))
+        if built.itemData[second] ~= secondData then
+            return Fail("the build handed the second row a new elementData")
+        end
+        local after = binder.scrollBox:FindFrame(secondData)
+        if after ~= frame then
+            return Fail("the second row's frame was not kept")
+        end
+        if after.Name:GetText() ~= "DebindKit renamed" then
+            return Fail(format("the kept frame reads %q, not the name it was given again", tostring(after.Name:GetText())))
+        end
+        local addedFrame = binder.scrollBox:FindFrame(built.itemData[added])
+        if not (addedFrame and addedFrame.Name:GetText() == "DebindKit added") then
+            return Fail("the row added above it was not drawn")
+        end
+
+        -- Counted rather than compared: a frame released and acquired again can be the same frame.
+        local inits = 0
+        binder.InitRow = function(self, ...)
+            inits = inits + 1
+            return getmetatable(self).__index.InitRow(self, ...)
+        end
+        AddTeardown(function() binder.InitRow = nil end)
+        built = ItemList.Items(built, { second, first, added })
+        binder:Apply(List(built))
+        if inits ~= 0 then
+            return Fail(format("turning the order round initialized %d frames", inits))
+        end
+        if binder.scrollBox:FindFrame(secondData) ~= frame then
+            return Fail("turning the order round moved the second row to another frame")
+        end
+        return Pass("kept and redrawn across an insert, kept uninitialized across a reorder, and the new row drawn")
+    end,
+})
+
+--- **The press is recorded at the store rather than run**: the case's rows are in no build of the
+--- store's, so `Overview.Press` would find none of them and do nothing. The headless specs hold what
+--- the command does, what the row reads at the click, and that the binder hands each frame it
+--- initializes its press with the row's key; what only the game answers is that the template's
+--- `OnClick` runs, that the window binds the layer list's press to the store, and that the template
+--- has the highlight a picked row shows.
+RegisterTest("UI v2: a layer row's click reaches the store, and a picked row shows its highlight", {
+    description = "Clicking a row of the layer list dispatches PressRow with that row's key; a row whose view says picked shows SelectedHighlight, and hides it when it no longer does",
+    run = function()
+        OpenV2()
+        local ItemList = UIParts().ItemList
+        local binder = DebindUIWindow.layerList
+        local picked = {}
+        local function List(built)
+            return { built = built, Row = function(elementData)
+                return { name = "DebindKit row", icon = 134400, picked = picked[elementData.item] == true }
+            end }
+        end
+
+        local first, second = {}, {}
+        picked[second] = true
+        local built = ItemList.Items(nil, { first, second })
+        binder:Apply(List(built))
+        local firstFrame, secondFrame = binder.scrollBox:FindFrame(built.itemData[first]), binder.scrollBox:FindFrame(built.itemData[second])
+        if not (firstFrame and secondFrame) then
+            return Fail("the rows are not on screen")
+        end
+        if not secondFrame.SelectedHighlight:IsShown() then
+            return Fail("the picked row does not show its highlight")
+        end
+        if firstFrame.SelectedHighlight:IsShown() then
+            return Fail("the row not picked shows the highlight")
+        end
+        picked[second] = nil
+        binder:Apply(List(built))
+        if secondFrame.SelectedHighlight:IsShown() then
+            return Fail("applied again with the same build, the row no longer picked still shows the highlight")
+        end
+
+        local store = DebindUIWindow.store
+        local commands = {}
+        store.Dispatch = function(_, command)
+            commands[#commands + 1] = command
+        end
+        AddTeardown(function() store.Dispatch = nil end)
+        secondFrame:Click()
+        local command = commands[1]
+        if #commands ~= 1 then
+            return Fail(format("one click dispatched %d commands", #commands))
+        end
+        if command.type ~= "PressRow" or command.list ~= "layerList" then
+            return Fail(format("the click dispatched %s on %s", tostring(command.type), tostring(command.list)))
+        end
+        if command.kind ~= "item" or command.key ~= second then
+            return Fail("the click dispatched another row's key than the one clicked")
+        end
+        if not (command.modifiers and command.modifiers.button == "LeftButton") then
+            return Fail("the click dispatched no left button: " .. tostring(command.modifiers and command.modifiers.button))
+        end
+        return Pass("highlight shown, not on the other row, hidden again; the click dispatched PressRow with its row's key")
+    end,
+})
+
+--- **Through the profile, which a run reaches here**: the key list is built from the run's profile,
+--- so what it draws is the test layer. The headless specs hold what the list
+--- holds and in what order; what only the game answers is the real ScrollBox laying the list out with
+--- two templates, each at its own height, and what each draws.
+RegisterTest("UI v2: the key list draws its headings and rows with their own templates", {
+    description = "Actions put in the test layer reach the key list through the profile signal; a heading shows the key as the client names it and the keyless pile's word with its title across the hidden fold button's place, a row the action's name, each at its template's height",
+    run = function()
+        OpenV2()
+        local key = Kit.TEST_KEYS[1]
+        -- The window holds the copies of the planted actions (`CopyOfAction`), the core the planted ones.
+        local firstStored = InsertAction({ type = Constants.SPELL, value = 585, key = key })
+        local secondStored = InsertAction({ type = Constants.SPELL, value = 17, key = key })
+        local keylessStored = InsertAction({ type = Constants.SPELL, value = 139 })
+        local first, second = DebindPrivate.CopyOfAction(firstStored), DebindPrivate.CopyOfAction(secondStored)
+        local keyless = DebindPrivate.CopyOfAction(keylessStored)
+        Settled()
+
+        local binder = DebindUIWindow.keyList
+        local built = binder.built
+
+        -- The keyless pile's heading is grey (Overview.KeyRow's `pile`). The test key's is not: its actions
+        -- run, so the rebuild hands the key to us.
+        local expected = {
+            { header = GetBindingText(key) }, { item = first, stored = firstStored }, { item = second, stored = secondStored },
+            { header = INACTIVE_COLOR:WrapTextInColorCode(DebindPrivate.L["OVERVIEW_NO_KEY"]) },
+            { item = keyless, stored = keylessStored },
+        }
+        if #built.elements ~= #expected then
+            return Fail(format("the key list holds %d rows, not %d", #built.elements, #expected))
+        end
+        for i, want in ipairs(expected) do
+            local elementData = built.elements[i]
+            local frame = binder.scrollBox:FindFrame(elementData)
+            if not frame then
+                return Fail(format("row %d has no frame on screen", i))
+            end
+            if want.header then
+                if elementData.kind ~= "header" or not frame.ButtonText then
+                    return Fail(format("row %d is not drawn as a heading", i))
+                end
+                if frame.ButtonText:GetText() ~= want.header then
+                    return Fail(format("heading %d reads %q, not %q", i, tostring(frame.ButtonText:GetText()), want.header))
+                end
+                if math.abs(frame:GetHeight() - 26) > 0.01 then
+                    return Fail(format("heading %d is %.1f high, not 26", i, frame:GetHeight()))
+                end
+                local short = frame:GetRight() - frame.ButtonText:GetRight()
+                if math.abs(short - 8) > 0.5 then
+                    return Fail(format("heading %d's title stops %.1f short of its right edge, not 8", i, short))
+                end
+            else
+                if elementData.item ~= want.item or not frame.Name then
+                    return Fail(format("row %d is not drawn as the action's row", i))
+                end
+                local name = DebindPrivate.NameAndIconForAction(want.stored)
+                -- An action with no key does not run, and its name is grey.
+                if want.stored.key == nil then
+                    name = INACTIVE_COLOR:WrapTextInColorCode(name)
+                end
+                if frame.Name:GetText() ~= name then
+                    return Fail(format("row %d reads %q, not %q", i, tostring(frame.Name:GetText()), tostring(name)))
+                end
+                if math.abs(frame:GetHeight() - 28) > 0.01 then
+                    return Fail(format("row %d is %.1f high, not 28", i, frame:GetHeight()))
+                end
+            end
+        end
+        return Pass("two headings and three rows, each on its own template and drawn from the test layer")
+    end,
+})
+
+--- Lifting isolation puts the reader's profile back under both lists, and restoring it brings the
+--- run's back; the profile signal the swap sends is what reaches the store. The layer list is on the
+--- general layer, where `InsertAction` plants. The headless specs hold the model's half
+--- (`kitisolation_spec`); this holds the real store and binders drawing what the swap moved, an
+--- off-spec row included where the class has another specialization.
+RegisterTest("UI v2: the lists follow the profile the kit swaps in", {
+    description = "A run action leaves both lists when isolation is lifted and comes back when it is restored; an off-spec layer's action is drawn in the key list",
+    run = function()
+        OpenV2()
+        local store = DebindUIWindow.store
+        local SendLayerBack = LayerKept(store)
+        -- Registered after every other teardown of this case, so it runs first and the others run
+        -- isolated (`Kit.SetIsolated`).
+        AddTeardown(function()
+            Kit.SetIsolated(true)
+            SendLayerBack()
+            Settled()
+        end)
+        store:Dispatch({ type = "PickLayerTab", tab = 1 })
+        store:Dispatch({ type = "PickSideTab", side = 1 })
+        -- The lists hold the copies of the planted actions (`CopyOfAction`).
+        local testAction = DebindPrivate.CopyOfAction(InsertAction({ type = Constants.SPELL, value = 17, key = Kit.TEST_KEYS[1] }))
+        local offSpecLayer = Kit.GetOffSpecLayer()
+        local offSpec = offSpecLayer and DebindPrivate.CopyOfAction(
+            Kit.PlantIn(offSpecLayer, { type = Constants.SPELL, value = 585, key = Kit.TEST_KEYS[1] }))
+        Settled()
+        local keyList, layerList = DebindUIWindow.keyList, DebindUIWindow.layerList
+        local function Holds(action)
+            return keyList.built.itemData[action] ~= nil and layerList.built.itemData[action] ~= nil
+        end
+        if not Holds(testAction) then
+            return Fail("the lists do not hold the run's action")
+        end
+
+        Kit.SetIsolated(false)
+        Settled()
+        if keyList.built.itemData[testAction] or layerList.built.itemData[testAction] then
+            return Fail("a list still holds the run's action once isolation is lifted")
+        end
+        Kit.SetIsolated(true)
+        Settled()
+        if not Holds(testAction) then
+            return Fail("the lists do not hold the run's action once isolation is restored")
+        end
+
+        if not offSpec then
+            return Pass("both lists followed isolation out and back; this class has no off-spec layer to draw")
+        end
+        local elementData = keyList.built.itemData[offSpec]
+        if not (elementData and keyList.scrollBox:FindFrame(elementData)) then
+            return Fail("the off-spec action's row is not drawn in the key list")
+        end
+        return Pass("both lists followed isolation out and back, and the off-spec row is drawn")
+    end,
+})
+
+--- The headless specs hold the window's `Apply` and `OnHide` against a stand-in; what only the game
+--- answers is the real frame registering what the core's table names (an unknown event name raises
+--- here, nowhere else), and each close the client makes reaching it.
+RegisterTest("UI v2: the window listens for name-and-icon events while it is up", {
+    description = "Opening the window registers every event NAME_AND_ICON_EVENT_LIST holds; closing it by /deb, the close button, ESC or the game menu unregisters them all, and another window's sweep does not",
+    run = function()
+        local events = DebindPrivate.NAME_AND_ICON_EVENT_LIST
+        local function Count()
+            local n = 0
+            for _, event in ipairs(events) do
+                if DebindUIWindow:IsEventRegistered(event) then
+                    n = n + 1
+                end
+            end
+            return n
+        end
+        local closes = {
+            { "/deb", ToggleV2 },
+            { "the close button", function() DebindUIWindow.CloseButton:Click() end },
+            { "ESC", function()
+                DebindUIWindow:OnKeyDown("ESCAPE")
+                DebindUIWindow:Hide()
+            end },
+            { "the game menu", function() EventRegistry:TriggerEvent("GameMenuFrame.Shown") end },
+        }
+        for _, close in ipairs(closes) do
+            OpenV2()
+            if Count() ~= #events then
+                return Fail(format("open: %d of %d events registered", Count(), #events))
+            end
+            DebindUIWindow:Hide()
+            Settled()
+            if Count() ~= #events then
+                return Fail(format("after another window's sweep: %d of %d events registered", Count(), #events))
+            end
+            close[2]()
+            Settled()
+            if DebindUIWindow:IsShown() then
+                return Fail(format("%s did not close the window", close[1]))
+            end
+            if Count() ~= 0 then
+                return Fail(format("closed by %s: %d of %d events still registered", close[1], Count(), #events))
+            end
+        end
+        return Pass(format("%d events on while open and through a sweep, off after each of four closes", #events))
+    end,
+})

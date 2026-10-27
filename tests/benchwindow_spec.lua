@@ -114,7 +114,7 @@ return function(DebindPrivate, _, ctx)
 
             _G.debugprofilestop = RebuildClock({ 5, 1, 3 });
             for _ = 1, 3 do
-                DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
+                DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true);
             end
             local text = section.text(Record());
             check(HasLine(text, "Median of the last 3: 3.00 ms"), "odd count:\n" .. text);
@@ -126,7 +126,7 @@ return function(DebindPrivate, _, ctx)
             check(HasLine(text, "    Period wanted: none"), "no period wanted:\n" .. text);
 
             _G.debugprofilestop = RebuildClock({ 2 });
-            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
+            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true);
             text = section.text(Record());
             check(HasLine(text, "Median of the last 4: 2.50 ms"), "even count:\n" .. text);
         end);
@@ -135,8 +135,8 @@ return function(DebindPrivate, _, ctx)
     test("the rebuild section shows a refusal and its reason", function()
         WithBench(function(bench, Record)
             shim.world.inCombat = true;
-            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
-            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
+            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true);
+            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true);
             local text = bench.Section("rebuild").text(Record());
             check(HasLine(text, "No rebuild recorded"), "a refused rebuild was shown as one that ran:\n" .. text);
             check(HasLine(text, "Refused: 2, last for combat (" .. date("%H:%M:%S", Record().refused.last.at) .. ")"),

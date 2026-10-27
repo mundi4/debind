@@ -16,6 +16,15 @@ function Bench.AttachDebind(private)
     Bench.debind = private;
 end
 
+--- The parts of DebindUI the test kit reads, handed over by `DebindUI/DebindBench.lua` as DebindUI
+--- loads, which is when the window is first opened and so after this addon. Not DebindUI's whole table:
+--- it holds `Core`, the door onto the core.
+Bench.debindUI = nil;
+
+function Bench.AttachDebindUI(parts)
+    Bench.debindUI = parts;
+end
+
 --- **What Debind calls to tell the bench something.** A feature takes a `kind` with `OnReport`;
 --- Debind names the kind and passes plain values, so a new feature never changes this file and a
 --- kind nobody took costs Debind one lookup. `Ask` is the other way round.

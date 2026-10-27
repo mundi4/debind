@@ -24,8 +24,8 @@ Two questions, and they come before everything else here.
 
 - **Would a reader take this for granted without being told?** Help that states the obvious costs
   the reader the time it takes to find out it said nothing.
-- **Would one line on a page that already exists do it better?** A page is an entry in the list and
-  a button on the settings tab, and a title standing there tells the reader there is something
+- **Would one line on a page that already exists do it better?** A page is an entry in the list,
+  and a title standing there tells the reader there is something
   separate to learn. Where there is not, it splits an answer they were about to find whole.
 
 **Ask them of the page in front of you, not only of the page you are about to write.** Opening a
@@ -101,13 +101,14 @@ rest of the page rests on.
 
 ## Checks
 
-`npm run check -- static` (its `help` part) compares `Debind/Locales/Help/*.lua` against the source and fails on unbalanced
-tags, a missing title and a link to a page that does not exist.
+`npm run check -- static` (its `help` part) compares `Debind/Locales/Help/*.lua` and
+`Debind/Help/HelpTopics.lua` against the source and fails on unbalanced tags, a missing title and a
+link to a page that does not exist. **Debind does not load either file**; they are the output
+whatever shows the pages reads.
 
-**A page with stray text in it either stops the build or ships.** `npm run help` writes nothing
-while any page fails, so one broken page freezes every other page's edits out of the game. A stray
-block whose markers happen to balance passes the check and is baked into the shipped string instead.
-Neither is visible from the game until someone opens the page.
+**A page with stray text in it either stops the build or goes into the output.** `npm run help`
+writes nothing while any page fails, so one broken page freezes every other page's edits. A stray
+block whose markers happen to balance passes the check and is baked into the output string instead.
 
-`docs/ingamehelp/index.md` decides the order and which pages exist; a page missing from it never
-opens, and adding one puts a new button on the settings tab.
+`docs/ingamehelp/index.md` decides the order and which pages exist; a page missing from it is in no
+list.

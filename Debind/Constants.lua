@@ -13,13 +13,14 @@ Constants.NIL                             = "\0";
 --- to move together when a change joins it is in `cutting-a-release.md`.
 Constants.DB_VERSION                      = 8;
 
---- The shape of `DebindUIVars`, which does not ride the ladder: when this goes up, everything in it
---- but `tipsSeen` and `userSpells` is dropped (`PrepareUIVars` in `Profile.lua`).
+--- The shape of `DebindUIVars2`, DebindUI's own saved variable, which does not ride the ladder: when this
+--- goes up, everything in it but `tipsSeen` and `userSpells` is dropped (`PrepareUIVars` in
+--- `DebindUI/UIVars.lua`).
 Constants.UI_VARS_VERSION                 = 1;
 
 --- The changelog page's number. Raise it by one whenever that page has something a reader has to
---- be shown, and the next login opens it for everyone whose profile is behind
---- (`showing-the-changelog-on-login.md`).
+--- be shown: a profile behind it has not been shown the page (`changelogSeen`,
+--- `showing-the-changelog-on-login.md`).
 ---
 --- **Not the addon's version.** A release with nothing to say leaves this where it is.
 Constants.CHANGELOG_VERSION               = 3;
@@ -28,6 +29,25 @@ Constants.MAX_NUM_ACTIONS_PER_LAYER       = 1000;
 Constants.CLICKBINDING_NON_MOD_PREFIX     = ""; -- "" or "*"
 Constants.STATE_DRIVER_UPDATETIME_DEFAULT = 0.2;
 Constants.PLAYER_CLASS                    = select(2, UnitClass("player"));
+--- The source of the Storage tab's live row, as the store's preview questions and the window both name it: an entry's
+--- source is its id, a number, so a string cannot be one.
+Constants.STORE_LIVE_SOURCE               = "live";
+--- The layers a snapshot made from Clique's profile can be added into (`PlanArrival`'s `options.layer`), in the
+--- order the layers stand everywhere in the window, and what can become of the specialization numbers it carries
+--- (`options.specs`), whose first is the one a reader is meant to want: a specialization's actions belong on its
+--- own layer. **One list each for the store, which checks an answer against it, and the window, which offers it
+--- and checks what it sends**; the layer the window starts on is the window's.
+Constants.STORE_CLIQUE_LAYERS             = { "general", "class", "character" };
+Constants.STORE_CLIQUE_SPECS              = { "layers", "convert", "drop" };
+--- The same two lists as sets, for what checks an answer against them.
+Constants.STORE_CLIQUE_LAYER_SET          = {};
+Constants.STORE_CLIQUE_SPEC_SET           = {};
+for _, layer in ipairs(Constants.STORE_CLIQUE_LAYERS) do
+    Constants.STORE_CLIQUE_LAYER_SET[layer] = true;
+end
+for _, specs in ipairs(Constants.STORE_CLIQUE_SPECS) do
+    Constants.STORE_CLIQUE_SPEC_SET[specs] = true;
+end
 
 --- The client's game type in the TOC's own words (`AllowLoadGameType`): `"standard"` or `"camelot"`.
 --- Set by whichever of `GameType_*.lua` the client loaded, under the same `Debind.toc` conditions
@@ -43,10 +63,14 @@ Constants.GAME_TYPE                       = DebindPrivate.GAME_TYPE;
 --- parses the toc before any of our Lua runs, so changing the picture stays two edits.
 Constants.ADDON_ICON                      = 133015;
 
---- The client's question mark. **Two files have to agree on the number**: the row draws it where an
---- action has no icon of its own (`ActionDisplay.lua`), and [Convert to a Custom Macro] writes it
---- onto a body it cannot name an icon for -- where it is not a fallback but the signal that the row
---- should resolve one out of the body (`GetMacrotextIcon`).
+--- The client's question mark. `NameAndIconForAction` answers it where an action has no icon of its
+--- own, and `MacroTextEntryOf` gives it to every entry it makes. **On a macro text action it is not
+--- a fallback**: it says the icon is to be worked out of the body each time it is drawn, the way the
+--- client does for its own macros, since an icon stored at the conversion would be that moment's for
+--- good. No code in the core does that work out; whatever draws the action has to.
+--- **A drawer that does it by putting the body in a macro slot has to take its `$` switch tokens
+--- out first**: the client prints "Unknown macro option: $state1" to chat for every option it does
+--- not know, and a bracket left open (`[combat [$state1]`) must not hide the group after it.
 Constants.QUESTION_MARK_ICON              = 134400;
 
 --- What changed, which is what a caller hands `UpdateBindings` (`giving-every-rebuild-a-reason.md`
@@ -72,6 +96,20 @@ Constants.REBUILD = {
     EVERYTHING    = 2 ^ 10,
 };
 
+--- What a write to the profile may answer that it changed (`ProfileWritten`). Every other kind moves
+--- without the reader writing anything.
+---
+--- **Added rather than OR-ed**: `tools/lib/bake.lua` runs this file under a plain lua5.1, which has
+--- no `bit`.
+Constants.PROFILE_WRITES = Constants.REBUILD.ACTIONS + Constants.REBUILD.SWITCHES + Constants.REBUILD.OPTIONS;
+
+--- What a write answers when it moved only what no rebuild reads: actions that arrived with their
+--- badge on, which `BuildKeyMap` skips.
+---
+--- **A table of its own and not 0.** 0 is also what a mask comes to when it was OR-ed together out of
+--- none of its kinds; read as "nothing to rebuild", that mistake would lose the rebuild without a word.
+Constants.NOTHING_TO_REBUILD = {};
+
 --- Every class this client has: `classFile` (`"DRUID"`) -> `classID`.
 ---
 --- **The one enumeration.** The loop stood written out in three places -- the pre-rename import,
@@ -96,10 +134,14 @@ Constants.CLASS_IDS                       = {};
 
 --- The same classes by the name a reader sees: `classFile` (`"DRUID"`) -> `"Druid"`.
 ---
---- **The one place a class is named.** The call above hands the name over with the id and it used
---- to be thrown away, so three screens read `LOCALIZED_CLASS_NAMES_MALE` instead and each carried
---- its own fallback for the day that global is not there -- a fallback that puts `DRUID` on screen.
---- Taking what the call already returned leaves nothing to fall back from.
+--- **The one place the client's names for classes are kept.** The call above hands the name over
+--- with the id and it used to be thrown away, so three screens read `LOCALIZED_CLASS_NAMES_MALE`
+--- instead and each carried its own fallback for the day that global is not there -- a fallback that
+--- puts `DRUID` on screen. Taking what the call already returned leaves nothing to fall back from.
+---
+--- **Read directly only for a class the client lists** (the catalog, this character's). A class key
+--- out of a string or the saved data can be one this client lacks, which has no entry here: that is
+--- named by `DebindUI.ClassName`, the one place that falls back, and never by the key.
 Constants.CLASS_NAMES                     = {};
 for classID = 1, 20 do
     local classInfo = C_CreatureInfo.GetClassInfo(classID);
@@ -223,11 +265,12 @@ end
 
 --- The action types that can take a unit.
 ---
---- **Written in one place.** This list used to be copied by hand into two: `FillBinding` (a type
---- not on it has `binding.unit` cleared) and `CreateTargetUnitMenuItem` (a type not on it gets no
---- target menu). Pet commands went into the menu's copy only, and **a target could be picked and
---- was then quietly dropped on the way to the binding**: the screen said "Focus" and the macro that
---- went out had none. Fixing one copy shows nothing, which is why there is one value.
+--- **Written in one place.** `FillBinding` reads it (a type not on it has `binding.unit` cleared)
+--- and so does the menu's Target row, through `ActionTakesUnit` (a type not on it gets no Target).
+--- When it was copied by hand into the two, pet commands went into the menu's copy only, and **a
+--- target could be picked and was then quietly dropped on the way to the binding**: the screen said
+--- "Focus" and the macro that went out had none. Fixing one copy shows nothing, which is why there
+--- is one value.
 Constants.TYPES_WITH_UNIT                 = {
     [Constants.SPELL] = true,
     [Constants.ITEM] = true,
@@ -365,7 +408,7 @@ Constants.CONDITION_FIELDS = {
 };
 
 --- What one row of `conditions.units` holds, by name and Lua type. The menus write these and
---- nothing else (`WriteUnitConditionMode`, `ToggleUnitConditionMask`); the headless net holds the
+--- nothing else (`ActionMenuTree.lua`'s `WriteUnitMode`, `UnitAxisBox`); the headless net holds the
 --- spec fixtures to it (`tests/canonical.lua`).
 ---
 --- `disabled` and `exists` are the row's mode, and the axes stay under a mode that does not read
@@ -407,7 +450,6 @@ Constants.CASTING_FIELDS = {
 --- "no issue".
 Constants.BINDING_ISSUE_CATEGORIES = {
     key = true,
-    -- 조건 묶음. 메뉴가 자기 키를 그대로 넘긴다(`DropDownMenus.lua`).
     groups = true,
     specs = true,
     -- 영웅 특성 둘을 한 조건에 같이 건 경우. 동시에 설 수 없으므로 어떤 상태에서도 안 맞는다.
@@ -457,6 +499,32 @@ end
 --- never type where the list tells them to (§6-B of `redesigning-custom-states.md`).
 function Constants.IsValidSwitchName(name)
     return type(name) == "string" and strmatch(name, "^%$[a-zA-Z0-9_]+$") ~= nil;
+end
+
+--- The most letters a switch's expression may hold: the Switches tab's box takes no more
+--- (`SetMaxLetters`), so a longer one would be cut in that box and the cut text written back when
+--- the focus leaves it.
+Constants.MAX_SWITCH_EXPR_LETTERS = 100;
+
+--- Is this an expression a switch row may hold? Asked at the two doors an expression comes in by:
+--- the Switches tab's box stores no other (`CommitSwitchExpr`), and a payload row holding another
+--- is dropped (`SanitizePayload`). What is behind them is not asked again.
+---
+--- **A `|` has to come doubled, not be absent.** A lone one is the client's markup (the row's tooltip
+--- draws the expression as it is); `||` draws as one `|`. Our box hands a typed `|` back as `||`, so
+--- refusing every `|` would refuse what the box itself wrote and drop it again from a string we made.
+---
+--- **The letters are counted as the box counts them**, `||` as one: the Switches tab's box is set to
+--- count no invisible letters (`InitExprBox`), and such a box counts the `||` a typed `|` becomes as
+--- one letter. Counted as two, a full box with a `|` in it would be refused here. It is also the
+--- more lenient count, so an expression any of our boxes stored fits whichever way that box counted.
+function Constants.IsValidSwitchExpression(expr)
+    if (type(expr) ~= "string" or strfind(expr, "%c")) then
+        return false;
+    end
+    local drawn = expr:gsub("||", "|");
+    return strlenutf8(drawn) <= Constants.MAX_SWITCH_EXPR_LETTERS
+        and not strfind((expr:gsub("||", "")), "|", 1, true);
 end
 
 --- The Lua type a condition under `name` is stored as, or nil where `name` is no condition. A
@@ -584,9 +652,7 @@ Constants.SPEC_INDEX_ALL             = 2 ^ Constants.INITIAL_SPEC_INDEX - 1;
 Constants.MAX_BONUSBAR_OFFSET        = 5;
 Constants.BONUSBAR_ALL               = 2 ^ (Constants.MAX_BONUSBAR_OFFSET + 1) - 1;
 
--- Which offset the skyriding bar comes up on. `DropDownMenus.lua` was already naming this one
--- from flyout 229 while every other offset it names sits behind a class check, so the number was
--- being relied on before it had a name.
+-- Which offset the skyriding bar comes up on.
 Constants.BONUSBAR_SKYRIDING         = 5;
 
 -- **What has taken the main action bar over** (`turning-replaced-action-bar-into-bar-takeover.md`).
@@ -775,7 +841,7 @@ Constants.CONDITION_MASKS = {
 };
 
 --- The same for the masks inside one row of `conditions.units`. **All-on is stored as none there**
---- (`ToggleUnitConditionMask`), where the four above keep it.
+--- (`ActionMenuTree.lua`'s `UnitAxisBox`), where the four above keep it.
 Constants.UNIT_CONDITION_MASKS = {
     reaction = Constants.REACTION_ALL,
     group = Constants.UNITGROUP_ALL,
@@ -874,14 +940,14 @@ Constants.BINDING_ISSUE_INVALID_ACTION                    = "INVALID_ACTION";
 --
 -- **A state the reader may have meant is not an issue at all.** A mark they can only clear by
 -- choosing a value they do not want is a mark they cannot clear, so an action the reader turned
--- off says so as a reason it does not run (`GetNotRunningReason`), not as a code
--- (`reorganizing-binding-issues.md` §2-3).
+-- off says so as a reason it does not run (the window's `GetNotRunningReason`), not as a code
+-- (`reorganizing-binding-issues.md` section 2-3).
 --
 -- **Every code is a fault of the action itself, and why an action is not firing right now is a
 -- separate axis** (2026-09-06, owner). Being covered by a neighbour on the same key (`Solver.lua`'s
--- `IsUnreachableAction`) and having a specialization condition that does not hold (`Profile.lua`'s
--- `specExcluded`) are each answered on their own, so that neither can take the slot the other
--- needs.
+-- `IsUnreachableAction`) and having a specialization condition that does not hold
+-- (`SpecConditionHolds`) are each answered on their own, so that neither can take the slot the
+-- other needs.
 
 -- What an issue does to its action. **The one place `BuildKeyMap` asks**, so the category does not
 -- decide it: a code painted on the key box need not let go of the key.
@@ -970,9 +1036,8 @@ for i = 1, 5 do
     MOUSE_BUTTONS["BUTTON" .. i] = i;
 end
 
---- **The order a binding string spells its modifiers in**, the one the capture dialog writes
---- (`DebindUI.lua`'s chord builder) and the one the client drops them in when a chord has no
---- binding of its own (`handing-the-rest-of-a-key-to-the-game.md` §6-2, measured).
+--- **The order a binding string spells its modifiers in**, the one the client drops them in when
+--- a chord has no binding of its own (`handing-the-rest-of-a-key-to-the-game.md` section 6-2, measured).
 Constants.MODIFIER_ORDER = { "ALT", "CTRL", "SHIFT", "META" };
 local IS_KEY_MODIFIER = { ALT = true, CTRL = true, SHIFT = true, META = true };
 

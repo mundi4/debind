@@ -4,7 +4,7 @@
 -- a name under different ids and an id bound here does not fire for the other one. The subtext is
 -- what tells those two apart, so it is appended in the client's parenthesised form.
 --
--- The rule was written out by hand in three places: `GetFlyoutCastableSlots`, `ConvertToMacroText`
+-- The rule was written out by hand in three places: `GetFlyoutCastableSlots`, `MacroTextEntryOf`
 -- and `DescribeBinding`. **Divergence there is silent.** A site that drops the subtext casts the
 -- wrong one of two same-named spells, or nothing at all, while the list on screen still shows the
 -- right name -- so nothing about looking at the window would find it. That is what this spec is for:
@@ -41,7 +41,7 @@ return function(DebindPrivate)
     --- Two spells sharing a name across specializations, which is the case the subtext exists for.
     --- 8936 is the one with a subtext; 774 has none and is the ordinary shape beside it.
     ---
-    --- **17116 is an override pointing back at 774.** Only `ConvertToMacroText` resolves that, and
+    --- **17116 is an override pointing back at 774.** Only `MacroTextEntryOf` resolves that, and
     --- it is here so the flyout's answer and the macro's answer can be compared on a slot whose id
     --- is already a base id.
     local function installWorld()
@@ -97,12 +97,11 @@ return function(DebindPrivate)
     --- against `CastName(774)` and not `CastName(17116)`: what a reader stored is an override, and
     --- the macro has to name the base spell or it fires nothing on the other specialization.
     ---
-    --- **The conversion rewrites the action in place** and answers `true`, so each case needs one of
-    --- its own and the body is read back out of `value`.
+    --- The body is the entry the conversion makes of the action, which is read and left as it is.
     local function convert(spellID)
-        local action = { type = Constants.SPELL, value = spellID };
-        check(DebindPrivate.ConvertToMacroText(action), "the conversion refused spell " .. spellID);
-        return action.value;
+        local entry = DebindPrivate.MacroTextEntryOf({ type = Constants.SPELL, value = spellID });
+        check(entry, "the conversion refused spell " .. spellID);
+        return entry.value;
     end
 
     --- **The whole body, not a substring of it.** `find` alone let a body reading

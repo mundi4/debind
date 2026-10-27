@@ -512,16 +512,14 @@ end);
 local GetSpellNameAndIconID = DebindPrivate.GetSpellNameAndIconID;
 local GetSpellCastName      = DebindPrivate.GetSpellCastName;
 
---- 야수 소환 플라이아웃의 **빈 칸**인가.
+--- Is this an **empty slot** of the Call Pet flyout?
 ---
---- 야수 소환은 슬롯 수가 마구간 칸 수로 고정돼 있어서, 그 자리에 야수가 없어도 슬롯은
---- `isKnown`으로 남는다. 그래서 `isKnown` 검사만으로는 안 걸러지고, 아무것도 안 나가는
---- 칸이 목록과 팝업에 그대로 선다. 블리자드 플라이아웃도 같은 검사를 한다
---- (`SpellFlyout.lua`가 `GetCallPetSpellInfo`로 `visible`을 끈다).
+--- Call Pet has as many slots as the stable has, so a slot with no pet in it still answers
+--- `isKnown`, and that check alone leaves a slot that casts nothing. Blizzard's flyout asks the same
+--- (`SpellFlyout.lua` turns `visible` off through `GetCallPetSpellInfo`).
 ---
---- **이 검사가 한 군데인 것이 요점이다.** 처음엔 시전 쪽(`GetFlyoutCastableSlots`)에만
---- 있었고, 선택 창은 안 걸러서 **팝업에는 안 뜨는 칸이 목록에는 뜨는** 상태가 됐다.
---- 지금은 `ActionCatalog.lua`의 `AddFlyoutEntries`도 이것을 부른다.
+--- **One check for every reader**: it once stood on the casting side alone
+--- (`GetFlyoutCastableSlots`), and a list showed slots the popup never did.
 function DebindPrivate.IsEmptyCallPetSlot(spellID)
 	local petIndex, petName = GetCallPetSpellInfo(spellID);
 	return petIndex ~= nil and (not petName or petName == "");
@@ -565,7 +563,7 @@ end
 
 --- `fn(arg, flyoutID, slotIndex, bank)` for every flyout in the spellbook, the pet's and the
 --- professions' included. **The professions' slots sit past every skill line**, reached through
---- `GetProfessionInfo`'s offset (`ActionCatalog.lua`'s `AddProfessionSpells`), and a flyout there
+--- `GetProfessionInfo`'s offset, and a flyout there
 --- can be put on a bar like any other.
 local function ForEachBookFlyout(fn, arg)
 	local playerBank = Enum.SpellBookSpellBank.Player;
@@ -648,23 +646,22 @@ FlyoutIconEventFrame:SetScript("OnEvent", function()
 	flyoutIconsSwept = false;
 end);
 
---- 플라이아웃의 이름과 아이콘.
+--- A flyout's name and icon.
 ---
---- 아이콘은 위의 표에서 온다 - 주문책이 그리는 **그 플라이아웃의 그림**이다. 표에 없을 때만
---- 첫 번째 쓸 수 있는 슬롯의 주문에서 빌려온다. 그 자리는 주문서에 아직 안 뜬 플라이아웃
---- (특성 변경 직후 등)을 위한 것이지 기본값이 아니다.
+--- The icon is the one the spell book draws for that flyout (the table above). **Only where the
+--- table has none** is it borrowed from the first usable slot's spell: that is for a flyout the book
+--- does not list yet, such as just after a talent change, and not a default.
 ---
---- **아이콘은 저장하지 않는다.** 이 애드온의 규약대로(`ActionCatalog.lua` 머리주석) 저장은
---- flyoutID 하나뿐이고 그림은 그릴 때마다 여기서 다시 푼다.
+--- **The icon is never stored.** The flyout's id is all an action keeps, and the picture is worked
+--- out here every time.
 ---
---- `isOffSpec`은 **오프스펙 플라이아웃을 통째로 안 배운 상태**를 위한 예외다. 그때는 슬롯의
---- `isKnown`이 전부 거짓이라 그 검사만으로는 쓸 수 있는 슬롯을 하나도 못 고른다.
+--- `isOffSpec` is for **an off-spec flyout not learned at all**, where every slot's `isKnown` is
+--- false and that check alone would find no usable slot.
 ---
---- 네 번째 값 `hasUsableSlot`은 **열면 뭐라도 나오는가**이다. 야수가 하나도 없는 사냥꾼의
---- 야수 소환이 거짓이고, 부르는 쪽(`AddFlyoutEntry`)이 그 줄을 아예 안 올린다 - 열어도 빈
---- 상자만 뜨는 것을 목록에 세우지 않는 것이 요점이다. 한때 이 신호가 "아이콘이 안 나온다"였다.
---- 아이콘을 첫 슬롯에서 빌려오던 시절에는 같은 말이었지만, 지금은 플라이아웃 자기 아이콘이
---- 빈 칸에도 나오므로 갈라놔야 한다.
+--- The third value is whether the character knows the flyout, and the fourth **whether opening it
+--- shows anything**: a hunter with no tamed beast has Call Pet and it is false, and DebindUI's spell
+--- list leaves that row out. Not the same question as having an icon: the flyout's own icon comes up
+--- however empty its slots are.
 function DebindPrivate.GetFlyoutNameAndIcon(flyoutID, isOffSpec)
 	local name, _, numSlots, isKnown = DebindPrivate.Client.FlyoutInfo(flyoutID);
 	if (not name or not numSlots or numSlots == 0) then

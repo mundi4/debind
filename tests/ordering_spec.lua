@@ -2,14 +2,13 @@
 --
 -- Two layers:
 --   1. Step by step - pins the five steps of CompareActionOrder (priority > isConditional >
---      layerRank > specRank > seq) and the rules of CompareKeys one at a time
+--      layerRank > specRank > seq) one at a time
 --   2. Brute force - the single-ordinal comparator from before (layerRank, seq) were split, moved
 --      here as it was, asked about every pair in a small space alongside the real one. This is
 --      what says the sort comes out exactly as it did before that split.
 
 return function(DebindPrivate)
     local CompareActionOrder = DebindPrivate.CompareActionOrder;
-    local CompareKeys = DebindPrivate.CompareKeys;
 
     local T = { passed = 0, failures = {} };
 
@@ -191,7 +190,7 @@ return function(DebindPrivate)
     end);
 
     ---------------------------------------------------------------------------
-    -- 3. ComputeOrderSwap
+    -- 3. OrderSwapNeighbor
     --
     -- 순서 UI의 ↑↓는 **seq만** 만진다. priority/조건부/레이어/전문화는 각자 뜻이 있는
     -- 속성이고 각자의 자리에서 바뀌므로, 그 단계에서 갈렸으면 버튼은 손을 뗀다.
@@ -199,7 +198,7 @@ return function(DebindPrivate)
     -- 한 칸만 움직이고 ↑ 다음 ↓면 원래대로 돌아오는지.
     ---------------------------------------------------------------------------
 
-    local ComputeOrderSwap = DebindPrivate.ComputeOrderSwap;
+    local OrderSwapNeighbor = DebindPrivate.OrderSwapNeighbor;
     local UP, DOWN = -1, 1;
 
     --- rows를 실제 발동 순서로 정렬해 돌려준다. 레코드는 원본 그대로(같은 테이블).
@@ -251,7 +250,7 @@ return function(DebindPrivate)
         check(orderOf(layer) == "a,b", "준비: a,b");
 
         local rows = sorted(layer);
-        local neighbor, reason = ComputeOrderSwap(rows, 2, UP);
+        local neighbor, reason = OrderSwapNeighbor(rows, 2, UP);
         check(reason == nil, "막히면 안 됨: " .. tostring(reason));
         check(neighbor == a, "이웃이 a여야 함");
 
@@ -268,11 +267,11 @@ return function(DebindPrivate)
         local layer = makeLayer(a, b, c);
         check(orderOf(layer) == "a,b,c", "준비: a,b,c");
 
-        applyMove(c, (ComputeOrderSwap(sorted(layer), 3, UP)));
+        applyMove(c, (OrderSwapNeighbor(sorted(layer), 3, UP)));
         check(orderOf(layer) == "a,c,b", "↑ 후: a,c,b, 실제: " .. orderOf(layer));
 
         local rows = sorted(layer);
-        applyMove(c, (ComputeOrderSwap(rows, indexOf(rows, c), DOWN)));
+        applyMove(c, (OrderSwapNeighbor(rows, indexOf(rows, c), DOWN)));
         check(orderOf(layer) == "a,b,c", "↓ 후 원상복귀여야 함, 실제: " .. orderOf(layer));
     end);
 
@@ -284,7 +283,7 @@ return function(DebindPrivate)
         for _ = 1, 10 do
             local rows = sorted(layer);
             local target = rows[2];
-            applyMove(target, (ComputeOrderSwap(rows, 2, UP)));
+            applyMove(target, (OrderSwapNeighbor(rows, 2, UP)));
         end
 
         check(a.priority == nil and b.priority == nil,
@@ -297,7 +296,7 @@ return function(DebindPrivate)
         local c = rec({ name = "c" });
         local layer = makeLayer(a, b, c);
 
-        applyMove(c, (ComputeOrderSwap(sorted(layer), 3, UP)));
+        applyMove(c, (OrderSwapNeighbor(sorted(layer), 3, UP)));
         check(orderOf(layer) == "a,c,b", "a는 안 넘어야 함, 실제: " .. orderOf(layer));
     end);
 
@@ -310,7 +309,7 @@ return function(DebindPrivate)
             { name = "badged", priority = 1, layerRank = 1, seq = 2, arrivalID = 7 },
         };
 
-        local moved, reason = ComputeOrderSwap(rows, 2, UP);
+        local moved, reason = OrderSwapNeighbor(rows, 2, UP);
         check(moved == nil, "배지 붙은 행이 움직였다");
         check(reason == "IMPORTED", "사유가 IMPORTED여야 함, 실제: " .. tostring(reason));
     end);
@@ -323,7 +322,7 @@ return function(DebindPrivate)
             { name = "off2", priority = 1, layerRank = 1, specRank = 2, seq = 2 },
         };
 
-        local neighbor, reason = ComputeOrderSwap(rows, 2, UP);
+        local neighbor, reason = OrderSwapNeighbor(rows, 2, UP);
         check(reason == nil, "막히면 안 됨: " .. tostring(reason));
         check(neighbor == rows[1], "이웃이 위 행이어야 함");
     end);
@@ -336,7 +335,7 @@ return function(DebindPrivate)
             { name = "live", priority = 1, layerRank = 1, seq = 2 },
         };
 
-        local moved, reason = ComputeOrderSwap(rows, 2, UP);
+        local moved, reason = OrderSwapNeighbor(rows, 2, UP);
         check(moved == nil, "전문화가 다른데 움직였다");
         check(reason == "SPEC", "사유가 SPEC이어야 함, 실제: " .. tostring(reason));
     end);
@@ -344,76 +343,11 @@ return function(DebindPrivate)
     test("seq 이동 - 끝에서는 움직일 데가 없다", function()
         local rows = sorted(makeLayer(rec({ name = "a" }), rec({ name = "b" })));
 
-        local moved, reason = ComputeOrderSwap(rows, 1, UP);
+        local moved, reason = OrderSwapNeighbor(rows, 1, UP);
         check(moved == nil and reason == "ALREADY_FIRST", "ALREADY_FIRST여야 함");
 
-        moved, reason = ComputeOrderSwap(rows, 2, DOWN);
+        moved, reason = OrderSwapNeighbor(rows, 2, DOWN);
         check(moved == nil and reason == "ALREADY_LAST", "ALREADY_LAST여야 함");
-    end);
-
-    ---------------------------------------------------------------------------
-    -- 3-1. ComputeOrderSwapForAction
-    --
-    -- 그룹과 자리를 손에 안 들고 액션 하나만 주는 쪽(우클릭 메뉴)의 입구다. 여기서 고정할
-    -- 것은 "그룹을 다시 세워서 같은 답을 내는가"와, **자리를 못 찾았을 때 터지는 대신
-    -- 사유를 내는가** 둘이다 - 저 함수는 "못 하면 이유를 돌려준다"고 약속해 놓은 자리라,
-    -- 없는 액션을 물었을 때 nil 인덱스가 그대로 새면 그 약속이 깨진다.
-    ---------------------------------------------------------------------------
-
-    local ComputeOrderSwapForAction = DebindPrivate.ComputeOrderSwapForAction;
-
-    --- 프로필 없이 이 함수만 본다. `CollectActionsForKey`는 프로필 전체를 훑는 함수라
-    --- (Profile.lua) 여기서는 그 자리에 답을 놓고, 감싼 쪽이 그 답에서 자리를 제대로
-    --- 찾는지만 본다.
-    local function withKeyGroup(groups, fn)
-        local saved = DebindPrivate.CollectActionsForKey;
-        DebindPrivate.CollectActionsForKey = function(key)
-            return groups[key] or {};
-        end;
-        local ok, err = pcall(fn);
-        DebindPrivate.CollectActionsForKey = saved;
-        if (not ok) then
-            error(err, 0);
-        end
-    end
-
-    test("액션으로 묻기 - 그 키의 그룹에서 자기 자리를 찾아 이웃을 낸다", function()
-        local a = rec({ name = "a", key = "F1" });
-        local b = rec({ name = "b", key = "F1" });
-        makeLayer(a, b);
-        local rowA, rowB = { action = a }, { action = b };
-
-        withKeyGroup({ F1 = { rowA, rowB } }, function()
-            local neighbor, reason = ComputeOrderSwapForAction(b, UP);
-            check(reason == nil, "막히면 안 됨: " .. tostring(reason));
-            check(neighbor == rowA, "이웃이 a의 행이어야 함");
-
-            neighbor, reason = ComputeOrderSwapForAction(a, UP);
-            check(neighbor == nil and reason == "ALREADY_FIRST", "맨 위는 ALREADY_FIRST여야 함");
-        end);
-    end);
-
-    test("액션으로 묻기 - 키가 없으면 사유를 낸다", function()
-        local a = rec({ name = "a" });
-
-        withKeyGroup({}, function()
-            local neighbor, reason = ComputeOrderSwapForAction(a, UP);
-            check(neighbor == nil and reason == "ALREADY_FIRST", "위로: ALREADY_FIRST여야 함, 받은 값: " .. tostring(reason));
-
-            neighbor, reason = ComputeOrderSwapForAction(a, DOWN);
-            check(neighbor == nil and reason == "ALREADY_LAST", "아래로: ALREADY_LAST여야 함, 받은 값: " .. tostring(reason));
-        end);
-    end);
-
-    test("액션으로 묻기 - 그룹에 없는 액션이어도 터지지 않는다", function()
-        -- 메뉴가 떠 있는 동안 그 액션이 지워지면 실제로 오는 자리다.
-        local ghost = rec({ name = "ghost", key = "F1" });
-        local other = rec({ name = "other", key = "F1" });
-
-        withKeyGroup({ F1 = { { action = other } } }, function()
-            local neighbor, reason = ComputeOrderSwapForAction(ghost, DOWN);
-            check(neighbor == nil and reason == "ALREADY_LAST", "사유를 내야 함, 받은 값: " .. tostring(reason));
-        end);
     end);
 
     ---------------------------------------------------------------------------
@@ -427,7 +361,7 @@ return function(DebindPrivate)
         local rows = sorted(layer);
         check(rows[2] == target, axis .. ": 준비 - target이 두 번째여야 함");
 
-        local moved, reason = ComputeOrderSwap(rows, 2, UP);
+        local moved, reason = OrderSwapNeighbor(rows, 2, UP);
         check(moved == nil, axis .. ": 움직이면 안 됨");
         check(reason == axis, axis .. ": 이유가 " .. axis .. "여야 함, 받은 값: " .. tostring(reason));
     end
@@ -456,11 +390,11 @@ return function(DebindPrivate)
         local layer = makeLayer(rec({ name = "a", specRank = 2 }), rec({ name = "b", specRank = 2 }));
         local rows = sorted(layer);
 
-        local neighbor, reason = ComputeOrderSwap(rows, 1, DOWN);
+        local neighbor, reason = OrderSwapNeighbor(rows, 1, DOWN);
         check(reason == nil, "막히면 안 됨: " .. tostring(reason));
         check(neighbor == rows[2], "이웃이 아래 행이어야 함");
 
-        neighbor, reason = ComputeOrderSwap(rows, 2, UP);
+        neighbor, reason = OrderSwapNeighbor(rows, 2, UP);
         check(reason == nil, "위로도 막히면 안 됨: " .. tostring(reason));
         check(neighbor == rows[1], "위로 갈 때 이웃이 위 행이어야 함");
     end);
@@ -482,60 +416,82 @@ return function(DebindPrivate)
     end);
 
     ---------------------------------------------------------------------------
-    -- 4. CompareKeys
+    -- 4. CompareKeys: the order the key list stands its groups in
     ---------------------------------------------------------------------------
 
+    local CompareKeys = DebindPrivate.CompareKeys;
+
     local function expectKeyBefore(a, b)
-        check(CompareKeys(a, b) == true, ("'%s'이(가) '%s'보다 먼저여야 함"):format(a, b));
-        check((CompareKeys(b, a) or false) == false, ("'%s'이(가) '%s'보다 먼저면 안 됨"):format(b, a));
+        check(CompareKeys(a, b) == true, ("'%s' does not come before '%s'"):format(a, b));
+        check(CompareKeys(b, a) == false, ("'%s' comes before '%s'"):format(b, a));
     end
 
-    test("실제 키를 먼저 본다 - SORT_KEYS 순서", function()
+    test("CompareKeys: the real key first, in SORT_KEYS order", function()
         expectKeyBefore("BUTTON1", "F1");
         expectKeyBefore("F1", "F2");
         expectKeyBefore("SHIFT-BUTTON1", "F1");
     end);
 
-    test("SORT_KEYS에 없는 키는 있는 키보다 뒤", function()
+    test("CompareKeys: a key SORT_KEYS does not know comes after every known one, and by text among its kind", function()
         expectKeyBefore("F12", "A");
         expectKeyBefore("NUMPADPLUS", "`");
-    end);
-
-    test("둘 다 SORT_KEYS에 없으면 사전순", function()
         expectKeyBefore("A", "B");
     end);
 
-    test("같은 키면 수식키가 적은 쪽이 먼저", function()
+    test("CompareKeys: on one key, fewer modifiers first, then the modifiers from the front", function()
         expectKeyBefore("F1", "SHIFT-F1");
         expectKeyBefore("SHIFT-F1", "ALT-SHIFT-F1");
-    end);
-
-    test("수식키 개수가 같으면 앞에서부터 SORT_KEYS 순서로 비교", function()
         expectKeyBefore("ALT-F1", "CTRL-F1");
         expectKeyBefore("CTRL-F1", "SHIFT-F1");
         expectKeyBefore("ALT-SHIFT-F1", "CTRL-SHIFT-F1");
     end);
 
-    test("같은 키는 동률", function()
-        check((CompareKeys("SHIFT-F1", "SHIFT-F1") or false) == false, "같은 키가 순서를 가름");
+    test("CompareKeys: a key ties only with itself", function()
+        check(CompareKeys("SHIFT-F1", "SHIFT-F1") == false, "a key comes before itself");
+        check(CompareKeys("SHIFT--", "SHIFT--") == false, "the minus key comes before itself");
+        -- Not a binding the client writes, and parsed as SHIFT-- is; the strings still differ.
+        check(CompareKeys("SHIFT-", "SHIFT--") ~= CompareKeys("SHIFT--", "SHIFT-"), "two different keys tie");
     end);
 
-    test("파싱 - 마지막 조각이 실제 키다 (strsplit 동작 보존)", function()
-        -- "-"(마이너스) 자체가 키인 경우. strsplit("-", "SHIFT--")는 "SHIFT", "", ""를 돌려주고
-        -- 마지막이 lastKey가 되므로 lastKey는 ""이고 수식키는 두 개다. 그 quirk를 그대로 둔다.
-        check((CompareKeys("SHIFT--", "SHIFT--") or false) == false, "같은 키가 순서를 가름");
-        -- 수식키가 둘("SHIFT", "")이므로 하나짜리보다 뒤로 간다.
-        expectKeyBefore("SHIFT-", "SHIFT--");
+    -- "-" is the separator and a key; a binding ending in it is that key, with no empty modifier.
+    test("CompareKeys: the minus key is a key of its own and carries no modifier for its separator", function()
+        expectKeyBefore("-", "SHIFT--");
+        expectKeyBefore("CTRL--", "SHIFT--");
+        expectKeyBefore("SHIFT--", "CTRL-SHIFT--");
+        expectKeyBefore(",", "-");
+        expectKeyBefore("-", "1");
+        expectKeyBefore("SHIFT--", "1");
     end);
 
-    test("sort 통합", function()
+    test("CompareKeys: every mouse button the client names stands with the mouse, by number", function()
+        expectKeyBefore("BUTTON5", "BUTTON6");
+        expectKeyBefore("BUTTON6", "BUTTON10");
+        expectKeyBefore("BUTTON9", "BUTTON31");
+        expectKeyBefore("BUTTON31", "MOUSEWHEELUP");
+        expectKeyBefore("MOUSEWHEELDOWN", "UP");
+        expectKeyBefore("BUTTON10", "A");
+    end);
+
+    -- A hand-edited string keeps a modifier no client writes. Compared as nil against a number, it
+    -- raised inside table.sort and left the list half built.
+    test("CompareKeys: an unknown modifier sorts after the known ones and raises nothing inside table.sort", function()
+        expectKeyBefore("SHIFT-F1", "FOO-F1");
+        expectKeyBefore("BAR-F1", "FOO-F1");
+        local arr = { "FOO-F1", "SHIFT-F1", "BAR-F1", "CTRL-F1", "FOO-SHIFT-F1" };
+        local ok, err = pcall(sort, arr, CompareKeys);
+        check(ok, "table.sort raised: " .. tostring(err));
+        local expected = { "CTRL-F1", "SHIFT-F1", "BAR-F1", "FOO-F1", "FOO-SHIFT-F1" };
+        for i = 1, #expected do
+            check(arr[i] == expected[i], ("%d is '%s', not '%s'"):format(i, tostring(arr[i]), expected[i]));
+        end
+    end);
+
+    test("CompareKeys: a sort of mixed keys", function()
         local arr = { "F2", "A", "SHIFT-F1", "F1", "ALT-CTRL-F1", "BUTTON1", "CTRL-F1" };
         sort(arr, CompareKeys);
-
         local expected = { "BUTTON1", "F1", "CTRL-F1", "SHIFT-F1", "ALT-CTRL-F1", "F2", "A" };
         for i = 1, #expected do
-            check(arr[i] == expected[i],
-                ("%d번째가 '%s', 기대값 '%s'"):format(i, tostring(arr[i]), expected[i]));
+            check(arr[i] == expected[i], ("%d is '%s', not '%s'"):format(i, tostring(arr[i]), expected[i]));
         end
     end);
 

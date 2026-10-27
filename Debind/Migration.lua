@@ -207,7 +207,7 @@ local UNIT_SUFFIXES_AT_7 = {
 --- rewrite is exactly the one the parser stopped recognising.
 ---
 --- **Whole tokens inside `[...]`, never substrings.** `@hovering` is not the unit `hover`, and
---- `/say [@hover]` outside a condition position is text -- the boundary `StripSwitchConditions`
+--- `/say [@hover]` outside a condition position is text -- the boundary `RenameSwitchInMacroText`
 --- keeps, for the same reason. A suffix the parser accepted (`@hovertarget`) rides across onto the
 --- new name, and the spacing around the token is the user's.
 local function RenameUnitInMacroTextAt7(str, from, to)
@@ -1312,7 +1312,7 @@ local function MigrateLayer(layerTbl, dbver, to)
         --   - a talent list left empty, which 4.x kept on disk while the other list was not;
         --   - a spec-resolved `known` of `true`, which the 6 -> 7 step keeps and version 8 says
         --     with `skipWhenUnusable`;
-        --   - what a 4.x type change (`SetActionEntry`) or a turn into a macro (`ConvertToMacroText`)
+        --   - what a 4.x type change (`SetActionEntry`) or a turn into a macro (`MacroTextEntryOf`)
         --     left on a type that cannot hold it, which that session's strings carried;
         --   - an action on Escape, taken as a shape a shipped build could store (owner, 2026-10-09).
         --
@@ -1942,7 +1942,8 @@ end
 --- (`Legacy.lua`). Once attached, everything is on the same version.
 ---
 --- `uiVars` is `DebindUIVars`, where a step can hand on what only the window reads. Nil for a
---- profile that is not the one being loaded.
+--- profile that is not the one being loaded, and when none is stored: the core makes none, so a step has
+--- nowhere to hand on to and what it would have handed on is dropped with the profile's copy.
 local function MigrateDB(db, uiVars)
     local dbver = db.dbver;
     if (dbver >= Constants.DB_VERSION) then

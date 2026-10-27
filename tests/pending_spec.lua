@@ -11,7 +11,6 @@ return function(DebindPrivate, _, ctx)
     local frames = require("wow_frames");
     local C = DebindPrivate.Constants;
 
-    DebindPrivate.callbacks = DebindPrivate.callbacks or { Fire = function() end };
     DebindPrivate.log = function() end;
 
     local T = { passed = 0, failures = {} };
@@ -47,8 +46,6 @@ return function(DebindPrivate, _, ctx)
         vars.layers = vars.layers or {};
         _G.DebindVars = vars;
         DebindPrivate.InitDB();
-        DebindPrivate.ShowMigrationDialogIfPending =
-            DebindPrivate.ShowMigrationDialogIfPending or function() end;
         check(frames.fireEvent("PLAYER_LOGIN") > 0, "nothing is listening for PLAYER_LOGIN");
     end
 
@@ -256,7 +253,7 @@ return function(DebindPrivate, _, ctx)
     }) do
         test(case[1] .. " sanitizes what it rewrote in this character's layers and nothing else", function()
             local vars = SwitchProfile();
-            local theirs = vars.pendingActions[OTHER].account.GENERAL[0][1];
+            local theirs = ctx.HandMade(vars.pendingActions[OTHER].account.GENERAL[0][1]);
             Login(vars);
             local mine = ctx.HandMade(LayerActions(0)[1]);
             mine.junk = 1;

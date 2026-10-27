@@ -30,7 +30,7 @@ Alignment` 한 갈래고, 값은 전부 2026-09-12에 소유자가 게임에서 
 그래서 뿌리 하나만 손에 있으면 나머지는 전부 파생이다.
 
 - **시전에 쓸 이름** 은 뿌리의 이름이다. 게임이 빌드에 맞는 것으로 덮어준다.
-- **아이콘과 툴팁** 은 `FindSpellOverrideByID(뿌리)`다. `ActionDisplay.lua`가 이미 그렇게 한다.
+- **아이콘과 툴팁** 은 `FindSpellOverrideByID(뿌리)`다. `NameAndIconForAction`이 이미 그렇게 한다.
 
 우리가 들고 있어야 할 값은 194223 하나다.
 

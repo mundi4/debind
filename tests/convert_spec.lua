@@ -1,8 +1,7 @@
 -- **What [Convert to macro text] hands out and what it turns away** (`MacroText.lua`'s
--- `CanConvertToMacroText` / `ConvertToMacroText`).
+-- `CanConvertToMacroText` / `MacroTextEntryOf`).
 --
--- The conversion **replaces the action in place.** The only way back is the [Cancel] the menu
--- holds (`DropDownMenus.lua`), and once that window closes the original type is kept nowhere. So
+-- The conversion **replaces the action in place**, and the original type is kept nowhere. So
 -- **a converted key doing something other than it did before is caught by nobody**: the screen
 -- shows one macro line the reader wrote, and that line does exactly what its body says.
 --
@@ -35,7 +34,51 @@ return function(DebindPrivate)
     end
 
     local Can = DebindPrivate.CanConvertToMacroText;
-    local Convert = DebindPrivate.ConvertToMacroText;
+    local Copies = require("copies")(DebindPrivate);
+    local Convert = Copies.ConvertToMacroText;
+    local Entry = DebindPrivate.MacroTextEntryOf;
+
+    --- A profile holding `actions` in the account layer, and the stored ones. The writes need an action
+    --- that is in a layer; the entry does not.
+    local function Store(actions)
+        _G.DebindVars = {
+            dbver = Constants.DB_VERSION,
+            layers = { account = { GENERAL = { [0] = actions } } },
+            characters = {},
+            migrated = {},
+            switches = {},
+        };
+        DebindPrivate.InitDB();
+        return DebindPrivate.GetProfileLayer(1).actions;
+    end
+
+    local function Copy(value)
+        if (type(value) ~= "table") then
+            return value;
+        end
+        local copy = {};
+        for k, v in pairs(value) do
+            copy[k] = Copy(v);
+        end
+        return copy;
+    end
+
+    local function Same(a, b)
+        if (type(a) ~= "table" or type(b) ~= "table") then
+            return a == b;
+        end
+        for k, v in pairs(a) do
+            if (not Same(v, b[k])) then
+                return false;
+            end
+        end
+        for k in pairs(b) do
+            if (a[k] == nil) then
+                return false;
+            end
+        end
+        return true;
+    end
 
     local function installWorld()
         shim.world.spells[774] = { name = "Rejuvenation", iconID = 136081 };
@@ -71,14 +114,14 @@ return function(DebindPrivate)
     --- 조건을 다시 세우는 수밖에 없다.
     test("월드 표식은 /wm <번호>가 된다", function()
         installWorld();
-        _G.WORLD_MARKER5 = "파랑";
         local action = { type = Constants.WORLDMARKER, value = 5 };
         check(Can(action), "월드 표식에 변환이 안 선다");
-        check(Convert(action), "변환이 거절됐다");
-        check(action.type == Constants.MACROTEXT, "타입이 안 바뀌었다: " .. tostring(action.type));
-        check(action.value == "/wm 5", "본문이 " .. tostring(action.value) .. "다");
-        check(action.name == "파랑", "이름이 " .. tostring(action.name) .. "다");
-        check(action.icon == Constants.QUESTION_MARK_ICON, "아이콘이 " .. tostring(action.icon) .. "다");
+        local entry = Entry(action);
+        check(entry, "변환이 거절됐다");
+        check(entry.type == Constants.MACROTEXT, "타입이 안 바뀌었다: " .. tostring(entry.type));
+        check(entry.value == "/wm 5", "본문이 " .. tostring(entry.value) .. "다");
+        check(entry.props.name == WORLD_MARKER5, "이름이 " .. tostring(entry.props.name) .. "다");
+        check(entry.props.icon == Constants.QUESTION_MARK_ICON, "아이콘이 " .. tostring(entry.props.icon) .. "다");
     end);
 
     --- **A tail does not convert** (`handing-the-rest-of-a-key-to-the-game.md` 2-7, S5). What it
@@ -87,17 +130,18 @@ return function(DebindPrivate)
     test("S5 a command or unused action does not convert", function()
         installWorld();
         for _, action in ipairs({
-            { type = Constants.COMMAND, value = "TOGGLEWORLDMAP" },
+            { type = Constants.COMMAND, value = "TOGGLEGAMEMENU" },
             { type = Constants.GIVEBACK },
         }) do
             local kind = action.type;
             check(not Can(action), kind .. ": the conversion is offered");
+            check(Entry(action) == nil, kind .. ": the conversion made an entry");
             check(not Convert(action), kind .. ": the conversion went through");
             check(action.type == kind, kind .. ": the type became " .. tostring(action.type));
         end
     end);
 
-    --- 이름은 문자열인데 그 이름의 매크로가 없는 경우. `ConvertToMacroText`는 본문을 못 지어서
+    --- 이름은 문자열인데 그 이름의 매크로가 없는 경우. `MacroTextEntryOf`는 본문을 못 지어서
     --- 아무 일도 안 하고 끝나므로, 메뉴에 서면 **눌러도 아무 일이 없는 항목**이 된다.
     test("지워진 매크로는 매크로로 못 바꾼다", function()
         installWorld();
@@ -118,21 +162,22 @@ return function(DebindPrivate)
     --- **The name is the one the row showed before the conversion.** A macro text action draws its
     --- stored name, so without one the row would stay nameless for good.
     ---
-    --- **The icon is the question mark, which is not a missing icon.** The row reads the icon out
-    --- of the body whenever the stored one is the question mark (`GetMacrotextIcon`), and `/use 13`
-    --- answers with whatever is worn in that slot at the time. Stored at the moment of conversion,
+    --- **The icon is the question mark, which is not a missing icon** (`QUESTION_MARK_ICON`): it says
+    --- to work the icon out of the body each time it is drawn, and `/use 13` answers with whatever is
+    --- worn in that slot at the time. Stored at the moment of conversion,
     --- it would show that day's trinket for good, which is what binding a slot rather than an item
     --- was for avoiding.
     test("착용 칸은 /use <칸>이 된다", function()
         installWorld();
         local action = { type = Constants.USESLOT, value = 13 };
-        local _, _, rowName = DebindPrivate.DebindUI.NameAndIconForAction(action);
+        local _, _, rowName = DebindPrivate.NameAndIconForAction(action);
         check(Can(action), "착용 칸에 변환이 안 선다");
-        check(Convert(action), "변환이 거절됐다");
-        check(action.type == Constants.MACROTEXT, "타입이 안 바뀌었다: " .. tostring(action.type));
-        check(action.value == "/use 13", "본문이 " .. tostring(action.value) .. "다");
-        check(action.name == rowName, "이름이 " .. tostring(action.name) .. "다");
-        check(action.icon == Constants.QUESTION_MARK_ICON, "아이콘이 " .. tostring(action.icon) .. "다");
+        local entry = Entry(action);
+        check(entry, "변환이 거절됐다");
+        check(entry.type == Constants.MACROTEXT, "타입이 안 바뀌었다: " .. tostring(entry.type));
+        check(entry.value == "/use 13", "본문이 " .. tostring(entry.value) .. "다");
+        check(entry.props.name == rowName, "이름이 " .. tostring(entry.props.name) .. "다");
+        check(entry.props.icon == Constants.QUESTION_MARK_ICON, "아이콘이 " .. tostring(entry.props.icon) .. "다");
     end);
 
     --- **What the row called it is what the macro is called**, for every type. A spell with a
@@ -145,11 +190,12 @@ return function(DebindPrivate)
         installWorld();
         shim.world.spells[5176] = { name = "Wrath", subtext = "Solar", iconID = 535045 };
         local action = { type = Constants.SPELL, value = 5176 };
-        local _, _, rowName = DebindPrivate.DebindUI.NameAndIconForAction(action);
-        check(Convert(action), "변환이 거절됐다");
-        check(action.name == rowName,
-            "이름이 " .. tostring(action.name) .. "다. 행은 " .. tostring(rowName) .. "이었다");
-        check(action.icon == Constants.QUESTION_MARK_ICON, "아이콘이 " .. tostring(action.icon) .. "다");
+        local _, _, rowName = DebindPrivate.NameAndIconForAction(action);
+        local entry = Entry(action);
+        check(entry, "변환이 거절됐다");
+        check(entry.props.name == rowName,
+            "이름이 " .. tostring(entry.props.name) .. "다. 행은 " .. tostring(rowName) .. "이었다");
+        check(entry.props.icon == Constants.QUESTION_MARK_ICON, "아이콘이 " .. tostring(entry.props.icon) .. "다");
     end);
 
     --- 대상은 본문에 굽는다. 착용 칸은 대상을 갖는 타입이고(`TYPES_WITH_UNIT`), 매크로텍스트는
@@ -157,9 +203,13 @@ return function(DebindPrivate)
     test("착용 칸의 대상은 본문에 들어간다", function()
         installWorld();
         local action = { type = Constants.USESLOT, value = 13, unit = "focus" };
-        check(Convert(action), "변환이 거절됐다");
-        check(action.value == "/use [@focus] 13", "본문이 " .. tostring(action.value) .. "다");
-        check(action.unit == nil, "대상 필드가 남았다");
+        local entry = Entry(action);
+        check(entry, "변환이 거절됐다");
+        check(entry.value == "/use [@focus] 13", "본문이 " .. tostring(entry.value) .. "다");
+        check(entry.props.unit == nil, "대상이 항목에 실렸다: 매크로텍스트는 대상을 안 갖는다");
+        local stored = Store({ { type = Constants.USESLOT, value = 13, unit = "focus", key = "F1", seq = 1 } });
+        check(Convert(stored[1]), "변환이 거절됐다");
+        check(stored[1].unit == nil, "대상 필드가 남았다");
     end);
 
     ---------------------------------------------------------------------------
@@ -171,10 +221,10 @@ return function(DebindPrivate)
     --- 사라져서 현재 대상에게 나간다 - `SECURE_ACTIONS.macro`는 버튼의 unit을 안 본다.
     test("개체창 유닛을 고른 액션은 본문에 그 유닛이 실린다", function()
         installWorld();
-        local action = { type = Constants.SPELL, value = 774, unit = "unitframe" };
-        check(Convert(action), "변환이 거절됐다");
-        check(action.value == "/cast [@unitframe] Rejuvenation",
-            "본문이 " .. tostring(action.value) .. "다");
+        local entry = Entry({ type = Constants.SPELL, value = 774, unit = "unitframe" });
+        check(entry, "변환이 거절됐다");
+        check(entry.value == "/cast [@unitframe] Rejuvenation",
+            "본문이 " .. tostring(entry.value) .. "다");
     end);
 
     --- **쌍둥이는 변환을 막지 않는다** (2026-09-16, 소유자). 쌍둥이는 액션이 유닛을 받든 못 받든
@@ -199,8 +249,6 @@ return function(DebindPrivate)
     --- 작은 변화다.
     test("대상을 안 고른 액션은 본문에 대상을 안 적는다", function()
         installWorld();
-        _G.SLASH_PET_ATTACK1 = "/petattack";
-        _G.SLASH_PET_FOLLOW1 = "/petfollow";
         for _, case in ipairs({
             { { type = Constants.SPELL, value = 774 }, "/cast Rejuvenation" },
             { { type = Constants.USESLOT, value = 13 }, "/use 13" },
@@ -209,8 +257,9 @@ return function(DebindPrivate)
         }) do
             local action = case[1];
             local label = tostring(action.value) .. ": ";
-            check(Convert(action), label .. "변환이 거절됐다");
-            check(action.value == case[2], label .. "본문이 " .. tostring(action.value) .. "다");
+            local entry = Entry(action);
+            check(entry, label .. "변환이 거절됐다");
+            check(entry.value == case[2], label .. "본문이 " .. tostring(entry.value) .. "다");
         end
     end);
 
@@ -219,24 +268,19 @@ return function(DebindPrivate)
         installWorld();
         local action = { type = Constants.SPELL, value = 774,
             conditions = { units = { unitframe = { exists = false } } } };
-        check(Convert(action), "변환이 거절됐다");
-        check(action.value == "/cast Rejuvenation", "본문이 " .. tostring(action.value) .. "다");
+        local entry = Entry(action);
+        check(entry, "변환이 거절됐다");
+        check(entry.value == "/cast Rejuvenation", "본문이 " .. tostring(entry.value) .. "다");
     end);
 
-    --- **개체창 조건은 대상을 안 정하므로 본문에도 안 실린다** (§5), 그리고 조건 자체는 제 축에
-    --- 그대로 남아야 한다. 변환이 그 축을 좁히면 전에 나가던 상태에서 키가 멈춘다.
-    test("개체창 조건은 본문에 안 실리고 축도 안 움직인다", function()
+    --- **개체창 조건은 대상을 안 정하므로 본문에도 안 실린다** (§5).
+    test("개체창 조건은 본문에 안 실린다", function()
         installWorld();
-        local action = { type = Constants.SPELL, value = 774,
+        local entry = Entry({ type = Constants.SPELL, value = 774,
             conditions = { units = { ["@"] = { reaction = Constants.REACTION_HARM },
-                unitframe = {} } } };
-        local before = DebindPrivate.GetBindingInfoForAction(action).unitStates.unitframe;
-        check(Convert(action), "변환이 거절됐다");
-        check(action.value == "/cast Rejuvenation", "본문이 " .. tostring(action.value) .. "다");
-
-        local after = DebindPrivate.GetBindingInfoForAction(action).unitStates.unitframe;
-        check(after == before, "개체창 축이 " .. tostring(before) .. "에서 "
-            .. tostring(after) .. "로 움직였다");
+                unitframe = {} } } });
+        check(entry, "변환이 거절됐다");
+        check(entry.value == "/cast Rejuvenation", "본문이 " .. tostring(entry.value) .. "다");
     end);
 
     ---------------------------------------------------------------------------
@@ -265,207 +309,80 @@ return function(DebindPrivate)
             "살릴 수 없는 조건을 들고도 변환이 선다");
     end);
 
-    --- **`"@"`는 변환을 건너서도 같은 유닛에 묻는다.** 매크로텍스트의 쌍둥이도 제 유닛을 싣고
-    --- (`FillBinding`), `"@"`는 그 바인딩이 겨누는 유닛에 묻는 것이라(`ResolvedUnitOf`) 바꾸기
-    --- 전후가 같다. 원본은 앞뒤로 `target`이다.
-    test("대상 none에 `@`가 걸려 있어도 바꿀 수 있다", function()
+    --- **A conversion never touches a condition** (2026-10-23, owner). `"@"` is the unit the press passes
+    --- on, whether the body uses it (`[@@]`) or names another unit is the body's business, and moving or
+    --- dropping a condition changes the action's band and scrambles the order of its key group. Every
+    --- shape the old rule moved or folded is here: the unit the body names, a row already under that
+    --- unit, a switched-off `"@"`, `none`, and the pointed-frame rows.
+    test("a conversion leaves every condition as it was", function()
         installWorld();
-        local action = { type = Constants.SPELL, value = 774, unit = "none",
-            casting = {},
-            conditions = { units = { ["@"] = { reaction = Constants.REACTION_HARM } } } };
-        local before = DebindPrivate.GetBindingsForAction(action);
-        local twinBefore = before[2] and before[2].unit;
-        check(DebindPrivate.CanConvertToMacroText(action), "변환이 안 선다");
-        check(DebindPrivate.ConvertToMacroText(action), "변환이 거절됐다");
-
-        local after = DebindPrivate.GetBindingsForAction(action);
-        check(after[2] and after[2].unit == twinBefore,
-            "쌍둥이가 겨누던 것이 " .. tostring(twinBefore) .. "에서 "
-                .. tostring(after[2] and after[2].unit) .. "로 움직였다");
-    end);
-
-    --- `"@"` is **the unit the press aims at**. The macro text carries no target field, so after the
-    --- conversion its `"@"` would ask `target` while the body's `[@focus]` still goes to the focus.
-    --- Moved to that unit's own name, the condition keeps asking the unit the cast goes to.
-    test("겨누는 대상 조건은 그 유닛 이름으로 옮겨간다", function()
-        installWorld();
-        local action = { type = Constants.SPELL, value = 774, unit = "focus",
-            conditions = { units = { ["@"] = { reaction = Constants.REACTION_HARM } } } };
-        check(Can(action), "옮길 수 있는데 변환이 안 선다");
-        check(Convert(action), "변환이 거절됐다");
-        check(action.conditions.units["@"] == nil, "`@`가 그대로 남았다");
-        check(action.conditions.units.focus ~= nil, "겨누던 유닛으로 안 옮겨졌다");
-        check(action.conditions.units.focus.reaction == Constants.REACTION_HARM,
-            "옮기면서 값이 바뀌었다");
-
-        local binding = DebindPrivate.GetBindingInfoForAction(action);
-        check(binding.conditions.units and binding.conditions.units.focus ~= nil,
-            "옮긴 조건이 바인딩에 안 닿는다");
-    end);
-
-    --- 같은 유닛에 조건이 이미 걸려 있는 경우. 변환 전에는 그 유닛에 대한 말이 두 키에 나뉘어
-    --- 있고 `BuildUnitStates`가 `band`로 접는다. 변환 뒤에는 담을 키가 하나뿐이므로 **접힌
-    --- 값을 저장 모양으로 적어야** 한다.
-    ---
-    --- **재는 것은 접힌 마스크다.** 저장 표의 필드가 어떻게 생겼느냐가 아니라 유닛 축이
-    --- 움직였느냐가 이 변환이 지켜야 할 것이고, 그 답은 `binding.unitStates`에 있다.
-    test("겹치면 교집합이 그 유닛 키에 들어간다", function()
-        installWorld();
-
         local HELP, HARM = Constants.REACTION_HELP, Constants.REACTION_HARM;
         local cases = {
-            { at = { reaction = HARM },    other = { dead = false } },
-            { at = {},                     other = { reaction = HELP } },
-            { at = { reaction = HELP },    other = { reaction = HARM } },
-            { at = { dead = true },        other = { dead = false } },
-            { at = { exists = false },     other = {} },
-            { at = { exists = false },     other = { exists = false } },
-            { at = { reaction = HELP },    other = { disabled = true, dead = true } },
+            { unit = "focus", units = { ["@"] = { reaction = HARM } } },
+            { unit = "focus", units = { ["@"] = { reaction = HARM }, focus = { dead = false } } },
+            { unit = "focus", units = { ["@"] = { disabled = true, reaction = HELP }, focus = { reaction = HARM } } },
+            { unit = "none", units = { ["@"] = { reaction = HARM } } },
+            { unit = "none", units = { ["@"] = { reaction = HARM }, unitframe = {} } },
+            { units = { ["@"] = { reaction = HARM } } },
+            { unit = "unitframe", units = { ["@"] = { frameTypes = Constants.FRAMETYPE_PLAYER + Constants.FRAMETYPE_GROUP },
+                unitframe = { frameTypes = Constants.FRAMETYPE_GROUP + Constants.FRAMETYPE_BOSS } } },
         };
-
         for i = 1, #cases do
-            local action = { type = Constants.SPELL, value = 774, unit = "focus",
-                conditions = { units = { ["@"] = cases[i].at, focus = cases[i].other } } };
-            local before = DebindPrivate.GetBindingInfoForAction(action).unitStates.focus;
-
-            check(Can(action), i .. "번 경우에 변환이 안 선다");
-            check(Convert(action), i .. "번 경우에 변환이 거절됐다");
-            check(action.conditions.units["@"] == nil, i .. "번 경우에 `@`가 남았다");
-
-            local after = DebindPrivate.GetBindingInfoForAction(action).unitStates.focus;
-            check(after == before, i .. "번 경우에 focus 축이 " .. tostring(before)
-                .. "에서 " .. tostring(after) .. "로 움직였다");
+            local conditions = { units = cases[i].units, combat = true };
+            local stored = Store({ { type = Constants.SPELL, value = 774, unit = cases[i].unit, key = "F1", seq = 1,
+                conditions = Copy(conditions) } });
+            local action = stored[1];
+            -- What the profile holds, which the load has put in its stored shape.
+            local held = Copy(action.conditions);
+            check(held.combat == true and held.units, i .. ": the profile did not keep the conditions");
+            check(Can(action), i .. ": the conversion is not offered");
+            check(Convert(action), i .. ": the conversion was refused");
+            check(action.type == Constants.MACROTEXT, i .. ": the type is " .. tostring(action.type));
+            check(Same(action.conditions, held), i .. ": the conditions moved");
         end
     end);
 
-    --- **유닛 축 밖의 축들.** 위 테스트가 `unitStates`를 재는데, 소속과 역할은 그 마스크에
-    --- 안 접히고 제 컬럼으로 산다(`binding.unitGroups`, `binding.unitRole`). 그래서 접는 쪽이
-    --- 그 필드를 빠뜨려도 위 테스트는 초록으로 남고, 사라진 조건은 **바인딩이 넓어지는**
-    --- 방향이라 그 키가 걸리면 안 될 때 걸린다.
-    test("소속과 역할도 접힌 값에 남는다", function()
+    --- The body is basic: a mount the journal names no spell for is summoned by id, and the line that
+    --- carries `autoUnshift` into a button's body (`GetMountMacroText`) is not written into one the
+    --- reader will own. The action keeps the setting as a field.
+    test("a converted mount body carries no cancelform line, whatever autoUnshift says", function()
         installWorld();
-
-        local PARTY = Constants.UNITGROUP_PARTY;
-        local RAID = Constants.UNITGROUP_RAID;
-
-        -- `"@"`만 소속을 들고 있다. 옮길 곳의 필드가 비어 있어도 옮겨야 한다.
-        local action = { type = Constants.SPELL, value = 774, unit = "focus",
-            conditions = { units = {
-                ["@"] = { group = PARTY },
-                focus = { dead = false },
-            } } };
-        check(Convert(action), "변환이 거절됐다");
-        check(action.conditions.units.focus.group == PARTY,
-            "`@`의 소속이 사라졌다: " .. tostring(action.conditions.units.focus.group));
-
-        -- With both sides carrying one, it is the intersection. The axis overlaps, so these two
-        -- **do not fold into one**: storage keeps the boxes as they are and the derivation spreads
-        -- them into cells (`UnitGroupToCells`).
-        action = { type = Constants.SPELL, value = 774, unit = "focus",
-            conditions = { units = {
-                ["@"] = { group = PARTY + RAID },
-                focus = { group = PARTY },
-            } } };
-        check(Convert(action), "변환이 거절됐다");
-        check(action.conditions.units.focus.group == PARTY,
-            "소속 교집합이 틀렸다: " .. tostring(action.conditions.units.focus.group));
-
-        -- 역할은 hover에만 실리므로 `"@"`가 hover를 가리킬 때만 만난다.
-        action = { type = Constants.SPELL, value = 774, unit = "unitframe",
-            conditions = { units = {
-                ["@"] = { role = Constants.ROLE_TANK },
-                unitframe = { dead = false },
-            } } };
-        if (Can(action)) then
-            check(Convert(action), "변환이 거절됐다");
-            check(action.conditions.units.unitframe.role == Constants.ROLE_TANK,
-                "`@`의 역할이 사라졌다: " .. tostring(action.conditions.units.unitframe.role));
-        end
+        local action = { type = Constants.MOUNT, value = 0, casting = { autoUnshift = true } };
+        local entry = Entry(action);
+        check(entry, "the conversion was refused");
+        check(entry.value:find("C_MountJournal.SummonByID(0)", 1, true), "the body is " .. tostring(entry.value));
+        check(entry.value:find(SLASH_CANCELFORM1, 1, true) == nil, "the body carries a cancelform line");
+        check(DebindPrivate.GetMountMacroText(0, true):find(SLASH_CANCELFORM1, 1, true) ~= nil,
+            "the shim has no druid to carry the line, so this case measures nothing");
     end);
 
-    --- **Frame types fold the way roles do**, where `"@"` lands on the pointed frame's unit. Lost on
-    --- the way, the binding goes out over every frame type it was kept off.
-    test("frame types on both rows come out as their intersection", function()
+    --- The entry is read off the action and the action is left as it is: the write is the caller's.
+    test("the entry leaves the action it was made of untouched", function()
         installWorld();
-        local PLAYER, GROUP, BOSS = Constants.FRAMETYPE_PLAYER, Constants.FRAMETYPE_GROUP,
-            Constants.FRAMETYPE_BOSS;
-        local action = { type = Constants.SPELL, value = 774, unit = "unitframe",
-            conditions = { units = {
-                ["@"] = { frameTypes = PLAYER + GROUP },
-                unitframe = { frameTypes = GROUP + BOSS },
-            } } };
-        local before = DebindPrivate.GetBindingInfoForAction(action).unitFrameTypes;
-        check(before == GROUP, "the binding folded the two to " .. tostring(before));
-        check(Can(action), "the conversion is not offered");
-        check(Convert(action), "the conversion was refused");
-        check(action.conditions.units["@"] == nil, "`@` was left behind");
-        local after = DebindPrivate.GetBindingInfoForAction(action).unitFrameTypes;
-        check(after == before, "frame types moved from " .. tostring(before) .. " to " .. tostring(after));
-    end);
-
-    --- 꺼둔 `"@"`는 조건이 아니다. 저장은 끈 축을 기억하지만 그것은 메뉴가 되돌려주려고 드는
-    --- 것이고, 바인딩에는 애초에 안 닿는다. **변환이 건드리는 것은 닿는 것뿐이다** - 옮겨서
-    --- 접으면 기억이 살아 있는 조건으로 바뀐다.
-    test("꺼둔 `@`는 옮기지 않는다", function()
-        installWorld();
-        local action = { type = Constants.SPELL, value = 774, unit = "focus",
-            conditions = { units = { ["@"] = { disabled = true, reaction = Constants.REACTION_HELP },
-                focus = { reaction = Constants.REACTION_HARM } } } };
-        local before = DebindPrivate.GetBindingInfoForAction(action).unitStates.focus;
-        check(Convert(action), "변환이 거절됐다");
-        check(action.conditions.units.focus.reaction == Constants.REACTION_HARM,
-            "꺼진 값이 접혀 들어갔다");
-        local after = DebindPrivate.GetBindingInfoForAction(action).unitStates.focus;
-        check(after == before, "focus 축이 " .. tostring(before) .. "에서 "
-            .. tostring(after) .. "로 움직였다");
-    end);
-
-    --- **A value no build writes is not folded into storage.** Folded, it would be written back as a
-    --- condition and the action would stop being marked `INVALID_ACTION`.
-    test("못 읽는 값이 끼어 있으면 못 바꾼다", function()
-        installWorld();
-        check(not Can({ type = Constants.SPELL, value = 774, unit = "focus",
-                conditions = { units = { ["@"] = {}, focus = "언젠가의값" } } }),
-            "못 읽는 값을 접겠다고 나선다");
-    end);
-
-    --- **With no unit in the body, `"@"` stays `"@"`.** The macro text aims at nothing either, so
-    --- its `"@"` resolves where the action's did: `target` with nothing held, and the twins' units
-    --- with a key held. Moving it to `target` would keep the first and break the second.
-    test("겨누는 대상이 없으면 `@`는 그대로 남는다", function()
-        installWorld();
-        local action = { type = Constants.SPELL, value = 774,
+        local action = { type = Constants.SPELL, value = 774, unit = "focus", pinnedSpell = 774,
             conditions = { units = { ["@"] = { reaction = Constants.REACTION_HARM } } } };
-        check(Can(action), "변환이 안 선다");
-        local before = DebindPrivate.GetBindingInfoForAction(action).unitStates.target;
-        check(Convert(action), "변환이 거절됐다");
-        check(action.conditions.units["@"] ~= nil, "`@`가 옮겨졌다");
-        check(action.conditions.units.target == nil, "`@`가 target 키로 갔다");
-        local after = DebindPrivate.GetBindingInfoForAction(action).unitStates.target;
-        check(after == before, "target 축이 " .. tostring(before) .. "에서 "
-            .. tostring(after) .. "로 움직였다");
+        local before = Copy(action);
+        check(Entry(action), "the conversion was refused");
+        check(Same(action, before), "the action changed");
     end);
 
-    --- **On `none` the body says `[@none]` and `"@"` stays `"@"`.** `none` is aimed like an action with
-    --- no target (2026-09-15, owner), which is how the converted macro text is aimed as well, so the
-    --- condition already asks the right unit. A hover condition fills in `hover` on the binding without
-    --- the body going there; moving `"@"` onto that unit would stop the twins asking `player` and
-    --- `focus`.
-    test("대상 none의 `@`는 변환해도 그대로 남고 본문은 none을 겨눈다", function()
+    --- The write puts the key group in order again once: a gap in the numbers under the
+    --- converted action is closed by it.
+    test("converting numbers the key group again", function()
         installWorld();
-        for _, withHover in ipairs({ false, true }) do
-            local units = { ["@"] = { reaction = Constants.REACTION_HARM } };
-            if (withHover) then
-                units.unitframe = {};
-            end
-            local label = withHover and "hover 조건 있음: " or "hover 조건 없음: ";
-            local action = { type = Constants.SPELL, value = 774, unit = "none",
-                conditions = { units = units } };
-            check(Convert(action), label .. "변환이 거절됐다");
-            check(action.value == "/cast [@none] Rejuvenation", label .. "본문이 " .. tostring(action.value) .. "다");
-            check(action.conditions.units["@"] ~= nil, label .. "`@`가 옮겨졌다");
-            check(action.conditions.units.none == nil, label .. "`@`가 none 키로 갔다");
+        local stored = Store({
+            { type = Constants.SPELL, value = 774, key = "F1", seq = 1 },
+            { type = Constants.SPELL, value = 774, key = "F1", seq = 2 },
+            { type = Constants.SPELL, value = 774, key = "F1", seq = 3 },
+        });
+        stored[2].seq = 40;
+        check(Convert(stored[1]), "the conversion was refused");
+        local seqs = {};
+        for i = 1, 3 do
+            seqs[i] = stored[i].seq;
         end
+        table.sort(seqs);
+        check(seqs[1] == 1 and seqs[2] == 2 and seqs[3] == 3, "the numbers are " .. table.concat(seqs, ","));
     end);
 
     -- **What only a spell reads goes with the spell.** The body already carries the held rank and
@@ -473,16 +390,16 @@ return function(DebindPrivate)
     -- still go out in an export.
     test("a converted spell keeps no held rank", function()
         installWorld();
-        local pinned = { type = Constants.SPELL, value = 774, pinnedSpell = 774 };
-        check(DebindPrivate.ConvertToMacroText(pinned), "the pinned spell was refused");
-        check(pinned.pinnedSpell == nil, "pinnedSpell: " .. tostring(pinned.pinnedSpell));
+        local stored = Store({ { type = Constants.SPELL, value = 774, pinnedSpell = 774, key = "F1", seq = 1 } });
+        check(Convert(stored[1]), "the pinned spell was refused");
+        check(stored[1].pinnedSpell == nil, "pinnedSpell: " .. tostring(stored[1].pinnedSpell));
     end);
 
     test("a converted spell name keeps no resolved id", function()
         installWorld();
-        local named = { type = Constants.SPELL, value = "Rejuvenation", resolvedSpellID = 774 };
-        check(DebindPrivate.ConvertToMacroText(named), "the named spell was refused");
-        check(named.resolvedSpellID == nil, "resolvedSpellID: " .. tostring(named.resolvedSpellID));
+        local stored = Store({ { type = Constants.SPELL, value = "Rejuvenation", resolvedSpellID = 774, key = "F1", seq = 1 } });
+        check(Convert(stored[1]), "the named spell was refused");
+        check(stored[1].resolvedSpellID == nil, "resolvedSpellID: " .. tostring(stored[1].resolvedSpellID));
     end);
 
     return T;

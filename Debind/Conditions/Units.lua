@@ -4,6 +4,46 @@ local Constants = DebindPrivate.Constants;
 local band      = bit.band;
 local bor       = bit.bor;
 
+--- The units an action may be pointed at, in the order they are offered. **The one list**: two copies
+--- of it went out of step once, quietly dropping a pet command's target. The two questions asked of
+--- it are `IsTargetUnit` and `IsConditionUnit`, below.
+DebindPrivate.SORTED_UNIT_LIST = {
+    "player",
+    "pet",
+    "target",
+    "focus",
+    "mouseover",
+    "tank",
+    "healer",
+    "maintank",
+    "mainassist",
+    "custom1",
+    "custom2",
+    "unitframe",
+    "none",
+};
+
+local targetUnits    = {};
+local conditionUnits = { ["@"] = true };
+for _, unit in ipairs(DebindPrivate.SORTED_UNIT_LIST) do
+    targetUnits[unit] = true;
+    -- `none` settles nothing before the press, so no condition can hang on it.
+    if (unit ~= "none") then
+        conditionUnits[unit] = true;
+    end
+end
+
+--- Whether `unit` is a value `action.unit` may hold.
+function DebindPrivate.IsTargetUnit(unit)
+    return targetUnits[unit] == true;
+end
+
+--- Whether `key` is a name a row of `conditions.units` may be filed under. `"@"` is the unit the
+--- press aims at.
+function DebindPrivate.IsConditionUnit(key)
+    return conditionUnits[key] == true;
+end
+
 local REACTION_TO_UNIT_STATE = {
     [Constants.REACTION_HELP]  = Constants.UNITSTATE_HELP,
     [Constants.REACTION_HARM]  = Constants.UNITSTATE_HARM,
@@ -64,8 +104,8 @@ function DebindPrivate.UnitConditionIsUnreadable(value)
 end
 
 --- Does this stored unit row remember any axis? Asked when a row is turned off: one that remembers
---- nothing goes rather than staying as an empty table (`WriteUnitConditionMode`, `SetPlayerLife`,
---- `SanitizeAction`).
+--- nothing goes rather than staying as an empty table (`ActionMenuTree.lua`'s `WriteUnitMode` and
+--- `WritePlayerLife`, `SanitizeAction`).
 ---
 --- **Every field but the two mode ones is an axis**, read off `UNIT_CONDITION_FIELDS`. This used to
 --- name the axes one by one, and the group axis was left off it when it was added: a row holding
@@ -162,22 +202,6 @@ local function UnitGroupToCells(mask)
 end
 
 DebindPrivate.UnitGroupToCells = UnitGroupToCells;
-
---- The stored box mask naming exactly this cell set, or nil where none does.
----
---- **The three boxes are not closed under intersection.** [In my party] and [In my raid] meet on
---- "in a raid and in my subgroup" alone, and no box or combination of boxes names that one cell.
---- So a fold that has to be written back into a profile has to ask first whether its answer can be
---- written at all; `band` on the boxes themselves returns 0 there, which is not that answer but
---- "no box chosen", and a binding that can fire becomes one that carries an issue forever.
-local function CellsToUnitGroup(cells)
-    for mask = 0, Constants.UNITGROUP_ALL do
-        if (UnitGroupToCells(mask) == cells) then
-            return mask;
-        end
-    end
-end
-DebindPrivate.CellsToUnitGroup = CellsToUnitGroup;
 
 --- The unit a binding's `"@"` is asked of: the unit it aims at, and `target` where it aims at none.
 --- nil only for a `unit` that is not a string at all.
@@ -326,7 +350,6 @@ local function FoldUnitCondition(unit, folded, row, out)
 
     return WriteUnitCondition(out, reaction, dead, role, frameTypes, group);
 end
-DebindPrivate.FoldUnitCondition = FoldUnitCondition;
 
 local SOURCE_ROW = 1;
 local SOURCE_AT = 2;

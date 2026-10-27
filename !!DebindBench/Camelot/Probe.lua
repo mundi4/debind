@@ -300,8 +300,8 @@ local function Atlases()
     end
 end
 
---- Stand-ins for `common-icon-minus`, the tri-state checkbox's middle mark (`StorageUI.lua`'s
---- `CHECK_SOME`), which this client does not have. Each is a dash the interface source uses; the
+--- Stand-ins for `common-icon-minus`, the tri-state checkbox's middle mark, which this client does
+--- not have. Each is a dash the interface source uses; the
 --- source proves nothing about the client's atlas data, so they are asked. Sizes are asked too,
 --- since the mark is scaled against the box.
 local MINUS_CANDIDATES = {
@@ -346,10 +346,10 @@ local function Talents()
         end
     end
     Emit("  visible %d, carrying a subTreeID %d", visible, subTrees);
-    -- `Talents.lua`'s `BuildMenu` splits the tree into class and spec by the first tree currency.
-    -- This client's talent frame splits it by trait group instead, and each group carries a skill
-    -- line, so how many currencies there are and how the nodes fall into groups decides which of
-    -- the two splits a menu can be built from here.
+    -- Retail splits the tree into class and spec by the first tree currency. This client's talent
+    -- frame splits it by trait group instead, and each group carries a skill line, so how many
+    -- currencies there are and how the nodes fall into groups decides which of the two splits a
+    -- list of its talents can be built from.
     local currencies = C_Traits.GetTreeCurrencyInfo(configID, treeID, false) or {};
     for i = 1, #currencies do
         local c = currencies[i];
@@ -406,7 +406,7 @@ end
 
 --- Every talent's spell by id and name, walked through the talent tree's nodes. With
 --- the spellbook section this is every spell a class learns, which is where `SpecSpells.lua`'s ids
---- for this client come from. Groups stand where retail's panels do (`Client.TalentSections`).
+--- for this client come from. Groups stand where retail's panels do.
 local function TalentEntryName(definition)
     if (not definition) then
         return "?";
@@ -496,7 +496,7 @@ local function TalentsBySpell()
     return out;
 end
 
---- `LayerDisplay.lua` takes skill line 2 as the class line (`GetSpellTabNameAndIcon(2)`). This
+--- Retail's spellbook has the class line second (`GetSpellTabNameAndIcon(2)`). This
 --- client's spellbook is classic-style, one skill line per talent tree, and borrows the class line
 --- from `GetClassSkillLineInfo`. Spell ranks: each rank is its own book item, and the subtext our
 --- cast name appends may be the rank.

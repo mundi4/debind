@@ -392,6 +392,19 @@ return function(DebindPrivate)
             .. tostring(Spells.SettleKnown("Spell 1002")));
     end);
 
+    -- **An action whose spell is not there says so**, though the rebuild no longer settles that answer and
+    -- the press asks it again (`Spells.KnownMissing`). The spell above the character's level is not
+    -- missing: the book cannot date it as fixed, and that answer is the press's.
+    test("a known that does not hold reads as no spell, and one that holds does not", function()
+        local function NoSpell(value)
+            return DebindPrivate.ActionHasNoSpell({ type = Constants.SPELL, value = value, key = "F1", seq = 1,
+                conditions = { known = true } });
+        end
+        check(NoSpell(1001) == true, "the spell that is not known was not called missing");
+        check(NoSpell(1000) == false, "the spell that is known was called missing");
+        check(NoSpell(1002) == false, "a spell the book does not date as fixed was called missing");
+    end);
+
     -- An axis set to "no restriction" is not carried. It would be a comparison that is always true
     -- on a path that runs at every press.
     test("an axis set to everything is not carried", function()

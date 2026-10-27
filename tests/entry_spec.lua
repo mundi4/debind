@@ -94,6 +94,21 @@ return function(DebindPrivate, DebindStorage)
         check(scope == "class" and class == CLASS and spec == 2, "특성 2");
     end);
 
+    -- A character cell is held to the class's specialization count; an account cell is held to the same.
+    test("an account cell past the class's last specialization has no place", function()
+        for _, class in ipairs({ CLASS, "MAGE" }) do
+            local count = DebindPrivate.SpecLayerCount(DebindPrivate.Constants.CLASS_IDS[class]);
+            check(Address("account", class, count) == "class", class .. " " .. count .. " is the last one");
+            local scope, _, spec = Address("account", class, count + 1);
+            if (count == 0) then
+                -- A class with no specialization layers takes every number into its class layer.
+                check(scope == "class" and spec == 0, class .. " has none, and folds " .. (count + 1) .. " to " .. tostring(spec));
+            else
+                check(scope == nil, class .. " " .. (count + 1) .. " has a place: " .. tostring(scope));
+            end
+        end
+    end);
+
     test("캐릭터 레이어는 이 캐릭터로", function()
         local scope, class, spec = Address(SOMEONE, CLASS, 0);
         check(scope == "character" and class == nil and spec == 0, "캐릭터 공용");
@@ -456,9 +471,8 @@ return function(DebindPrivate, DebindStorage)
         check(reason == "BAD_PAYLOAD", "이유 " .. tostring(reason));
     end);
 
-    -- **Where a row drew and then raised when opened.** The two that draw a stored entry's row
-    -- (`CountEntry`, `EntryClass`) guard against an entry with no payload, so it stands with a date
-    -- and nothing wrong showing; pressing the row had the door index the payload as it was.
+    -- **Where a row drew and then raised when opened**: pressing the row of an entry with no payload
+    -- had the door index the payload as it was.
     --
     -- **A shipped build never makes such an entry**: `ImportEntry` always fills it, and nothing
     -- that skipped that door can be on anybody's disk. What reaches this is a development
@@ -607,10 +621,14 @@ return function(DebindPrivate, DebindStorage)
     test("아무것도 안 지우면 아무것도 안 건드린다", function()
         local payload = Payload({ { scope = "general", key = "F", count = 0 } });
         local stranger = { type = Constants.SPELL, value = 99 };
+        -- A characters entry no cell names: the remove takes only the owners it empties, whatever it is handed.
+        payload.characters = { ["Player-1-NOCELLS"] = { name = "Nobody" } };
 
         check(DebindStorage.RemoveEntryActions(EntryOf(payload), { [stranger] = true }) == 0,
             "없는 것을 지웠다고 답했다");
         check(LayerAt(payload, "account", "GENERAL", 0) ~= nil, "원래 비어 있던 목록을 걷었다");
+        check(payload.characters and payload.characters["Player-1-NOCELLS"],
+            "a press that took nothing tidied characters");
     end);
 
     -- 매니페스트는 안 건드린다. 무엇을 참조했었나는 만들 때의 사실이고, 실제로 나가는 것만

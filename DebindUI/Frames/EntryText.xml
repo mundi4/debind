@@ -1,0 +1,65 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="EntryText.lua"/>
+
+	<!--
+		A snapshot's name and description, from the row's menu. v1's dialog: the one-line box first, since it is the
+		one most people fill, and the box that takes line breaks under it.
+	-->
+	<Frame name="DebindUIEntryText" inherits="DebindUIDialogTemplate" mixin="DebindUIEntryTextMixin">
+		<Size x="460" y="315"/>
+		<Frames>
+			<EditBox parentKey="NameBox" inherits="InputBoxTemplate" autoFocus="false">
+				<Size y="22"/>
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.ContentArea" relativePoint="TOPLEFT" x="6" y="-24"/>
+					<Anchor point="TOPRIGHT" relativeKey="$parent.ContentArea" relativePoint="TOPRIGHT" x="-6" y="-24"/>
+				</Anchors>
+				<Layers>
+					<Layer level="ARTWORK">
+						<FontString parentKey="Label" inherits="GameFontNormal" justifyH="LEFT">
+							<Anchors>
+								<Anchor point="BOTTOMLEFT" relativePoint="TOPLEFT" x="-6" y="4"/>
+							</Anchors>
+						</FontString>
+					</Layer>
+				</Layers>
+			</EditBox>
+			<ScrollFrame parentKey="Input" inherits="InputScrollFrameTemplate">
+				<KeyValues>
+					<KeyValue key="hideCharCount" value="true" type="boolean"/>
+				</KeyValues>
+				<Size y="100"/>
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.NameBox" relativePoint="BOTTOMLEFT" x="-6" y="-34"/>
+					<Anchor point="TOPRIGHT" relativeKey="$parent.NameBox" relativePoint="BOTTOMRIGHT" x="6" y="-34"/>
+				</Anchors>
+			</ScrollFrame>
+			<Button parentKey="CancelButton" inherits="UIPanelButtonTemplate">
+				<Size x="120" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMLEFT" relativeKey="$parent.ContentArea" relativePoint="BOTTOM" x="5" y="0"/>
+				</Anchors>
+			</Button>
+			<Button parentKey="SaveButton" inherits="UIPanelButtonTemplate">
+				<Size x="120" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMRIGHT" relativeKey="$parent.ContentArea" relativePoint="BOTTOM" x="-5" y="0"/>
+				</Anchors>
+			</Button>
+		</Frames>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="InputLabel" inherits="GameFontNormal" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="BOTTOMLEFT" relativeKey="$parent.Input" relativePoint="TOPLEFT" x="0" y="10"/>
+						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.Input" relativePoint="TOPRIGHT" x="0" y="10"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Frame>
+</Ui>

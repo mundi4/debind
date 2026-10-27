@@ -1,8 +1,4 @@
 Execute <Frame#2>
-  | wipe(OldStates)
-  | for k, v in pairs(States) do
-  |     OldStates[k] = v
-  | end
   | wipe(ClickTimeKeys)
   | wipe(ClickTimeTiers)
   | -- **`ClearOverrideBindings` below takes every key off**, so what a record list remembered about
@@ -78,7 +74,6 @@ Execute <Frame#2>
   | 	DelegateFrames[unit] = frame
   | end
   | DelegateFrames[frame:GetName()] = frame
-  | DelegateFrameNames[frame] = frame:GetName()
   | 
 SetAttribute DebindClickButton *type-deb101 = "spell"
 SetAttribute DebindClickButton *spell-deb101 = "Regrowth(Restoration)"
@@ -159,7 +154,6 @@ Execute <Frame#2>
   | 	DelegateFrames[unit] = frame
   | end
   | DelegateFrames[frame:GetName()] = frame
-  | DelegateFrameNames[frame] = frame:GetName()
   | 
 SetAttribute DebindClickButton *type-deb102 = "click"
 SetAttribute DebindClickButton *clickbutton-deb102 = <frame <Button#26>>
@@ -175,11 +169,10 @@ Execute <Frame#2>
   | 	DelegateFrames[unit] = frame
   | end
   | DelegateFrames[frame:GetName()] = frame
-  | DelegateFrameNames[frame] = frame:GetName()
   | 
 SetAttribute DebindClickButton *type-deb103 = "macro"
 SetAttribute DebindClickButton *macro-deb103 = nil
-SetAttribute DebindClickButton *macrotext-deb103 = "/petattack"
+SetAttribute DebindClickButton *macrotext-deb103 = "/petattack [@target]"
 SetAttribute DebindClickButton *type-deb104 = "spell"
 SetAttribute DebindClickButton *spell-deb104 = "Rejuvenation"
 SetAttribute DebindClickButton *type-deb105 = "spell"
@@ -205,7 +198,6 @@ Execute <Frame#2>
   | 	DelegateFrames[unit] = frame
   | end
   | DelegateFrames[frame:GetName()] = frame
-  | DelegateFrameNames[frame] = frame:GetName()
   | 
 CreateFrame DebindClickButton_healer SecureActionButtonTemplate
 SetAttribute DebindClickButton_healer alias = "healer"
@@ -220,7 +212,6 @@ Execute <Frame#2>
   | 	DelegateFrames[unit] = frame
   | end
   | DelegateFrames[frame:GetName()] = frame
-  | DelegateFrameNames[frame] = frame:GetName()
   | 
 CreateFrame DebindClickButton_target SecureActionButtonTemplate
 SetAttribute DebindClickButton_target unit = "target"
@@ -234,7 +225,6 @@ Execute <Frame#2>
   | 	DelegateFrames[unit] = frame
   | end
   | DelegateFrames[frame:GetName()] = frame
-  | DelegateFrameNames[frame] = frame:GetName()
   | 
 CreateFrame DebindClickButton_none SecureActionButtonTemplate
 SetAttribute DebindClickButton_none unit = "none"
@@ -248,7 +238,6 @@ Execute <Frame#2>
   | 	DelegateFrames[unit] = frame
   | end
   | DelegateFrames[frame:GetName()] = frame
-  | DelegateFrameNames[frame] = frame:GetName()
   | 
 SetAttribute DebindClickButton *type-deb109 = "macro"
 SetAttribute DebindClickButton *macrotext-deb109 =
@@ -383,7 +372,7 @@ Execute <Frame#2>
   | t=newtable();tinsert(bindings,t)
   | t["clickbutton"]="deb103"
   | t["castModifier"]=2
-  | t["unit"]="player"
+  | t["unit"]="target"
   | t.holdsKey=true
   | t=newtable();tinsert(bindings,t)
   | t["castModifier"]=2
@@ -391,7 +380,7 @@ Execute <Frame#2>
   | t=newtable();tinsert(bindings,t)
   | t["clickbutton"]="deb103"
   | t["castModifier"]=4
-  | t["unit"]="focus"
+  | t["unit"]="target"
   | t.holdsKey=true
   | t=newtable();tinsert(bindings,t)
   | t["castModifier"]=4
@@ -399,6 +388,7 @@ Execute <Frame#2>
   | t=newtable();tinsert(bindings,t)
   | t["clickbutton"]="deb103"
   | t["castModifier"]=1
+  | t["unit"]="target"
   | t.holdsKey=true
   | t=newtable();tinsert(bindings,t)
   | t["castModifier"]=1

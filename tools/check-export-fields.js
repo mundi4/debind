@@ -2,8 +2,8 @@
 //   node tools/check-export-fields.js
 //
 // The options an account backup carries (`OPTION_FIELDS` in `DebindStorage/Export.lua`) against
-// every option the settings tab's Defaults resets. The addon keeps no list of its options anywhere
-// else, and Defaults has to touch every one of them, so it is the list. An option missing from
+// every option `ResetOptions` in `Debind/Profile.lua` resets. The addon keeps no list of its options
+// anywhere else, and a reset has to touch every one of them, so it is the list. An option missing from
 // `OPTION_FIELDS` is left out of every backup with nothing said.
 //
 // **Action fields are not compared here any more: there is one list.** The wire's `ACTION_FIELDS`
@@ -67,11 +67,11 @@ function readFieldTable(file, tableName) {
 }
 
 function readResetOptions() {
-    const file = "Debind/SettingsTab.lua";
+    const file = "Debind/Profile.lua";
     const source = fs.readFileSync(path.join(repoRoot, file), "utf8");
-    const start = source.indexOf("local function ResetToDefaults");
+    const start = source.indexOf("function DebindPrivate.ResetOptions()");
     if (start < 0) {
-        throw new Error(`${file} has no ResetToDefaults`);
+        throw new Error(`${file} has no ResetOptions`);
     }
     const end = source.indexOf(NL + "end", start);
     const names = new Set();
@@ -79,7 +79,7 @@ function readResetOptions() {
         names.add(m[1]);
     }
     if (names.size === 0) {
-        throw new Error(`${file}: read no option out of ResetToDefaults`);
+        throw new Error(`${file}: read no option out of ResetOptions`);
     }
     return names;
 }
@@ -92,7 +92,7 @@ const problems = [];
 for (const field of resetOptions) {
     if (optionFields.has(field)) continue;
     problems.push(
-        `The settings tab's Defaults resets this option, and an account backup does not carry it: ${field}` + NL +
+        `ResetOptions resets this option, and an account backup does not carry it: ${field}` + NL +
         `    Add it to OPTION_FIELDS in Export.lua, with its type.`
     );
 }
@@ -100,8 +100,8 @@ for (const field of resetOptions) {
 for (const field of optionFields) {
     if (resetOptions.has(field)) continue;
     problems.push(
-        `An account backup carries this option, and the settings tab's Defaults does not reset it: ${field}` + NL +
-        `    If the option is gone, take it out of OPTION_FIELDS; otherwise ResetToDefaults missed it.`
+        `An account backup carries this option, and ResetOptions does not reset it: ${field}` + NL +
+        `    If the option is gone, take it out of OPTION_FIELDS; otherwise ResetOptions missed it.`
     );
 }
 
@@ -113,4 +113,4 @@ if (problems.length > 0) {
     process.exit(1);
 }
 
-process.stdout.write(`All ${optionFields.size} options match the settings tab's Defaults.\n`);
+process.stdout.write(`All ${optionFields.size} options match ResetOptions.\n`);

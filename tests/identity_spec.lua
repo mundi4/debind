@@ -193,11 +193,12 @@ return function(DebindPrivate)
             "빈 중첩 표와 빈 바깥 표가 같아졌다");
     end);
 
-    --- **아무 전문화도 안 고른 액션은 전문화 조건이 없는 액션과 다른 액션이다.** 앞은 아무
-    --- 데서도 안 터지고 뒤는 늘 터진다. 메뉴에서 마지막 확인란을 끄면 앞의 모양이 나오므로
-    --- (`NormalizeSpecCondition`이 표를 남긴다) 둘 다 보통 쓰다가 나오는 모양이고, 서명이
-    --- 같아지면 `CollectDuplicateActions`가 한쪽을 다른 쪽의 중복이라고 내민다. 사용자에게
-    --- 지울 후보로 제시되는 값이라 없는 중복을 만들어내는 쪽으로 틀리면 안 된다.
+    --- **An action with no specialization picked is not the same action as one with no
+    --- specialization condition.** The first fires nowhere and the second always does. Unticking the
+    --- last box in the menu makes the first shape (`ActionMenuTree.lua`'s `WriteSpecs` leaves the
+    --- set standing), so both come out of ordinary use, and with one signature
+    --- `CollectDuplicateActions` would offer either as a duplicate of the other. What it offers is put
+    --- to the reader to delete, so it must never err towards a duplicate that is not there.
     test("전문화를 하나도 안 고른 것은 전문화 조건 없음과 다르다", function()
         local none = action({ conditions = { specs = {} } });
         local unconditioned = action({ conditions = "\0nil" });

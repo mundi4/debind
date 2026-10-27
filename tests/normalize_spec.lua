@@ -176,13 +176,6 @@ return function(DebindPrivate)
             == Constants.UNITSTATE_EXISTS, "빈 표가 조건 없음으로 읽힘");
     end);
 
-    test("꺼진 조건만 있으면 조건부 액션이 아니다", function()
-        local action = { type = Constants.SPELL, value = 100,
-            units = { target = { disabled = true, reaction = Constants.REACTION_HELP } } };
-        check(not DebindPrivate.IsConditionalAction(action),
-            "기억만 하는 값이 액션을 조건부로 만들었다");
-    end);
-
     ---------------------------------------------------------------------------
     -- The pointed frame's row carries its axes onto the binding
     ---------------------------------------------------------------------------
@@ -553,12 +546,10 @@ return function(DebindPrivate)
     --- **This one classification answers for three readers now**, so it is pinned over its whole
     --- domain rather than through whichever caller happens to be under test.
     ---
-    --- It decides what a binding means, what the tooltip says, and -- since the second copy in
-    --- `DropDownMenus.lua`'s `UnitConditionMode` was taken out -- which radio the menu shows. That
-    --- copy is why this exists: two readings of "is this [when there is one] or [when there is
-    --- not]" could part, and the symptom would be a screen that disagrees with the key, which is
-    --- the hardest kind to notice. The menu asks `off` for itself before coming here; nothing else
-    --- is left over there.
+    --- It decides what a binding means, and what a screen showing the condition reads. A second copy
+    --- of it once stood in the menu, and that copy is why this exists: two readings of "is this
+    --- [when there is one] or [when there is not]" could part, and the symptom would be a screen
+    --- that disagrees with the key, which is the hardest kind to notice.
     local function mode(stored)
         local answer = DebindPrivate.UnitConditionForBinding(stored);
         if (answer == nil) then

@@ -2,7 +2,7 @@ local _, Bench = ...;
 
 --- **The in-game test kit**: this file's helpers, the cases under `Cases/`, and the runner. A case is
 --- here only because the client alone can answer it: the real restricted environment, Blizzard's
---- frames, dialogs and state driver manager, another addon, client data, a reload. Everything a
+--- frames, dialogs and state driver manager, another addon, client data. Everything a
 --- headless spec can ask is asked there instead (`testing-a-change.md`).
 ---
 --- **Only against a DEBUG Debind.** The cases call hooks a release build does not carry
@@ -38,13 +38,13 @@ end);
 Kit.tests = {};
 Kit.testOrder = {};
 
---- `opts`: `description`, `run(phase)`, and optionally `applies()` (asked just before the run; false
---- plus a reason skips it), `crossesReload`, `timeout` in seconds, and `keys`, the keys whose answer
---- the case reads (`StartCase`).
+--- `opts`: `description`, `run()`, and optionally `applies()` (asked just before the run; false plus a
+--- reason skips it), `timeout` in seconds, and `keys`, the keys whose answer the case reads
+--- (`StartCase`).
 ---
 --- **Any other option is refused**: a misspelled `keys` would declare nothing, and the case would
 --- start with its key never asked about.
-local CASE_OPTIONS = { description = true, run = true, applies = true, crossesReload = true, timeout = true, keys = true };
+local CASE_OPTIONS = { description = true, run = true, applies = true, timeout = true, keys = true };
 
 function Kit.RegisterTest(name, opts)
     if (Kit.tests[name]) then
@@ -114,96 +114,63 @@ function Kit.RunTeardowns()
         end
     end
     wipe(teardowns);
-
-    -- **The pick outlives the actions it holds**, and nothing prunes it while the window is shut, so
-    -- the next case would start with this one's rows in the set. After the teardowns, so a case that
-    -- closes the window does that first.
-    local ok, err = pcall(DebindLayerPanel.SetSelectedAction, DebindLayerPanel, nil);
-    if (not ok) then
-        Bench.Print("clearing the pick raised: " .. tostring(err));
-    end
 end
 
 function Kit.DropTeardowns()
     wipe(teardowns);
 end
 
---- What a case keeps for a later phase of itself. Not in the profile: the runner empties the test
---- layer before it reloads, so a run that ends the session leaves nothing in the profile.
-function Kit.Scratch()
-    local settings = Bench.Settings("testRun");
-    settings.scratch = settings.scratch or {};
-    return settings.scratch;
-end
-
---- The marker the runner tells apart from a wait. A table, so it cannot collide with a duration.
-Kit.RELOAD_REQUEST = {};
-
---- Ends the session; the runner runs this case again **from the top** afterwards with `phase`, since
---- a coroutine does not survive a reload. So a case that crosses one is a small state machine.
-function Kit.RequestReload(phase)
-    coroutine.yield(Kit.RELOAD_REQUEST, phase or "after-reload");
-    error("RequestReload: the reload never happened");
-end
-
---- ESCAPE as our windows meet it, in the steps the client takes.
----
---- **Not a key press**, which would measure the tester's bindings as much as the window, and not
---- `CloseSpecialWindows`, which would take every frame in the client. The bare `Hide` calls carry no
---- close stamp, which is what the client's sweep leaves behind, and each frame's `OnHide` has to read
---- that as somebody else's close (`DebindDialogMixin:OnDialogHide`, `DebindFrameMixin:OnHide`). The
---- dialogs go first: `pairs` over `UISpecialFrames` has no order, and this is the half where the
---- window is still up while a dialog is swept.
----
---- **A case that shows the window and expects a `Hide` back opens with `coroutine.yield(0)`.**
---- `CloseWindow` stamps `GetTime()`, which holds still for a frame, and the runner steps through as
---- many cases as it can in one frame, so a teardown's close would otherwise make the next case's
---- `Hide` read as deliberate.
-function Kit.PressEscape()
-    DebindFrame:OnKeyDown("ESCAPE");
-    DebindAddFrame:Hide();
-    DebindPasteFrame:Hide();
-    DebindCopyFrame:Hide();
-    DebindMessageFrame:Hide();
-    DebindFrame:Hide();
-end
-
 -----------------------------------------------------------
 -- The test layers and the run's isolation
 -----------------------------------------------------------
 
---- **A run's actions sit in a layer of their own, and while a run is on it is the only layer.** In
---- the reader's layers a record a case looks up could be the reader's own, and so could the winner a
---- press reports. Never saved; it borrows a real layer's metatable for its methods, the prototype
---- being private to `Profile.lua`. Its id is past every real one, so ordering cannot take it for one.
-local testLayer, offSpecLayer;
-
-local function NewLayer(layerID, specRank)
-    local real = assert(DebindPrivate.GetProfileLayer(1), "the profile is not up yet");
-    return setmetatable({ layerID = layerID, actions = {}, testSpecRank = specRank }, getmetatable(real));
+--- **A run reads and writes a profile of its own, which is never saved** (`SetIsolated`). In the
+--- reader's profile a record a case looks up could be the reader's own, and so could the winner a
+--- press reports. Empty but for `giveBackWhenNoActionRuns`, which a case reaching a key whose actions
+--- all fail expects on (`HoldUnmatchedKeys`); every other option reads as its default.
+local function NewRunProfile()
+    local db = DebindPrivate.NewDetachedProfile();
+    db.global.options = { giveBackWhenNoActionRuns = true };
+    return db;
 end
 
-function Kit.GetTestLayer()
-    testLayer = testLayer or NewLayer(100);
-    return testLayer;
+--- **One per run, not per isolation**: a case that lifts isolation and puts it back finds what it
+--- planted, and nothing one run leaves in it reaches the next (`StartRunProfile`).
+local runProfile;
+
+--- A fresh profile for the run about to start. The runner's, ahead of its first `SetIsolated(true)`.
+function Kit.StartRunProfile()
+    runProfile = NewRunProfile();
 end
 
---- **Another specialization's layer**: stored, so the all-layers walk yields it with a `specRank`
---- that ties with nothing around it, and never yielded by the live walk. Off unless a case asks
---- (`UseOffSpecLayer`), because every case counting the rows on a key counts what the walks yield.
-function Kit.GetOffSpecLayer()
-    offSpecLayer = offSpecLayer or NewLayer(101, 2);
-    return offSpecLayer;
-end
+--- What the run swapped out, to put back. nil while no run is isolated.
+local swapped;
 
---- The narrowest layer in force here. Not `GetLayerID(GetSpecialization(), ...)`: a character in the
---- initial specialization has an index with no layer, which trips `GetLayerID`'s assert.
-function Kit.NarrowestLayerHere(isCharacterSpecific)
-    local spec = C_SpecializationInfo.GetSpecialization() or 0;
-    if (spec > DebindPrivate.SpecLayerCount(select(3, UnitClass("player")))) then
-        spec = 0;
+--- What a helper that plants, wipes or sets an option asks first: outside a run its write would land
+--- in the reader's profile.
+local function AssertIsolated(helper)
+    if (not swapped) then
+        error(format("Kit.%s: only while a run is isolated", helper), 3);
     end
-    return DebindPrivate.GetLayerID(spec, isCharacterSpecific);
+end
+
+--- The run's general layer, where `InsertAction` plants.
+function Kit.GetTestLayer()
+    AssertIsolated("GetTestLayer");
+    return DebindPrivate.GetProfileLayer(1);
+end
+
+--- **The run's layer of a specialization the character is not in**: the all-layers walk yields it,
+--- the live walk does not. nil for a class with no other specialization, which no overview of it
+--- draws either.
+function Kit.GetOffSpecLayer()
+    AssertIsolated("GetOffSpecLayer");
+    local count, current = DebindPrivate.CharacterSpecLayers();
+    for spec = 1, count do
+        if (spec ~= current) then
+            return DebindPrivate.GetProfileLayer(DebindPrivate.GetLayerID(spec, false));
+        end
+    end
 end
 
 --- **Nothing here writes to the game's binding table, and nothing may**: `SettingsPanelMixin:OnHide`
@@ -223,10 +190,11 @@ end
 --- **Fails, not skips**: the kit already skips cases for what a tester may not have, such as Clique,
 --- and a skip goes unseen among those. A test key is something the tester can free.
 ---
---- `TEST_KEYS` are the keys such a case binds. Their CTRL chords are the stance bar's on a client that
---- kept those bindings (`CTRL-F6`, `CTRL-F7`), and a chord case reaches them only where a cast key is
---- on CTRL, which the client's own defaults (ALT, and none) are not.
-Kit.TEST_KEYS = { "F6", "F7" };
+--- `TEST_KEYS` are the keys such a case binds. `BACKSPACE` is bound to nothing in any modifier
+--- combination by the client's defaults (`/debbench defaultbindings`, 2026-10-23). `CTRL-F7` is the
+--- stance bar's on a client that kept those bindings, and a chord case reaches it only where a cast
+--- key is on CTRL, which the client's own defaults (ALT, and none) are not.
+Kit.TEST_KEYS = { "BACKSPACE", "F7" };
 
 --- The keys the running case declared, and the chords of them `CastChordsFree` found free: the only
 --- ones `KeyAnswer` reads.
@@ -307,107 +275,84 @@ function Kit.KeyAnswer(key)
     return GetBindingAction(key, true) or "";
 end
 
---- What the run swapped out, to put back. nil while no run is isolated.
-local swapped;
---- The layers the stand-in walks; `UseOffSpecLayer` adds to it during a run.
-local isolatedLayers;
-local holdUnmatchedKeys = false;
-
 --- The state driver period a run goes by: the default unless a case chooses one. **A table**, because
 --- `Cases/Beat.lua` writes `chosen` and hangs its helpers on it, and `Cases/Bench.lua` reads `real`.
 Kit.PeriodKit = {};
 local PeriodKit = Kit.PeriodKit;
 
+--- Points the profile at `db` the way a load does (`InitDB`): the tables derived from it, then the
+--- layers. A profile replaced, not written: it ends as a write does, with nothing to rebuild (the
+--- caller asks for that), so the copies the UI holds are told and DebindUI builds its lists again and
+--- lets go of picks that are gone.
+local function UseProfile(db)
+    DebindPrivate.db = db;
+    DebindPrivate.BindDerivedTables();
+    DebindPrivate.LoadProfile();
+    DebindPrivate.ProfileWritten(Constants.NOTHING_TO_REBUILD, true);
+end
+
+local function GiveBack()
+    local db = swapped.db;
+    DebindPrivate.StateDriverPeriod.Chosen = PeriodKit.real;
+    PeriodKit.real, PeriodKit.chosen = nil, nil;
+    swapped = nil;
+    UseProfile(db);
+end
+
 --- Swaps in, for the length of a run, everything that would let the reader's own profile or options
 --- into a case.
 ---
---- **Everything that decides what is bound looks these up on `DebindPrivate` at each call**, so
---- replacing the fields is enough and Debind carries no seam for the kit:
+--- **The profile is swapped as data** (`StartRunProfile`): every reader and writer of the profile
+--- reaches it through `DebindPrivate.db` or through what `BindDerivedTables` and `LoadProfile` build
+--- from it (`Options`, `Switches`, `LayerArray`), the walks and an import's stored tables alike, so
+--- none of them meets the reader's during a run. It calls the two a load calls
+--- (`BindDerivedTables`, `LoadProfile`) and sends the profile signal, as a write does (`UseProfile`).
 ---
----   * `EnumerateProfileLayers` yields the test layer alone.
----   * `EnumerateAllProfileLayers` yields every isolated layer, with scope 5 (what the general layer
----     the test layers were cloned from answers, so the layer step decides nothing) and the layer's
----     own spec rank. Left alone, the overview would read the reader's profile while `BuildKeyMap`
----     read the test layer.
----   * `FindLayerID` walks `LayerArray`, which the test layers are not in; left alone it answers nil
----     for every test action, and renumbering and every edit path go quietly inert.
----   * `GiveBackWhenNoActionRuns` answers on: a case reaching a key whose actions all fail expects it
----     given back unless it asks otherwise (`HoldUnmatchedKeys`).
----   * `StateDriverPeriod.Chosen` answers the default: a reader's own 0 would hold every beat case at 0.
----   * `AccountHoverCastMode` answers `"unitframe"`, the default: a case writing its own `casting`
----     expects the frame's unit, and a profile set to Mouseover would hand it `mouseover`.
+--- **The runner isolates a run and lifts it at the end. A case that lifts it registers the teardown
+--- that puts it back after every other teardown of its own**: teardowns run newest first
+--- (`RunTeardowns`), so isolation is back before any other of them runs, and one that writes the
+--- run's profile can assert it (`HoldUnmatchedKeys`).
 ---
---- **Swapped, never written into `Options`.** That table is saved, and a run that crosses a reload
---- does not undo the swap before the session ends, so a value written there would be saved over
---- the reader's own.
+--- **Lifting it gives the reader's profile back as a load would, not as it stood**: the switches'
+--- values are worked out again from the definitions. That is not put right: a session the kit has
+--- run in is not one anybody plays on.
+---
+--- **`StateDriverPeriod.Chosen` is swapped as a function**, to the default unless a case chooses one:
+--- it answers the bench's own period (`Bench.Ask`) ahead of the options, and a developer's 0 there
+--- would hold every beat case at 0.
+---
+--- **The rebuild is asked for only where the profile moved, and in a fight too**: refused there, it
+--- is owed until the fight ends, and the bindings would otherwise stay on the profile just swapped
+--- out.
 function Kit.SetIsolated(isolated)
     if (isolated and not swapped) then
-        swapped = {
-            enumerate = DebindPrivate.EnumerateProfileLayers,
-            enumerateAll = DebindPrivate.EnumerateAllProfileLayers,
-            findLayerID = DebindPrivate.FindLayerID,
-            giveBack = DebindPrivate.GiveBackWhenNoActionRuns,
-            accountHoverCastMode = DebindPrivate.AccountHoverCastMode,
-        };
+        swapped = { db = DebindPrivate.db };
         PeriodKit.real = DebindPrivate.StateDriverPeriod.Chosen;
-
-        isolatedLayers = { Kit.GetTestLayer() };
-        local layers = isolatedLayers;
-
-        DebindPrivate.EnumerateProfileLayers = function()
-            return function(tbl, index)
-                if (index == 0 and tbl[1]) then
-                    return 1, tbl[1];
-                end
-            end, layers, 0;
-        end
-        DebindPrivate.EnumerateAllProfileLayers = function()
-            return function(tbl, index)
-                index = index + 1;
-                if (tbl[index]) then
-                    return index, tbl[index], 5, tbl[index].testSpecRank or 0;
-                end
-            end, layers, 0;
-        end
-        DebindPrivate.FindLayerID = function(action)
-            if (action == nil) then
-                return nil;
-            end
-            for _, layer in ipairs(layers) do
-                for _, candidate in layer:Enumerate() do
-                    if (candidate == action) then
-                        return layer.layerID, layer;
-                    end
-                end
-            end
-            -- Something the tester owns is answered rather than quietly placed nowhere.
-            return swapped.findLayerID(action);
-        end
-        DebindPrivate.GiveBackWhenNoActionRuns = function()
-            return not holdUnmatchedKeys;
-        end
         DebindPrivate.StateDriverPeriod.Chosen = function()
             return PeriodKit.chosen or Constants.STATE_DRIVER_UPDATETIME_DEFAULT;
         end
-        DebindPrivate.AccountHoverCastMode = function()
-            return "unitframe";
-        end
+        runProfile = runProfile or NewRunProfile();
+        UseProfile(runProfile);
+        DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true);
     elseif (not isolated and swapped) then
-        DebindPrivate.EnumerateProfileLayers = swapped.enumerate;
-        DebindPrivate.EnumerateAllProfileLayers = swapped.enumerateAll;
-        DebindPrivate.FindLayerID = swapped.findLayerID;
-        DebindPrivate.GiveBackWhenNoActionRuns = swapped.giveBack;
-        DebindPrivate.AccountHoverCastMode = swapped.accountHoverCastMode;
-        DebindPrivate.StateDriverPeriod.Chosen = PeriodKit.real;
-        PeriodKit.real, PeriodKit.chosen = nil, nil;
-        holdUnmatchedKeys = false;
-        swapped, isolatedLayers = nil, nil;
-    end
-
-    if (not InCombatLockdown()) then
-        DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true);
+        GiveBack();
+        DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true);
     end
 end
+
+--- **A session that ends while a run is isolated gives the reader's profile back first.** Debind
+--- settles at logout whatever `DebindPrivate.db` holds (`SettleForLogout`), and unsettled, the
+--- reader's would be saved with the pending actions merged into its layers at login still in them,
+--- where every character meets them. Settled here as well as by Debind, since which of the two
+--- handlers runs first is not known, and settling twice changes nothing.
+local logout = CreateFrame("Frame");
+logout:RegisterEvent("PLAYER_LOGOUT");
+logout:SetScript("OnEvent", function()
+    if (swapped) then
+        GiveBack();
+        DebindPrivate.SettleForLogout();
+    end
+end);
 
 --- Cases write conditions flat (`combat = true`); the stored shape nests them. Planted flat, the
 --- action runs without the condition the case believes it set, and the wider action usually passes.
@@ -425,44 +370,41 @@ local function NestConditions(action)
     return action;
 end
 
+--- A case's own write to the profile, ended as any other (`ProfileWritten`), so whatever listens for
+--- `OnProfileChanged` meets it. It answers for the whole profile: a case sets things up and does not
+--- say what it touched.
+function Kit.Write(write)
+    write();
+    DebindPrivate.ProfileWritten(Constants.PROFILE_WRITES, true);
+end
+
 --- The layer hands out the order number. Without one every action on a condition carries a nil `seq`
---- and the order a case expects moves with the sort.
-local function Plant(layer, action)
-    layer:Insert(NestConditions(action));
-    layer:PlaceInKeyGroup(action);
+--- and the order a case expects moves with the sort. Open to cases so that one can plant into a run
+--- layer other than the general one (`Kit.GetOffSpecLayer()`).
+function Kit.PlantIn(layer, action)
+    Kit.Write(function()
+        layer:Insert(NestConditions(action));
+        layer:PlaceInKeyGroup(action);
+    end);
     return action;
 end
 
 function Kit.InsertAction(action)
-    return Plant(Kit.GetTestLayer(), action);
-end
-
---- Puts the off-spec layer into the run and hands back an `InsertAction` for it; the teardown takes
---- it out. A key holding rows from both is what the overview draws for another specialization.
-function Kit.UseOffSpecLayer()
-    local layer = Kit.GetOffSpecLayer();
-    isolatedLayers[#isolatedLayers + 1] = layer;
-    Kit.AddTeardown(function()
-        wipe(layer.actions);
-        for i = #isolatedLayers, 2, -1 do
-            isolatedLayers[i] = nil;
-        end
-    end);
-    return function(action)
-        return Plant(layer, action);
-    end
+    return Kit.PlantIn(Kit.GetTestLayer(), action);
 end
 
 function Kit.CleanupActions()
-    wipe(Kit.GetTestLayer().actions);
-    wipe(Kit.GetOffSpecLayer().actions);
-    if (not InCombatLockdown()) then
-        DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true);
-    end
+    AssertIsolated("CleanupActions");
+    Kit.Write(function()
+        for _, layer in DebindPrivate.EnumerateAllProfileLayers() do
+            wipe(layer.actions);
+        end
+    end);
+    DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true);
 end
 
 --- **A queued rebuild refills `States` wholesale**, so one going off mid-case erases the state the
---- case stood up. A forced `UpdateBindings(kinds, nil, true)` needs none of this; it finishes inside the
+--- case stood up. A forced `UpdateBindings(kinds, true)` needs none of this; it finishes inside the
 --- call. One more frame after the queue empties: the timer takes the queued reasons before it builds.
 function Kit.WaitForIdle(limit)
     Kit.WaitUntil(function()
@@ -472,16 +414,23 @@ function Kit.WaitForIdle(limit)
 end
 
 function Kit.ApplyBindings()
-    DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true);
+    DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true);
     Kit.WaitForIdle();
 end
 
---- `giveBackWhenNoActionRuns` off for one case. Nothing saved is written; the isolated reader answers
---- from the flag.
+--- `giveBackWhenNoActionRuns` off for one case, in the run's options. The teardown runs isolated
+--- (`SetIsolated` says why), so it writes the options in use and asserts that rather than holding
+--- on to the run's table: one that ran lifted is a case breaking that order, and is told so.
 function Kit.HoldUnmatchedKeys()
-    holdUnmatchedKeys = true;
+    AssertIsolated("HoldUnmatchedKeys");
+    Kit.Write(function()
+        DebindPrivate.Options.giveBackWhenNoActionRuns = false;
+    end);
     Kit.AddTeardown(function()
-        holdUnmatchedKeys = false;
+        AssertIsolated("HoldUnmatchedKeys");
+        Kit.Write(function()
+            DebindPrivate.Options.giveBackWhenNoActionRuns = true;
+        end);
     end);
 end
 
@@ -715,7 +664,7 @@ function Kit.SetMockState(state, value)
     Kit.AddTeardown(function()
         SecureHandlerExecute(DebindPrivate.BindingDriver, Kit.MockBody(state, nil));
         if (not InCombatLockdown()) then
-            DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true);
+            DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true);
         end
     end);
     Kit.ApplyBindings();
@@ -1098,66 +1047,4 @@ function Kit.FakeHeader()
         end
     end
     return fakeHeader;
-end
-
------------------------------------------------------------
--- The window
------------------------------------------------------------
-
---- Text into an edit box the way typing puts it there. **`SetText` alone does not run
---- `OnTextChanged`**, where the macro editor lights [Cancel] and the search box sets its term; two
---- cases that typed with `SetText` measured nothing and reported a bug Debind did not have. A missing
---- script is false, so the day the XML wiring goes, the case fails rather than passing.
-function Kit.TypeInto(editBox, text)
-    editBox:SetText(text);
-    local script = editBox:GetScript("OnTextChanged");
-    if (not script) then
-        return false;
-    end
-    script(editBox, true);
-    return true;
-end
-
---- The left column's drawn row for `action`.
-function Kit.LeftRowOf(action)
-    for _, elementData in DebindResultPanel.ContentArea.ScrollBox:GetDataProvider():EnumerateEntireRange() do
-        if (elementData.row and elementData.row.action == action) then
-            return elementData;
-        end
-    end
-end
-
-function Kit.OpenOverviewWithNothingPicked()
-    DebindFrame:Show();
-    Kit.AddTeardown(function()
-        DebindFrame:CloseWindow();
-    end);
-    DebindLayerPanel:SetSelectedAction(nil);
-    DebindResultPanel:RefreshKeyboard();
-end
-
---- The seat in `PANELS` (a local in `DebindUI.lua`) that resolves to `DebindFrame[panelKey]`.
---- **Found, not copied**: a number kept in step by hand that drifted would not raise, it would
---- measure another panel and pass. A seat that cannot be found raises, so the case says so.
----
---- The storage seat resolves only while the store is there (`ResolvePanel`), so a case that takes
---- the store away asks for the seat first.
-local panelIDs = {};
-
-function Kit.PanelID(panelKey)
-    if (not panelIDs[panelKey]) then
-        local wanted = DebindFrame[panelKey];
-        -- `ResolvePanel` raises past the last seat, which is what ends the walk.
-        for id = 1, 20 do
-            local ok, panel = pcall(DebindFrame.ResolvePanel, DebindFrame, id);
-            if (not ok) then
-                break;
-            end
-            if (wanted and panel == wanted) then
-                panelIDs[panelKey] = id;
-                break;
-            end
-        end
-    end
-    return panelIDs[panelKey] or error("no seat in the window resolves to " .. panelKey, 2);
 end

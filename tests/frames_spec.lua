@@ -1002,8 +1002,6 @@ return function(DebindPrivate)
         for i = #DebindPrivate.FrameQueue, 1, -1 do
             table.remove(DebindPrivate.FrameQueue, i);
         end
-        DebindPrivate.ShowMigrationDialogIfPending =
-            DebindPrivate.ShowMigrationDialogIfPending or function() end;
          -- The login handler reads the profile, and the migration it runs indexes `db` outright.
         _G.DebindVars = _G.DebindVars or {
             dbver = Constants.DB_VERSION,
@@ -1502,7 +1500,7 @@ return function(DebindPrivate)
             };
             DebindPrivate.InitDB();
             DebindPrivate.optionsAtLogin.frameBlacklist = { blizzard = {}, addons = {} };
-            check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+            check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
             check(DebindPrivate.KeyMap.BUTTON3, "setup: the click-cast binding never reached the key map");
 
             for label, frame in pairs({ plain = plain, blizzard = blizzard }) do

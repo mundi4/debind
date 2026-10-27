@@ -10,6 +10,7 @@ local RegisterTest = Kit.RegisterTest
 local Pass = Kit.Pass
 local Fail = Kit.Fail
 local AddTeardown = Kit.AddTeardown
+local Write = Kit.Write
 local InsertAction = Kit.InsertAction
 local ApplyBindings = Kit.ApplyBindings
 local HoldUnmatchedKeys = Kit.HoldUnmatchedKeys
@@ -48,17 +49,17 @@ RegisterTest("Switch toggle flips the value", {
 
         local saved = DebindPrivate.Switches["$state4"]
         AddTeardown(function()
-            DebindPrivate.Switches["$state4"] = saved
+            Write(function() DebindPrivate.Switches["$state4"] = saved end)
             DebindPrivate.SetRememberedSwitch("$state4", nil)
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true)
             end
         end)
         -- **`resetValue` and not `value`**, which is what makes the premise below hold on a
         -- second run: written as a value it is recomputed from what this character remembers,
         -- and this test leaves a remembered value behind every time it toggles.
         local options = { mode = MODES.MANUAL, resetValue = false }
-        DebindPrivate.Switches["$state4"] = options
+        Write(function() DebindPrivate.Switches["$state4"] = options end)
 
         -- Registered through a condition. What this test looks at is the toggle, not registration,
         -- and if a broken registration marked this one as well neither could be read off the
@@ -100,6 +101,107 @@ RegisterTest("Switch toggle flips the value", {
     end,
 })
 
+-- **The window's toggle is `Core.ToggleSwitchByHand`, and its value reaches the press only through the
+-- attribute frame.** `tests/switch_spec.lua` holds the three steps it takes; whether the attribute it
+-- hands over moves a key is the restricted side's answer, which no headless spec gives
+-- (`SetAttribute` is recorded there and `_onattributechanged` is not run for it).
+--
+-- **Two switches, one rebuild.** The first stands under a key, which puts it in front of the
+-- restricted side. The second is bound by nothing and starts on: `BuildSwitchesSnippet` puts no value
+-- for it into `States`, so a call that asked that side to flip would flip a `nil`, land on on and leave
+-- the switch on until a second call. The call writes the value itself, which is why one is enough.
+--
+-- The refusal in a fight is not here: the kit cannot start one.
+RegisterTest("Switch toggled by hand moves the key, and turns off one nothing binds", {
+    description = "ToggleSwitchByHand reaches the press through the attribute frame, and one call turns off a switch no action reads",
+    run = function()
+        local KEY = "CTRL-SHIFT-F8"
+        local BOUND, UNBOUND = "$handbound", "$handunbound"
+        local MODES = Constants.SWITCH_MODES
+
+        if InCombatLockdown() then
+            return Fail("the call does nothing in a fight, so nothing can be judged")
+        end
+
+        local savedBound, savedUnbound = DebindPrivate.Switches[BOUND], DebindPrivate.Switches[UNBOUND]
+        AddTeardown(function()
+            Write(function()
+                DebindPrivate.Switches[BOUND] = savedBound
+                DebindPrivate.Switches[UNBOUND] = savedUnbound
+            end)
+            DebindPrivate.SetRememberedSwitch(BOUND, nil)
+            DebindPrivate.SetRememberedSwitch(UNBOUND, nil)
+            if not InCombatLockdown() then
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true)
+            end
+        end)
+
+        local probesOk, probesErr = EnableProbes()
+        if not probesOk then
+            return Fail("rebake failed: " .. tostring(probesErr))
+        end
+
+        -- **`resetValue`, so each comes up as wanted** whatever this character was left holding by an
+        -- earlier run (`ApplySwitchResets`).
+        Write(function()
+            DebindPrivate.Switches[BOUND] = { mode = MODES.MANUAL, resetValue = false }
+            DebindPrivate.Switches[UNBOUND] = { mode = MODES.MANUAL, resetValue = true }
+        end)
+        HoldUnmatchedKeys()
+        InsertAction({ type = Constants.SPELL, value = 585, key = KEY, [BOUND] = true })
+        ApplyBindings()
+
+        local st = ReadSecureState(UNBOUND)
+        if st and st.present then
+            return Fail("the premise is gone: the restricted side holds a value for a switch nothing binds")
+        end
+        if DebindPrivate.GetSwitchValue(UNBOUND) ~= true then
+            return Fail(format("the premise is gone: the unbound switch did not come up on (value=%s)",
+                tostring(DebindPrivate.GetSwitchValue(UNBOUND))))
+        end
+        local ran, rerr = EvalClickTimeKey(KEY)
+        if not ran then return Fail(rerr) end
+        if LastWinner() ~= nil then
+            return Fail("the premise is gone: the key fires with its switch off")
+        end
+
+        DebindPrivate.ToggleSwitchByHand(BOUND)
+        ran, rerr = EvalClickTimeKey(KEY)
+        if not ran then return Fail(rerr) end
+        if WaitForWinner() == nil then
+            return Fail("turned on by hand and the key fires nothing, the value never reached the press")
+        end
+
+        DebindPrivate.ToggleSwitchByHand(BOUND)
+        ran, rerr = EvalClickTimeKey(KEY)
+        if not ran then return Fail(rerr) end
+        if LastWinner() ~= nil then
+            return Fail(format("turned off by hand and the key still fires #%d", LastWinner()))
+        end
+
+        -- Read on the spot: the call writes the value itself, and waiting a frame would pass a call
+        -- that left it to a report the restricted side has no value to send.
+        DebindPrivate.ToggleSwitchByHand(UNBOUND)
+        if DebindPrivate.GetSwitchValue(UNBOUND) ~= false then
+            return Fail(format("one call on a switch that was on and it is %s -- it takes two",
+                tostring(DebindPrivate.GetSwitchValue(UNBOUND))))
+        end
+
+        -- **And still off after the report.** A call that handed the attribute frame "toggle" and not the
+        -- value makes the restricted side flip its missing value to on and report it
+        -- (`OnSwitchChanged`, a `C_Timer.After(0)` away), and `SwitchesChangedCallback` writes true
+        -- back. The read above cannot see that; it only sees what this side wrote.
+        coroutine.yield(0)
+        coroutine.yield(0)
+        if DebindPrivate.GetSwitchValue(UNBOUND) ~= false then
+            return Fail(format("off at the call and %s after the report -- the restricted side flipped a value it did not hold",
+                tostring(DebindPrivate.GetSwitchValue(UNBOUND))))
+        end
+
+        return Pass("bound: off -> fires -> off / unbound: on -> one call -> off, and still off after the report")
+    end,
+})
+
 -- **The first place a name goes outside `$state1`..`$state5`.** Codegen turned back any name not in
 -- `SWITCH_INDICES` at the door, so a condition naming one baked nothing at all. With the door gone,
 -- the only thing that tells names apart is whether there is a definition.
@@ -126,17 +228,16 @@ RegisterTest("Switch condition on a name outside the five", {
             return Fail("rebuilds are deferred in combat, so nothing can be judged")
         end
 
-        -- **Only the slot is swapped.** `DebindPrivate.Switches` is the saved table itself
-        -- (`BindDerivedTables`), so writing into a definition's fields would edit the tester's own
-        -- profile; a swapped slot leaves one reference to put back. `$burst` will not be in a user's
-        -- profile, and is put back even if it is.
+        -- **Only the slot is swapped.** The run's profile lasts the whole run, so writing into a
+        -- definition's fields would leave them changed for the cases after; a swapped slot leaves one
+        -- reference to put back, and is put back even if a case before this one defined `$burst`.
         local saved = DebindPrivate.Switches["$burst"]
         local savedStored = DebindPrivate.GetRememberedSwitch("$burst")
         AddTeardown(function()
-            DebindPrivate.Switches["$burst"] = saved
+            Write(function() DebindPrivate.Switches["$burst"] = saved end)
             DebindPrivate.SetRememberedSwitch("$burst", savedStored)
             if not InCombatLockdown() then
-                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, nil, true)
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true)
             end
         end)
 
@@ -153,7 +254,7 @@ RegisterTest("Switch condition on a name outside the five", {
         -- **Defined once and then flipped**, rather than re-planted on either side. A switch's value
         -- is kept beside its definition rather than on it (`SetSwitchValue`), so writing `value` into
         -- the definition does not turn one on -- and flipping it is what the reader does anyway.
-        DebindPrivate.Switches["$burst"] = { mode = MODES.MANUAL }
+        Write(function() DebindPrivate.Switches["$burst"] = { mode = MODES.MANUAL } end)
         DebindPrivate.SetSwitchValue("$burst", true)
         ApplyBindings()
 

@@ -88,7 +88,7 @@ return function(DebindPrivate, _, ctx)
     test("a rebuild reports each stage under its own name, and the period it wanted", function()
         WithBench(function(_, Record)
             _G.debugprofilestop = CountingClock();
-            check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+            check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
             local last = Record() and Record().last;
             check(last, "the bench kept no rebuild");
             local expected = { collect = 1, clear = 2, build = 4, apply = 8, finish = 16 };
@@ -104,7 +104,7 @@ return function(DebindPrivate, _, ctx)
     test("the bench keeps the last twenty, the newest last", function()
         WithBench(function(_, Record)
             for _ = 1, 23 do
-                DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
+                DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true);
             end
             local record = Record();
             check(#record.recent == 20, #record.recent .. " kept, not 20");
@@ -115,7 +115,7 @@ return function(DebindPrivate, _, ctx)
     test("a rebuild refused in combat is reported with its reason", function()
         WithBench(function(_, Record)
             shim.world.inCombat = true;
-            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
+            DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true);
             local record = Record();
             check(record and record.refused, "the refusal was not kept");
             check(record.refused.last.why == "combat", "refused for " .. tostring(record.refused.last.why));
@@ -124,23 +124,21 @@ return function(DebindPrivate, _, ctx)
     end);
 
     -- **What each rebuild was built for**, so a rebuild nobody expected can be traced to what asked:
-    -- the kinds by name, and the scope where every request named one.
-    test("a rebuild is kept with the kinds and the scope it was built for", function()
+    -- the kinds by name.
+    test("a rebuild is kept with the kinds it was built for", function()
         WithBench(function(_, Record)
             local K = DebindPrivate.Constants.REBUILD;
-            DebindPrivate.UpdateBindings(K.CVAR, { keys = { F1 = true } });
-            DebindPrivate.UpdateBindings(K.MACROS, { macros = { Heal = true } });
+            DebindPrivate.UpdateBindings(K.CVAR);
+            DebindPrivate.UpdateBindings(K.MACROS);
             frames.drainTimers();
             local last = Record() and Record().last;
             check(last, "the bench kept no rebuild");
             check(table.concat(last.kinds or {}, ",") == "MACROS,CVAR",
                 "kept as built for " .. table.concat(last.kinds or {}, ","));
-            check(last.scope and last.scope.keys and last.scope.keys.F1 and last.scope.macros.Heal,
-                "the scope was not kept");
 
-            DebindPrivate.UpdateBindings(K.EVERYTHING, nil, true);
+            DebindPrivate.UpdateBindings(K.EVERYTHING, true);
             last = Record().last;
-            check(table.concat(last.kinds or {}, ",") == "EVERYTHING" and last.scope == nil,
+            check(table.concat(last.kinds or {}, ",") == "EVERYTHING",
                 "a whole rebuild was kept as " .. table.concat(last.kinds or {}, ","));
         end);
     end);
@@ -153,7 +151,7 @@ return function(DebindPrivate, _, ctx)
                 error("BENCHREBUILD-RAISES");
             end);
             local before = #shim.world.reportedErrors;
-            check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild did not finish");
+            check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild did not finish");
             local handed = shim.world.reportedErrors[before + 1];
             check(handed and handed:find("BENCHREBUILD-RAISES", 1, true), "the error never reached the error handler");
             -- Handed on as it should be; it is this test's own, not one the runner should fail on.
@@ -165,7 +163,7 @@ return function(DebindPrivate, _, ctx)
         local clock, reads = CountingClock();
         local real = _G.debugprofilestop;
         _G.debugprofilestop = clock;
-        local ok, result = pcall(DebindPrivate.UpdateBindings, DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
+        local ok, result = pcall(DebindPrivate.UpdateBindings, DebindPrivate.Constants.REBUILD.EVERYTHING, true);
         _G.debugprofilestop = real;
         check(ok and result == true, "the rebuild did not finish: " .. tostring(result));
         check(reads() == 0, "the clock was read " .. reads() .. " times");

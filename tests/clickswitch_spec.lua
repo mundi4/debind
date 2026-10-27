@@ -73,7 +73,7 @@ return function(DebindPrivate, _, ctx)
             interp:resetState();
         end
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
         if (not interp) then
             interp = restricted.new(DebindPrivate, shim.world);
         else
@@ -246,7 +246,7 @@ return function(DebindPrivate, _, ctx)
         -- thing that makes the next rebuild re-apply one (`ApplySwitchResets` compares
         -- `layerKey|mode|resetValue`). Rebuilding with the same answer would push nothing in and
         -- there would be no echo to mistake for a person.
-        DebindPrivate.Switches["$s1"].resetValue = false;
+        DebindPrivate.SetSwitchAnswer("$s1", nil, MODES.MANUAL, false);
         Rebuild();
 
         check(i.env.States["$s1"] == false, "the reset did not reach the restricted side");

@@ -54,32 +54,4 @@ DevStamp.lua
 
 Debind.xml
 
-Help/HelpPlate.xml
-
-# **The Lua first**, for the XML's `mixin=` (the same reason `HelpText.lua` is ordered below).
-Help/HelpTip.lua
-Help/HelpTip.xml
-
-DebindUI.xml
-
-# **The Lua first.** The XML's `mixin=` looks the table up as the frame is made, so the other order
-# leaves the frame without its methods and the client says "Unknown method OnLoad".
-#
-# **After `DebindUI.xml`**, whose `DebindScrollFrameTemplate` this frame inherits.
-Help/HelpText.lua
-Help/HelpTopics.lua
-DebindMessageFrame.lua
-DebindMessageFrame.xml
-
-StorageUI.xml
-
-SwitchesUI.xml
-
-SettingsTab.lua
-SettingsTab.xml
-
-KeyCapture.xml
-
-SpellPicker.xml
-
 Public.lua

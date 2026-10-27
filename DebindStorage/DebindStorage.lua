@@ -9,9 +9,9 @@ DebindStorage.DebindPrivate = DebindPrivate;
 
 --- And back the other way, in the same instant.
 ---
---- **The two panels live in Debind now and this addon is still load on demand**, so they are read
---- at login and this is not. They cannot hold a local to this table; they read `DebindPrivate.Store`
---- at the moment of the call, and the moment this line runs is what makes that answer.
+--- **Debind is read at login and this addon is load on demand** (`LoadStore`), so nothing in Debind
+--- can hold a local to this table; it reads `DebindPrivate.Store` at the moment of the call, and the
+--- moment this line runs is what makes that answer.
 ---
 --- `Store` names the job and not the addon, so the folder is free to be renamed without a call site
 --- moving (`building-export-import.md`).

@@ -171,7 +171,7 @@ return function(DebindPrivate)
         Profile({ roleAction(Constants.ROLE_TANK) });
 
         local mark = frames.mark();
-        DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
+        DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true);
 
         local stoodUp, widened;
         local entries = frames.since(mark);
@@ -213,12 +213,12 @@ return function(DebindPrivate)
         local restricted = require("restricted");
 
         Profile({ spell({ key = "CTRL-SHIFT-F9", unit = "tank" }) });
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the first rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the first rebuild declined");
         local interp = restricted.new(DebindPrivate, shim.world);
 
         local mark = frames.mark();
         Profile({ spell({ key = "CTRL-SHIFT-F9" }) });
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the second rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the second rebuild declined");
 
         local ok, err = pcall(function()
             interp:replay(frames.since(mark));
@@ -265,8 +265,7 @@ return function(DebindPrivate)
     -- 이슈
     ---------------------------------------------------------------------------
 
-    --- 확인란을 전부 끈 상태. 저장은 0을 그대로 적고(`DropDownMenus.lua`), 그 조건은
-    --- 어떤 역할로도 안 맞는다.
+    --- Every box unticked. It is stored as 0, and that condition matches no role at all.
     test("choosing no role at all is reported rather than silently never firing", function()
         local action = roleAction(0);
         Profile({ action });
@@ -316,28 +315,6 @@ return function(DebindPrivate)
         Profile({ action });
         check(DebindPrivate.GetBindingIssue(action) == nil,
             "issue: " .. tostring(DebindPrivate.GetBindingIssue(action)));
-    end);
-
-    ---------------------------------------------------------------------------
-    -- 툴팁
-    ---------------------------------------------------------------------------
-
-    --- **`FlagNames`는 접두사 하나로 두 표를 찾는다**: 비트는 `Constants[접두사 .. 이름]`,
-    --- 낱말은 `LLL[접두사 .. 이름]`. 둘 중 하나만 있으면 `band`가 nil을 받고 툴팁을 그리다가
-    --- 터진다. 상수를 `UNITROLE_*`로 두고 로케일을 `ROLE_*`로 뒀다가 게임에서 그렇게 났다
-    --- (2026-08-28). 검사 어느 것도 그 짝을 안 본다.
-    test("the tooltip names the chosen roles", function()
-        local action = roleAction(Constants.ROLE_TANK + Constants.ROLE_HEALER);
-        Profile({ action });
-
-        local shim = require("wow_shim");
-        local tooltip = shim.newTooltip();
-        DebindPrivate.AddActionToTooltip(tooltip, action, { suppressInactive = true });
-        local text = tooltip:text();
-
-        check(text:find(DebindPrivate.L["ROLE_TANK"], 1, true), "tank is not named");
-        check(text:find(DebindPrivate.L["ROLE_HEALER"], 1, true), "healer is not named");
-        check(not text:find(DebindPrivate.L["ROLE_DAMAGER"], 1, true), "damager should not be named");
     end);
 
     return T;

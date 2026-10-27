@@ -42,7 +42,7 @@ return function(DebindPrivate, _, ctx)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
     end
 
     --- Runs `fn(Kit)` over the game's own `gameBindings` and a rebuild with nothing on any key, and

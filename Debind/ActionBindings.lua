@@ -8,24 +8,56 @@ local UnitConditionForBinding      = DebindPrivate.UnitConditionForBinding;
 local BuildUnitStates              = DebindPrivate.BuildUnitStates;
 local RoleLeavesNothing            = DebindPrivate.RoleLeavesNothing;
 
---- Whether an action of this type and value can aim at a unit at all. **One test for both readers**:
---- the `Target` menu opens on it and `FillBinding` keeps a unit on it. The menu offering a target
---- the binding drops is a setting that does nothing, which has happened here before.
+--- The types a unit cannot be given to even where the type takes units, by unit.
+---
+--- `target` and `focus` aim at themselves. `togglemenu` on `mouseover` opens a menu whose items then
+--- act on whatever the cursor is over, which by then is the menu itself (`SECURE_ACTIONS.togglemenu`
+--- puts the token into `contextData.unit`). `none` asks for a target at the press, which only a cast
+--- does: `/petattack [@none]` does nothing (measured in game).
+local UNIT_REFUSED_BY_TYPE = {
+    target    = { [Constants.TARGET] = true },
+    focus     = { [Constants.FOCUS] = true },
+    mouseover = { [Constants.TOGGLEMENU] = true },
+    none      = {
+        [Constants.TARGET] = true,
+        [Constants.FOCUS] = true,
+        [Constants.TOGGLEMENU] = true,
+        [Constants.PETACTION] = true,
+    },
+};
+
+--- Whether an action of this type and value can aim at a unit at all, and **given `unit`, whether it
+--- can aim at that one**: a unit `IsTargetUnit` does not name, or one this type refuses
+--- (`UNIT_REFUSED_BY_TYPE`), answers false. **The unit half is asked by sanitize, the gate every
+--- stored `action.unit` passes**, and by whatever offers a unit to pick. The readers of a stored
+--- action (`FillBinding`, `ActionHasPickedUnit`, the macro text conversion) ask the type alone: a
+--- unit left standing there would be a failure of the gate, and a second check beside it would hide
+--- that. Offering a target the binding drops is a setting that does nothing, which has happened here
+--- before.
 ---
 --- **Not what decides `"@"`.** That asks the unit the press aims at, which every action has.
-function DebindPrivate.ActionTakesUnit(action)
+function DebindPrivate.ActionTakesUnit(action, unit)
     if (not Constants.TYPES_WITH_UNIT[action.type]) then
         return false;
     end
-    if (action.type == Constants.PETACTION) then
-        return DebindPrivate.PetActionTakesUnit(action.value);
+    if (action.type == Constants.PETACTION and not DebindPrivate.PetActionTakesUnit(action.value)) then
+        return false;
     end
     -- A stance is pressed through its bar button, and a click carries no target.
     if (action.type == Constants.ACTIONBUTTON) then
         local info = Constants.ACTION_BUTTON_COMMANDS[action.value];
-        return not (info and info.stance);
+        if (info and info.stance) then
+            return false;
+        end
     end
-    return true;
+    if (unit == nil) then
+        return true;
+    end
+    if (not DebindPrivate.IsTargetUnit(unit)) then
+        return false;
+    end
+    local refused = UNIT_REFUSED_BY_TYPE[unit];
+    return not (refused and refused[action.type]);
 end
 
 --- Whether the reader picked a unit for this action to go to. **Neither a held cast key nor Hover
@@ -293,12 +325,13 @@ do
         -- 옮기므로 슬롯 다섯을 이름으로 세어줄 필요가 없고, 재설계가 임의 이름을 풀어도
         -- 이 자리가 안 바뀐다.
 
-        -- **A type with no spell carries no `known` at all**, whatever the value is. The question
-        -- does stand on its own now that the value names a spell
-        -- (`making-known-a-spell-name.md`), but no menu offers it on those types, so a
-        -- value there is one the reader could not have made and cannot take off.
-        -- `DropFieldsTheTypeCannotHold` keeps it out of storage for the same reason; this is the same
-        -- rule on the binding.
+        -- **Only a spell carries a `known` of its own**, whatever the value is. The question does stand
+        -- on its own now that the value names a spell (`making-known-a-spell-name.md`), but no menu
+        -- offers it on the other types, so a value there is one the reader could not have made and
+        -- cannot take off. A spec-resolved type is asked about the spell its specialization resolves to
+        -- and holds `true` alone, which the step below writes from `skipWhenUnusable`; one that arrives
+        -- with a name has it dropped here as well, since the load drops it from storage
+        -- (`DropFieldsTheTypeCannotHold`) and this is the same rule on the binding.
         --
         -- **`false` has no state that satisfies it.** It would say "cast it only while it is
         -- unlearned" of the action's own spell, and it is checked against `false` rather than
@@ -306,7 +339,7 @@ do
         -- in place it bakes the same conditional a `true` would.
         if (conditions.known == false or (conditions.known ~= nil
                 and binding.type ~= Constants.SPELL
-                and not Constants.SPEC_RESOLVED_TYPES[binding.type])) then
+                and not (Constants.SPEC_RESOLVED_TYPES[binding.type] and conditions.known == true))) then
             conditions.known = nil;
         end
 
@@ -325,8 +358,7 @@ do
         -- `GetBindingInfoForAction` gets and it has to answer the same thing every time it runs.
         -- `binding.entry` says it did, for the derivation to leave it out. **The last and not the
         -- first**: every derived binding stands ahead of the original, so an original holding the
-        -- first entry put the lower spell in front of the upper one. A `known` naming a spell is a
-        -- different question and is left as it is, cast as the first entry.
+        -- first entry put the lower spell in front of the upper one.
         --
         -- **`skipWhenUnusable` is the ticked box under the reader's own name for it** (2026-09-23,
         -- owner): "hand the key on when there is nothing to cast", whatever the reason is. Ticking
@@ -358,10 +390,8 @@ do
                 binding.entry = entry;
             elseif (conditions.known == true) then
                 binding.omitted = true;
-            elseif (conditions.known == nil) then
+            else
                 binding.holdsOnly = true;
-            elseif (entries) then
-                binding.spellToCast = entries[1].cast;
             end
         end
 
@@ -393,10 +423,9 @@ do
             conditions.bartakeover = Constants.BARTAKEOVER_ALL;
         end
 
-        -- 대상을 못 갖는 타입이면 지운다. 목록은 `Constants.TYPES_WITH_UNIT` 하나뿐이다 -
-        -- 대상 메뉴를 여는 쪽(`DropDownMenus.lua`)도 같은 값을 본다. 예전에는 여기와
-        -- 저기에 같은 목록이 손으로 하나씩 적혀 있었고, 한쪽에만 타입을 넣는 바람에
-        -- **화면에는 대상이 보이는데 나가는 매크로에는 없는** 상태가 나왔다.
+        -- A type that cannot take a unit loses it. **`Constants.TYPES_WITH_UNIT` is the one list**:
+        -- two copies written by hand once disagreed, and a target stood on screen that the macro
+        -- sent out did not carry.
         --
         -- **Not on a twin.** A twin of an action that takes no unit still carries `player` or
         -- `focus`, which is what the client's `UnitExists` guard reads: the press stops where there
@@ -572,26 +601,30 @@ do
     --- Whether Debind answers the Self Cast Key and the Focus Cast Key for this action. **Absent
     --- means on** on both levels, which is how every key behaved before either value existed. Off is
     --- no twin and no question at the press, never the game's own handling
-    --- (`implementing-focus-and-self-cast.md` §3-12).
+    --- (`implementing-focus-and-self-cast.md` section 3-12).
     ---
     --- **The account's box and the action's value are one answer.** With the box off the tier is not
     --- built at all, so the action's value has nothing to say there
-    --- (`deciding-what-a-press-runs.md` §7); asked of no action, this is the box alone, which
-    --- is what the emitter wires the press up from.
+    --- (`deciding-what-a-press-runs.md` section 7).
     function DebindPrivate.SelfCastEnabled(action)
-        local options = DebindPrivate.Options;
-        if (options and options.selfCast == false) then
-            return false;
-        end
-        return CastingValue(action, "selfCastKey") ~= "skip";
+        return DebindPrivate.AccountSelfCastEnabled() and CastingValue(action, "selfCastKey") ~= "skip";
     end
 
     function DebindPrivate.FocusCastEnabled(action)
+        return DebindPrivate.AccountFocusCastEnabled() and CastingValue(action, "focusCastKey") ~= "skip";
+    end
+
+    --- The settings tab's two boxes alone, which the emitter wires the presses up from. **A name of
+    --- their own rather than the action's answer asked of nil**: the UI door refuses a nil action
+    --- (`UI.lua`), and the window asks about the box too.
+    function DebindPrivate.AccountSelfCastEnabled()
         local options = DebindPrivate.Options;
-        if (options and options.focusCast == false) then
-            return false;
-        end
-        return CastingValue(action, "focusCastKey") ~= "skip";
+        return not (options and options.selfCast == false);
+    end
+
+    function DebindPrivate.AccountFocusCastEnabled()
+        local options = DebindPrivate.Options;
+        return not (options and options.focusCast == false);
     end
 
     --- What Hover Cast answers for this action: the pointed unit (`"cast"`), the usual target
@@ -616,7 +649,7 @@ do
 
     --- Which of the three a press holds: the action goes to that press's unit (`"cast"`), where the
     --- press would have gone anyway (`"usual"`), or it is out of that press (`"skip"`). The same three
-    --- on all three rows (`deciding-what-a-press-runs.md` §7).
+    --- on all three rows (`deciding-what-a-press-runs.md` section 7).
     function DebindPrivate.CastKeyChoiceOf(action, row)
         local value = CastingValue(action, row);
         if (value == "usual" or value == "skip") then
@@ -691,26 +724,6 @@ do
             end
         end
         return nil;
-    end
-
-    --- 한 줄의 화면 이름. **메뉴와 툴팁이 같은 말을 써야 해서 한 자리에 둔다** -- 툴팁은 메뉴의
-    --- 줄을 열어 보라고 그리는 것이라, 두 곳의 이름이 갈리면 그리는 뜻이 없어진다.
-    ---
-    --- 클라이언트가 가진 둘은 그대로 쓰고, 설정 패널이 안 내는 둘만 우리가 적었다.
-    ---
-    --- **불려야 답한다.** 로케일은 이 파일보다 늦게 설 수 있다.
-    local CAST_AUTOMATIC_LABELS;
-    function DebindPrivate.CastAutomaticLabel(row)
-        if (not CAST_AUTOMATIC_LABELS) then
-            local locale = DebindPrivate.L;
-            CAST_AUTOMATIC_LABELS = {
-                autoSelfCast = AUTO_SELF_CAST_TEXT,
-                autoUnshift = locale["AUTO_CANCEL_FORM"],
-                autoDismount = locale["AUTO_DISMOUNT_TEXT"],
-                autoDismountFlying = AUTO_DISMOUNT_FLYING_TEXT,
-            };
-        end
-        return CAST_AUTOMATIC_LABELS[row];
     end
 
     --- The action types a value reaches. **This list is exactly where the two wrapping paths reach**:
@@ -1138,11 +1151,6 @@ local GetBindingInfoForAction = DebindPrivate.GetBindingInfoForAction
 
 
 -- GetMouseButtonAndPrefix는 Solver.lua가 쓰는데 그쪽이 먼저 로드되므로 Constants.lua에 있음
-
-function DebindPrivate.IsConditionalAction(action)
-    local binding = GetBindingInfoForAction(action);
-    return DebindPrivate.IsConditionalBinding(binding);
-end
 
 local function HasSwitchCondition(action)
     if (action.conditions) then

@@ -105,7 +105,7 @@ return function(DebindPrivate, _, ctx)
         DebindPrivate.InitDB();
 
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
 
         if (not interp) then
             interp = restricted.new(DebindPrivate, shim.world);
@@ -849,6 +849,18 @@ return function(DebindPrivate, _, ctx)
             unit;
     end
 
+    -- One held key answers both sides, as in the client: outside a press the restricted environment
+    -- reads the modifiers the world holds, which the insecure side reads too.
+    test("a modifier held outside a press is down for the restricted side as for the insecure one", function()
+        local i = Bind({ { type = Constants.SPELL, value = 585, key = "F1", seq = 1 } });
+        shim.withModifiers({ SHIFT = true }, function()
+            check(IsShiftKeyDown(), "the insecure side does not see SHIFT");
+            check(i.env.IsShiftKeyDown(), "the restricted side does not see SHIFT");
+            check(i.env.SecureCmdOptionParse("[mod:shift] yes; no") == "yes", "[mod:shift] does not see SHIFT");
+        end);
+        check(not i.env.IsShiftKeyDown(), "SHIFT is still down once it was let go");
+    end);
+
     -- **A held key moves an action with no target, and the reader's condition goes with it** (§3-6).
     -- The `@` that asked whether the target is friendly asks it of the player once self cast is held
     -- -- so the heal goes out at a friendly player over a hostile target, and a hostile player falls
@@ -1309,7 +1321,6 @@ return function(DebindPrivate, _, ctx)
     -- The same for a pet command whose handler takes no unit. Whether a focus exists is the client's
     -- guard to ask, so both answers pick the same twin here.
     test("a pet command that takes no unit is focus cast like any action", function()
-        _G.SLASH_PET_FOLLOW1 = "/petfollow";
         Bind({ action({ type = Constants.PETACTION, value = "PET_FOLLOW", key = "F1" }) });
         interp.state.modifiedClick.FOCUSCAST = true;
 
@@ -1667,8 +1678,6 @@ return function(DebindPrivate, _, ctx)
     --- `PLAYER_REGEN_ENABLED` is registered in the login handler, so a spec that only sends the
     --- second one measures nothing at all and goes green on a broken addon.
     local function SetClickEdgeInCombat(apply)
-        DebindPrivate.ShowMigrationDialogIfPending =
-            DebindPrivate.ShowMigrationDialogIfPending or function() end;
         check(frames.fireEvent("PLAYER_LOGIN") > 0, "nothing is listening for PLAYER_LOGIN");
 
         shim.world.inCombat = true;
@@ -2126,7 +2135,7 @@ return function(DebindPrivate, _, ctx)
                 switches = {},
             };
             DebindPrivate.InitDB();
-            check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+            check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
             interp:replay(frames.since(mark));
             interp:resetState();
             interp.state.combat = true;
@@ -2210,8 +2219,6 @@ return function(DebindPrivate, _, ctx)
             local issue = DebindPrivate.GetBindingIssue(subject, "casting");
             check(issue ~= nil and DebindPrivate.GetIssueOutcome(subject) == Constants.ISSUE_OUTCOME_OMIT,
                 "#41: the issue on Cast Options is " .. tostring(issue));
-            check(DebindPrivate.GetNotRunningReason(subject) == nil,
-                "#41: the reason is " .. tostring(DebindPrivate.GetNotRunningReason(subject)));
         end);
         Row(42, function()
             Bind({ A({ casting = { normalCast = false, hoverCast = "skip" } }) }, nil,
@@ -2236,8 +2243,6 @@ return function(DebindPrivate, _, ctx)
             check(not DebindPrivate.IsKeyOurs("F1"), "#43: IsKeyOurs says yes");
             check(DebindPrivate.GetBindingIssue(subject) == nil,
                 "#43: the issue is " .. tostring(DebindPrivate.GetBindingIssue(subject)));
-            check(DebindPrivate.GetNotRunningReason(subject) == "DISABLED",
-                "#43: the reason is " .. tostring(DebindPrivate.GetNotRunningReason(subject)));
         end);
         Row(44, function()
             local subject = A({ key = "BUTTON1" });
@@ -2291,8 +2296,6 @@ return function(DebindPrivate, _, ctx)
             check(Click(1) == nil, "#48: the frame click fired " .. tostring(Click(1)));
             check(DebindPrivate.GetBindingIssue(subject) == Constants.BINDING_ISSUE_KEY_RULED_OUT,
                 "#48: the issue is " .. tostring(DebindPrivate.GetBindingIssue(subject)));
-            check(DebindPrivate.GetNotRunningReason(subject) == nil,
-                "#48: the reason is " .. tostring(DebindPrivate.GetNotRunningReason(subject)));
         end);
         Row(50, function()
             Bind({ A({ casting = { hoverCast = "skip" } }) });
@@ -2687,7 +2690,7 @@ return function(DebindPrivate, _, ctx)
                 switches = {},
             };
             DebindPrivate.InitDB();
-            check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+            check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
             interp:replay(frames.since(mark));
             interp:resetState();
         end

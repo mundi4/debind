@@ -38,7 +38,7 @@ key covers. WoW's own keybindings are never touched — see `README.md` for the 
 
 ```
 npm run check -- <names>      # the checks this change needs (run before reporting done)
-npm run goldens               # write the three goldens again, then read their diffs
+npm run goldens               # write the goldens again, then read their diffs
 lua5.1 tests/run.lua          # the specs, one pass (--shipped, --all, --only <spec>[,<spec>])
 lua5.1 tests/run.lua --bench  # solver benchmark
 ```

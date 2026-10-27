@@ -44,8 +44,8 @@ const LIST_MISSING = process.argv.includes("--missing");
 //
 // When adding one, leave a line naming **the call site that passes the argument**.
 const EXTRA_SPECS_OK = {
-    // `UpdateSelectionState` in StorageUI.lua passes the picked count, then the total. Korean reads
-    // "8 picked out of 24" total-first.
+    // The picked count, then the total, the order the string is written for. Korean reads "8 picked
+    // out of 24" total-first.
     EXPORT_SELECTED_COUNT: { koKR: "%2$d%1$d" },
 };
 

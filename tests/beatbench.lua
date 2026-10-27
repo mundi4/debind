@@ -181,7 +181,7 @@ return function(DebindPrivate)
         DebindPrivate.InitDB();
         local mark = frames.mark();
         local started = os.clock();
-        assert(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        assert(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
         lastRebuild = (os.clock() - started) * 1000;
         if (not interp) then
             interp = restricted.new(DebindPrivate, shim.world, { meter = true });

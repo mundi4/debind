@@ -1,0 +1,86 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="Help.lua"/>
+
+	<!--
+		The help window: a back button and a page picker on top, the page under them. Not a StaticPopup, which
+		has no place for a name above its text.
+
+		The height is fixed and the page scrolls: a window sized to its text assumes the text fits on the
+		screen, and a long page in a long language does not.
+
+		DefaultPanelTemplate is the main window's PortraitFrameTemplate without the portrait, and what the
+		client's own HelpFrame is. It brings no close button, so one is added the way HelpFrame adds it.
+
+		Its place is the one here at every login, and one drag keeps for the session (DebindUIMovedForSessionMixin).
+		It is in UISpecialFrames, which is how ESC and the game menu close it: the sweep hides the frame and
+		OnHide tells the model.
+	-->
+	<Frame name="DebindUIHelp" inherits="DefaultPanelTemplate" parent="UIParent" toplevel="true" frameStrata="DIALOG" enableMouse="true" hidden="true" movable="true" clampedToScreen="true" registerForDrag="LeftButton" mixin="DebindUIHelpMixin, DebindUIMovedForSessionMixin">
+		<Size x="560" y="540"/>
+		<Anchors>
+			<Anchor point="CENTER" x="0" y="60"/>
+		</Anchors>
+		<Frames>
+			<Button parentKey="CloseButton" inherits="UIPanelCloseButtonDefaultAnchors"/>
+			<Button parentKey="BackButton" inherits="SquareIconButtonTemplate">
+				<Size x="28" y="28"/>
+				<KeyValues>
+					<KeyValue key="iconAtlas" value="common-icon-backarrow" type="string"/>
+					<KeyValue key="iconSize" value="16" type="number"/>
+					<KeyValue key="tooltipTitle" value="BACK" type="global"/>
+				</KeyValues>
+				<Anchors>
+					<Anchor point="TOPLEFT" x="13" y="-33"/>
+				</Anchors>
+			</Button>
+			<!-- The right edge is anchored in OnLoad, to the scroll bar, which ScrollFrame_OnLoad makes after this frame is read. -->
+			<DropdownButton parentKey="Dropdown" inherits="WowStyle1DropdownTemplate">
+				<Size x="0" y="26"/>
+				<Anchors>
+					<Anchor point="LEFT" relativeKey="$parent.BackButton" relativePoint="RIGHT" x="4" y="0"/>
+				</Anchors>
+			</DropdownButton>
+			<ScrollFrame parentKey="ScrollFrame" inherits="ScrollFrameTemplate">
+				<KeyValues>
+					<KeyValue key="scrollBarX" value="6" type="number"/>
+					<KeyValue key="scrollBarTopY" value="-4" type="number"/>
+					<KeyValue key="scrollBarBottomY" value="5" type="number"/>
+				</KeyValues>
+				<Anchors>
+					<!-- On the window and not under the picker: the picker's right edge hangs off this frame's scroll bar, and the two would each wait on the other. -->
+					<Anchor point="TOPLEFT" x="20" y="-74"/>
+					<Anchor point="BOTTOMRIGHT" x="-36" y="18"/>
+				</Anchors>
+				<ScrollChild>
+					<!--
+						Its height is set by Apply, which measures the page; without one the scroll frame sees
+						nothing to scroll and puts up no bar. hyperlinksEnabled is on this frame because a
+						link's click goes to the frame that holds the FontString it is drawn in, and the body's
+						FontStrings are made on this one.
+					-->
+					<Frame parentKey="Content" enableMouse="true" hyperlinksEnabled="true">
+						<Size x="502" y="1"/>
+						<Layers>
+							<Layer level="ARTWORK">
+								<FontString parentKey="Title" inherits="GameFontHighlightLarge" justifyH="LEFT" wordwrap="true">
+									<Anchors>
+										<Anchor point="TOPLEFT"/>
+										<Anchor point="TOPRIGHT"/>
+									</Anchors>
+								</FontString>
+							</Layer>
+						</Layers>
+					</Frame>
+				</ScrollChild>
+			</ScrollFrame>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnHide method="OnHide"/>
+			<OnDragStart method="OnDragStart"/>
+			<OnDragStop method="OnDragStop"/>
+		</Scripts>
+	</Frame>
+
+</Ui>

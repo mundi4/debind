@@ -1,0 +1,331 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="Storage.lua"/>
+	<Script file="StorageDetail.lua"/>
+	<Script file="StorageSwitches.lua"/>
+
+	<!--
+		One snapshot: what it is called, then when it turned up and what is in it. The delete button stands at the
+		right edge, where the live row has its mark. The button is declared before the layers, since the lines end
+		at it and a relativeKey is resolved when the frame is built.
+	-->
+	<Button name="DebindUIStorageEntryTemplate" inherits="DebindUITallRowTemplate" mixin="DebindUIStorageEntryMixin" registerForClicks="LeftButtonUp RightButtonUp" virtual="true">
+		<Frames>
+			<Button parentKey="DeleteButton" inherits="DebindUIRowDeleteButtonTemplate">
+				<Anchors>
+					<Anchor point="CENTER" relativePoint="RIGHT" x="-18" y="0"/>
+				</Anchors>
+			</Button>
+		</Frames>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Name" inherits="GameFontNormal" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" x="10" y="7"/>
+						<Anchor point="RIGHT" relativeKey="$parent.DeleteButton" relativePoint="LEFT" x="-6" y="7"/>
+					</Anchors>
+				</FontString>
+				<!-- Both lines hang off LEFT at +7 and -8, so they stay centred as a block (the action row's pair). -->
+				<FontString parentKey="Counts" inherits="GameFontHighlightSmall" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" x="10" y="-8"/>
+						<Anchor point="RIGHT" relativeKey="$parent.DeleteButton" relativePoint="LEFT" x="-6" y="-8"/>
+					</Anchors>
+				</FontString>
+				<!-- Where it came from, for a row that is not ours (DebindUIStorageEntryMixin:Apply). -->
+				<Texture parentKey="SourceIcon" hidden="true">
+					<Size x="16" y="16"/>
+					<Anchors>
+						<Anchor point="LEFT" x="10" y="7"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnClick method="OnClick"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+
+	<!-- The whole account as it is now. Where a snapshot's delete button will be, this row has its mark. -->
+	<Button name="DebindUIStorageLiveTemplate" inherits="DebindUITallRowTemplate" mixin="DebindUIStorageLiveMixin" registerForClicks="LeftButtonUp RightButtonUp" virtual="true">
+		<Frames>
+			<Frame parentKey="LiveMark" enableMouse="true">
+				<Size x="28" y="28"/>
+				<Anchors>
+					<Anchor point="CENTER" relativePoint="RIGHT" x="-18" y="0"/>
+				</Anchors>
+				<Layers>
+					<Layer level="ARTWORK">
+						<Texture parentKey="Icon" atlas="UI-QuestPoiRecurring-QuestNumber" setAllPoints="true"/>
+					</Layer>
+					<Layer level="OVERLAY">
+						<Texture parentKey="Check" atlas="checkmark-minimal">
+							<Size x="14" y="14"/>
+							<Anchors>
+								<Anchor point="CENTER" x="-1"/>
+							</Anchors>
+						</Texture>
+					</Layer>
+				</Layers>
+			</Frame>
+		</Frames>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Name" inherits="GameFontNormal" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" x="10" y="7"/>
+						<Anchor point="RIGHT" relativeKey="$parent.LiveMark" relativePoint="LEFT" x="-4" y="7"/>
+					</Anchors>
+				</FontString>
+				<FontString parentKey="Counts" inherits="GameFontHighlightSmall" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" x="10" y="-8"/>
+						<Anchor point="RIGHT" relativeKey="$parent.LiveMark" relativePoint="LEFT" x="-4" y="-8"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnClick method="OnClick"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+
+	<!--
+		The heading over the snapshots: small text and no bar, and not DebindUIListHeaderTemplate. The owner
+		chose it so: the bar of a group heading is a strong shape, and here it would stand out over the rows it
+		only names.
+	-->
+	<Frame name="DebindUIStorageHeaderTemplate" mixin="DebindUIStorageHeaderMixin" virtual="true">
+		<Size y="22"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Name" inherits="GameFontHighlightSmall" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" x="8" y="-1"/>
+						<Anchor point="RIGHT" x="-10" y="-1"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Frame>
+
+	<!--
+		A place the right column puts cells at, with the box that ticks all of it and the fold. The key list's
+		heading, with a box in front of the title: the bar folds, and the box takes its own click.
+	-->
+	<Button name="DebindUIStorageDetailHeaderTemplate" inherits="DebindUICheckHeaderTemplate" mixin="DebindUIStorageDetailHeaderMixin" registerForClicks="LeftButtonUp" virtual="true">
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnClick method="OnClick"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+
+	<!--
+		One action of the pick. The key is on every row though a group shares one, so that a column of keys reads
+		down; declared before the name, which hangs off it. The row takes the click, not the box
+		(DebindUIStorageDetailRowMixin:OnLoad turns its mouse off), and the right button opens its menu.
+	-->
+	<Button name="DebindUIStorageDetailRowTemplate" inherits="DebindUIShortRowTemplate" mixin="DebindUIActionRowMixin, DebindUIStorageDetailRowMixin" registerForClicks="LeftButtonUp RightButtonUp" virtual="true">
+		<KeyValues>
+			<KeyValue key="tooltipAnchor" value="ANCHOR_RIGHT" type="string"/>
+		</KeyValues>
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="Icon">
+					<Size x="20" y="20"/>
+					<Anchors>
+						<Anchor point="LEFT" x="28" y="0"/>
+					</Anchors>
+				</Texture>
+				<FontString parentKey="Key" inherits="GameFontHighlightSmall" maxLines="1" justifyH="RIGHT">
+					<Size x="120" y="0"/>
+					<Anchors>
+						<Anchor point="RIGHT" x="-6" y="0"/>
+					</Anchors>
+				</FontString>
+				<FontString parentKey="Name" inherits="GameFontNormal" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" relativeKey="$parent.Icon" relativePoint="RIGHT" x="7" y="0"/>
+						<Anchor point="RIGHT" relativeKey="$parent.Key" relativePoint="LEFT" x="-6" y="0"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<CheckButton parentKey="Check" inherits="DebindUIRowCheckTemplate"/>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnClick method="OnClick"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+
+	<!-- A switch of the Switches tab: the Actions tab's header bar without its box, its title the switch's name. -->
+	<Button name="DebindUIStorageSwitchHeaderTemplate" inherits="DebindUIListHeaderTemplate" mixin="DebindUIStorageSwitchHeaderMixin" registerForClicks="LeftButtonUp" virtual="true">
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnClick method="OnClick"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+
+	<!--
+		One cell of the pick that sets a switch: where it came from, what it holds, and [Add to...]. Declared right to
+		left, since each hangs off the one to its right and a relativeKey is resolved when the frame is built; the name
+		gives way.
+	-->
+	<Button name="DebindUIStorageSwitchRowTemplate" inherits="DebindUIShortRowTemplate" mixin="DebindUIStorageSwitchRowMixin" virtual="true">
+		<Frames>
+			<Button parentKey="AddButton" inherits="UIPanelDynamicResizeButtonTemplate">
+				<Size x="80" y="22"/>
+				<Anchors>
+					<Anchor point="RIGHT" x="-4" y="0"/>
+				</Anchors>
+			</Button>
+		</Frames>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Value" inherits="GameFontHighlightSmall" maxLines="1" justifyH="RIGHT">
+					<Anchors>
+						<Anchor point="RIGHT" relativeKey="$parent.AddButton" relativePoint="LEFT" x="-8" y="0"/>
+					</Anchors>
+				</FontString>
+				<FontString parentKey="Name" inherits="GameFontNormal" maxLines="1" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" x="8" y="0"/>
+						<Anchor point="RIGHT" relativeKey="$parent.Value" relativePoint="LEFT" x="-8" y="0"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+
+	<!--
+		Declared after the window, which it is a child of. The two columns are the overview's rectangle
+		(DebindUIFixedColumnTemplate). The box over the right column stands in its band.
+	-->
+	<Frame name="DebindUIStoragePanel" parent="DebindUIWindow" parentKey="Storage" hidden="true" useParentLevel="true" setAllPoints="true" mixin="DebindUIStoragePanelMixin">
+		<Frames>
+			<Frame parentKey="PortraitRow" inherits="DebindUIPortraitRowTemplate">
+				<Frames>
+					<Button parentKey="CreatePortrait" inherits="DebindUIPortraitTemplate">
+						<KeyValues>
+							<KeyValue key="layoutIndex" value="1" type="number"/>
+							<KeyValue key="PortraitTexture" value="Interface\PaperDollInfoFrame\Character-Plus" type="string"/>
+						</KeyValues>
+					</Button>
+				</Frames>
+			</Frame>
+			<Frame parentKey="List" inherits="DebindUIFixedColumnTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" x="4" y="-85"/>
+					<Anchor point="BOTTOMLEFT" x="4" y="10"/>
+				</Anchors>
+			</Frame>
+			<!--
+				Declared after the list it hangs off. Its bottom stands 35 above the list's, v1's room for the two verbs
+				under it.
+			-->
+			<Frame parentKey="Detail" inherits="DebindUIListColumnTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.List" relativePoint="TOPRIGHT" x="22" y="0"/>
+					<Anchor point="BOTTOMRIGHT" x="-31" y="45"/>
+				</Anchors>
+				<Frames>
+					<!-- The top rung of the three: all, a place, an action. Shown only with a list under it to head. -->
+					<CheckButton parentKey="SelectAll" inherits="MinimalCheckboxArtTemplate" hidden="true">
+						<Size x="24" y="24"/>
+						<Anchors>
+							<Anchor point="LEFT" relativeKey="$parent.HeaderArea" relativePoint="LEFT" x="4" y="0"/>
+						</Anchors>
+						<Layers>
+							<Layer level="ARTWORK">
+								<FontString parentKey="Text" inherits="GameFontNormal" justifyH="LEFT">
+									<Anchors>
+										<Anchor point="LEFT" relativePoint="RIGHT" x="4" y="0"/>
+									</Anchors>
+								</FontString>
+							</Layer>
+						</Layers>
+					</CheckButton>
+					<!--
+						The column's two verbs, under it at its right end, where v1 had them: [Create share code] at the
+						edge, [Add to my bindings] beside it. **Not in the band**: the band holds the box and [View], and the
+						two verbs did not fit beside them: in the band's 395 the three ran over the box's caption. Grey
+						and saying why while they cannot be used, not hidden: motionScriptsWhileDisabled lets a grey button
+						answer the cursor, so its tooltip can say why. The share button is declared first, since the other
+						hangs off it.
+					-->
+					<Button parentKey="ShareButton" inherits="UIPanelDynamicResizeButtonTemplate" motionScriptsWhileDisabled="true">
+						<Size x="80" y="22"/>
+						<Anchors>
+							<Anchor point="TOPRIGHT" relativePoint="BOTTOMRIGHT" x="0" y="-12"/>
+						</Anchors>
+					</Button>
+					<Button parentKey="AddButton" inherits="UIPanelDynamicResizeButtonTemplate" motionScriptsWhileDisabled="true">
+						<Size x="80" y="22"/>
+						<Anchors>
+							<Anchor point="RIGHT" relativeKey="$parent.ShareButton" relativePoint="LEFT" x="-5" y="0"/>
+						</Anchors>
+					</Button>
+					<!--
+						[View]: how the column is grouped, and Expand all / Collapse all. At the band's right end, where the
+						Overview's [Sort] stands in its own band and in its size, the box over the column at the left.
+					-->
+					<DropdownButton parentKey="ViewDropdown" inherits="WowStyle1FilterDropdownTemplate">
+						<Size x="97" y="18"/>
+						<Anchors>
+							<Anchor point="RIGHT" relativeKey="$parent.HeaderArea" relativePoint="RIGHT" x="-8" y="0"/>
+						</Anchors>
+					</DropdownButton>
+				</Frames>
+			</Frame>
+			<!--
+				The Switches tab's face of the right column: a column of its own over the same rectangle, shown in place of
+				the Actions tab's, so that the Actions face's box, [View] and two verbs go out of sight with the column they
+				stand in. Its band stands empty (InitSwitchDetail).
+			-->
+			<Frame parentKey="SwitchDetail" inherits="DebindUIListColumnTemplate" hidden="true">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.Detail" relativePoint="TOPLEFT"/>
+					<Anchor point="BOTTOMRIGHT" relativeKey="$parent.Detail" relativePoint="BOTTOMRIGHT"/>
+				</Anchors>
+			</Frame>
+			<!--
+				The two tabs over the right column, as the Switches panel stands its two (Switches.xml says why the shape
+				is the client's top tab and not TabSystemOwnerTemplate), above the column, over either face.
+			-->
+			<Frame parentKey="PreviewTabs" inherits="TabSystemTemplate">
+				<KeyValues>
+					<KeyValue key="spacing" value="0" type="number"/>
+					<KeyValue key="tabTemplate" value="DebindUITopTabTemplate" type="string"/>
+				</KeyValues>
+				<Anchors>
+					<Anchor point="BOTTOMLEFT" relativeKey="$parent.Detail" relativePoint="TOPLEFT" x="8" y="-1"/>
+				</Anchors>
+			</Frame>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Frame>
+</Ui>

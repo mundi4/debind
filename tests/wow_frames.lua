@@ -19,6 +19,7 @@ local M = {};
 -- shim does to `format` afterwards.
 local sformat = string.format;
 local sfind = string.find;
+local slower = string.lower;
 
 ---------------------------------------------------------------------------
 -- The recorder
@@ -191,8 +192,57 @@ end
 -- The frame shell
 ---------------------------------------------------------------------------
 
-local frameMethods = {};
-local frameMeta = { __index = frameMethods };
+--- **Each widget type answers only what the client's type of that name has**, through the client's own
+--- chain: what every frame and region has (ScriptRegion), then a frame's or a region's, then the type's.
+--- `tools/check-shell-methods.js` holds every table against the client's API documentation. A shell
+--- where every type answered every method let a call on the wrong type pass headless and raise in the
+--- game, the way a stand-in method the client does not have once took a panel down.
+local function extending(base)
+    return setmetatable({}, { __index = base });
+end
+local scriptRegionMethods = {};
+local frameMethods = extending(scriptRegionMethods);
+local regionMethods = extending(scriptRegionMethods);
+local buttonMethods = extending(frameMethods);
+local WIDGET_METHODS = {
+    Frame = frameMethods,
+    Button = buttonMethods,
+    CheckButton = extending(buttonMethods),
+    EditBox = extending(frameMethods),
+    ScrollFrame = extending(frameMethods),
+    Texture = extending(regionMethods),
+    FontString = extending(regionMethods),
+};
+--- Blizzard's intrinsics, which the client builds on the type they name in XML.
+local INTRINSICS = { DropdownButton = "Button", EventFrame = "Frame" };
+M.WIDGET_METHODS, M.INTRINSICS = WIDGET_METHODS, INTRINSICS;
+
+--- By the type's name lowered: the client takes `CreateFrame("FRAME")` as a Frame (Blizzard's own
+--- `CallbackRegistry.lua` spells it that way), and `GetObjectType` answers the name as the client
+--- writes it.
+local widgetMetas, widgetNames, widgetIsRegion = {}, {}, {};
+local function extends(methods, base)
+    while (methods) do
+        if (methods == base) then
+            return true;
+        end
+        local meta = getmetatable(methods);
+        methods = meta and meta.__index;
+    end
+    return false;
+end
+for widgetType, methods in pairs(WIDGET_METHODS) do
+    local key = slower(widgetType);
+    widgetMetas[key] = { __index = methods };
+    widgetNames[key] = widgetType;
+    widgetIsRegion[key] = extends(methods, regionMethods);
+end
+for intrinsic, widgetType in pairs(INTRINSICS) do
+    local key = slower(intrinsic);
+    widgetMetas[key] = widgetMetas[slower(widgetType)];
+    widgetNames[key] = intrinsic;
+    widgetIsRegion[key] = widgetIsRegion[slower(widgetType)];
+end
 
 --- What `GetName()` answers for a frame the addon did not name. The game answers nil there, and so
 --- does this -- but the recorder still has to say which frame a call landed on, so it falls back
@@ -210,12 +260,20 @@ function M.__resetAnon()
     _nextAnon = 0;
 end
 
-local function newFrame(frameType, name, parent, template)
-    _nextAnon = _nextAnon + 1;
-    local frame = setmetatable({}, frameMeta);
-    frame.__frameType = frameType;
+--- A frame with nothing recorded and no number taken. `newFrame` is what a `CreateFrame` call builds;
+--- a template's own children are built here, since the template made them and no code of anybody's
+--- did, and a recording or a shifted `<Frame#N>` would say otherwise.
+local function shell(frameType, name, parent, template, frameLabel)
+    -- A type the shell has no table for is a type nobody has checked against the client yet.
+    local key = type(frameType) == "string" and slower(frameType) or nil;
+    local meta = key and widgetMetas[key];
+    if (not meta) then
+        error("no stand-in for the widget type " .. tostring(frameType) .. " in wow_frames.lua's WIDGET_METHODS", 3);
+    end
+    local frame = setmetatable({}, meta);
+    frame.__frameType = widgetNames[key];
     frame.__name = name;
-    frame.__label = sformat("<%s#%d>", frameType or "Frame", _nextAnon);
+    frame.__label = frameLabel;
     frame.__parent = parent;
     frame.__template = template;
     frame.__attributes = {};
@@ -227,30 +285,51 @@ local function newFrame(frameType, name, parent, template)
     end
     frame.__events = {};
     frame.__children = {};
-    if (parent and parent.__children) then
+    -- A region (a FontString, a Texture) is handed back by the client from `GetRegions`, never from
+    -- `GetChildren`.
+    if (parent and parent.__children and not widgetIsRegion[key]) then
         parent.__children[#parent.__children + 1] = frame;
     end
+    -- The bench's windows title themselves through it, and it is the one part of the template they
+    -- reach (`BaseBasicFrameTemplate` in `Blizzard_UIPanelTemplates`, a FontString).
+    if (template and sfind(template, "BasicFrameTemplate", 1, true)) then
+        frame.TitleText = shell("FontString", nil, frame, nil, label(frame) .. ".TitleText");
+    end
+    return frame;
+end
+
+local function newFrame(frameType, name, parent, template)
+    _nextAnon = _nextAnon + 1;
+    local frame = shell(frameType, name, parent, template, sformat("<%s#%d>", frameType or "Frame", _nextAnon));
     record("CreateFrame", label(frame), template, nil, frame);
     return frame;
 end
 M.newFrame = newFrame;
 
-function frameMethods:GetName() return self.__name; end
-function frameMethods:GetObjectType() return self.__frameType; end
-function frameMethods:GetParent() return self.__parent; end
+function scriptRegionMethods:GetName() return self.__name; end
+function scriptRegionMethods:GetObjectType() return self.__frameType; end
+function scriptRegionMethods:GetParent() return self.__parent; end
 function frameMethods:GetChildren() return unpack(self.__children); end
-function frameMethods:IsForbidden() return false; end
-function frameMethods:IsProtected() return true, true; end
-function frameMethods:IsAnchoringRestricted() return false; end
-function frameMethods:HasAccessConstraints() return false; end
+function scriptRegionMethods:SetForbidden() self.__forbidden = true; end
+function scriptRegionMethods:IsForbidden() return self.__forbidden == true; end
+function scriptRegionMethods:IsProtected() return true, true; end
+function scriptRegionMethods:IsAnchoringRestricted() return false; end
+function scriptRegionMethods:HasAccessConstraints() return false; end
 
 --- **Recorded, and every frame, not only the driver.** `SetBindingAttributes` stamps the click
 --- frame and its delegates, and those attributes are half of what a rebuild produces -- a golden
 --- that watched only the driver would not notice a spell name going out under the wrong button.
+---
+--- The frame's own `OnAttributeChanged` runs before it returns, as the client's does: Blizzard's
+--- registry (`blizzard/CallbackRegistry.lua`) reads back what its handler wrote.
 function frameMethods:SetAttribute(name, value)
     self.__attributes[name] = value;
     record("SetAttribute", label(self), name, value, self);
     M.groupHeaderTouched(self, name);
+    local onAttributeChanged = self.__scripts.OnAttributeChanged;
+    if (onAttributeChanged) then
+        onAttributeChanged(self, name, value);
+    end
 end
 
 --- **A group header lays itself out on `OnShow` and on an attribute written while it shows**
@@ -268,14 +347,23 @@ end
 
 function frameMethods:GetAttribute(name) return self.__attributes[name]; end
 
---- The game walks up through `useparent-<name>` / `useparent*` to answer this. Nothing headless
---- reads an inherited one yet, so the shell answers from the frame itself and will need the walk
---- the day something does.
-function frameMethods:GetEffectiveAttribute(name) return self.__attributes[name]; end
-
-function frameMethods:SetScript(script, handler) self.__scripts[script] = handler; end
-function frameMethods:GetScript(script) return self.__scripts[script]; end
-function frameMethods:HookScript(script, handler) self.__scripts[script] = handler; end
+function scriptRegionMethods:SetScript(script, handler) self.__scripts[script] = handler; end
+function scriptRegionMethods:GetScript(script) return self.__scripts[script]; end
+--- **A hook runs after the handler already there, with the same arguments**, as the client's does; with
+--- none there it becomes the handler. Answered by `GetScript` as the chain, which is what a spec firing
+--- the script needs. Whether the client's `GetScript` hands back the chain or the first handler alone
+--- has not been measured.
+function scriptRegionMethods:HookScript(script, handler)
+    local before = self.__scripts[script];
+    if (before == nil) then
+        self.__scripts[script] = handler;
+        return;
+    end
+    self.__scripts[script] = function(...)
+        before(...);
+        handler(...);
+    end;
+end
 
 --- The frame goes in the frame slot, so a spec can find the one listening for an event and run
 --- its handler alone, where `fireEvent` would run every addon's.
@@ -301,49 +389,62 @@ end
 
 function frameMethods:IsEventRegistered(event) return self.__events[event] ~= nil; end
 
-function frameMethods:RegisterForClicks(...) self.__clicks = { ... }; end
+function buttonMethods:RegisterForClicks(...) self.__clicks = { ... }; end
 --- Kept rather than dropped with the other setters, because the addon puts it back when another
 --- addon turns it off and a spec has to be able to see that it did.
-function frameMethods:EnableMouseWheel(on) self.__mouseWheel = on and true or false; end
+function scriptRegionMethods:EnableMouseWheel(on) self.__mouseWheel = on and true or false; end
 
 --- Clicking a shell does nothing. What a click would reach is the restricted side, and that is the
 --- one thing this file does not stand in for.
-function frameMethods:Click() end
+function buttonMethods:Click() end
 
-function frameMethods:Show()
+function scriptRegionMethods:Show()
     local was = self.__shown;
     self.__shown = true;
     if (not was) then
         M.groupHeaderTouched(self);
     end
 end
-function frameMethods:Hide() self.__shown = false; end
-function frameMethods:IsShown() return self.__shown and true or false; end
-function frameMethods:IsVisible() return self.__shown and true or false; end
-function frameMethods:SetShown(shown) self.__shown = shown and true or false; end
+function scriptRegionMethods:Hide() self.__shown = false; end
+function scriptRegionMethods:IsShown() return self.__shown and true or false; end
+function scriptRegionMethods:IsVisible() return self.__shown and true or false; end
+function scriptRegionMethods:SetShown(shown) self.__shown = shown and true or false; end
 
-function frameMethods:CreateTexture() return newFrame("Texture"); end
-function frameMethods:CreateFontString() return newFrame("FontString"); end
+--- **Recorded, unlike a template's own region**: the call is the code's. Its parent is the frame, as
+--- `GetParent` answers in the client.
+function frameMethods:CreateTexture() return newFrame("Texture", nil, self); end
+function frameMethods:CreateFontString() return newFrame("FontString", nil, self); end
 
---- Geometry. Nothing headless asks a shell where it ended up, so these keep no state; the day one
---- does, the answer has to be built rather than guessed at.
+--- Geometry and looks. Nothing headless asks a shell where it ended up or how it is drawn, so these
+--- keep no state; the day one does, the answer has to be built rather than guessed at.
 local function noop() end
-for _, name in ipairs({
-    "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "SetWidth", "SetHeight",
-    "SetFrameStrata", "SetFrameLevel", "SetParent", "EnableMouse",
-    "SetPropagateMouseMotion", "SetNormalTexture", "SetPushedTexture", "SetHighlightTexture",
-    "SetTexture", "SetAtlas", "SetVertTile", "SetText", "SetEnabled", "SetAlpha", "SetScale",
-    "SetClampedToScreen", "SetToplevel", "SetMovable", "SetHitRectInsets", "SetTexCoord",
-    "SetVertexColor", "SetDrawLayer", "SetBlendMode", "SetDesaturated", "RegisterForDrag",
-}) do
-    frameMethods[name] = noop;
+local function noops(methods, names)
+    for _, name in ipairs(names) do
+        methods[name] = noop;
+    end
 end
+noops(scriptRegionMethods, {
+    "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "SetWidth", "SetHeight", "SetParent",
+    "EnableMouse", "SetPropagateMouseMotion", "SetAlpha", "SetScale",
+});
+noops(frameMethods, {
+    "SetFrameStrata", "SetFrameLevel", "SetClampedToScreen", "SetToplevel", "SetMovable", "SetHitRectInsets",
+    "RegisterForDrag",
+});
+noops(buttonMethods, { "SetNormalTexture", "SetPushedTexture", "SetHighlightTexture", "SetText", "SetEnabled" });
+noops(WIDGET_METHODS.EditBox, { "SetText", "SetEnabled", "SetJustifyH", "SetTextColor" });
+noops(WIDGET_METHODS.ScrollFrame, { "SetScrollChild" });
+noops(regionMethods, { "SetVertexColor", "SetDrawLayer" });
+noops(WIDGET_METHODS.Texture, {
+    "SetTexture", "SetAtlas", "SetVertTile", "SetTexCoord", "SetBlendMode", "SetDesaturated", "SetColorTexture",
+});
+noops(WIDGET_METHODS.FontString, { "SetText", "SetJustifyH", "SetTextColor", "SetMaxLines", "SetWordWrap" });
 
 function frameMethods:GetFrameLevel() return 1; end
-function frameMethods:GetRect() return 0, 0, 100, 100; end
-function frameMethods:GetWidth() return 100; end
-function frameMethods:GetHeight() return 100; end
-function frameMethods:GetEffectiveScale() return 1; end
+function scriptRegionMethods:GetRect() return 0, 0, 100, 100; end
+function scriptRegionMethods:GetWidth() return 100; end
+function scriptRegionMethods:GetHeight() return 100; end
+function scriptRegionMethods:GetEffectiveScale() return 1; end
 
 ---------------------------------------------------------------------------
 -- Installing the globals
@@ -356,6 +457,10 @@ function M.install()
     --- `updatetime`, and both of those are answers the golden wants, so the shell records them
     --- like any other frame.
     _G.SecureStateDriverManager = newFrame("Frame", "SecureStateDriverManager");
+
+    --- The game menu, hidden, as it is until the player opens it. The window's door will not open over
+    --- it (`Public.lua`).
+    _G.GameMenuFrame = newFrame("Frame", "GameMenuFrame");
 
     _G.CreateFrame = function(frameType, name, parent, template)
         return newFrame(frameType, name, parent, template);

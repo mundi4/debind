@@ -10,28 +10,20 @@
 -- and the fifth the files the TOC loads on some other client only.
 
 local shim = require("wow_shim");
-local gameType = require("gametype");
+local toc = require("toc");
 
 return function(ctx)
     local dir = ctx.repoRoot .. "/!!DebindBench";
-    local toc = assert(ctx.readFile(dir .. "/!!DebindBench.toc"));
-    local files, saved, skipped = {}, {}, {};
-    for line in toc:gmatch("[^\r\n]+") do
-        local declared = line:match("^%s*## SavedVariables:(.*)$");
-        local path, conditions = gameType.Split(line);
-        if (declared) then
-            for name in declared:gmatch("[%w_]+") do
-                saved[#saved + 1] = name;
-            end
-        elseif (path and not path:match("%.lua$")) then
-            -- The client would load it and this would not; better no bench than a different one.
-            error("benchaddon: !!DebindBench.toc lists " .. path .. ", which this loader cannot load", 0);
-        elseif (path and gameType.Loads(conditions, shim.world.client, "!!DebindBench.toc")) then
-            files[#files + 1] = path;
-        elseif (path) then
-            skipped[#skipped + 1] = path;
+    local entries, directives = toc.Read(ctx.readFile, dir, "!!DebindBench.toc");
+    local saved = {};
+    local declared = directives.SavedVariables;
+    if (declared and not (ctx.shipped and declared.debug)) then
+        for name in declared.value:gmatch("[%w_]+") do
+            saved[#saved + 1] = name;
         end
     end
+    local loads, others = toc.Loads(entries, shim.world.client, "!!DebindBench.toc", ctx.shipped);
+    local files, skipped = toc.Paths(loads), toc.Paths(others);
 
     local function Forget()
         local standing = {};

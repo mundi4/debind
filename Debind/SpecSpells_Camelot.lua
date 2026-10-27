@@ -64,5 +64,5 @@ data[PALADIN] = {
 
 DebindPrivate.SpecSpellData = data;
 
---- The types the spell list offers (`ActionCatalog.lua`).
+--- The types DebindUI's spell list offers.
 DebindPrivate.SpecSpellPickerTypes = { "dispel", "dispel2", "raidbuff", "resurrect" };

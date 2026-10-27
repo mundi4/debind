@@ -187,7 +187,7 @@ return function(DebindPrivate, _, harness)
     ---------------------------------------------------------------------------
 
     --- Ranks stay bought in the tree the character left, so the dead tree answers committed too.
-    --- That is measured, not invented (§6-2).
+    --- That is measured, not invented (section 6-2).
     local function TwoHeroTrees()
         return { nodes = {
             Class({ { id = 10, name = "Ravage", taken = true } }),
@@ -307,8 +307,6 @@ return function(DebindPrivate, _, harness)
             treeIDs = { 1 },
             trees = { [1] = { 1, 2 } },
             nodes = {
-                -- `isVisible` is what makes a node this specialization's, so the menu walk needs
-                -- it even where the judgment does not (`Talents.BuildMenu`).
                 [1] = { entryIDs = { 11 }, entryIDsWithCommittedRanks = { 11 }, isVisible = true },
                 [2] = { entryIDs = { 12 }, entryIDsWithCommittedRanks = {}, isVisible = true },
             },
@@ -332,7 +330,7 @@ return function(DebindPrivate, _, harness)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
     end
 
     local function Values(key)
@@ -422,8 +420,7 @@ return function(DebindPrivate, _, harness)
             "the action is still conditional: " .. tostring(stored.conditions));
     end);
 
-    -- The menu left this shape before `Talents.Prune` (`WriteList`'s `table.remove`), so a profile
-    -- can hold one.
+    -- The menu left this shape before `Talents.Prune` (its `table.remove`), so a profile can hold one.
     test("an empty list beside a real one goes and the real one stays", function()
         Bind({
             harness.HandMade({ type = Constants.SPELL, value = 585, key = "F1", seq = 1,
@@ -432,6 +429,14 @@ return function(DebindPrivate, _, harness)
         local entry = FirstStoredAction().conditions.talents[MySpec()];
         check(entry.notTaken == nil, "the empty list stayed");
         check(entry.taken[1] == 700, "the real list went");
+    end);
+
+    test("the condition's table is pruned on its own: nothing left is nil, the rest is the same table", function()
+        local talents = { [1] = { taken = { 5 }, notTaken = {} }, [2] = { taken = {} }, [3] = 7 };
+        check(Talents.PruneCondition(talents) == talents, "the pruned table is not the one given");
+        check(talents[1].taken[1] == 5 and talents[1].notTaken == nil and talents[2] == nil and talents[3] == nil,
+            "an empty list, an empty entry or an entry with no list stayed");
+        check(Talents.PruneCondition({ [1] = { taken = {} } }) == nil, "an emptied condition did not come out nil");
     end);
 
     test("an empty entry beside a real one leaves the real one", function()
@@ -485,7 +490,7 @@ return function(DebindPrivate, _, harness)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
 
         local stored = FirstStoredAction();
         check(DebindPrivate.GetBindingIssue(stored, "talents")
@@ -509,7 +514,7 @@ return function(DebindPrivate, _, harness)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
 
         local stored = FirstStoredAction();
         check(DebindPrivate.GetBindingIssue(stored, "talents") == nil,
@@ -535,7 +540,7 @@ return function(DebindPrivate, _, harness)
         check(Values("F1") == "<none>", "the key came out with " .. Values("F1"));
 
         shim.world.traits.nodes[2].entryIDsWithCommittedRanks = { 12 };
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
         check(Values("F1") == "585", "the key came out with " .. Values("F1"));
     end);
 
@@ -544,7 +549,7 @@ return function(DebindPrivate, _, harness)
     ---------------------------------------------------------------------------
 
     --- A world the menu walk reads: `nodes` is a list of
-    --- `{ currency =, sub =, vis =, groups = { groupID… }, entries = { {id=,name=}, ... } }`.
+    --- `{ currency =, sub =, vis =, groups = { groupID, ... }, entries = { {id=,name=}, ... } }`.
     local function MenuAPI(world)
         local entries, definitions, names = {}, {}, {};
         local nodes, order, costs = {}, {}, {};
@@ -584,7 +589,10 @@ return function(DebindPrivate, _, harness)
             GetGroupDisplayInfoByTreeID = world.groups and function() return world.groups; end,
             GetTreeNodes = function() return order; end,
             GetNodeInfo = function(_, nodeID) return nodes[nodeID]; end,
-            GetNodeCost = function(_, nodeID) return costs[nodeID]; end,
+            GetNodeCost = function(_, nodeID)
+                if (world.noCosts) then return nil; end
+                return costs[nodeID];
+            end,
             GetEntryInfo = function(_, entryID) return entries[entryID]; end,
             GetDefinitionInfo = function(definitionID) return definitions[definitionID]; end,
             GetSubTreeInfo = function(_, subTreeID)
@@ -602,7 +610,7 @@ return function(DebindPrivate, _, harness)
 
     local function Menu(world)
         world.pvpNames = world.pvpNames or {};
-        local groups = Talents.BuildMenu(MenuAPI(world));
+        local groups = Talents.BuildSectionRows(MenuAPI(world));
         local byKey = {};
         for i = 1, #groups do
             local key = groups[i].key;
@@ -636,7 +644,7 @@ return function(DebindPrivate, _, harness)
     -- groups with no display info, which are not trees. Split by currency, every node is the
     -- class's and the specialization's list is empty.
     test("where the tree comes in named groups, each group is a list", function()
-        local groups = Talents.BuildMenu(MenuAPI({
+        local groups = Talents.BuildSectionRows(MenuAPI({
             currencies = { { traitCurrencyID = 3820 } },
             groups = {
                 { groupID = 11340, displayName = "Restoration", orderIndex = 2 },
@@ -661,8 +669,18 @@ return function(DebindPrivate, _, harness)
             "lists: " .. got);
     end);
 
+    -- **Two unknowns are not the same currency.** A client that names no currency for the tree and
+    -- no cost for the node would otherwise file every node under the class (`nil == nil`).
+    test("a node whose currency cannot be told is not the class's", function()
+        local _, byKey = Menu({ currencies = {}, noCosts = true, nodes = {
+            { currency = 1, entries = { { id = 1, name = "Thick Hide" } } },
+        } });
+        check(Names(byKey.class) == "", "class: " .. Names(byKey.class));
+        check(Names(byKey.spec) == "Thick Hide", "spec: " .. Names(byKey.spec));
+    end);
+
     -- A node another specialization owns is in the same tree and has to stay out of these lists
-    -- (§6-1).
+    -- (adding-a-talent-condition.md section 6-1).
     test("a node this specialization cannot see is left out", function()
         local _, byKey = Menu({ nodes = {
             { currency = 2, entries = { { id = 1, name = "Starfire" } } },
@@ -674,7 +692,7 @@ return function(DebindPrivate, _, harness)
     -- **The talent window's order, not the id's.** A reader with both windows open is reading one
     -- list, and the ids do not run in the order the two trees are drawn.
     test("the hero trees come out in the client's order", function()
-        local groups = Talents.BuildMenu(MenuAPI({
+        local groups = Talents.BuildSectionRows(MenuAPI({
             nodes = {
                 { currency = 2, sub = 23, entries = { { id = 1, name = "Dream Surge" } } },
                 { currency = 2, sub = 24, entries = { { id = 2, name = "Lunar Calling" } } },
@@ -702,7 +720,7 @@ return function(DebindPrivate, _, harness)
     end);
 
     -- **Both of them, live or not.** The reader writes the condition for the build they are going
-    -- to play, which is not always the one they are standing in (§6-2).
+    -- to play, which is not always the one they are standing in (section 6-2).
     test("the hero tree that is not in play is offered too", function()
         local _, byKey = Menu({ nodes = {
             { currency = 2, sub = 23, entries = { { id = 2, name = "Dream Surge" } } },
@@ -725,381 +743,85 @@ return function(DebindPrivate, _, harness)
     end);
 
     ---------------------------------------------------------------------------
-    -- Writing one row
+    -- What the tooltip says (DebindUI/Frames/ActionTooltip.lua)
     ---------------------------------------------------------------------------
 
-    local ActionMenu = DebindPrivate.ActionMenu;
+    local ActionTooltip = harness.LoadDebindUI(DebindPrivate).ActionTooltip;
+    local L = DebindPrivate.L;
 
-    local function Ctx(...)
-        return { actions = { ... } };
-    end
-
-    test("a row writes taken, then not taken, then clears", function()
-        local action = { type = Constants.SPELL, value = 585 };
-        local ctx = Ctx(action);
-        local specs = { 102 };
-
-        ActionMenu.SetTalentCondition(ctx, specs, 700, "taken");
-        check(ActionMenu.TalentConditionIs(ctx, specs, 700, "taken"), "not taken after writing it");
-        check(action.conditions.talents[102].taken[1] == 700, "the id is not on the list");
-
-        ActionMenu.SetTalentCondition(ctx, specs, 700, "notTaken");
-        check(ActionMenu.TalentConditionIs(ctx, specs, 700, "notTaken"), "the second write missed");
-        -- Off a list is no list: an empty one would be a shape the profile keeps for nothing.
-        check(action.conditions.talents[102].taken == nil,
-            "taken was left as " .. tostring(action.conditions.talents[102].taken));
-
-        ActionMenu.SetTalentCondition(ctx, specs, 700, nil);
-        check(action.conditions == nil,
-            "clearing the last row left " .. tostring(action.conditions));
-    end);
-
-    -- **The class tree is every specialization's** (§2). A tick that landed on one alone would read
-    -- as untouched from the other three, and the condition would quietly say nothing there.
-    test("a class-tree row writes every specialization it is handed", function()
-        local action = { type = Constants.SPELL, value = 585 };
-        local ctx = Ctx(action);
-        local specs = { 102, 103, 104, 105 };
-
-        ActionMenu.SetTalentCondition(ctx, specs, 700, "taken");
-        for i = 1, #specs do
-            check(action.conditions.talents[specs[i]].taken[1] == 700,
-                "specialization " .. specs[i] .. " was not written");
-        end
-
-        ActionMenu.SetTalentCondition(ctx, specs, 700, nil);
-        check(action.conditions == nil, "clearing left " .. tostring(action.conditions));
-    end);
-
-    -- **What paints the rows above a picked talent.** The tree it sits in and the condition itself
-    -- ask this same question, so a talent picked at the bottom is visible from the top.
-    test("a tree with a picked talent under it reads as touched", function()
-        local action = { type = Constants.SPELL, value = 585 };
-        local ctx = Ctx(action);
-        local specs = { 102 };
-        local tree = { [700] = true, [701] = true };
-
-        check(not ActionMenu.TalentConditionTouches(ctx, 102, tree), "touched before anything was set");
-
-        ActionMenu.SetTalentCondition(ctx, specs, 701, "notTaken");
-        check(ActionMenu.TalentConditionTouches(ctx, 102, tree),
-            "the tree holding it does not read as touched");
-        check(not ActionMenu.TalentConditionTouches(ctx, 102, { [900] = true }),
-            "a tree holding none of it reads as touched");
-        check(not ActionMenu.TalentConditionTouches(ctx, 103, tree),
-            "another specialization's key reads as touched");
-    end);
-
-    -- **Any and not every**: the colour answers "is there something of mine down here", so one
-    -- action out of three is enough to light the way to it.
-    test("one action out of a selection is enough to touch it", function()
-        local one = { type = Constants.SPELL, value = 585 };
-        local two = { type = Constants.SPELL, value = 586 };
-        ActionMenu.SetTalentCondition(Ctx(one), { 102 }, 700, "taken");
-        check(ActionMenu.TalentConditionTouches(Ctx(one, two), 102, { [700] = true }),
-            "the branch is dark while one of them holds it");
-    end);
-
-    test("a row reads as unset while the selected actions disagree", function()
-        local one = { type = Constants.SPELL, value = 585 };
-        local two = { type = Constants.SPELL, value = 586 };
-        local specs = { 102 };
-
-        ActionMenu.SetTalentCondition(Ctx(one), specs, 700, "taken");
-
-        local both = Ctx(one, two);
-        check(not ActionMenu.TalentConditionIs(both, specs, 700, "taken"),
-            "it reads as taken while only one of them says so");
-
-        ActionMenu.SetTalentCondition(both, specs, 700, "taken");
-        check(ActionMenu.TalentConditionIs(both, specs, 700, "taken"),
-            "the click did not bring them together");
-    end);
-
-    ---------------------------------------------------------------------------
-    -- Where the highlight leads
-    ---------------------------------------------------------------------------
-
-    --- A description that keeps what it was told to draw, the way `actionmenutree_spec` builds one.
-    local function Element(kind, text)
-        local element = { kind = kind, text = text, children = {} };
-        local function Add(child)
-            element.children[#element.children + 1] = child;
-            return child;
-        end
-        function element:AddInitializer() end
-        function element:SetEnabled() end
-        function element:SetTooltip() end
-        function element:SetTag() end
-        function element:HasElements() return #self.children > 0; end
-        function element:AddQueuedDescription(child) table.insert(self.children, 1, child); end
-        function element:CreateTitle(label) return Add(Element("title", label)); end
-        function element:CreateButton(label) return Add(Element("button", label)); end
-        function element:CreateRadio(label, sel, set, data)
-            local child = Add(Element("radio", label));
-            child.isSelected, child.setSelected, child.data = sel, set, data;
-            return child;
-        end
-        function element:CreateCheckbox(label) return Add(Element("checkbox", label)); end
-        function element:CreateDivider() return Add(Element("divider")); end
-        return element;
-    end
-
-    --- The path to the first row whose label is `text`, or nil.
-    local function PathTo(root, text)
-        local function Walk(element, path)
-            for _, child in ipairs(element.children or {}) do
-                local here = path .. "/" .. tostring(child.text);
-                if (child.text == text) then
-                    return here;
-                end
-                local found = Walk(child, here);
-                if (found) then
-                    return found;
-                end
-            end
-        end
-        return Walk(root, "");
-    end
-
-    --- **The panel is stood up and put back.** The move and copy rows read its tabs while the menu
-    --- is built, and nothing here is about those rows (`actionmenutree_spec.lua` does the same).
-    local function ActionMenuTree(action)
-        SetWorld();
-        local panel = rawget(_G, "DebindLayerPanel");
-        _G.DebindLayerPanel = { Tabs = {}, SideTabs = {} };
-        local root = Element("root");
-        local ok, err = pcall(DebindPrivate.DebindUI.SetupActionDropdownMenu,
-            nil, root, { actions = { action } });
-        _G.DebindLayerPanel = panel;
-        if (not ok) then
-            error(err, 0);
-        end
-        return root;
-    end
-
-    -- **The rows answer for the specialization being played and no other.** The same talent can
-    -- sit in another specialization's entry, and its row here has to read as untouched.
-    test("a talent set on another specialization leaves this one's row unset", function()
-        local mine = MySpec();
-        local other = mine == 102 and 103 or 102;
-        local action = {
-            type = Constants.SPELL, value = 585, key = "F1",
-            conditions = { talents = { [other] = { taken = { 700 } } } },
-        };
-        local ctx = { actions = { action } };
-        check(not DebindPrivate.ActionMenu.TalentConditionIs(ctx, { mine }, 700, "taken"),
-            "the row reads as taken off another specialization's entry");
-        check(not DebindPrivate.ActionMenu.TalentConditionTouches(ctx, mine, { [700] = true }),
-            "the branch lights off another specialization's entry");
-    end);
-
-    -- **The one thing the menu can do about them.** Without it a condition written elsewhere, or
-    -- one that arrived in a shared string, cannot be taken off without switching specialization,
-    -- and the initial specialization cannot be switched to at all.
-    test("a row to clear the other specializations stands when there are any", function()
-        local mine = MySpec();
-        local other = mine == 102 and 103 or 102;
-        local root = ActionMenuTree({
-            type = Constants.SPELL, value = 585, key = "F1",
-            conditions = { talents = { [other] = { taken = { 700 } } } },
-        });
-        check(PathTo(root, "CONDITION_TALENT_CLEAR_OTHERS"), "there is no way to clear them");
-    end);
-
-    -- **Silence is not an answer.** The reader opened this block to find out whether anything is
-    -- set elsewhere, and a block that only appears when there is something leaves them unable to
-    -- tell "nothing" from "not said".
-    test("with none, the block says so instead of offering to clear", function()
-        local root = ActionMenuTree({
-            type = Constants.SPELL, value = 585, key = "F1",
-            conditions = { talents = { [MySpec()] = { taken = { 700 } } } },
-        });
-        check(PathTo(root, "CONDITION_TALENT_NO_OTHERS"), "it says nothing at all");
-        check(not PathTo(root, "CONDITION_TALENT_CLEAR_OTHERS"),
-            "it offers to clear specializations that carry nothing");
-    end);
-
-    test("clearing leaves this specialization's alone", function()
-        local mine = MySpec();
-        local other = mine == 102 and 103 or 102;
-        local action = {
-            type = Constants.SPELL, value = 585, key = "F1", seq = 1,
-            conditions = { talents = {
-                [mine] = { taken = { 700 } },
-                [other] = { taken = { 701 } },
-            } },
-        };
-        DebindPrivate.ActionMenu.ClearOtherSpecTalents({ actions = { action } });
-        local talents = action.conditions and action.conditions.talents;
-        check(talents and talents[mine], "it cleared the one being played");
-        check(talents and talents[other] == nil, "the other one is still there");
-    end);
-
-    -- **Another class's specialization is in this too.** A shared string carries the sender's own
-    -- ids, so an imported action can hold a class this character will never play, and no
-    -- specialization change can ever reach it.
-    test("another class's entry counts and clears", function()
-        local action = {
-            type = Constants.SPELL, value = 585, key = "F1", seq = 1,
-            -- 62 is a mage specialization; this character is a druid.
-            conditions = { talents = { [62] = { taken = { 700 } } } },
-        };
-        local ctx = { actions = { action } };
-        check(DebindPrivate.ActionMenu.HasOtherSpecTalents(action),
-            "another class's entry does not count");
-        DebindPrivate.ActionMenu.ClearOtherSpecTalents(ctx);
-        check(action.conditions == nil,
-            "it stayed: " .. tostring(action.conditions));
-    end);
-
-    test("clearing the last one leaves no empty condition behind", function()
-        local mine = MySpec();
-        local other = mine == 102 and 103 or 102;
-        local action = {
-            type = Constants.SPELL, value = 585, key = "F1", seq = 1,
-            conditions = { talents = { [other] = { taken = { 701 } } } },
-        };
-        DebindPrivate.ActionMenu.ClearOtherSpecTalents({ actions = { action } });
-        check(action.conditions == nil,
-            "the action is still conditional: " .. tostring(action.conditions));
-    end);
-
-    -- **One click writes one specialization.** The class tree branch used to write every
-    -- specialization of the class, which put a setting where this menu cannot show it.
-    test("a class-tree row writes only the specialization being played", function()
-        SetWorld();
-        local root = Element("root");
-        local panel = rawget(_G, "DebindLayerPanel");
-        _G.DebindLayerPanel = { Tabs = {}, SideTabs = {} };
-        local action = { type = Constants.SPELL, value = 585, key = "F1", seq = 1 };
-        local ctx = { actions = { action } };
-        local ok, err = pcall(DebindPrivate.DebindUI.SetupActionDropdownMenu, nil, root, ctx);
-        _G.DebindLayerPanel = panel;
-        if (not ok) then
-            error(err, 0);
-        end
-
-        local found;
-        local function Walk(element)
-            for _, child in ipairs(element.children or {}) do
-                if (child.kind == "radio" and child.text == "CONDITION_TALENT_TAKEN") then
-                    found = found or child;
-                end
-                Walk(child);
-            end
-        end
-        Walk(root);
-        check(found, "no talent row was drawn");
-        found.setSelected(found.data);
-
-        local talents = action.conditions and action.conditions.talents;
-        check(talents, "the click wrote nothing");
-        local count = 0;
-        for _ in pairs(talents) do
-            count = count + 1;
-        end
-        check(count == 1, "it wrote " .. count .. " specializations");
-        check(talents[MySpec()], "it wrote a specialization other than the one being played");
-    end);
-
-    ---------------------------------------------------------------------------
-    -- What the tooltip says
-    ---------------------------------------------------------------------------
-
-    --- The tooltip's lines for one action, as one string.
+    --- The tooltip's lines for one action bound on F1, as one string.
     local function Tooltip(action)
-        SetWorld();
-        local tooltip = shim.newTooltip();
-        DebindPrivate.AddActionToTooltip(tooltip, action, { suppressInactive = true });
+        Bind({ action });
+        local lines = ActionTooltip.Lines(DebindPrivate.CollectCopiesForKey("F1")[1].action, {});
         local texts = {};
-        for i = 1, #tooltip.lines do
-            texts[i] = tooltip.lines[i].text or "";
+        for i = 1, #lines do
+            texts[i] = lines[i].text or "";
         end
         return table.concat(texts, "\n");
     end
 
-    -- **The line is read by the key it was written with.** No locale file is loaded here, so every
-    -- lookup falls through to the key itself (`Locales/enUS.lua`'s metatable) and the names the
-    -- sentence would carry never make it into the text. What this can hold is that each list puts
-    -- out its own line, which is the half that picks the wrong one when it is wrong.
+    local function Taken(names)
+        return format(L["CONDITION_TALENT_VALUE_TAKEN"], names);
+    end
+    local function NotTaken(names)
+        return format(L["CONDITION_TALENT_VALUE_NOT_TAKEN"], names);
+    end
+    --- Whether a line of one list's sentence was drawn, whatever it names: the sentence's text after
+    --- its `%s`, which tells the two lists apart.
+    local function Drew(text, key)
+        return text:find(L[key]:match("%%s(.*)$"), 1, true) ~= nil;
+    end
+
     test("the tooltip draws a line for each list", function()
-        local text = Tooltip({
-            type = Constants.SPELL, value = 585, key = "F1",
-            conditions = { talents = { [MySpec()] = { taken = { 700 }, notTaken = { 701 } } } },
-        });
-        check(text:find("CONDITION_TALENT_VALUE_TAKEN", 1, true),
-            "no line for the taken list:\n" .. text);
-        check(text:find("CONDITION_TALENT_VALUE_NOT_TAKEN", 1, true),
-            "no line for the untaken list:\n" .. text);
+        local text = Tooltip({ type = Constants.SPELL, value = 585, key = "F1", seq = 1,
+            conditions = { talents = { [MySpec()] = { taken = { 700 }, notTaken = { 701 } } } } });
+        check(text:find(Taken("Ravage"), 1, true), "no line for the taken list:\n" .. text);
+        check(text:find(NotTaken("Thorns"), 1, true), "no line for the untaken list:\n" .. text);
     end);
 
     test("a list with nothing in it draws no line", function()
-        local text = Tooltip({
-            type = Constants.SPELL, value = 585, key = "F1",
-            conditions = { talents = { [MySpec()] = { taken = { 700 } } } },
-        });
-        check(not text:find("CONDITION_TALENT_VALUE_NOT_TAKEN", 1, true),
-            "the empty list drew a line:\n" .. text);
+        local text = Tooltip({ type = Constants.SPELL, value = 585, key = "F1", seq = 1,
+            conditions = { talents = { [MySpec()] = { taken = { 700 } } } } });
+        check(Drew(text, "CONDITION_TALENT_VALUE_TAKEN"), "the list with something in it drew no line:\n" .. text);
+        check(not Drew(text, "CONDITION_TALENT_VALUE_NOT_TAKEN"), "the empty list drew a line:\n" .. text);
     end);
 
     -- An id no talent of this client carries is one nothing matches, so the sentence would name a
     -- number to a reader who cannot do anything with it.
     test("an id the client cannot name draws no line", function()
-        local text = Tooltip({
-            type = Constants.SPELL, value = 585, key = "F1",
-            conditions = { talents = { [MySpec()] = { taken = { 4242 } } } },
-        });
-        check(not text:find("CONDITION_TALENT_VALUE_TAKEN", 1, true),
+        local text = Tooltip({ type = Constants.SPELL, value = 585, key = "F1", seq = 1,
+            conditions = { talents = { [MySpec()] = { taken = { 4242 } } } } });
+        check(not Drew(text, "CONDITION_TALENT_VALUE_TAKEN") and not text:find("4242", 1, true),
             "the unnameable id drew a line:\n" .. text);
     end);
 
-    -- **Otherwise it is a condition with nowhere on screen.** The menu opens this specialization
-    -- alone, so a key written elsewhere has no other line to appear on.
-    -- **A key on another specialization judges nothing here**, so the tooltip says nothing about
-    -- it. Naming it put a specialization under a talent's line and read as that talent being taken
-    -- over there.
-    -- **Three cases, told apart.** What is set on another class or specialization does not run
-    -- here and has no row in the menu, so the lines have to say which of the three the reader is
-    -- looking at.
+    -- **Three cases, told apart.** What is set on another specialization does not run here and has no
+    -- row in the menu, so the lines say which of the three the reader is looking at.
     test("only this specialization: the talents, and nothing about others", function()
-        local text = Tooltip({
-            type = Constants.SPELL, value = 585, key = "F1",
-            conditions = { talents = { [MySpec()] = { taken = { 700 } } } },
-        });
-        check(text:find("CONDITION_TALENT_VALUE_TAKEN", 1, true), "no talent line:\n" .. text);
-        check(not text:find("LINE_TOOLTIP_TALENT_ALSO_OTHERS", 1, true),
-            "it claims another one carries talents:\n" .. text);
-        check(not text:find("LINE_TOOLTIP_TALENT_ONLY_OTHERS", 1, true),
-            "it says nothing applies here:\n" .. text);
+        local text = Tooltip({ type = Constants.SPELL, value = 585, key = "F1", seq = 1,
+            conditions = { talents = { [MySpec()] = { taken = { 700 } } } } });
+        check(text:find(Taken("Ravage"), 1, true), "no talent line:\n" .. text);
+        check(not text:find(L["LINE_TOOLTIP_TALENT_ALSO_OTHERS"], 1, true), "it claims another one carries talents:\n" .. text);
+        check(not text:find(L["LINE_TOOLTIP_TALENT_ONLY_OTHERS"], 1, true), "it says nothing applies here:\n" .. text);
     end);
 
     test("both: the talents, and a line saying others carry their own", function()
         local mine = MySpec();
         local other = mine == 102 and 103 or 102;
-        local text = Tooltip({
-            type = Constants.SPELL, value = 585, key = "F1",
-            conditions = { talents = {
-                [mine] = { taken = { 700 } },
-                [other] = { taken = { 701 } },
-            } },
-        });
-        check(text:find("CONDITION_TALENT_VALUE_TAKEN", 1, true), "no talent line:\n" .. text);
-        check(text:find("LINE_TOOLTIP_TALENT_ALSO_OTHERS", 1, true),
-            "nothing says another one carries talents:\n" .. text);
+        local text = Tooltip({ type = Constants.SPELL, value = 585, key = "F1", seq = 1,
+            conditions = { talents = { [mine] = { taken = { 700 } }, [other] = { taken = { 701 } } } } });
+        check(text:find(Taken("Ravage"), 1, true), "no talent line:\n" .. text);
+        check(text:find(L["LINE_TOOLTIP_TALENT_ALSO_OTHERS"], 1, true), "nothing says another one carries talents:\n" .. text);
+        check(not text:find("Thorns", 1, true), "another specialization's talent is named:\n" .. text);
     end);
 
     test("others only: a line saying none of it applies here", function()
         local mine = MySpec();
         local other = mine == 102 and 103 or 102;
-        local text = Tooltip({
-            type = Constants.SPELL, value = 585, key = "F1",
-            conditions = { talents = { [other] = { taken = { 700 } } } },
-        });
-        check(text:find("LINE_TOOLTIP_TALENT_ONLY_OTHERS", 1, true),
-            "the action reads as carrying nothing:\n" .. text);
-        check(not text:find("CONDITION_TALENT_VALUE_TAKEN", 1, true),
-            "it named a talent it cannot answer for:\n" .. text);
+        local text = Tooltip({ type = Constants.SPELL, value = 585, key = "F1", seq = 1,
+            conditions = { talents = { [other] = { taken = { 700 } } } } });
+        check(text:find(L["LINE_TOOLTIP_TALENT_ONLY_OTHERS"], 1, true), "the action reads as carrying nothing:\n" .. text);
+        check(not text:find("Ravage", 1, true), "it named a talent it cannot answer for:\n" .. text);
     end);
 
     return T;

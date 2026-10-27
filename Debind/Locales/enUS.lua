@@ -14,7 +14,7 @@ L["BULK_MENU_TITLE"] = "%d selected"
 -- 목록 위 스트립. 고른 것이 둘 이상일 때만 뜬다 - 하나일 때는 행 강조가 이미 말했다.
 L["BULK_SELECTED_COUNT"] = "%1$d selected (%2$d in this layer)"
 -- The toggle in the portrait row. With it on, pointing at a row and pressing a key is the whole
--- act. The reasoning is in the `BindModePortrait` comment in DebindUI.xml.
+-- act.
 --
 -- **It names the mode, not the act** ("Set Keys" before). What the toggle turns on outlives the
 -- press, and a verb on a control that stays lit reads as a one-shot.
@@ -24,11 +24,14 @@ L["BULK_SELECTED_COUNT"] = "%1$d selected (%2$d in this layer)"
 -- borrowing the name would promise the game's. "Bind Mode" is still the client's own compound
 -- (`QUICK_KEYBIND_MODE_BUTTON` reads "Quick Bind Mode"), so no word here is invented.
 --
--- The second one is what the toggle says while the mode is on, and it is a tooltip title now that
--- the button carries an icon instead of a label. It stays a verb: at that point the only thing left
--- to say about the button is what pressing it now does.
+-- The second one is the overlay's button that sets what the mode holds. The toggle has no verb for the
+-- mode being on: pressed then it does nothing, so its tooltip says the same two things in both states.
 L["BIND_MODE"] = "Bind Mode"
 L["BIND_MODE_STOP"] = "Done"
+-- A key the mode holds for the action, said under the row's Key label. It names the button that sets it
+-- (the first argument is `BIND_MODE_STOP`, so a rename follows) and what the action has until then (the
+-- second, a key or `OVERVIEW_NO_KEY`).
+L["LINE_TOOLTIP_BIND_PENDING"] = "Set when you press %1$s. Until then: %2$s."
 -- **This used to be the client global `ESCAPE_TO_UNBIND`, and that was the wrong sentence in this
 -- position.** The client hangs it off the very button being hovered (`QuickKeybindTooltip`), where
 -- "this action" points at something. Ours is nailed to a standing overlay in the left column, so
@@ -188,7 +191,7 @@ L["CONDITION_BARTAKEOVER_DESC"] = "What has taken over your main action bar, if 
 -- **The client's own word**, and not "Normal" or "Default": a reader in a form stops at the first,
 -- and the second reads as a default value. Assigned here only.
 L["CONDITION_BARTAKEOVER_NONE"] = NONE
--- **Also the Keys Given Back value** (`SettingsTab.lua`), so the reader meets one name with one
+-- **Also the Keys Given Back value** (the settings tab), so the reader meets one name with one
 -- meaning: neither one takes a pet battle in.
 L["CONDITION_BARTAKEOVER_REPLACED"] = "Replaced Action Bar"
 -- %s is `CONDITION_BONUSBAR`, the menu beside this one.
@@ -365,9 +368,9 @@ L["SWITCH_MODE_MACRO_CONDITIONAL_DESC"] = "On while a macro conditional you writ
 L["SWITCH_MODE_MACRO_CONDITIONAL"] = "Set automatically"
 L["SWITCH_OFF"] = "Off"
 L["SWITCH_ON"] = "On"
--- What a switch is, said once. The Switches tab's own tooltip prints it (PANELS in DebindUI.lua)
--- and so does the condition menu's switch group, which is handed this key explicitly
--- (`ActionMenuNodes.lua`), so no locale translates the same paragraph twice.
+-- What a switch is, said once. The Switches tab's own tooltip prints it (`Window.PANELS`) and so
+-- does the condition menu's switch group, which is handed this key explicitly
+-- (`ActionMenuTree.lua`'s `Groups.Switches`), so no locale translates the same paragraph twice.
 L["SWITCHES_DESC"] = "On/off Switches you can use as a condition on an action, or as a macro conditional in a Custom Macro (for example |cnHIGHLIGHT_FONT_COLOR:[$fishing]|r). You turn one on and off yourself, or set it to follow a macro conditional you write. Turning it with a key works even in combat."
 L["SWITCHES"] = "Switches"
 L["CUSTOM_TARGET_FAILED"] = "|cnHIGHLIGHT_FONT_COLOR:%1$s|r - |cnRED_FONT_COLOR:Failed to set from '%2$s'|r"
@@ -457,7 +460,7 @@ L["INACTIVE_SPEC_LABEL"] = "%s (Inactive)"
 L["ACTION_DISABLED"] = "Turn this action off"
 L["ACTION_DISABLED_DESC"] = "The action stops running. The key goes to the next action on it, and when every action on it is off, back to whatever WoW has bound to it."
 L["KEY"] = "Key"
---- The dialog that asks for one key, for one action or one set of them (`KeyCapture.lua`).
+--- The dialog that asks for one key, for one action or one set of them (`Frames/KeyAssign.lua`).
 ---
 --- **The title is the instruction**, which is what the other three dialogs in this window do -
 --- "Bring in - %s", "Paste a Debind string", `EXPORT_COPY_TITLE`. Each of them names the act the
@@ -746,7 +749,7 @@ L["KEY_HEADER_UNBIND_DESC"] = "Takes the key off every action under this heading
 --- this menu cannot do.
 ---
 --- **That it accepts what is waiting is the arrival's line, not this one.** Deciding a key is that
---- decision and the badge comes off with it (`SetKeyForActions`), but **this item is on every
+--- decision and the badge comes off with it (`UpdateActions`), but **this item is on every
 --- heading** - saying it here teaches a vocabulary to everyone who has never taken a string from
 --- anybody. The heading that arrived has a string of its own, and a label that says it out loud.
 ---
@@ -847,23 +850,16 @@ L["LOGIN_MESSAGE"] = "Run the /deb slash command to open the UI."
 L["LAYER_PATH"] = "%1$s > %2$s"
 L["LAYER_PATH_CHARACTER"] = "This character"
 L["LAYER_PATH_CHARACTER_SPEC"] = "This character, in %s"
--- %d는 MACRO_NAME_CHAR_LIMIT다. 한때 32가 글자로 박혀 있었는데, 호출부는 그때도 한계값을
--- 넘기고 있었다(DebindUI.lua의 OpenForAction) - 받을 자리가 없어서 조용히 버려졌을 뿐이다.
+-- %d is the client's `MACRO_NAME_CHAR_LIMIT`, handed in by the macro window (`Frames/EditMacro.lua`).
 L["MACRO_POPUP_TEXT"] = "Enter macro name (max %d characters):"
--- The macro editor's bottom-left button carries this label only when the conversion menu item
--- opened the window. Pressing it there undoes the conversion and the window closes with it, which
--- is what cancelling the conversion means; [Revert] below is the other label on that one button.
+-- The macro editor's [Cancel]. Only [Save] writes, and every way out of the window but it drops what
+-- was typed, so [Cancel] is leaving and nothing more.
 -- **The client's own**, assigned here only: in the client, cancelling is leaving too.
 L["MACROFRAME_CANCEL"] = CANCEL
--- The tooltip on that button while it reads [Cancel]. The label alone would be read as "undo my
--- typing", and this button is bigger than that: the action goes back to what it was and the body
--- goes with it. The second sentence is the one that has to be there, since nothing on screen shows
--- that cost.
-L["MACROFRAME_CANCEL_DESC"] = "Puts this action back to what it was before it became a Custom Macro. Anything typed here is lost."
--- The same button's other label, the one it carries while the window was opened to edit a body.
--- It puts the edit box back and leaves the window standing, so [Cancel] is the wrong word for it:
--- in every dialog the client has, cancelling is leaving.
-L["MACROFRAME_REVERT"] = "Revert"
+-- The tooltip on that button. The label alone would be read as "undo my typing" and does not say that
+-- the typing is gone; the second sentence is the one that has to be there, since nothing on screen
+-- shows that cost. The same words hold for an edit and for a conversion.
+L["MACROFRAME_CANCEL_DESC"] = "Closes this without saving. Anything typed here is lost."
 L["MOVE_TO"] = "Move to..."
 -- Tooltip on the greyed-out row for the layer the action is already in. One action and several get
 -- the same sentence, so it names no subject.
@@ -916,7 +912,7 @@ L["ORDER_LAYER_LABEL"] = "%1$s / %2$s"
 L["ORDER_LINE_TOOLTIP_INSTRUCTION_GOTO"] = "Left-click to go to this action. Hold CTRL or SHIFT while clicking to select more than one."
 L["OTHER_OPTIONS"] = "Other Options"
 L["PET"] = "Pet"
--- The Importance row's tooltip, two lines (`CreateImportanceMenu`). Importance is this addon's own
+-- The Importance row's tooltip, two lines (`Groups.Importance`). Importance is this addon's own
 -- idea, so the first line says what it is: **that it comes before every other rule, and that it is
 -- the last thing to reach for** (2026-10-10, owner, `ordering.md`). The full order is that help
 -- page's, linked from the bottom of the submenu.
@@ -958,7 +954,7 @@ L["OVERVIEW_DESC"] = "Everything in this character's bindings, grouped by the ke
 --
 -- Each one says the other side's name, because the pair is one sentence about cause and effect: you
 -- drop on the right and it appears on the left. That is the reason the window is two columns at all
--- (`DebindUI.xml`, `LayerPanel`), and the plate is the only place it is ever said.
+-- (`Window.xml`, `LayerPanel` and `ResultPanel`), and the plate is the only place it is ever said.
 L["OVERVIEW_HELP_RESULT"] = "Every key this character has, and everything on it. Actions from all the layers arrive here together, grouped by the key they are on, in the order Debind tries them.|n|nNothing is put in from this side. It is what the layers on the right add up to."
 L["OVERVIEW_HELP_LAYER"] = "One layer at a time, and what is in it. The tabs underneath and the ones down the side of the window pick which layer.|n|nDrag a spell, a macro, an item or a mount in here to add it, and it shows up on the left."
 -- The left column's title, across from the layer name on the right. It shares a row with the search
@@ -995,7 +991,7 @@ L["ORDER_MOVE_UP"] = "Run sooner"
 L["ORDER_MOVE_UP_DESC"] = "Move this action one place earlier on this key."
 L["ORDER_MOVE_DOWN"] = "Run later"
 L["ORDER_MOVE_DOWN_DESC"] = "Move this action one place later on this key."
--- `ORDER_BLOCKED_*` are named after the reason codes `ComputeOrderSwap` returns, and read by them.
+-- `ORDER_BLOCKED_*` are named after the reason codes `OrderSwapNeighbor` returns, and read by them.
 L["ORDER_BLOCKED_ALREADY_FIRST"] = "This action already runs first on this key."
 L["ORDER_BLOCKED_ALREADY_LAST"] = "This action already runs last on this key."
 -- The ones below are **shaped differently from the two ALREADY_* above.** Those are a reason in
@@ -1037,12 +1033,11 @@ L["ORDER_BLOCKED_IMPORTANCE"] = "This action cannot move past the one next to it
 L["ORDER_BLOCKED_IMPORTED"] = "This action is not in the key's order yet. It came in from a snapshot, and it reaches no key until you accept it."
 -- **Not held, just nothing to contend for.** The four above cannot pass because one step
 -- splits them, and changing that step lets them; these two are never on one list together, so
--- an order between them settles nothing. That is the grey branch, with no red
--- (BLOCKED_WITH_NOTHING_TO_DO in DebindUI.lua).
+-- an order between them settles nothing.
 --
--- **run이 아니라 active를 쓴다.** 한 키에 걸린 것은 원래 하나만 도니, 안 같이 돈다고 하면
--- 이 짝만의 특징인 것처럼 읽히고 다른 짝은 같이 도는 것이 된다. 같은 행의 사유 칸이 이미
--- ORDER_FLAG_OFFSPEC("Inactive specialization")이라 낱말도 그쪽에 맞춘다.
+-- **"Active", not "run".** Only one action on a key runs at a time anyway, so "never run together"
+-- would read as something special about this pair, and as every other pair running together. It is
+-- also the word of `ORDER_FLAG_OFFSPEC` ("Inactive specialization"), which names the same state.
 L["ORDER_BLOCKED_SPEC"] = "This action and the one next to it are never active at the same time, so their order settles nothing."
 L["IMPORTANCE"] = "Importance"
 L["IMPORTANCE1"] = "Very High"
@@ -1114,7 +1109,7 @@ L["SPELL_PICKER_REMOVE_USER_SPELL"] = "Remove from this list"
 -- **"Left-click", hyphenated, as a verb.** The client spells the click every way there is, so it
 -- settles nothing, and the hyphen is the English verb form (2026-10-11, owner).
 --
--- `%s` is the open layer's name (`GetLayerLabel`) rather than "the current one": two windows stand
+-- `%s` is the open layer's name (`LayerNames.LayerLabel`) rather than "the current one": two windows stand
 -- side by side and only the other one has the tabs, so "current" would send the reader looking for
 -- which window it means.
 L["SPELL_PICKER_LEFT_CLICK_TO_ADD"] = "Left-click to add it to |cnHIGHLIGHT_FONT_COLOR:%s|r."
@@ -1148,9 +1143,8 @@ L["SPELL_PICKER_TAB_ITEM"] = "Items"
 L["SPELL_PICKER_TAB_MACRO"] = "Macros"
 L["SPELL_PICKER_TAB_SPECIAL"] = "Special"
 L["SPELL_PICKER_TAB_SPELL"] = "Spells"
--- 창 제목이자 그 창을 여는 [+] 버튼의 툴팁 제목이다(DebindUI.xml의 AddPortrait).
--- 버튼 쪽은 "Add..."라는 따로 놀던 낱말을 쓰고 있었는데, 눌러서 열리는 창이 다른 이름을
--- 달고 있으면 같은 것인지 알 수가 없다.
+-- The window's title and the title of the [+] button's tooltip (`Window.lua`'s `AddPortrait`) that
+-- opens it: a button and the window it opens under two names cannot be told to be the same thing.
 L["SPELL_PICKER_TITLE"] = "Add an action"
 L["SWITCH_CHANGED_MESSAGE_OFF"] = "|cnRED_FONT_COLOR:OFF|r"
 L["SWITCH_CHANGED_MESSAGE_ON"] = "|cnGREEN_FONT_COLOR:ON|r"
@@ -1391,8 +1385,8 @@ L["SWITCHES_EMPTY"] = "No Switches yet.|n|nSwitches you make are listed here."
 -- what do I do to it.
 --
 -- **The left one names both places a Switch is used, in that order.** Hanging one on an action as a
--- condition is the common case and needs no typing at all (`CreateSwitchConditionMenu` in
--- `DropDownMenus.lua`); a Custom Macro body is the other, and it is the one that needs the `$`. An
+-- condition is the common case and needs no typing at all (the action menu's `Groups.Switches`); a
+-- Custom Macro body is the other, and it is the one that needs the `$`. An
 -- earlier wording gave the macro alone, which read as the only thing a Switch is for.
 --
 -- **Neither names a tab or a button by its label.** The right column's two tabs are pointed at by
@@ -1404,7 +1398,7 @@ L["SWITCHES_HELP_DETAIL"] = "What the Switch picked on the left is set to: how i
 L["TAB_LAYERS_TOGETHER"] = "Keys from every layer that covers this character work together."
 L["TAB_DESC_SHARED"] = "Every character on the account."
 L["TAB_DESC_CHARACTER"] = "This character only."
--- The instruction line on the `Target` row, put together by `CreateTargetUnitMenuItem`.
+-- The instruction line on the `Target` row, put together by `ActionMenuTree.lua`'s `TargetSentence`.
 --
 -- **The second sentence is the surprising half.** A picked target is taken out of every
 -- redirection, the two keys included: a key still held from the key pressed just before reads as
@@ -1418,7 +1412,7 @@ L["TAB_DESC_CHARACTER"] = "This character only."
 -- picking it lets the others apply again.
 L["TARGET_UNIT_DESC"] ="The action is used on the unit picked here without targeting it, even over a unit frame.|n|nWhile a target is picked here, nothing moves it: not the %1$s or the %2$s, not %3$s, not %4$s or %5$s. With %6$s picked, they all apply again."
 -- Carried by every entry in the `Target` menu except `UNIT_DISABLE`, appended to whatever that entry
--- says for itself (`ActionMenuItems.lua`). The parent row says it too (`TARGET_UNIT_DESC`); this
+-- says for itself (`Groups.Target`). The parent row says it too (`TARGET_UNIT_DESC`); this
 -- one exists because a reader can land on a single entry without passing the parent.
 --
 -- **Every redirection is named**, with the same six names `TARGET_UNIT_DESC` takes, in the same
@@ -1437,7 +1431,7 @@ L["CASTING_DESC"] = "Which presses this action stands on, and where it goes on e
 -- is the question the reader opened the row with (`deciding-what-a-press-runs.md` §7).
 --
 -- **The two keys are named by the client's own labels** (`AUTO_SELF_CAST_KEY_TEXT`,
--- `FOCUS_CAST_KEY_TEXT`, the dropdowns in its settings), passed in as `%s` by `CreateCastingMenu`,
+-- `FOCUS_CAST_KEY_TEXT`, the dropdowns in its settings), passed in as `%s` by `CastKeyRow`,
 -- so the sentences here name the key the same way the row above them does. The same holds for the
 -- two `_USUAL_DESC` lines below and for the settings tab's `SELF_CAST_KEY_DESC` group.
 L["CASTING_SELF_CAST_KEY_DESC"] = "What this action does while the %s is held."
@@ -1447,7 +1441,7 @@ L["CASTING_SELF_CAST_DESC"] = "Holding the %s sends this action to you."
 L["CASTING_FOCUS_CAST"] = "Cast on your focus"
 L["CASTING_FOCUS_CAST_DESC"] = "Holding the %s sends this action to your focus."
 -- Follows the Self Cast Key, Focus Cast Key and Hover Cast rows' own sentence on the same line
--- (`CreateCastingMenu`). **Said always, not only on a Set Custom Target**, for the reason
+-- (`WithUnitUnusedNote`). **Said always, not only on a Set Custom Target**, for the reason
 -- `CAST_KEY_TARGET_PICKED` gives. The type is named because it is the case the reader cannot work
 -- out: a macro or a mount is plainly not aimed. The type name is passed in.
 --
@@ -1532,10 +1526,10 @@ L["AUTOMATIC_GAME_SETTING"] = "Use the game's setting"
 -- setting alone** (2026-10-12, owner): read on its own, that makes the other two choices sound
 -- riskier than they are.
 L["AUTOMATIC_GAME_SETTING_DESC"] = "Whatever the game is set to, which is %s right now."
--- **One sentence for two positions, because it is one fact** (`ActionMenuItems.lua`): a picked
--- target is never moved by any of these presses. On the first row of each it says the label is not
--- literal there; on the middle one it is why the row stands locked, since with a target picked the
--- two say the same thing.
+-- **One sentence for both rows, because it is one fact** (`WithPickedNote`): a picked target is
+-- never moved by any of these presses, so on the key's own row and on Cast as usual alike the label
+-- is not literal there. Neither row is locked for it: locking one would leave the other reading as
+-- the value that still does what its label says.
 --
 -- **Written as the rule, so it can stand in every state** (2026-09-22, owner). Appended only while
 -- a target was picked, it reached nobody who read these rows first and picked the target later; a
@@ -1550,7 +1544,7 @@ L["RESOLVED_TARGET"] = "Resolved Unit"
 -- (`AUTO_SELF_CAST_KEY_TEXT`, `FOCUS_CAST_KEY_TEXT`, the two modifier dropdowns in its settings),
 -- the seventh is the Auto Self Cast row of Cast Options (`CastAutomaticLabel`), and the rest this
 -- addon's own (`TARGET_UNIT`, `CASTING_AS_USUAL`, `POINTED_UNIT_CAST`, `CASTING_POINTED_CAST`), so a
--- rename on either side carries into the sentence (`ActionMenuNodes.lua`).
+-- rename on either side carries into the sentence (`ResolvedUnitTooltip`).
 --
 -- **The pointed unit is reached by one Hover Cast value only** (2026-10-04, owner), so that value is
 -- named rather than Hover Cast being "on": it has no off any more.
@@ -1704,7 +1698,7 @@ L["TYPE_RAIDBUFF_DESC"] = "Casts your class's raid-wide buff, such as Power Word
 -- game's own handling stays off for a Debind key either way (`Debind.lua`).
 L["SELF_CAST_KEY_DESC"] = "Holding the %s sends an action with no target of its own to you. An action with a target picked keeps going there.|n|nUnticked, Debind ignores that key, and the action goes where it would with no key held."
 L["FOCUS_CAST_KEY_DESC"] = "Holding the %s sends an action with no target of its own to your focus. An action with a target picked keeps going there.|n|nUnticked, Debind ignores that key, and the action goes where it would with no key held."
--- Under the two above, with the key the game has now (`SettingsTab.lua`). **None gets no sentence of
+-- Under the two above on the settings tab, with the key the game has now. **None gets no sentence of
 -- its own** (2026-09-14, owner): the value and the line under it already say where to set one.
 -- "Current" in the client's own `CURRENT_PET` shape.
 L["CURRENT_SELF_CAST_KEY"] = "Current %1$s: %2$s"
@@ -1860,6 +1854,8 @@ L["MIGRATION_FAILED_RESET"] = "Reset"
 --- goes and that it is final; "on every character" for the reason `NEWER_PROFILE_RESET_PROMPT`
 --- gives.
 L["MIGRATION_FAILED_RESET_CONFIRM"] = "This wipes everything Debind saved, on every character of this account, and cannot be undone."
+-- What /deb and the addon compartment entry answer in a build that has no window to open.
+L["NO_WINDOW_MESSAGE"] = "This build of Debind has no window to open. Your keys work as they are."
 -- 창을 덮는 판. **"왜 이 화면을 보고 있나"를 먼저 답한다** - 사용자는 자기가 무언가를
 -- 껐다는 사실과 이 화면을 연결하지 못한다. 그다음이 "그게 뭔데"이고, 마지막이 부탁이다.
 -- 순서를 뒤집으면(부탁부터) 이유는 안 읽히고 [필요 없음]만 눌린다.
@@ -2036,6 +2032,9 @@ L["REJECT_ALL_IMPORT_DESC"] = "Removes everything that is still waiting, whereve
 -- hold part of a key group, so the rows left behind are ones the reader chose not to pick rather
 -- than ones they never saw - and a key coming apart shows nothing at all until both halves fire.
 L["BULK_SET_KEY_DESC"] = "Sets one key for everything you picked, in one go.|n|nAnything you did not pick stays on the key it is on, even where it shares that key with something you picked. Both keys still work; they just stop working as one."
+-- The same item when an arrival is among the picks: giving a key takes it, and the line above does not say
+-- so. Said once, ahead of the warning, which holds for the rest all the same.
+L["BULK_SET_KEY_ACCEPT_DESC"] = "Sets one key for everything you picked, in one go, and takes the ones still waiting: they start working on that key.|n|nAnything you did not pick stays on the key it is on, even where it shares that key with something you picked. Both keys still work; they just stop working as one."
 -- **Why [Move to] and [Copy to] are dead on the multi-selection menu.** Neither names the act, since
 -- one string stands on both - and a sentence naming it would have to be two, saying the same thing
 -- about the same rows.
@@ -2106,9 +2105,9 @@ L["REPLACE_ACTION"] = "Replace..."
 -- **No list of what can be picked.** Spell, item, macro, mount, toy: the picker holds them and
 -- naming them here is a second list to keep current.
 --
--- **What is dropped is not named.** `ReplaceLostSettings` decides that, and a list written out here
--- goes quietly wrong the day it grows; no check can see it. The confirmation names them, which is
--- the copy that cannot drift.
+-- **What is dropped is not named.** `WriteEntry` decides that, and a list written out here goes quietly
+-- wrong the day it grows; no check can see it. The confirmation names them, as `ReplaceLosses` answers
+-- them.
 --
 -- **Written as a rule rather than as "if anything does not fit".** A tooltip is read once, so a
 -- clause that is false for half the readers who open it is a clause that misleads half of them.
@@ -2122,11 +2121,8 @@ L["REPLACE_CONFIRM_MANY"] = "Replace |cnHIGHLIGHT_FONT_COLOR:%1$s|r with |cnHIGH
 ---
 --- **"conditions"라고 못 적는다.** 대상은 조건이 아니다. 둘을 덮는 낱말이라야 한다.
 L["REPLACE_CONFIRM_LOSES"] = "The following settings are removed:"
---- **목록 밖에 따로 선다.** 설정이 아니라 액션의 몸통이고, 다시 치는 것 말고는 돌아올 길이
---- 없는 유일한 것이라 무게가 다르다.
-L["REPLACE_CONFIRM_MACROTEXT"] = "A Custom Macro's body is not kept."
---- Pressed on a profile with nothing to find. **A line rather than a box** - there is nothing to
---- confirm and nothing to look at, and a dialog saying "no" is a dialog to dismiss.
+--- Said under the description while the portrait is dark for want of a repeat. **A line on the tooltip
+--- rather than a box**: nothing is pressable then, and a dialog saying "no" is a dialog to dismiss.
 L["REMOVE_DUPLICATES_NONE"] = "No duplicate actions to remove."
 --- **The count is the whole question.** Naming them would be the same name repeated, which is what
 --- a duplicate is.
@@ -2288,6 +2284,10 @@ L["STORAGE_CREATE_FROM_CODE"] = "From Share Code"
 L["STORAGE_CREATE_FROM_CLIQUE"] = "From Clique..."
 -- Why that item is grey. It reads Clique's own saved variables, which exist only while it is loaded.
 L["STORAGE_CREATE_FROM_CLIQUE_UNAVAILABLE"] = "Clique is not loaded."
+-- Why it is grey while Clique is loaded and holds no profile to make one from. Grey and saying so rather than an
+-- empty submenu, for the reason the item stands at all without Clique: an item that comes and goes is one the reader
+-- never learns is there, and an empty submenu opens nothing and says nothing.
+L["STORAGE_CREATE_FROM_CLIQUE_NO_PROFILES"] = "Clique has no profiles."
 -- What a row nobody named is called, drawn and never stored as a name.
 L["STORAGE_ENTRY_UNNAMED"] = "Unnamed Snapshot"
 -- A profile's tooltip. Both lines stand whatever the profile holds: the characters that use it, and
@@ -2296,10 +2296,24 @@ L["STORAGE_ENTRY_UNNAMED"] = "Unnamed Snapshot"
 -- dropped into `%s`, which read "Used by: no character".
 L["STORAGE_CLIQUE_PROFILE_USERS"] = "Used by: %s"
 L["STORAGE_CLIQUE_PROFILE_NO_USERS"] = "No character uses it."
+-- Why a profile is grey when it becomes no action: one holding nothing, or only Clique's two starting bindings,
+-- which the count of actions leaves out (above). A press would make an empty snapshot (the owner had it grey,
+-- 2026-10-26).
+L["STORAGE_CLIQUE_PROFILE_NO_ACTIONS"] = "None of this profile's bindings can be turned into actions."
+-- In chat when a profile picked from that menu is not kept. The store turns a converted payload away only when
+-- it would raise before anything could clean it (`PayloadIsImpossible`), which only a fault in the conversion
+-- reaches. **It does not name the cause**: what that check looks for can grow, and a sentence naming today's one
+-- thing would go false with nothing to tell. It is not the paste box's refusal either, which speaks of a share
+-- code copied part of the way; there is no share code here.
+L["STORAGE_CLIQUE_PROFILE_IMPOSSIBLE"] = "That Clique profile could not be read, so no snapshot was made."
 -- **Both texts end on moving**, because pending actions cannot be moved or copied: the way to split
 -- them up comes after accepting.
 L["STORAGE_ADD_TEXT"] = "These actions go into the same layers they came from. Once accepted, they can be moved to other layers."
 L["STORAGE_ADD_CLIQUE_TEXT"] = "This snapshot was made from a Clique profile, so all of its actions go into one layer. Once accepted, they can be moved to other layers."
+-- In place of `STORAGE_ADD_TEXT` and the boxes when every action picked sits where an add puts nothing: no
+-- answer changes that, so the window says it and offers nothing to choose. **The reasons are the three
+-- `IMPORT_COMMITTED_SKIPPED` names, in its words**, so the window and the line after an add read as one voice.
+L["STORAGE_ADD_NO_PLACE"] = "None of what you picked can be added here - it is another class's, a specialization this character does not have, or a layer this version does not have."
 -- The layers are named with the window's own layer labels, so they have no keys here.
 L["STORAGE_ADD_LAYER"] = "Which layer should these actions go into?"
 -- Over the dropdown of the payload's characters of this class. One of them goes into this
@@ -2342,12 +2356,12 @@ L["STORAGE_ADD_ACCEPTED_DESC"] = "They start working straight away, on the keys 
 -- accepting is offered - the row's own button and its menu are the others - so the sentence was
 -- wrong about the only part it added, and the count is on screen the moment the reader gets there.
 L["STORAGE_ADD_QUARANTINED_DESC"] = "They go into your bindings doing nothing, and none of your keys change until you accept them."
--- The other button in that dialog, and the one the reader wants nine times out of ten.
+-- The dialog's one button.
 --
--- **No switch on this tab** (2026-08-23, 소유자). It read "Switched Off Until I Accept Them", which
+-- **No switch on this tab** (2026-08-23, owner). It read "Switched Off Until I Accept Them", which
 -- drags a word this addon has a whole tab of into a screen that has nothing to do with one - and
 -- promises a thing that flips both ways, where accepting an arrival is a door that only opens one
--- way (`ApproveArrivedActions` is the only writer, and nothing puts the badge back).
+-- way (accepting takes the badge off, and nothing puts it back).
 --
 -- `Pending` is what the overview's button and filter already call this state (`IMPORT_PENDING`).
 L["STORAGE_ADD_QUARANTINED"] = "Add as pending"
@@ -2418,11 +2432,13 @@ L["COUNT_CLASSES"] = "%d |4class:classes;"
 L["COUNT_CHARACTERS"] = "%d |4character:characters;"
 L["COUNT_KEYS"] = "%d |4key:keys;"
 L["COUNT_ACTIONS"] = "%d |4action:actions;"
-L["COUNT_SWITCHES"] = "%d |4Switch:Switches;"
 -- The row menu's one item, and the title of the dialog it opens. The name box above reuses
 -- `IMPORT_PASTE_NAME`: it is the same field the paste dialog fills.
 L["STORAGE_ENTRY_EDIT"] = "Edit name and description"
 L["STORAGE_ENTRY_EDIT_DESCRIPTION"] = "Description (optional)"
+-- Why the item above is grey on `STORAGE_LIVE_TITLE`'s row, which has no name or description of its own. Worded
+-- as `STORAGE_VIEW_KEY_NOT_ON_LIVE` opens, the other item grey while that row is picked.
+L["STORAGE_ENTRY_EDIT_NOT_ON_LIVE"] = "Only for a snapshot."
 -- The tab. **A place, not the thing kept in it** - the client has no empty word for one of these
 -- (Blueprint, Layout and Loadout are each already something else) and naming a place needs none.
 --
@@ -2439,12 +2455,25 @@ L["STORAGE_TITLE"] = "Storage"
 -- dropped**, so what the preview counts is what the string holds - and adding them puts them
 -- nowhere, which is the number said separately after a press.
 L["STORAGE_PREVIEW_ELSEWHERE"] = "Nowhere to put these"
--- The header over a class's layers when nobody can play that class here: the other game type's
--- class. Adding them puts them nowhere, like the header above.
+-- The name of a class nobody can play here and nobody has a name for, never the key a string or the
+-- saved data filed it under: over its layers on the Storage tab, where adding them puts them nowhere
+-- like the header above, on a switch row, and wherever else the window names a class.
 L["STORAGE_PREVIEW_UNKNOWN_CLASS"] = "Unknown class"
+-- Retail's classes camelot lacks, named where that client has no name at all. These are retail's own
+-- (its `C_CreatureInfo.GetClassInfo` className). Written out rather than taken from a client string:
+-- of the four only Demon Hunter is one on disk (`SPLASH_LEGION_BOX_FEATURE1_TITLE`), and camelot, the
+-- one client that shows these, is not known to have that splash screen's strings.
+L["CLASS_NAME_DEATHKNIGHT"] = "Death Knight"
+L["CLASS_NAME_MONK"] = "Monk"
+L["CLASS_NAME_DEMONHUNTER"] = "Demon Hunter"
+L["CLASS_NAME_EVOKER"] = "Evoker"
 -- The preview's [View] menu, beside `SORT_BY_KEY` ("Key & Order"), which is the other item and is
 -- Overview's word for the same grouping.
 L["STORAGE_VIEW_LAYER"] = "Layer"
+-- Why the [View] menu's `SORT_BY_KEY` is grey while %s (`STORAGE_LIVE_TITLE`) is picked. The first sentence
+-- says what, the rest why. **Not "the actions never compete for a key"**: that hands the actions a will of their
+-- own (`writing-user-facing-text.md`). What happens is that one character's never fires in place of another's.
+L["STORAGE_VIEW_KEY_NOT_ON_LIVE"] = "Only for a snapshot. %s holds every character's bindings, and one character's actions never fire in place of another's, so there is no single order to show."
 L["STORAGE_EXPAND_ALL"] = "Expand all"
 L["STORAGE_COLLAPSE_ALL"] = "Collapse all"
 -- The right column's resting state: nothing picked. **It said "pick something"** because the thing
@@ -2455,26 +2484,32 @@ L["STORAGE_NOTHING_PICKED"] = "Pick a snapshot on the left to see what is in it.
 -- in with the actions, so bringing them in is a tab of its own rather than a step of the add.
 L["STORAGE_TAB_ACTIONS"] = "Actions"
 L["STORAGE_TAB_SWITCHES"] = "Switches"
--- The Switches tab's one verb, worded beside the other tab's (`STORAGE_ADD`) because it is the same
--- move for the other half of a payload.
-L["STORAGE_IMPORT_SWITCHES"] = "Add to my Switches"
-L["STORAGE_SWITCHES_IMPORTED"] = "Brought in %s."
 L["STORAGE_SWITCHES_EMPTY"] = "Nothing in this snapshot uses a Switch."
 -- The dark tab's reason. Another addon's settings are converted into actions alone.
 L["STORAGE_SWITCHES_FOREIGN"] = "Settings from another addon carry no Switches."
--- After a row's layer name when the payload's setting there is the reader's already. The row
--- stands ticked and locked: it is what that layer will hold either way.
+-- A switch row's one verb (`importing-switches-row-by-row.md` 2-1): it opens this character's layers, and the one
+-- picked takes the row.
+L["STORAGE_SWITCH_ADD"] = "Add to..."
+-- After a layer's name in that list, which is grey: the layer already holds this row. **On the line and not in a
+-- tooltip** (owner, `importing-switches-row-by-row.md` 2-2): the reader is looking down the list for a place.
 L["STORAGE_SWITCH_SAME"] = "(same as now)"
--- A row's tooltip: what ticking it does to the reader's own setup, then the two settings side by
--- side. **A fill is said as a change**, because it is one: the layer had no setting of its own, so
--- the reader's actions there followed the layer below, and ticking it gives them this one instead.
-L["STORAGE_SWITCH_NEW"] = "You have no Switch by this name. It is made with the rows ticked under it."
-L["STORAGE_SWITCH_SAME_DESC"] = "The same as your setting on this layer."
-L["STORAGE_SWITCH_OVERWRITE"] = "Ticked, this replaces your setting on this layer."
-L["STORAGE_SWITCH_FILL"] = "You have no setting on this layer, so your actions here follow the layer below. Ticked, they follow this one instead."
-L["STORAGE_SWITCH_INCOMING"] = "In this snapshot"
-L["STORAGE_SWITCH_MINE"] = "Yours"
-L["STORAGE_MENU_DESC"] = "Where snapshots are kept: ones you make from this character or this account, ones you paste in, and ones made from your Clique profiles.|n|nWhen you add one, you choose whether its actions start working straight away or wait as pending until you accept them."
+-- After a layer's name in that list, for a Switch the reader lacks: making it writes the snapshot's own General
+-- setting as well (`STORAGE_SWITCH_MADE_WITH_ROOT`), and this is where the reader learns so before pressing. %s is
+-- that layer's name, passed so the two say it alike.
+L["STORAGE_SWITCH_WITH_ROOT"] = "(also sets %s)"
+-- A Switch header's tooltip, for a Switch the reader lacks. Which layer it is made with is the list's to say, beside
+-- the layer that does it (`STORAGE_SWITCH_WITH_ROOT`).
+L["STORAGE_SWITCH_NEW"] = "You have no Switch by this name. Adding any row makes it."
+-- One line in chat after a row is added. %1$s is the Switch, the rest are layer names; in the last, %2$s is General.
+L["STORAGE_SWITCH_SET"] = "Set %1$s on %2$s."
+L["STORAGE_SWITCH_MADE"] = "Made %1$s and set it on %2$s."
+L["STORAGE_SWITCH_MADE_WITH_ROOT"] = "Made %1$s and set it on %2$s and %3$s."
+-- The last item of that list, worded beside `STORAGE_VIEW_MACRO_TEXT` and for the same reason, and its window's title.
+L["STORAGE_VIEW_SWITCH_EXPR"] = "View macro conditional"
+L["STORAGE_SWITCH_EXPR_TITLE"] = "Macro conditional (Ctrl-C to copy)"
+-- Why it is grey, under its label: the row's setting is not one worked out from a macro conditional.
+L["STORAGE_MENU_NOT_EXPR"] = "This row has no macro conditional."
+L["STORAGE_MENU_DESC"] = "Where snapshots are kept: ones you make from this character or this account, ones you paste in, and ones made from your Clique profiles.|n|nWhen you add one, its actions wait as pending until you accept them."
 
 -- Storage's list of snapshots, empty. **It is a place things pile up in, not a wizard**, so the
 -- empty state says what fills it rather than what to do next - there is no next step until
@@ -2522,7 +2557,7 @@ L["IMPORT_DELETE_CONFIRM"] = "Remove |cnHIGHLIGHT_FONT_COLOR:%s|r?|n|nThis is th
 -- **Four, where the decoder reports eight.** Each of its reasons is a different step, but a reader
 -- has three things they might do about one - look again at what they pasted, update, ask for it
 -- again - and a sentence per step would spread those three over eight that all end the same way.
--- The mapping is `REASON_TEXT` in `StorageUI.lua`.
+-- The mapping is `REASON_KEY` in `Model/StorageDetail.lua`.
 --
 -- **The paste box takes Clique's codes too** (`DecodeCliqueString`), so `NOT_OURS` names both and
 -- `DAMAGED` and `LIBS_MISSING` name neither: a broken `CL02:` reaches them with the same codes.
@@ -2535,13 +2570,12 @@ L["IMPORT_FAILED_TOO_OLD"] = "That share code was made by a version of Debind to
 -- "Ask for it again" is gone: a Clique code is as often the reader's own, copied out of Clique.
 L["IMPORT_FAILED_DAMAGED"] = "That share code could not be read. It was most likely copied only part of the way - copy the whole thing and paste it again."
 L["IMPORT_FAILED_LIBS_MISSING"] = "Debind Storage could not load the libraries it reads share codes with. Downloading Debind again puts them back."
--- The Storage tab when `DebindStorage`, which is load-on-demand, could not be loaded. **What is
+-- The tooltip of the Storage tab while `DebindStorage` is not switched on, the tab being dark. **What is
 -- missing is what this tab reads, not the tab**: the tab is Debind's own, and `Debind Storage`
 -- keeps the entries it shows. That addon is named because the AddOns list is where the reader can
--- act, and switching it off there is the one way here. **One failure, one message**: it cannot
--- load and still lack what this tab reads. No `%s` for the reason the client hands back, which is
--- for the log rather than the middle of a window.
-L["PANEL_ADDON_MISSING"] = "This tab reads what |cnHIGHLIGHT_FONT_COLOR:Debind Storage|r keeps, and it could not be loaded.|n|nIf you switched it off, switch it back on in the AddOns list. If it is not in that list at all, install Debind again - Debind Storage comes with it."
+-- act. One message for an addon that is switched off and one that is not installed: the client's
+-- answer is the same for both, and the second sentence covers both.
+L["PANEL_ADDON_MISSING"] = "This tab needs |cnHIGHLIGHT_FONT_COLOR:Debind Storage|r, which is not switched on. Switch it on in the AddOns list. If it is not in that list at all, install Debind again - Debind Storage comes with it."
 -- **One box does both jobs**, so the label says what is true and not what a click would do. It
 -- read "Select all" while checked, at the moment a click would put everything down.
 --

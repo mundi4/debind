@@ -1,0 +1,72 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="StorageAdd.lua"/>
+
+	<!--
+		How the ticked actions of the Storage panel go into this character's bindings. v1's dialog, with the one
+		button: what is shown is stacked from the top of ContentArea by the mixin (Layout), which also fits the
+		height to it, so the sizes here are the widths and the heights of the parts, and the anchors are the mixin's.
+	-->
+	<Frame name="DebindUIStorageAdd" inherits="DebindUIDialogTemplate" mixin="DebindUIStorageAddMixin">
+		<Size x="460" y="300"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Text" inherits="GameFontHighlight" justifyH="LEFT" justifyV="TOP" wordwrap="true"/>
+				<FontString parentKey="CharacterLabel" inherits="GameFontNormal" justifyH="LEFT"/>
+				<FontString parentKey="LayerLabel" inherits="GameFontNormal" justifyH="LEFT"/>
+				<FontString parentKey="SpecsText" inherits="GameFontHighlight" justifyH="LEFT" justifyV="TOP" wordwrap="true"/>
+				<FontString parentKey="SpecsLabel" inherits="GameFontNormal" justifyH="LEFT"/>
+			</Layer>
+		</Layers>
+		<Frames>
+			<CheckButton parentKey="GeneralCheck" inherits="MinimalCheckboxArtTemplate">
+				<Size x="24" y="24"/>
+				<Layers>
+					<Layer level="ARTWORK">
+						<FontString parentKey="Text" inherits="GameFontNormal" justifyH="LEFT">
+							<Anchors>
+								<Anchor point="LEFT" relativePoint="RIGHT" x="4" y="0"/>
+							</Anchors>
+						</FontString>
+					</Layer>
+				</Layers>
+			</CheckButton>
+			<CheckButton parentKey="ClassCheck" inherits="MinimalCheckboxArtTemplate">
+				<Size x="24" y="24"/>
+				<Layers>
+					<Layer level="ARTWORK">
+						<FontString parentKey="Text" inherits="GameFontNormal" justifyH="LEFT">
+							<Anchors>
+								<Anchor point="LEFT" relativePoint="RIGHT" x="4" y="0"/>
+							</Anchors>
+						</FontString>
+					</Layer>
+				</Layers>
+			</CheckButton>
+			<DropdownButton parentKey="CharacterDropdown" inherits="WowStyle1DropdownTemplate">
+				<Size x="380" y="22"/>
+			</DropdownButton>
+			<DropdownButton parentKey="LayerDropdown" inherits="WowStyle1DropdownTemplate">
+				<Size x="380" y="22"/>
+			</DropdownButton>
+			<DropdownButton parentKey="SpecsDropdown" inherits="WowStyle1DropdownTemplate">
+				<Size x="380" y="22"/>
+			</DropdownButton>
+			<Button parentKey="CancelButton" inherits="UIPanelButtonTemplate">
+				<Size x="150" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMLEFT" relativeKey="$parent.ContentArea" relativePoint="BOTTOM" x="5" y="0"/>
+				</Anchors>
+			</Button>
+			<Button parentKey="AddButton" inherits="UIPanelButtonTemplate">
+				<Size x="150" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMRIGHT" relativeKey="$parent.ContentArea" relativePoint="BOTTOM" x="-5" y="0"/>
+				</Anchors>
+			</Button>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Frame>
+</Ui>

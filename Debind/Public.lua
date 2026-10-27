@@ -71,80 +71,99 @@ function DebindPublic.UnregisterCallback(target, eventname)
 	DebindPrivate.UnregisterCallback(target, eventname);
 end
 
-function DebindPublic:ToggleUI()
+--- `LoadAddOn` for one of ours, with `value` parked on `_G[globalName]` for the length of the call
+--- only: the addon catches it at the top of its first file, and nothing else gets to. **What was there
+--- is put back also when the call raises**, which is what "for the length of the call" has to mean:
+--- a table left on `_G` is there for every addon to read.
+---
+--- **A raise is answered as a load that failed** (`false` and the error), as `LoadAddOn` answers one,
+--- and not raised again: the load at this file's top level would take the file down with it. **The
+--- error handler and not `pcall`**, so the report carries the stack of the failure.
+local function LoadWithGlobal(addonName, globalName, value)
+	local prev = _G[globalName];
+	_G[globalName] = value;
+	local ok, loaded, reason = xpcall(function()
+		return C_AddOns.LoadAddOn(addonName);
+	end, function(err)
+		geterrorhandler()(err);
+		return err;
+	end);
+	_G[globalName] = prev;
+	if (not ok) then
+		return false, loaded;
+	end
+	return loaded, reason;
+end
+
+--- `LoadAddOn` for one of ours that takes Debind's private table as it loads: the companions
+--- (`DebindStorage`, `DebindCliqueFake`). DebindUI is handed the door instead (`LoadUIAddOn`).
+local function LoadWithPrivate(addonName)
+	return LoadWithGlobal(addonName, "DebindPrivate", DebindPrivate);
+end
+
+if (not DebindPrivate.CliqueDetected) then
+	LoadWithPrivate("DebindCliqueFake");
+end
+
+--- Loads `DebindUI`, handing it the door (`UI.lua`) and not `DebindPrivate`, so the window is never in
+--- reach of anything but what the door lets through.
+function DebindPrivate.LoadUIAddOn()
+	return LoadWithGlobal("DebindUI", "DebindUIDoor", DebindPrivate.UIDoor);
+end
+
+--- Loads `DebindStorage`, which is LoadOnDemand, and answers whether `DebindPrivate.Store` stands.
+---
+--- **What is asked is whether the handover happened, not whether the addon is in.** `Store` is set
+--- while the table is parked (`LoadWithPrivate`) and nowhere else, so an addon somebody else's `LoadAddOn` brought
+--- in is in memory having been handed nothing, and every caller dereferences that table. Loading it
+--- again is no way out either: `LoadAddOn` on something already loaded returns at once without
+--- running a line.
+function DebindPrivate.LoadStore()
+	if (DebindPrivate.Store) then
+		return true;
+	end
+	LoadWithPrivate("DebindStorage");
+	return DebindPrivate.Store ~= nil;
+end
+
+--- **The one door to the window**: `/deb`, `/deb overview`, the addon compartment button and other
+--- addons all come through here, so what keeps the window shut is said once.
+local function RequestWindow(event)
 	-- **Stood down, so there is no window to open.** What would come up is the empty profile
 	-- `StandDown` handed out, and the user would start putting bindings into a place that saves
-	-- nothing (`Profile.lua`). The refusal sits here rather than in the slash handler because the
-	-- addon compartment button comes through here too, and it is the same shape as the three
-	-- branches below: press something and have nothing happen, and that reads as broken.
+	-- nothing (`Profile.lua`).
 	if (DebindPrivate.profileIsNewer) then
 		DebindPrivate.ReportNewerProfile();
 		return
 	end
-	-- The same refusal after a ladder that failed (`TryMigrateDB`), with the failure dialog as the
-	-- answer, held or not: it is the one place to change that answer.
+	-- The same refusal after a ladder that failed (`TryMigrateDB`), held or not.
 	if (DebindPrivate.migrationFailed) then
 		if (DebindPrivate.Constants.DEBUG) then
 			error("Debind stood down: the profile failed to migrate at login. The first error has the stack.", 0);
 		end
-		StaticPopup_Show("DEBIND_MIGRATION_FAILED");
 		return
 	end
-	if (DebindFrame:IsShown()) then
-		DebindFrame:CloseWindow();
+	-- DebindUI is not packaged until it is finished (`.pkgmeta`), so a released build has no window.
+	if (not DebindPrivate.Constants.DEBUG) then
 		return
 	end
-	-- 게임 메뉴 위에는 얹히지 않는다.
-	--
-	-- (예전 주석은 "게임메뉴가 열릴 때 열린 창을 전부 닫는다"고 했는데 반대다.
-	-- ToggleGameMenu는 ESC 핸들러를 먼저 돌리고 **아무도 ESC를 가져가지 않았을 때만**
-	-- 메뉴를 띄운다 - 우리 창이 떠 있으면 그 ESC가 우리 창을 닫고 메뉴는 안 뜬다.
-	-- 그래서 이 분기가 실제로 걸리는 건 컴파트먼트 버튼 같은 다른 입구뿐이다.)
-	--
-	-- 조용히 돌아서지 않는다. 위 분기와 같다 - 버튼을 눌렀는데 아무 일도 안
-	-- 일어나면 그건 고장으로 읽힌다.
 	if (GameMenuFrame:IsShown()) then
 		DebindPrivate.DisplayMessage(LLL["CANNOT_OPEN_WITH_GAME_MENU"], 1, 0, 0)
 		return
 	end
-	-- **마이그레이션 질문이 남아 있으면 그것부터.** 창을 열어주면 그 안에서 바인딩을 만들 수
-	-- 있고, 그러면 옛 설정을 가져오기 전에 새 설정이 생긴다 - 인수 쪽이 무엇을 덮을지 판정할
-	-- 일이 없어지는 근거가 이 한 줄이다(`Legacy.lua`).
-	--
-	-- **조용히 돌아서지 않는다.** 위 두 분기와 같은 이유로, 안내창을 대신 띄운다. 로그인에
-	-- 이미 한 번 떴다가 닫힌 것이라 사용자는 이게 무엇인지 안다.
-	if (DebindPrivate.ShowMigrationDialogIfPending()) then
-		return
+	local loaded, reason = DebindPrivate.LoadUIAddOn();
+	if (not loaded) then
+		error("DebindUI did not load: " .. tostring(reason), 0);
 	end
-	DebindFrame:Show();
+	DebindPrivate.Signals:TriggerEvent(event);
 end
 
-if (not DebindPrivate.CliqueDetected) then
-	local prev = _G.DebindPrivate;
-	_G.DebindPrivate = DebindPrivate;
-	C_AddOns.LoadAddOn("DebindCliqueFake");
-	_G.DebindPrivate = prev;
-end
-
---- 창을 연다. **이미 열려 있으면 닫지 않는다** - 오버뷰를 보려고 부른 것이라 토글로
---- 받으면 원하는 것의 반대가 나온다.
----
---- 옮길 탭은 이제 없다. 창의 왼쪽 열이 늘 그 오버뷰라 여는 것으로 끝난다.
-local function ShowOverview()
-	if (not DebindFrame:IsShown()) then
-		DebindPublic:ToggleUI();
-	end
+function DebindPublic:ToggleUI()
+	RequestWindow(DebindPrivate.Signals.Event.OnWindowRequested);
 end
 
 SlashCmdList["DEBIND"] = function(msg)
 	msg = strlower(msg);
-	-- 오버뷰가 별도 창이던 시절의 명령어. 창도 탭도 없어졌지만 손가락이 기억하는 것을
-	-- 뺏지 않는다 - 창을 열면 그 오버뷰가 왼쪽 열에 있다.
-	if (msg == "overview") then
-		ShowOverview();
-		return;
-	end
-
 	local chunks = {};
 	for s in msg:gmatch("%S+") do
 		tinsert(chunks, s)
@@ -162,34 +181,24 @@ SlashCmdList["DEBIND"] = function(msg)
 		return;
 	end
 
+	if (chunks[1] == "overview") then
+		RequestWindow(DebindPrivate.Signals.Event.OnOverviewRequested);
+		return;
+	end
+
 	DebindPublic:ToggleUI();
 end
 
---- **좌·우클릭이 같은 일을 한다.** 오른쪽은 원래 바인딩 오버뷰를 여는 자리였는데, 그 오버뷰가
---- 창의 왼쪽 열이 되면서 갈 데가 없어졌다.
----
---- 한때 여기서 우클릭만 `ShowOverview`(열려 있으면 아무것도 안 함)로 갈랐다. 그러면 창이 열린
---- 상태에서 우클릭이 **아무 반응도 없는 클릭**이 된다 - `ToggleUI`가 거절하는 두 자리에서
---- 굳이 메시지를 찍는 이유가 "눌렀는데 아무 일도 안 일어나면 고장으로 읽힌다"인데, 그 규칙을
---- 정작 이 버튼이 어겼다. 구분이 사라졌으면 구분하는 척을 그만두는 게 맞다.
----
---- `ShowOverview`는 남는다. `/deb overview`는 **보여달라고 친 것**이라 닫으면 안 된다.
+--- **Both buttons do the same thing.** A click that answers with nothing reads as broken, and a
+--- second meaning for the right button would be one more thing that could.
 function Debind_CompartmentFunc(name, mouseButton, btn)
 	DebindPublic:ToggleUI();
 end
 
---- 구획 항목에 마우스를 올렸을 때. **좌·우클릭이 갈리던 시절의 흔적을 남기지 말 것** - 위
---- `Debind_CompartmentFunc` 주석대로 지금은 둘이 같은 일을 하고, 툴팁도 왼쪽 클릭 한 줄만 문다.
----
---- 그래도 툴팁이 필요한 이유는 따로 있다. 구획 항목은 이름 한 줄이 전부라 **눌러서 무엇이
---- 열리는지**를 말할 자리가 여기밖에 없고, 오버뷰가 창의 왼쪽 열로 들어간 뒤로는 그것을
---- 찾아가는 길도 여기서만 알려준다(COMPARTMENT_TOOLTIP_LEFT_CLICK).
----
---- 인자는 블리자드가 준다 (Blizzard_Minimap/AddonCompartment.lua의 funcOnEnter).
+--- The arguments are Blizzard's (`funcOnEnter` in `Blizzard_Minimap/AddonCompartment.lua`).
 function Debind_CompartmentOnEnter(name, btn)
 	GameTooltip:SetOwner(btn, "ANCHOR_LEFT");
 	GameTooltip_SetTitle(GameTooltip, C_AddOns.GetAddOnMetadata(name, "Title") or name);
-	GameTooltip_AddInstructionLine(GameTooltip, LLL["COMPARTMENT_TOOLTIP_LEFT_CLICK"]);
 	GameTooltip:Show();
 end
 
@@ -233,7 +242,7 @@ if (_G.Grid2) then
 		-- **Stays `debounce_` after the rename.** Grid2 persists this key in its own saved
 		-- variables to remember which statuses a user attached to which indicators. Renaming it
 		-- would not migrate anything - it would just make those statuses vanish from layouts we
-		-- have no way to reach or repair. Same reasoning as the `DebouncePublic` alias below.
+		-- have no way to reach or repair. Same reasoning as the `DebouncePublic` alias above.
 		local statusKey = "debounce_" .. theAlias;
 		local Status = Grid2.statusPrototype:new(statusKey);
 
@@ -348,12 +357,11 @@ if (_G.Grid2) then
 	-- Two cosmetic fixes for Grid2's config list, both of which have to wait for Grid2Options.
 	--
 	-- The icon: without it our statuses wear the generic "Miscellaneous" category icon,
-	-- indistinguishable from anything else that landed there. Same portrait the main window uses
-	-- (`DebindFrameMixin:OnLoad`). `optionParams` is keyed by `dbx.type`, which for us is the
+	-- indistinguishable from anything else that landed there. `optionParams` is keyed by `dbx.type`, which for us is the
 	-- status key. Passing no category leaves them under Miscellaneous - only the icon changes.
 	--
 	-- The label: Grid2 shows `L[statusName]` for a status it has no translation for, which means
-	-- the raw key - a user reading the list sees `debounce_hover`. **This is the reason the key
+	-- the raw key - a user reading the list sees `debounce_custom1`. **This is the reason the key
 	-- itself does not need renaming.** What was wrong was the word on screen, not the key in the
 	-- database, and the two are separate here.
 	--

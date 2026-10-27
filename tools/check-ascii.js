@@ -26,6 +26,7 @@ const COVERED = [
     "package.json",
     ".claude/settings.json",
     ".github/workflows/",
+    "DebindUI/",
 ];
 
 // **Not held to the rule wherever they sit, whatever COVERED grows to.**
@@ -37,7 +38,7 @@ const EXEMPT_FILES = [
     [/(^|\/)Libs\//, "a bundled library"],
     // Recordings `npm run goldens` writes, byte for byte, of what other files hold: their bytes are
     // those files' business, and a recording nobody edits cannot be made to pass by editing it.
-    [/^tools\/snippet-golden\.txt$|^tests\/emit(-shipped)?-golden\.txt$/, "a golden"],
+    [/^tools\/snippet-golden\.txt$|^tests\/emit(-off)?(-shipped)?-golden\.txt$/, "a golden"],
 ];
 // The client reads a TOC field per locale (`## Notes-koKR:`), so those lines are translations too.
 const EXEMPT_LINE = /^##\s*(?:Title|Notes)-[a-z]{2}[A-Z]{2}\s*:/;

@@ -63,7 +63,7 @@ return function(DebindPrivate, _, ctx)
         DebindPrivate.InitDB();
 
         local mark = frames.mark();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
 
         if (not interp) then
             interp = restricted.new(DebindPrivate, shim.world);
@@ -210,7 +210,7 @@ return function(DebindPrivate, _, ctx)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
         interp:replay(frames.since(mark));
         interp:resetState();
 
@@ -432,8 +432,8 @@ return function(DebindPrivate, _, ctx)
     -- its twins aimed at that unit (`ActionHasPickedUnit`), so a held self cast key resurrects it.
     test("a picked unit is resurrected with the self cast key held", function()
         druidWorld();
-        Bind({ action({ type = Constants.RESURRECT, key = "F1", unit = "party1" }) });
-        shim.world.units = { party1 = DEAD_FRIEND };
+        Bind({ action({ type = Constants.RESURRECT, key = "F1", unit = "focus" }) });
+        shim.world.units = { focus = DEAD_FRIEND };
         interp.state.modifiedClick.SELFCAST = true;
         check(fired("F1") == "Revive", "the self cast key: " .. tostring(fired("F1")));
         reset();

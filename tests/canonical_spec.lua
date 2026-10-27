@@ -132,7 +132,7 @@ return function(DebindPrivate, DebindStorage, ctx)
         end);
         local realKeyMap = DebindPrivate.BuildKeyMap;
         DebindPrivate.BuildKeyMap = function() error("CANONICAL-SPEC-RAISES"); end
-        local ok = pcall(DebindPrivate.UpdateBindings, Constants.REBUILD.EVERYTHING, nil, true);
+        local ok = pcall(DebindPrivate.UpdateBindings, Constants.REBUILD.EVERYTHING, true);
         DebindPrivate.BuildKeyMap = realKeyMap;
         assert(not ok, "bad premise: the build did not raise");
         local findings = table.concat(said, " | ");

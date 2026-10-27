@@ -1,4 +1,4 @@
-// Our XML, held to four rules. Every one of them is a mistake the game reports at most as one line in
+// Our XML, held to five rules. Every one of them is a mistake the game reports at most as one line in
 // its log, or not at all.
 //   node tools/check-xml.js
 //
@@ -18,6 +18,10 @@
 //                mixin on the parent does not count, and a miss leaves a button that does nothing,
 //                with one "Unknown method" line in the log. That shipped once and took someone
 //                clicking the button to find.
+//   clicks       an element whose own mixin defines OnClick has an `<OnClick>` script and writes out
+//                `registerForClicks=`. A missing script leaves the function uncalled, and a button
+//                that says nothing gets the left button's release only, so a right click reaches
+//                nothing. The headless specs cannot see either, since they never read the XML.
 //   anchors      `relativeKey="$parent.X"` does not point at a sibling declared later. Frames are
 //                built top down, so the key is still nil when the anchor is read and the anchor is
 //                dropped without a word: the frame floats, attached to nothing. Code comments had to
@@ -133,17 +137,7 @@ const skipped = [];
     // Mixins we cannot verify, since their definitions are not ours to read: only "the element has
     // a mixin at all" is asked of them, and writing one here leaves "this one is unverified" visible.
     // When adding one, leave a line saying whose it is.
-    const EXTERNAL_MIXINS = {
-        // Blizzard's (Blizzard_SettingControls.lua). The settings tab rows put it on their tooltip
-        // frame the way `SettingsListElementTemplate` does, and call only its `OnLoad`.
-        DefaultTooltipMixin: true,
-        // Blizzard's (`Blizzard_HelpPlate.lua`). Our own help plate balloon wears it whole, the way
-        // their `HelpPlateTooltip` does; `Debind/Help/HelpPlate.lua` says why the frame is ours.
-        HelpPlateTooltipMixin: true,
-        // Blizzard's (`HelpTip.lua`). The X on our help tip wears it whole, the way theirs does; it
-        // only swaps the button's own atlas, and `Debind/Help/HelpTip.lua` says why the frame is ours.
-        HelpTipCloseButtonMixin: true,
-    };
+    const EXTERNAL_MIXINS = {};
 
     const methodsByMixin = {};
     for (const dir of addonNames(root)) {
@@ -238,6 +232,52 @@ const skipped = [];
         }
     }
     summaries.push(`methods: ${resolved} method= lookups`);
+
+    // clicks: an element whose own mixin defines OnClick wires it, and says which buttons reach it.
+    // Which buttons the Lua tests cannot be read off it, so the attribute is required written out and
+    // the choice stands in the XML. Counted where an element is checked.
+    let clickElements = 0;
+    const takesClicks = (mixinAttr) =>
+        (mixinAttr || "").split(",").some((name) => methodsByMixin[name.trim()] && methodsByMixin[name.trim()].has("OnClick"));
+    for (const { rel, tags } of files) {
+        const stack = [];
+        const check = (el) => {
+            if (!el.takesClicks) return;
+            clickElements += 1;
+            if (!el.hasOnClick) {
+                problems.push(
+                    `clicks: ${rel}:${el.line}: <${el.name}>'s mixin defines OnClick, and the element has no <OnClick> script.\n` +
+                    `    Nothing calls it, and no error says so.`);
+            }
+            if (!el.registerForClicks) {
+                problems.push(
+                    `clicks: ${rel}:${el.line}: <${el.name}>'s mixin defines OnClick, and the element has no registerForClicks=.\n` +
+                    `    A button gets the left button's release alone by default; write which buttons it takes.`);
+            }
+        };
+        for (const tag of tags) {
+            if (tag.closing) {
+                const el = stack.pop();
+                if (el && el.takesClicks) check(el);
+                continue;
+            }
+            if (tag.name === "OnClick") {
+                // The open elements end in `<Scripts>`, and the element just outside it owns the script.
+                const owner = stack[stack.length - 2];
+                if (owner) owner.hasOnClick = true;
+            }
+            const el = {
+                name: tag.name,
+                line: tag.line,
+                takesClicks: takesClicks(attr(tag, "mixin")),
+                registerForClicks: attr(tag, "registerForClicks") !== null,
+                hasOnClick: false,
+            };
+            if (tag.selfClosing) check(el);
+            else stack.push(el);
+        }
+    }
+    summaries.push(`clicks: ${clickElements} elements with an OnClick on their mixin`);
 }
 
 // ---------------------------------------------------------------------------------------------------

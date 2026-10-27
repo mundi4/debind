@@ -105,6 +105,40 @@ return function(DebindPrivate)
     case("a unit on an action that takes none goes",
         { type = Constants.MACRO, value = "M", unit = "target" }, { type = Constants.MACRO, value = "M" });
     case("a unit on a spell stays", spell({ unit = "focus" }), spell({ unit = "focus" }));
+    case("a unit no menu lists goes", spell({ unit = "banana" }), spell());
+    case("an empty unit goes", spell({ unit = "" }), spell());
+    case("the aimed-unit name is no unit for an action", spell({ unit = "@" }), spell());
+    case("none on a spell stays", spell({ unit = "none" }), spell({ unit = "none" }));
+    case("a target action drops target", { type = Constants.TARGET, unit = "target", key = "F1", seq = 1 },
+        { type = Constants.TARGET, key = "F1", seq = 1 });
+    case("a target action keeps focus", { type = Constants.TARGET, unit = "focus", key = "F1", seq = 1 },
+        { type = Constants.TARGET, unit = "focus", key = "F1", seq = 1 });
+    case("a focus action drops focus", { type = Constants.FOCUS, unit = "focus", key = "F1", seq = 1 },
+        { type = Constants.FOCUS, key = "F1", seq = 1 });
+    case("a focus action keeps target", { type = Constants.FOCUS, unit = "target", key = "F1", seq = 1 },
+        { type = Constants.FOCUS, unit = "target", key = "F1", seq = 1 });
+    case("a menu action drops mouseover", { type = Constants.TOGGLEMENU, unit = "mouseover", key = "F1", seq = 1 },
+        { type = Constants.TOGGLEMENU, key = "F1", seq = 1 });
+    case("a menu action keeps target", { type = Constants.TOGGLEMENU, unit = "target", key = "F1", seq = 1 },
+        { type = Constants.TOGGLEMENU, unit = "target", key = "F1", seq = 1 });
+    case("a target action drops none", { type = Constants.TARGET, unit = "none", key = "F1", seq = 1 },
+        { type = Constants.TARGET, key = "F1", seq = 1 });
+    case("a focus action drops none", { type = Constants.FOCUS, unit = "none", key = "F1", seq = 1 },
+        { type = Constants.FOCUS, key = "F1", seq = 1 });
+    case("a menu action drops none", { type = Constants.TOGGLEMENU, unit = "none", key = "F1", seq = 1 },
+        { type = Constants.TOGGLEMENU, key = "F1", seq = 1 });
+    case("a pet attack drops none",
+        { type = Constants.PETACTION, value = "PET_ATTACK", unit = "none", key = "F1", seq = 1 },
+        { type = Constants.PETACTION, value = "PET_ATTACK", key = "F1", seq = 1 });
+    case("a pet attack keeps target",
+        { type = Constants.PETACTION, value = "PET_ATTACK", unit = "target", key = "F1", seq = 1 },
+        { type = Constants.PETACTION, value = "PET_ATTACK", unit = "target", key = "F1", seq = 1 });
+    case("an invalid action drops a unit no list names",
+        { type = INVALID, unit = "banana", key = "F1", seq = 1 },
+        { type = INVALID, key = "F1", seq = 1 });
+    case("an invalid action keeps a listed unit, whatever it was before",
+        { type = INVALID, unit = "none", key = "F1", seq = 1 },
+        { type = INVALID, unit = "none", key = "F1", seq = 1 });
     case("a priority that is a table goes", spell({ priority = {} }), spell());
     case("a NaN priority goes", spell({ priority = NAN }), spell());
     case("the default priority is stored as none", spell({ priority = Constants.DEFAULT_IMPORTANCE }), spell());
@@ -224,6 +258,15 @@ return function(DebindPrivate)
         { type = Constants.ITEM, value = 6948 });
     case("known = true on a spec-resolved type becomes skipWhenUnusable",
         { type = Constants.DISPEL, conditions = { known = true } }, { type = Constants.DISPEL, skipWhenUnusable = true });
+    -- The specialization decides which spell these types ask about, so a name pinned there removes the
+    -- reason to use the type (`making-known-a-spell-name.md` section 5).
+    case("a known name on a spec-resolved type goes",
+        { type = Constants.DISPEL, conditions = { known = "Cure Poison" } }, { type = Constants.DISPEL });
+    case("a known id on a spec-resolved type goes",
+        { type = Constants.RAIDBUFF, conditions = { known = 1459 } }, { type = Constants.RAIDBUFF });
+    case("a known name on a resurrection goes and its other conditions stay",
+        { type = Constants.RESURRECT, conditions = { known = "Revive", combat = true } },
+        { type = Constants.RESURRECT, conditions = { combat = true } });
     case("a spell keeps a known spell name", withConditions({ known = "Flash Heal" }),
         withConditions({ known = "Flash Heal" }));
 

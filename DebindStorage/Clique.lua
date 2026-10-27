@@ -134,7 +134,8 @@ local function TranslateBinding(binding, combatOnly)
             action.casting.normalCast = false;
         end
         -- **The one mode an import sets.** A menu opened on mouseover acts on whatever is under the
-        -- cursor next, which is the menu (`UNIT_INFO.mouseover.togglemenu`).
+        -- cursor next, which is the menu: Blizzard's handler puts the token itself into
+        -- `contextData.unit` (`SECURE_ACTIONS.togglemenu` in `SecureTemplates.lua`).
         if (actionType == Constants.TOGGLEMENU) then
             action.casting.hoverCastMode = "unitframe";
         end

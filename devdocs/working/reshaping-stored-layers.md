@@ -144,6 +144,11 @@ DebindUIVars = {
     위치와 필터뿐이고 처음 상태로 돌아갈 뿐이다. **`tipsSeen`만은 남긴다** (소유자). 비우면 이미 본 팁이
     모두 다시 떠서, 창 위치와 달리 사람이 눈으로 겪는다. 모양이 바뀌었는지는 표 안의 번호 하나로 알고,
     코드의 번호와 다르면 `tipsSeen`을 뺀 나머지를 비운다.
+  - **2026-10-24에 소유자가 위 둘째 줄을 바꿨다.** 화면 애드온(`DebindUI`)이 `DebindUIVars2`를 자기 TOC에 선언한다. 로드할 때 코어의
+    `DebindUIVars`가 있으면 `tipsSeen`과 `userSpells`만 `DebindUIVars2`로 옮기고 `DebindUIVars`를 지운다. 코어는 `DebindUIVars`를 더는
+    만들지 않고(`Debind.toc`의 선언은 옮길 원본으로 남는다), 모양 번호 규칙(`tipsSeen`과 `userSpells`만 남기고 비움)은 `DebindUIVars2`에
+    그대로 걸린다(`DebindUI/UIVars.lua`). `DebindUIVars`가 없는 옛 프로필(dbver 7 이하)에서 올라오는 사람의 닫은 안내는 옮길 곳이 없어 사라진다.
+    소유자가 그 손실을 받아들였다.
 
 ### 1-1. 페이로드 (제안)
 
@@ -309,7 +314,7 @@ payload = {
   것이 걸렸다. 4.1이 Clique 페이로드에 이 이름으로 적었으므로 v2 단계가 옮긴다. `payload.addon`도
   나왔는데, 만든 애드온인지 데이터의 주인인지 이름이 가르지 않아 버렸다.
 - **`fromAddon`은 이 판이 변환할 줄 아는 애드온만 든다** (`Export.lua`의 `KNOWN_ADDONS`). 다른 값은 들어올
-  때 버린다. 그래야 "다른 애드온의 데이터인가"를 묻는 곳(공유 버튼, `ExportEntry`, 추가)이 모두 같은 답을
+  때 버린다. 그래야 "다른 애드온의 데이터인가"를 묻는 곳(공유 버튼, `ExportPayload`, 추가)이 모두 같은 답을
   낸다(`IsForeignPayload`). BindPad가 들어오면 그 표에 이름 하나가 는다.
 - **행 바깥의 `character`, `realm`, `guid`는 걷었다.** 6-5 끝에 경위가 있다. 4.1에서 그 `character`가
   "여기서 만든 행"을 말하는 유일한 데이터였으므로, 걷는 `ENTRY_VERSION` 2 단계가 먼저 `receivedFrom`으로
@@ -329,7 +334,7 @@ payload = {
   `tools/check-export-fields.js`가 그 목록을 설정 탭의 기본값이 되돌리는 옵션과 맞춰 본다.
 - 읽는 코드는 아직 없다. 쓰는 것은 6-3의 전체 교체다.
 
-**다른 애드온의 데이터는 우리 문자열로 내보내지 않는다** (소유자, `ExportEntry`의 `FOREIGN_PAYLOAD`).
+**다른 애드온의 데이터는 우리 문자열로 내보내지 않는다** (소유자, `ExportPayload`의 `FOREIGN_PAYLOAD`).
 
 - 그 페이로드는 아직 아무도 확인하지 않은 변환이다. 일부는 그 애드온의 모양 그대로(`untranslated`)이고,
   모든 액션이 일단 General에 있다. 받는 사람이 추가하면서 자기 화면에서 보는 순간에 확정된다. 그것을

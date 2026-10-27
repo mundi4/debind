@@ -1,6 +1,6 @@
--- Which TOC lines a client loads, by the game type conditions written after the path. `run.lua`
--- reads `Debind.toc` with it and `benchaddon.lua` reads `!!DebindBench.toc`, so the two TOCs are
--- read by one rule and a conditional line added to either is picked up without a list to update.
+-- Which TOC lines a client loads, by the game type conditions written after the path. `toc.lua`
+-- reads every TOC the specs load with it, so they are read by one rule and a conditional line added
+-- to any of them is picked up without a list to update.
 
 local M = {};
 

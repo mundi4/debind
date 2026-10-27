@@ -93,13 +93,15 @@ Nothing draws them"이라고 적는다. 이 행이 그리게 되면 그 전제�
 | 동작 | 이 행이 갈 길 |
 |---|---|
 | 미리보기 | 원본 목록을 페이로드 모양(`layers[owner][class][spec]`, `characters`)으로 묶은 보기를 `BuildPreviewLayers`에 바로 넘긴다. 이미 현재 버전이고 0절대로 정리됐으니 버전 올리기와 정리를 건너뛴다 |
-| 내 바인딩에 추가 | `PlanArrival` → `PlaceArrivedActions`를 바로 부른다. `PlanArrival`은 `BuildAction`(`CopyTable` + `SanitizeAction`)으로 복사본을 만들고 원본에는 쓰지 않는다. `CommitEntry`에서 `GetEntryPayload`를 뺀 함수가 하나 생긴다 |
-| 공유 코드 복사 | `BuildAccountPayload`가 선택을 받게 한다. 체크는 원본을 키로 들고 있으니 `TakeAction` 앞에서 `selection[action]`을 묻는다. `BuildExportPayload`가 이미 그렇게 한다. 사본은 이 함수 안에서 만들어지고 `ACTION_FIELDS` 화이트리스트도 그대로 적용된다 |
+| 내 바인딩에 추가 | `PlanArrival` → `PlaceArrivedActions`를 바로 부른다. `PlanArrival`은 `BuildAction`(`CopyTable` + `SanitizeAction`)으로 복사본을 만들고 원본에는 쓰지 않는다. `CommitEntry`에서 `GetEntryPayload`를 뺀 함수가 하나 생긴다(`CommitPayload`) |
+| 공유 코드 복사 | `BuildAccountPayload`가 선택을 받게 한다. 체크는 원본을 키로 들고 있으니 `TakeAction` 앞에서 `selection[action]`을 묻는다. 사본은 이 함수 안에서 만들어지고 `ACTION_FIELDS` 화이트리스트도 그대로 적용된다 |
 
-스위치 탭("내 스위치에 추가")은 페이로드의 `switches`를 읽어 내 스위치에 쓴다. 이 행의 보기에는
+스위치 탭은 페이로드의 `switches`를 줄마다 보인다(`importing-switches-row-by-row.md`). 이 행의 보기에는
 `BuildAccountPayload`가 쓰는 `BuildSwitchCells`로 `switches`를 만들어 둔다. 저장 모양(`switches[owner][class][spec][name]`)은
 페이로드와 같지만, 페이로드에는 액션이 부르는 스위치만 든다. "From This Account" 스냅샷과 같은 내용이 되려면 같은
-함수를 거쳐야 한다. 원본을 건드릴 걱정은 없다. `BuildSwitchImport`는 줄마다 `KeptRow`로 새 표를 만들어 읽는다(확인함, 2026-10-13).
+함수를 거쳐야 한다. 원본을 건드릴 걱정은 없다. 이 행의 `switches`는 `BuildSwitchCells`가 만든 사본이고, 창에 가는 것은
+`PreviewSwitchSources`가 줄마다 값만 옮긴 기록이다(2026-10-26 확인. 그전에는 `BuildSwitchImport`가 줄마다 `KeptRow`로 새 테이블을
+만들었고, 그 검사는 `SanitizePayload`로 옮겨 갔다).
 
 ### 2-3. 왼쪽 목록의 별도 행
 
@@ -162,7 +164,7 @@ This Account")만 말한다.
 - **"새로 생긴 것"이라는 개념을 들이지 않는다.** 그 개념은 두 물음에 답해야 하는데, 사용자가 알아볼 수 있는 답이
   없다.
   - 어떻게 구분하나: 테이블로 가르면 복사(`CopyTable`)만 새것이다. 이동은 같은 테이블을 옮기고, 바꾸기
-    (`SetActionEntry`)는 같은 테이블에 타입과 값을 덮는다. 사용자에게 다른 액션이 된 것을 같은 것으로 본다.
+    (`ReplaceActions`)는 같은 테이블에 타입과 값을 덮는다. 사용자에게 다른 액션이 된 것을 같은 것으로 본다.
     내용으로 가르면 조건 하나를 고쳐도 새것이 된다.
   - 언제까지 새것인가: 체크를 건드릴 때, 다른 행을 고를 때, 창을 닫을 때, 세션이 끝날 때 가운데 어느 것도 사용자가
     보고 배울 수 있는 규칙이 아니다.

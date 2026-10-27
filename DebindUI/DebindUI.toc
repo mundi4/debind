@@ -1,0 +1,51 @@
+## Interface: 120000, 120001, 120005, 120007, 120100, 120105, 16001
+
+## Title: Debind UI
+## Version: @project-version@
+## Author: mundi4
+## IconTexture: 133015
+## LoadOnDemand: 1
+## Dependencies: Debind
+## SavedVariables: DebindUIVars2
+## Group: Debind
+## Notes: Part of Debind. The new Debind window, being built beside the current one.
+
+DebindUI.lua
+UIVars.lua
+Model/Store.lua
+Model/State.lua
+Model/Derive.lua
+Model/ItemList.lua
+Model/Selection.lua
+Model/Helpers.lua
+Catalog/Sources.lua
+Catalog/Spells.lua
+Catalog/Macros.lua
+Catalog/Items.lua
+Catalog/Collections.lua
+Catalog/Commands.lua
+Catalog/Special.lua
+Model/Catalog.lua
+Model/Window.lua
+Model/KeyWrites.lua
+Model/StaticPopup.lua
+Model/KeyAssign.lua
+Model/EditMacro.lua
+Model/Help.lua
+Model/CleanUp.lua
+Model/Overview/Narrowing.lua
+Model/Overview/State.lua
+Model/Switches.lua
+Model/Storage.lua
+Model/StorageDetail.lua
+Model/StorageSwitches.lua
+Model/StorageAdd.lua
+Model/StorageCopy.lua
+Model/StoragePaste.lua
+Model/EntryText.lua
+Model/BindMode.lua
+Model/Root.lua
+Model/Inputs.lua
+DebindBench.lua
+DebindUI.xml
+Main.lua

@@ -66,7 +66,7 @@ return function(DebindPrivate)
     -- The same type with the macro text resolved: it stops being a pet command and becomes macro
     -- text, **carrying its target in the body**, which is why the unit is dropped.
     test("a pet command that resolves becomes macro text with no unit", function()
-        local descriptor = describe(Constants.PETACTION, "PETATTACK", "target",
+        local descriptor = describe(Constants.PETACTION, "PET_ATTACK", "target",
             { petMacrotext = "/petattack [@target]" });
         check(descriptor, "a resolvable pet command was refused");
         check(descriptor.type == Constants.MACROTEXT, "type: " .. tostring(descriptor.type));
@@ -323,7 +323,7 @@ return function(DebindPrivate)
             { Constants.SETSWITCH_ON, "$burst", nil, {} },
             { Constants.FLYOUT, 66, nil, { flyoutOpener = "opener" } },
             { Constants.WORLDMARKER, 3, nil, {} },
-            { Constants.PETACTION, "PETATTACK", "target", { petMacrotext = "/petattack" } },
+            { Constants.PETACTION, "PET_ATTACK", "target", { petMacrotext = "/petattack [@target]" } },
             { Constants.GIVEBACK, nil, nil, {} },
             { Constants.COMMAND, "TOGGLEWORLDMAP", nil, {} },
         };

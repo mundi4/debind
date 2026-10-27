@@ -17,7 +17,6 @@ local wipe, pairs, tinsert, sort         = wipe, pairs, tinsert, sort;
 local BindingDriver                      = CreateFrame("Frame", DEBUG and "DebindBindingDriver" or nil, nil, "SecureHandlerBaseTemplate,SecureHandlerAttributeTemplate");
 SecureHandlerExecute(BindingDriver, [[
 	DelegateFrames = newtable()
-	DelegateFrameNames = newtable()
 ]]);
 DebindPrivate.BindingDriver       = BindingDriver;
 
@@ -125,7 +124,6 @@ if (unit) then
 	DelegateFrames[unit] = frame
 end
 DelegateFrames[frame:GetName()] = frame
-DelegateFrameNames[frame] = frame:GetName()
 ]]);
 				DebindPrivate.ClickDelegateFrames[key] = delegateFrame;
 
@@ -143,10 +141,6 @@ end
 
 DebindPrivate.KeyMap                 = {};
 DebindPrivate.ActiveActions          = {};
-
-function DebindPrivate.IsInactiveAction(action)
-	return not DebindPrivate.ActiveActions[action];
-end
 
 --- The keys this rebuild bound to the click frame, `key -> button name`. The restricted
 --- `ClickTimeKeys` holds the same pairs indexed by button name, which is the way the wrapper looks.
@@ -167,9 +161,9 @@ dump("ClickTimeKeys", DebindPrivate.ClickTimeKeys);
 DebindPrivate.KeysOnLiveLayers       = {};
 dump("KeysOnLiveLayers", DebindPrivate.KeysOnLiveLayers);
 
---- **Keys a press on which reaches this addon**, the only question the window has any business
---- asking: what a reader wants to know about a key is whether pressing it does anything of ours, not
---- how it was wired.
+--- **Keys the last rebuild left wired to this addon**, the question the window asks of a key: what a
+--- reader wants to know is whether the key was left to the game, not how it was wired. A key handed
+--- to the game at press time stays in it (`IsKeyHandled`).
 ---
 --- **Filled where the rebuild hands the key out** (`UpdateBindingsMap`): bound to the click frame,
 --- or registered for a unit frame click. Only there is it known whether a binding can go out at
@@ -184,15 +178,30 @@ dump("HandledKeys", DebindPrivate.HandledKeys);
 --- Is the key bound to us by the last rebuild. A key waiting on a queued rebuild
 --- (`IsUpdateBindingsQueued`) is still answered as that rebuild left it.
 ---
---- **This is about the override, not about whether the key does anything.** `IsKeyHandled` is the
---- second one, and a screen asking on a reader's behalf wants that.
+--- **This is about the override, not about whether the key does anything** (`IsKeyHandled` is the
+--- second one).
 function DebindPrivate.IsKeyOurs(key)
 	return DebindPrivate.ClickTimeKeys[key] ~= nil;
 end
 
---- Does pressing this key reach us at all, however it is wired.
+--- Did the last rebuild wire this key to us in any way (`HandledKeys`). **Not whether a press does
+--- something of ours right now**: a key handed to the game at press time is still true here. That is
+--- judged in the restricted environment (`UpdateGivenBackKeys`, and the loop that lets a key go
+--- where its judgment item says so) and never written to this table.
 function DebindPrivate.IsKeyHandled(key)
 	return DebindPrivate.HandledKeys[key] == true;
+end
+
+--- Did this action stay out of the last rebuild's `ActiveActions`. In it are the actions that got into
+--- the build: a live layer, a key, no badge, not turned off, and the specialization, known and talent
+--- conditions holding here. **A problem does not keep an action out**, so what is not in it is not
+--- "would run, except for this".
+---
+--- **This is the key heading's question and not a row's**: a heading marks only an action that would
+--- run if its problem were fixed, and a row greys by `DebindUI.IsActionInactive`, which does not
+--- take a turned-off action out.
+function DebindPrivate.IsInactiveAction(action)
+	return not DebindPrivate.ActiveActions[action];
 end
 
 do
@@ -319,10 +328,9 @@ do
 				-- "my F does something else now" and no way to see what changed.
 				--
 				-- **The test is here, outside, and not down at `KeyMap`.** Skipping further in
-				-- would leave `ActiveActions[action]` set, and that field is what
-				-- `IsInactiveAction` reads to grey a row out. Up here a quarantined action gets
-				-- exactly the treatment a keyless one already gets - drawn, greyed, reaching
-				-- nothing - and that costs no new drawing code.
+				-- would leave `ActiveActions[action]` set, and that field is what says whether
+				-- an action is in play. Up here a quarantined action gets exactly the treatment a
+				-- keyless one already gets: left out of `ActiveActions`, reaching nothing.
 				-- **The badge is the whole of the gate now.** An arrival keeps the key it was sent
 				-- on, so the key says nothing about whether it is the reader's yet - this line
 				-- used to have a second test for a number standing in for an undecided key, and
@@ -399,8 +407,8 @@ do
 						and DebindPrivate.TalentConditionHolds(binding)) then
 					Lists[binding] = list;
 
-					-- 활성 레이어만 도므로 전문화 순위는 언제나 동률이다. 다른 전문화의 순서를
-					-- 묻는 것은 창 쪽이고, 그쪽은 `CollectActionsForKey`로 간다.
+					-- Only live layers are walked, so the specialization rank always ties. Another
+					-- specialization's order is `CollectActionsForKey`'s to answer.
 					Placements[binding] = DebindPrivate.MakeOrderRecord(
 						action, layerRank, nil, Placements[binding]);
 
@@ -435,8 +443,6 @@ do
 end
 
 if (DEBUG) then
-	_G.DebindPrivate = DebindPrivate;
-
 	--- The beat's branch calls these on every beat (`BuildJudgeSnippet`), so they stand whether or
 	--- not anything listens: a `CallMethod` to a missing method is a `SoftError` on every frame.
 	--- A listener sets `DebindPrivate.OnBeatTimed(ms)`.

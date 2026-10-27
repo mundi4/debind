@@ -59,8 +59,6 @@ SecureHandlerExecute(BindingDriver, [[
 	-- 비면 스크립트 칸을 지우고, 칸이 다 비면 프레임 행을 지운다.
 	Overs = newtable()
 
-	MacroMap = newtable()
-	
 	DefaultClickFrame = self:GetFrameRef("clickFrame")
 	DefaultClickFrameName = DefaultClickFrame:GetName()
 	CastFrame = self:GetFrameRef("castFrame")
@@ -269,8 +267,6 @@ SecureHandlerExecute(BindingDriver, [[
 
 	States = newtable()
 
-	OldStates = newtable()
-
 	-- 유닛 조건을 클릭 시점에 풀 때 필요한 분류. 화이트리스트 밖이라 스니펫이 스스로
 	-- 알 수 없으므로 아래에서 실어 보낸다.
 	--
@@ -361,10 +357,9 @@ local COMPOSE_MACROTEXT_SNIPPET = [==[
 --- The caller has `unitframeUnit` in hand, which is what `@hover` inside a switch aims at.
 ---
 --- **Nothing is reported out of here.** A computed switch has a value at the press that worked it
---- out and at no other moment, so a value carried outside is one nothing can measure again: it
---- stood on the Switches tab as what the switch is now, and `SetSwitchValue` took it for a value
---- somebody had set by hand and wrote it into what this character remembers. The tab draws no
---- value for a computed switch for that reason (`SwitchesUI.lua`).
+--- out and at no other moment, so a value carried outside is one nothing can measure again: shown
+--- as what the switch is now, it was taken by `SetSwitchValue` for a value somebody had set by hand
+--- and written into what this character remembers.
 local COMPUTE_SWITCHES_SNIPPET = [==[
 	if (not ClickSwitchesReady) then
 		ClickSwitchesReady = true

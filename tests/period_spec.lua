@@ -78,7 +78,7 @@ return function(DebindPrivate)
             switches = { account = { GENERAL = { [0] = {} } } },
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
     end
 
     --- Every `updatetime` written on the manager since `mark`, in order.
@@ -279,8 +279,6 @@ return function(DebindPrivate)
     local function LogIn()
         if (not loggedIn) then
             loggedIn = true;
-            DebindPrivate.ShowMigrationDialogIfPending =
-                DebindPrivate.ShowMigrationDialogIfPending or function() end;
             check(frames.fireEvent("PLAYER_LOGIN") > 0, "nothing is listening for PLAYER_LOGIN");
         end
         frames.drainTimers();
@@ -302,7 +300,7 @@ return function(DebindPrivate)
         manager.__attributes.updatetime = 0.2;
         managerHook(manager, "updatetime", 0.2);
         DebindPrivate.Options.stateDriverPeriod = 0.1;
-        DebindPrivate.UpdateBindings(Constants.REBUILD.OPTIONS);
+        DebindPrivate.ProfileWritten(Constants.REBUILD.OPTIONS);
         frames.drainTimers();
         check(DebindPrivate.updateBindingsSuspended, "bad premise: the change in the fight is not owed");
         shim.world.inCombat = false;

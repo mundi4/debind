@@ -13,7 +13,7 @@
 -- Nothing here interprets a snippet. The strings are recorded and compared as strings, which is
 -- why the golden can exist long before there is anything that could run one (section 5).
 
-return function(DebindPrivate, _, ctx)
+return function(DebindPrivate, _, ctx, spec)
     local frames = require("wow_frames");
     local shim = require("wow_shim");
 
@@ -104,17 +104,22 @@ return function(DebindPrivate, _, ctx)
     --- **unnamed** there (`Debind.lua`, `DEBUG and "DebindBindingDriver" or nil`), so every line
     --- that names a frame reads differently too. Holding both against one file would mean one of
     --- the two shapes could never be recorded, and the one that lost is the one users run.
-    local goldenPath = ctx.root
-        .. (ctx.shipped and "/emit-shipped-golden.txt" or "/emit-golden.txt");
+    ---
+    --- **And one per value of `giveBackWhenNoActionRuns`**, set by the entry in `tests/run.lua`
+    --- (`emit` on, `emit/off` left alone; `emit_fixture.lua`'s `M.profile`). Each is the only
+    --- recording of the paths its value alone takes.
+    local giveBack = spec.giveBack;
+    local goldenPath = ctx.root .. "/emit" .. (giveBack and "" or "-off")
+        .. (ctx.shipped and "-shipped" or "") .. "-golden.txt";
 
     local produced;
 
     test("a rebuild runs headless end to end", function()
-        fixture.install();
+        fixture.install(giveBack);
         DebindPrivate.BuildKeyMap();
 
         local mark = frames.mark();
-        local built = DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true);
+        local built = DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true);
         local entries = frames.since(mark);
 
         check(built == true, "UpdateBindings declined to build");

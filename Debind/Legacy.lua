@@ -25,18 +25,19 @@
 --- ## Nothing here decides anything on the user's behalf
 ---
 --- When the companion is unavailable this file does nothing at all - it does not guess, does not
---- import half of something, and does not warn. A dialog asks instead, and the main window stays
---- shut until the user answers (`DebindUI.lua`, `DebindPublic:ToggleUI`).
+--- import half of something, and does not warn. What is left is a question for the user
+--- (`IsLegacyPending`), answered through `DeclineLegacyMigration`,
+--- `DeclineLegacyMigrationForCharacter` or `EnableLegacyAddonAndReload`.
 ---
---- That is what lets the import below be unconditional: bindings can only be made through the main
---- window, so if it never opens with the question open, "the user already built something here"
---- cannot arise.
+--- **No binding may be made while the question is open.** That is what lets the import below be
+--- unconditional: "the user already built something here" cannot arise. A window that edits
+--- bindings keeps that true by staying shut while it is open.
 ---
 --- **The question that has to be settled is the account one**, not this character's. A per-character
 --- "no" leaves `legacyNeeded` at nil, and the account share is account-wide - answer only for
 --- yourself, build a shared config, and the next character to resolve the account would import
---- straight over it. So the dialog offers the per-character answer only once the account share has
---- already come across (`IsLegacyAccountResolved`).
+--- straight over it. So the per-character answer is offered only once the account share has already
+--- come across (`IsLegacyAccountResolved`).
 ---
 --- ## The old globals are read-only
 ---
@@ -211,9 +212,9 @@ local function ImportCharacter(old)
     local targets = profile.states and profile.states[guid] and profile.states[guid].CustomTargets;
 
     -- **Layers can be attached unconditionally; custom targets cannot.** The file header's argument
-    -- for an unconditional import is that bindings can only be made through the main window, and the
-    -- window stays shut until the question is answered. Custom targets are the one thing that does
-    -- not go through it - `DebindPublic:SetCustomTarget` and the unit popup both write without it.
+    -- for an unconditional import is that no binding is made while the question is open. Custom
+    -- targets are the one thing that does not wait for it - `DebindPublic:SetCustomTarget` and the
+    -- unit popup both write without it.
     --
     -- The gap is narrow: the import runs at login, so it only opens when the companion failed to
     -- load and the user played on anyway. Narrow is not none, and an overwrite here is silent and
@@ -243,7 +244,8 @@ end
 --- `legacyNeeded`가 `true`라는 것은 **`DebounceVars`를 실제로 봤다**는 뜻이고, 그 판정과 계정
 --- 몫 인수는 같은 호출 안에서 일어난다. 그래서 이 둘이 같이 참이면 공유 레이어는 이미 여기 있다.
 ---
---- 다이얼로그가 무슨 말을 할지, 그리고 **"이 캐릭터만"이라는 답이 성립하는지**가 여기서 갈린다.
+--- What the question says turns on this, and so does **whether "not on this character" is an answer
+--- at all** (`DeclineLegacyMigrationForCharacter`).
 function DebindPrivate.IsLegacyAccountResolved()
     local db = DebindPrivate.db.global;
     return db.legacyNeeded == true and db.legacyAccountPulled == true;
@@ -263,11 +265,11 @@ function DebindPrivate.RunLegacyMigration()
     local loaded, reason = C_AddOns.LoadAddOn(LEGACY_ADDON);
     if (not loaded) then
         -- Leave every flag exactly as it is. `nil` stays `nil`, an unmigrated character stays
-        -- unmigrated, and the dialog asks the user.
+        -- unmigrated, and the question stays open.
         --
-        -- **The reason matters to the dialog.** "DISABLED" can be fixed by a button; a folder that
-        -- is not there at all cannot, and offering to switch it on would reload straight back into
-        -- the same window.
+        -- **The reason matters to the question.** "DISABLED" can be fixed by switching it on
+        -- (`EnableLegacyAddonAndReload`); a folder that is not there at all cannot, and offering to
+        -- switch it on would reload straight back into the same question.
         DebindPrivate.legacyLoadFailure = reason;
         DebindPrivate.log("[legacy] companion unavailable:", tostring(reason));
         return false;
@@ -280,7 +282,7 @@ function DebindPrivate.RunLegacyMigration()
         -- created this one too, on its first run, unconditionally - so its absence means this
         -- account never ran an older version at all. Keying off both would let `legacyNeeded`
         -- become true with no account share to pull, and then `legacyAccountPulled` would latch
-        -- anyway and the dialog would tell people their shared bindings had already moved when
+        -- anyway and the question would tell people their shared bindings had already moved when
         -- nothing shared ever existed.
         db.legacyNeeded = _G.DebounceVars ~= nil;
         DebindPrivate.log("[legacy] determined legacyNeeded =", db.legacyNeeded);
@@ -293,7 +295,7 @@ function DebindPrivate.RunLegacyMigration()
 
     -- **A share whose ladder failed leaves its flag down**, so the next login brings it across
     -- again with whatever build fixed the step. Nothing of it was joined (`TryMigrateDB`), and the
-    -- dialog says that rather than calling the companion unreachable (`legacyImportFailed`).
+    -- question says that rather than calling the companion unreachable (`legacyImportFailed`).
     if (not db.legacyAccountPulled) then
         local old = _G.DebounceVars;
         if (old) then
@@ -320,7 +322,7 @@ function DebindPrivate.RunLegacyMigration()
     return changed;
 end
 
---- The user answered "I don't need them" in the window's overlay.
+--- The user answered "I don't need them".
 ---
 --- Recorded as `false`, the **same value a fresh install reaches on its first login**. There is no
 --- separate "declined" state: from here on this account is simply not a migration target, and every
@@ -344,9 +346,10 @@ end
 --- Only this character's own share is refused. The shared layers are account-wide and stay that
 --- way: if another character brings them across later, they apply here too. That is what shared
 --- means, and no per-character answer can change it.
---- **계정 질문이 이미 끝난 뒤에만 뜻이 있다.** 아직 `nil`이면 이 답은 계정 몫을 미결로 둔 채
---- 창만 열어주고, 그러면 사용자가 만든 공유 바인딩을 나중에 다른 캐릭터의 인수가 덮는다.
---- 그래서 다이얼로그는 그 상태에서 이 버튼을 아예 안 보여준다(`UpdateText`).
+---
+--- **It means something only once the account question is settled** (`IsLegacyAccountResolved`).
+--- While `legacyNeeded` is still nil it leaves the account share open, and the shared bindings the
+--- user then makes are imported over by the next character to resolve it, so it is not offered then.
 function DebindPrivate.DeclineLegacyMigrationForCharacter()
     local guid = DebindPrivate.playerGUID;
     if (not guid) then

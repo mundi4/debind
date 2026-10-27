@@ -1,6 +1,6 @@
--- When a rebuild runs (`giving-every-rebuild-a-reason.md`): a caller names what changed, and that
--- decides whether it builds now or on the next frame, and whether a build that runs in between
--- settles it.
+-- When a rebuild runs (`giving-every-rebuild-a-reason.md`): every request waits for the next frame
+-- unless it is forced, and what a caller names as changed decides whether a build that runs in
+-- between settles it.
 --
 -- Builds are counted off `OnBindingsUpdated`, which the rebuild fires once at its end and nothing
 -- else fires. What each build took is read off its report to the bench, which a stand-in here
@@ -47,25 +47,25 @@ return function(DebindPrivate)
         switches = { account = { GENERAL = { [0] = {} } } },
     };
     DebindPrivate.InitDB();
-    DebindPrivate.ShowMigrationDialogIfPending = DebindPrivate.ShowMigrationDialogIfPending or function() end;
 
     local built, suspendedNotices = 0, 0;
     local counter = {};
-    DebindPrivate.RegisterCallback(counter, "OnBindingsUpdated", function()
+    local Signals = DebindPrivate.Signals;
+    Signals:RegisterCallback(Signals.Event.OnBindingsUpdated, function()
         built = built + 1;
-    end);
-    DebindPrivate.RegisterCallback(counter, "OnBindingsSuspended", function()
+    end, counter);
+    Signals:RegisterCallback(Signals.Event.OnBindingsSuspended, function()
         suspendedNotices = suspendedNotices + 1;
-    end);
+    end, counter);
 
-    --- What each build took, in order: `{ kinds, scope, built }`, `scope` nil for the whole profile.
+    --- What each build took, in order: `{ kinds, built }`.
     local taken = {};
     DebindPrivate.Bench = {
         Ask = function() return nil; end,
         Report = function(name, ...)
             if (name == "rebuildTaken") then
-                local kinds, scope, ok = ...;
-                taken[#taken + 1] = { kinds = kinds, scope = scope, built = ok };
+                local kinds, ok = ...;
+                taken[#taken + 1] = { kinds = kinds, built = ok };
             end
         end,
     };
@@ -80,13 +80,6 @@ return function(DebindPrivate)
         for i = #taken, 1, -1 do taken[i] = nil; end
     end
 
-    local function Names(set)
-        local list = {};
-        for name in pairs(set or {}) do list[#list + 1] = tostring(name); end
-        table.sort(list);
-        return table.concat(list, ",");
-    end
-
     -- **First, since it is the login's own build.** Login is queued like everything else: in a
     -- fight our `PLAYER_REGEN_DISABLED` builds it before the lockdown, and what it builds for is
     -- not a value that comes late, so nothing is left owed (`what-the-game-has-ready-at-login.md`).
@@ -96,7 +89,7 @@ return function(DebindPrivate)
         check(DebindPrivate.IsUpdateBindingsQueued(), "the login queued nothing");
         check(frames.fireEvent("PLAYER_REGEN_DISABLED") > 0, "nobody is listening for PLAYER_REGEN_DISABLED");
         check(built == 1, "the start of the fight did not build the login: " .. built);
-        check(taken[1] and taken[1].kinds == K.EVERYTHING and taken[1].scope == nil,
+        check(taken[1] and taken[1].kinds == K.EVERYTHING,
             "the login asked for " .. tostring(taken[1] and taken[1].kinds));
         shim.world.inCombat = true;
         frames.drainTimers();
@@ -108,14 +101,15 @@ return function(DebindPrivate)
         check(built == 1, "the end of the fight built what nobody owed: " .. built);
     end);
 
-    test("an edit builds on the spot", function()
+    -- **The reader's edits wait like everything else**: what follows an edit listens for
+    -- `OnProfileChanged`, and what follows the build for its own signal.
+    test("an edit waits for the next frame, and two in one frame build once", function()
         Fresh();
-        check(DebindPrivate.UpdateBindings(K.ACTIONS) == true, "an edit did not build");
-        check(built == 1, "built " .. built .. " times");
+        check(DebindPrivate.UpdateBindings(K.ACTIONS) == nil, "an edit answered as though it built");
         DebindPrivate.UpdateBindings(K.SWITCHES);
-        check(built == 2, "a switch edit did not build: " .. built);
+        check(built == 0, "an edit built on the spot: " .. built);
         frames.drainTimers();
-        check(built == 2, "an edit built again on the next frame: " .. built);
+        check(built == 1, "two edits in one frame built " .. built .. " times");
     end);
 
     test("other changes queue, and changes in one frame build once", function()
@@ -132,26 +126,20 @@ return function(DebindPrivate)
             "the build took " .. tostring(taken[1] and taken[1].kinds));
     end);
 
-    -- **One request without a scope makes the whole bundle the whole profile.** Kept as a union of
-    -- the scopes alone, the request for everything would be lost.
-    test("what one build takes is every kind and the union of every scope", function()
+    -- **A build takes what was asked since the one before it, and nothing it already took.**
+    test("what one build takes is every kind asked for since the last build", function()
         Fresh();
-        DebindPrivate.UpdateBindings(K.CVAR, { keys = { F1 = true } });
-        DebindPrivate.UpdateBindings(K.FLYOUTS, { flyouts = { [5] = true }, keys = { F2 = true } });
-        DebindPrivate.UpdateBindings(K.MACROS, { macros = { Heal = true } });
+        DebindPrivate.UpdateBindings(K.CVAR);
+        DebindPrivate.UpdateBindings(K.FLYOUTS);
+        DebindPrivate.UpdateBindings(K.MACROS);
         frames.drainTimers();
         local first = taken[1];
         check(first and first.kinds == K.CVAR + K.FLYOUTS + K.MACROS, "kinds " .. tostring(first and first.kinds));
-        check(first.scope, "three scoped requests came out as the whole profile");
-        check(Names(first.scope.keys) == "F1,F2", "keys " .. Names(first.scope.keys));
-        check(Names(first.scope.flyouts) == "5", "flyouts " .. Names(first.scope.flyouts));
-        check(Names(first.scope.macros) == "Heal", "macros " .. Names(first.scope.macros));
 
-        DebindPrivate.UpdateBindings(K.CVAR, { keys = { F1 = true } });
+        DebindPrivate.UpdateBindings(K.CVAR);
         DebindPrivate.UpdateBindings(K.OPTIONS);
         frames.drainTimers();
         check(taken[2] and taken[2].kinds == K.CVAR + K.OPTIONS, "kinds " .. tostring(taken[2] and taken[2].kinds));
-        check(taken[2].scope == nil, "a request for the whole profile was folded into a scope");
     end);
 
     test("a forced build settles a request for a value it has already read", function()
@@ -160,7 +148,7 @@ return function(DebindPrivate)
         -- below reads it as it stands.
         check(frames.fireEvent("UPDATE_MACROS") > 0, "nobody is listening for UPDATE_MACROS");
         check(built == 0, "the event built on the spot");
-        check(DebindPrivate.UpdateBindings(K.EVERYTHING, nil, true) == true, "the forced build declined");
+        check(DebindPrivate.UpdateBindings(K.EVERYTHING, true) == true, "the forced build declined");
         check(built == 1, "the forced build did not run: " .. built);
         frames.drainTimers();
         check(built == 1, "the queued rebuild ran again after the forced one: " .. built);
@@ -173,12 +161,24 @@ return function(DebindPrivate)
     test("a forced build leaves a rebuild queued for a value that may come later", function()
         Fresh();
         check(frames.fireEvent("PLAYER_LEVEL_UP") > 0, "nobody is listening for PLAYER_LEVEL_UP");
-        DebindPrivate.UpdateBindings(K.OPTIONS, { keys = { F1 = true } });
-        check(DebindPrivate.UpdateBindings(K.EVERYTHING, nil, true) == true, "the forced build declined");
+        DebindPrivate.UpdateBindings(K.OPTIONS);
+        check(DebindPrivate.UpdateBindings(K.EVERYTHING, true) == true, "the forced build declined");
         check(DebindPrivate.IsUpdateBindingsQueued(), "the level up's rebuild was settled by the forced one");
         frames.drainTimers();
         check(built == 2, "built " .. built .. " times, not the forced one and the queued one");
-        check(taken[2] and taken[2].kinds == K.SPELLS and taken[2].scope == nil,
+        check(taken[2] and taken[2].kinds == K.SPELLS,
+            "the queued build took " .. tostring(taken[2] and taken[2].kinds));
+    end);
+
+    -- **The game's bindings are the third late value**, and the one named last where the mask is put
+    -- together (`bor` of three). At login `UPDATE_BINDINGS` comes while the cast keys still read NONE.
+    test("a forced build leaves the game's bindings queued as a value that may come later", function()
+        Fresh();
+        check(frames.fireEvent("UPDATE_BINDINGS") > 0, "nobody is listening for UPDATE_BINDINGS");
+        check(DebindPrivate.UpdateBindings(K.EVERYTHING, true) == true, "the forced build declined");
+        check(DebindPrivate.IsUpdateBindingsQueued(), "the forced build settled the game's bindings");
+        frames.drainTimers();
+        check(taken[2] and taken[2].kinds == K.GAME_BINDINGS,
             "the queued build took " .. tostring(taken[2] and taken[2].kinds));
     end);
 
@@ -186,7 +186,7 @@ return function(DebindPrivate)
     -- before every case, and each would otherwise build a second time on the next frame.
     test("a forced build of everything leaves nothing to build after it", function()
         Fresh();
-        check(DebindPrivate.UpdateBindings(K.EVERYTHING, nil, true) == true, "the forced build declined");
+        check(DebindPrivate.UpdateBindings(K.EVERYTHING, true) == true, "the forced build declined");
         check(not DebindPrivate.IsUpdateBindingsQueued(), "a forced build queued another");
         frames.drainTimers();
         check(built == 1, "built " .. built .. " times");
@@ -196,7 +196,7 @@ return function(DebindPrivate)
         Fresh();
         check(frames.fireEvent("ACTIVE_PLAYER_SPECIALIZATION_CHANGED") > 0, "nobody is listening");
         check(built == 0, "the event built on the spot: " .. built);
-        DebindPrivate.UpdateBindings(K.EVERYTHING, nil, true);
+        DebindPrivate.UpdateBindings(K.EVERYTHING, true);
         check(DebindPrivate.IsUpdateBindingsQueued(), "the forced build settled the specialization change");
         frames.drainTimers();
         check(built == 2, "built " .. built .. " times");
@@ -218,7 +218,7 @@ return function(DebindPrivate)
     test("a request after a build in the same frame is queued again", function()
         Fresh();
         DebindPrivate.UpdateBindings(K.OPTIONS);
-        check(DebindPrivate.UpdateBindings(K.EVERYTHING, nil, true) == true, "the forced build declined");
+        check(DebindPrivate.UpdateBindings(K.EVERYTHING, true) == true, "the forced build declined");
         DebindPrivate.UpdateBindings(K.OPTIONS);
         check(DebindPrivate.IsUpdateBindingsQueued(), "the request after the build was taken as settled");
         frames.drainTimers();
@@ -228,11 +228,13 @@ return function(DebindPrivate)
     test("a build refused in combat answers false and owes the rebuild", function()
         Fresh();
         shim.world.inCombat = true;
-        check(DebindPrivate.UpdateBindings(K.ACTIONS) == false, "a refused build did not answer false");
+        DebindPrivate.UpdateBindings(K.ACTIONS);
+        frames.drainTimers();
         check(built == 0, "built in combat: " .. built);
         check(DebindPrivate.updateBindingsSuspended == true, "nothing is owed after the fight");
         check(suspendedNotices == 1, "the refusal raised " .. suspendedNotices .. " notices");
-        check(DebindPrivate.UpdateBindings(K.OPTIONS, nil, true) == false, "a refused forced build did not answer false");
+        -- Asked of a forced build: an unforced request is queued and answers nil.
+        check(DebindPrivate.UpdateBindings(K.OPTIONS, true) == false, "a refused forced build did not answer false");
     end);
 
     -- **The handler is the last moment before the lockdown** (`what-the-game-has-ready-at-login.md`):
@@ -296,7 +298,7 @@ return function(DebindPrivate)
 
     test("forceSync builds whatever was asked for", function()
         Fresh();
-        check(DebindPrivate.UpdateBindings(K.OPTIONS, nil, true) == true, "forceSync did not build");
+        check(DebindPrivate.UpdateBindings(K.OPTIONS, true) == true, "forceSync did not build");
         check(built == 1, "built " .. built .. " times");
     end);
 
@@ -307,8 +309,6 @@ return function(DebindPrivate)
                 local given = (kinds ~= "nil") and kinds or nil;
                 check(not pcall(DebindPrivate.UpdateBindings, given), "took " .. tostring(kinds));
             end
-            check(not pcall(DebindPrivate.UpdateBindings, K.ACTIONS, { units = {} }), "took a scope field nobody fills");
-            check(not pcall(DebindPrivate.UpdateBindings, K.ACTIONS, { keys = "F1" }), "took a scope that is not a set");
             check(built == 0, "built " .. built .. " times");
             check(not DebindPrivate.IsUpdateBindingsQueued(), "a refused request was queued");
         end);
@@ -320,14 +320,14 @@ return function(DebindPrivate)
             check(DebindPrivate.UpdateBindings("actionsEdited") == nil, "the unknown request built on the spot");
             frames.drainTimers();
             check(built == 1, "built " .. built .. " times");
-            check(taken[1].kinds == K.EVERYTHING and taken[1].scope == nil,
+            check(taken[1].kinds == K.EVERYTHING,
                 "the unknown request was taken as " .. tostring(taken[1].kinds));
         end);
     end
 
     Fresh();
     DebindPrivate.Bench = nil;
-    DebindPrivate.UnregisterCallback(counter, "OnBindingsUpdated");
-    DebindPrivate.UnregisterCallback(counter, "OnBindingsSuspended");
+    Signals:UnregisterCallback(Signals.Event.OnBindingsUpdated, counter);
+    Signals:UnregisterCallback(Signals.Event.OnBindingsSuspended, counter);
     return T;
 end

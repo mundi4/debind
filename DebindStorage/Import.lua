@@ -4,11 +4,6 @@ local DebindPrivate = DebindStorage.DebindPrivate;
 local Constants     = DebindPrivate.Constants;
 local luatype       = type;
 
---- How many specializations this character's class has. Read here rather than asked of
---- `GetLayerID`, which **asserts** on a spec beyond that count -- and a spec beyond that count is
---- ordinary input, since the string may come from a class with more specs than ours.
-local NUM_SPECS = C_SpecializationInfo.GetNumSpecializationsForClassID(select(3, UnitClass("player")));
-
 --- The receiving end: a pasted string waits until the reader says to bring it in, and then becomes
 --- actions in the profile. The reverse of `Export.lua`, and only that. Deciding *which* entry to
 --- commit, and what to do with the result afterwards, belongs to the window and to the main
@@ -68,26 +63,6 @@ DebindStorage.RECEIVED_FROM_STRING = RECEIVED_FROM_STRING;
 --- is a number no client produces -- so it is refused rather than folded to something nearby.
 local MAX_SPEC                = 4;
 
---- The classes somebody can play on this client, `classFile` -> id (`Client.PlayableClasses`).
----
---- **A descriptor's class is a key straight into storage** (`layers.account[class]`), so one that
---- no character here can be would stand up a table no screen can reach and nothing ever clears --
---- `CleanUpDB` walks the eleven loaded layers and would never see it. A made-up name is one; a death
---- knight's layer on camelot is the other (2026-09-25, owner).
----
---- **Not `Constants.CLASS_IDS`**, which is built from `C_CreatureInfo` and answers for classes
---- nobody plays (`Specs.lua`'s `ClassSpecCatalog` says which).
-local playableClasses;
-local function PlayableClassID(class)
-    if (not playableClasses) then
-        playableClasses = {};
-        for _, entry in ipairs(DebindPrivate.Client.PlayableClasses()) do
-            playableClasses[entry.classFile] = entry.id;
-        end
-    end
-    return class and playableClasses[class];
-end
-
 --- **There is no expiry.** Two constants and two functions stood here, and a pin on the row to
 --- opt out of them: an entry was judged old after a month and called out three days before, and
 --- nothing ever removed one. So the row showed a date on which nothing happens and the pin
@@ -127,10 +102,11 @@ end
 --- read it next -- and every caller reads them: counting on paste, planning, building. Filtering
 --- here is what lets each of them say `ipairs` and stop worrying.
 ---
---- **The stored list comes last, and only one caller takes it.** Everything that reads a payload
---- wants the filtered copy; the one that *edits* one has to reach the table the payload actually
---- holds (`RemoveEntryActions`). Handing it over here rather than walking the cells again is what
---- keeps the shape of a payload written down once.
+--- **The stored list comes last, and two callers take it.** Everything that reads a payload wants
+--- the filtered copy. `RemoveEntryActions` edits one and has to reach the table the payload actually
+--- holds; `PreviewRemove` counts in that same table what the edit would take, before it writes,
+--- since a count over the copy would not see the list the edit cuts. Handing it over here rather
+--- than walking the cells again is what keeps the shape of a payload written down once.
 function DebindStorage.ForEachPayloadLayer(payload, fn)
     local layers = luatype(payload.layers) == "table" and payload.layers or nil;
     if (not layers) then
@@ -162,6 +138,34 @@ function DebindStorage.ForEachPayloadLayer(payload, fn)
     end
 end
 
+--- `spec` for a class of `classID`: held to the count of its specialization layers, nil for a number
+--- past it, and 0 for a class that has none. **Asked of `SpecLayerCount` rather than of `GetLayerID`**,
+--- which asserts on a spec past the count: a string from a class with more specializations than ours
+--- (the other client, or one edited by hand) carries one as ordinary input. `LoadLayer` loads no layer
+--- past the count, so what is put there sits pending in a table no tab opens, no accept reaches and no
+--- login cleans up.
+local function SpecWithinClass(classID, spec)
+    local specLayers = DebindPrivate.SpecLayerCount(classID);
+    if (specLayers == 0) then
+        return 0;
+    end
+    return spec <= specLayers and spec or nil;
+end
+
+--- Is `spec` a specialization slot some client writes, 0 to `MAX_SPEC`? Asked of an action cell
+--- (`ImportAddress`) and of a switch cell (`IsSwitchCellAddress`) alike.
+---
+--- **A slot number, not just a number in range.** `1.5` passes all three comparisons and becomes
+--- `layers.account.DRUID[1.5]` - a table no `GetProfileLayer` reads and `CleanUpDB` never walks, so
+--- every paste of such a string would leave one more behind in the account file. NaN is worse:
+--- **every** comparison against it is false, so a check written as "reject when out of range" lets it
+--- through, and it raises where the value is used as an index, halfway through placing an entry.
+--- `spec == floor(spec)` turns a fraction away, the range an infinity, and `spec == spec` NaN.
+local function IsSpecSlot(spec)
+    return luatype(spec) == "number" and spec == spec and spec == floor(spec)
+        and spec >= 0 and spec <= MAX_SPEC;
+end
+
 --- Does this profile have a place for the payload cell `owner, class, spec`? Returns
 --- `scope, class, spec` -- the three the profile is keyed by (`layers.account.GENERAL[0]`,
 --- `layers.account[class][spec]`, `layers[guid][class][spec]`) -- or nil and, where there is one to
@@ -173,20 +177,20 @@ end
 --- spec 2 layer is a mage's spec 2 layer on every account, so it goes there verbatim -- no falling
 --- back, no dropping the spec, no swapping the class for the reader's. `building-export-import.md`.
 ---
---- The cost is that a mage's string read by a druid lands somewhere this session cannot see: the
---- druid's `LayerArray` has no mage layer in it, so nothing about it is on screen until they
---- log the mage. That is the answer, not a gap. The two alternatives were putting a mage's spells
---- in "all my druids" -- where the reader is asked a question they cannot answer, about spells
---- they cannot learn any of -- and refusing the string outright.
+--- This answers where a cell stands, not whether an add puts anything there: `PlanArrival` takes this
+--- class's account cells and one character's, and counts the rest as left out. A mage's account cell
+--- read by a druid has an address here and is not placed. Versions 3.3 to 4.1.x did place it, in the
+--- mage's cell, which this session cannot see; v4.2 stopped, and an arrival those versions made may
+--- still be in saved data.
 ---
 --- **The one real translation is the character.** The receiving character is one, so a character
 --- cell of its class means *this* character at that spec, whatever the cell's key. **One of
 --- another class has nowhere to go** (`OTHER_CLASS`): put in by number, a mage's spec 2 would land
 --- in a druid's spec 2, which is Feral and not Fire (`reshaping-stored-layers.md` 2절).
 ---
---- A spec this character does not have has nowhere to go either: `layers[guid][class][4]` on a
---- three-spec class is a table nothing will ever read and nothing will ever clean up. Answering nil
---- is what gets it counted and said out loud instead.
+--- A spec this class does not have has nowhere to go either, in an account cell as in a character's:
+--- `layers[guid][class][4]` on a three-spec class is a table nothing will ever read and nothing will
+--- ever clean up. Answering nil is what gets it counted and said out loud instead.
 function DebindStorage.ImportAddress(owner, class, spec)
     if (owner == nil) then
         return nil;
@@ -198,19 +202,15 @@ function DebindStorage.ImportAddress(owner, class, spec)
         return "general";
     end
 
-    -- **A slot number, not just a number in range.** `1.5` passes all three comparisons and becomes
-    -- `layers.account.DRUID[1.5]` - a table no `GetProfileLayer` reads and `CleanUpDB` never walks,
-    -- so every paste of such a string leaves one more behind in the account file. That is precisely
-    -- the outcome this function exists to refuse. NaN is worse: **every** comparison against it is
-    -- false, so it passes the range check and raises where the value is used as an index, halfway
-    -- through placing an entry. `spec ~= floor(spec)` is false for both a fraction and an infinity,
-    -- and `spec ~= spec` is the only thing that catches NaN.
-    if (luatype(spec) ~= "number" or spec ~= spec or spec ~= floor(spec)
-        or spec < 0 or spec > MAX_SPEC) then
+    if (not IsSpecSlot(spec)) then
         return nil;
     end
 
-    local classID = PlayableClassID(class);
+    -- **A cell's class is a key straight into storage** (`layers.account[class]`), so one that no
+    -- character here can be would stand up a table no screen can reach and nothing ever clears --
+    -- `CleanUpDB` walks the eleven loaded layers and would never see it. A made-up name is one; a death
+    -- knight's layer on camelot is the other (2026-09-25, owner).
+    local classID = DebindPrivate.PlayableClassID(class);
     if (not classID) then
         return nil, "UNKNOWN_CLASS";
     end
@@ -220,8 +220,9 @@ function DebindStorage.ImportAddress(owner, class, spec)
     -- string from retail carries them; left where they are, they sit in a layer no tab opens. The
     -- one place above that refuses to fall back is about a layer that exists.
     if (owner == DebindStorage.ACCOUNT_OWNER) then
-        if (DebindPrivate.SpecLayerCount(classID) == 0) then
-            spec = 0;
+        spec = SpecWithinClass(classID, spec);
+        if (spec == nil) then
+            return nil;
         end
         return "class", class, spec;
     end
@@ -229,9 +230,8 @@ function DebindStorage.ImportAddress(owner, class, spec)
     if (class ~= Constants.PLAYER_CLASS) then
         return nil, "OTHER_CLASS";
     end
-    if (DebindPrivate.SpecLayerCount(classID) == 0) then
-        spec = 0;
-    elseif (spec > NUM_SPECS) then
+    spec = SpecWithinClass(classID, spec);
+    if (spec == nil) then
         return nil;
     end
     return "character", nil, spec;
@@ -267,9 +267,122 @@ local function BuildAction(source)
 end
 DebindStorage.BuildAction = BuildAction;
 
---- Every action list in `payload` through `SanitizeActionList`, **in place**: the stored entries'
---- door, going in and coming out (`sanitizing-actions-with-one-function.md` §2-2). The preview, the
---- counts and a string made again all read the stored payload as it is.
+local SWITCH_MODE_VALUES = {};
+for _, mode in pairs(Constants.SWITCH_MODES) do
+    SWITCH_MODE_VALUES[mode] = true;
+end
+
+--- One payload switch row cut to the three fields `SWITCH_FIELDS` carries, or nil to drop it. A mode
+--- nothing knows drops the row, and so does an expression `IsValidSwitchExpression` refuses: cut short
+--- it would mean something else, and taken off alone it would leave a row computed from nothing. A
+--- starting value of the wrong type drops only that field.
+---
+--- **The expression drops the row under any answer** (owner), though under the manual one it decides
+--- nothing. An expression our box stored fits the letters, so a row dropped for its length comes from
+--- a hand-edited string, or from our own code lengthening one (renaming or merging a switch, the
+--- dbver 7 step).
+local function KeptSwitchRow(row)
+    if (row.mode ~= nil and not SWITCH_MODE_VALUES[row.mode]) then
+        return nil;
+    end
+    if (row.expr ~= nil and not Constants.IsValidSwitchExpression(row.expr)) then
+        return nil;
+    end
+    local kept = { mode = row.mode, expr = row.expr };
+    if (luatype(row.resetValue) == "boolean") then
+        kept.resetValue = row.resetValue;
+    end
+    return kept;
+end
+
+--- Is `switches[owner][class][spec]` an address some client writes: the account's general cell, or a
+--- class's cell at a specialization slot? **A character has no general cell**: no client writes one,
+--- so a character's `GENERAL` is dropped with the rest (`importing-switches-row-by-row.md` 2-5).
+---
+--- **The class is not asked to be one this client has.** A row is shown whoever's it is, and retail's
+--- classes are missing on camelot without the string being wrong (`importing-switches-row-by-row.md`
+--- 2-5).
+local function IsSwitchCellAddress(owner, class, spec)
+    if (luatype(owner) ~= "string" or luatype(class) ~= "string") then
+        return false;
+    end
+    if (class == "GENERAL") then
+        return owner == DebindStorage.ACCOUNT_OWNER and spec == 0;
+    end
+    return IsSpecSlot(spec);
+end
+
+--- `payload.switches` cut down **in place** to what a client could have written: an address that is
+--- one, a name a switch can be filed under, a row `KeptSwitchRow` keeps. What is left empty goes too.
+---
+--- **The name has to be one a switch is filed under.** `CreateSwitch` folds the case, so `$Burst`
+--- would be made as `$burst` while the actions went on calling the other spelling.
+---
+--- **A walk of its own, not `ForEachPayloadSwitchRow`**, which hands over rows alone: this has to
+--- take out a cell, a class or an owner that is no table or is left empty. So the shape of the cells
+--- is written in both, and a step that changes it (`BringPayloadForward`) changes both.
+local function SanitizePayloadSwitches(payload)
+    local switches = payload.switches;
+    if (luatype(switches) ~= "table") then
+        payload.switches = nil;
+        return;
+    end
+    for owner, classes in pairs(switches) do
+        if (luatype(classes) == "table") then
+            for class, specs in pairs(classes) do
+                if (luatype(specs) == "table") then
+                    for spec, cell in pairs(specs) do
+                        if (luatype(cell) == "table" and IsSwitchCellAddress(owner, class, spec)) then
+                            for name, row in pairs(cell) do
+                                cell[name] = Constants.IsValidSwitchName(name) and name == strlower(name)
+                                    and luatype(row) == "table" and KeptSwitchRow(row) or nil;
+                            end
+                            if (next(cell) == nil) then
+                                specs[spec] = nil;
+                            end
+                        else
+                            specs[spec] = nil;
+                        end
+                    end
+                end
+                if (luatype(specs) ~= "table" or next(specs) == nil) then
+                    classes[class] = nil;
+                end
+            end
+        end
+        if (luatype(classes) ~= "table" or next(classes) == nil) then
+            switches[owner] = nil;
+        end
+    end
+    if (next(switches) == nil) then
+        payload.switches = nil;
+    end
+end
+
+--- Takes out of `payload.characters` every key neither `layers` nor `switches` names, so that it
+--- holds the keys the payload names and no others after the sanitize has taken cells away
+--- (`importing-switches-row-by-row.md` 6-3 item 6).
+local function PruneCharacters(payload)
+    local characters = payload.characters;
+    if (luatype(characters) ~= "table") then
+        return;
+    end
+    local layers = luatype(payload.layers) == "table" and payload.layers or {};
+    local switches = luatype(payload.switches) == "table" and payload.switches or {};
+    for owner in pairs(characters) do
+        if (luatype(layers[owner]) ~= "table" and switches[owner] == nil) then
+            characters[owner] = nil;
+        end
+    end
+    if (next(characters) == nil) then
+        payload.characters = nil;
+    end
+end
+
+--- Every action list in `payload` through `SanitizeActionList`, and its switches through
+--- `SanitizePayloadSwitches`, **in place**: the stored entries' door, going in and coming out
+--- (`sanitizing-actions-with-one-function.md` §2-2). The preview, the counts, the switch rows and a
+--- string made again all read the stored payload as it is, and check nothing again.
 ---
 --- **An arrival number is taken off first, as `BuildAction` does.** No wire carries one, and
 --- `SanitizeAction` reads a broken one as "remove this action", which is the profile's answer for
@@ -285,6 +398,8 @@ function DebindStorage.SanitizePayload(payload)
         end
         DebindPrivate.SanitizeActionList(list);
     end);
+    SanitizePayloadSwitches(payload);
+    PruneCharacters(payload);
 end
 
 --- Does this payload hold something that raises **before anything sanitizes it**?
@@ -325,7 +440,7 @@ end
 ---
 --- **The payloads are raised and sanitized here, once a session** (`BringPayloadForward`,
 --- `SanitizePayload`, in place). The row is
---- drawn from its payload before anybody opens it (`CountEntry`, `EntryClass`), so an entry stored
+--- drawn from its payload before anybody opens it (`Debind/UI.lua`'s `RecordOfEntry`), so an entry stored
 --- as v2 has to be v3 by the time the list is drawn, not only once it is opened. One that cannot be
 --- raised is left as it was: its row still draws, and opening it says why (`GetEntryPayload`).
 ---
@@ -407,10 +522,10 @@ end
 --- something to refuse. **Everything that reads a payload for its contents comes through here**, so
 --- past this line it is one of ours.
 ---
---- Two callers read `entry.payload` without asking: `CountEntry` and `EntryClass`
---- (`StorageUI.lua`). Both draw the row rather than act on it, and a row has to be drawable for a
---- entry that this refuses -- deleting it is the only thing left to do with it, and the delete
---- button is on the row. So they guard the one field they touch and read nothing else.
+--- One caller reads `entry.payload` without asking: `CountEntry`. It counts for the entry's row
+--- rather than acting on the entry, and that row has to be drawable for an entry this refuses --
+--- deleting it is the only thing left to do with it. So it guards the one field it touches and reads
+--- nothing else.
 ---
 --- **The payload version is asked first, and it is asked for the same reason.** `ImportEntry` asks it of a
 --- string through `DecodeExportString`; this asks it of a payload that has been sitting in
@@ -551,6 +666,16 @@ function DebindStorage.DescribePayload(payload)
     return out;
 end
 
+--- Every write to the stored entries says so as it finishes, so that what shows them hears it however
+--- the write was reached. `storeSerial` counts them, for what is built from an entry's cells
+--- (`Preview.lua`) to know it is out of date.
+DebindStorage.storeSerial = 0;
+
+local function StoreChanged()
+    DebindStorage.storeSerial = DebindStorage.storeSerial + 1;
+    DebindPrivate.Signals:TriggerEvent(DebindPrivate.Signals.Event.OnStoreChanged);
+end
+
 --- Seats a payload in the store and hands back the row it became.
 ---
 --- **Both ways in end here**, so an entry made from this profile and one pasted out of a string are
@@ -578,11 +703,17 @@ local function StoreEntry(payload, receivedFrom)
     vars.nextID = vars.nextID + 1;
     vars.entries[#vars.entries + 1] = entry;
 
+    StoreChanged();
     return entry;
 end
 
 --- `StoreEntry` behind the gate both converted and pasted payloads pass: a converter can be wrong
 --- too, and what it made is refused where the reader is looking rather than on every later open.
+---
+--- **`IMPOSSIBLE_PAYLOAD` is its one refusal**, and so the only reason `StorePayload` answers. A Clique
+--- profile's refusal is said in one sentence whatever the reason (`CreateStoreEntry` in
+--- `DebindUI/Model/Storage.lua`), which is right only while that holds: a new reason here needs a
+--- sentence of its own there.
 local function StoreCheckedPayload(payload, name, receivedFrom)
     if (DebindStorage.PayloadIsImpossible(payload)) then
         return nil, "IMPOSSIBLE_PAYLOAD";
@@ -644,26 +775,29 @@ function DebindStorage.SetEntryText(entry, name, description)
         text = luatype(text) == "string" and strtrim(text) or "";
         return text ~= "" and text or nil;
     end
-    payload.name = Clean(name);
-    payload.description = Clean(description);
+    name, description = Clean(name), Clean(description);
+    if (name == payload.name and description == payload.description) then
+        return true;
+    end
+    payload.name = name;
+    payload.description = description;
+    StoreChanged();
     return true;
 end
 
---- Makes an entry out of this character's profile and keeps it.
+--- Makes an entry out of this character's whole profile and keeps it.
 ---
---- `selection` is a set of action tables, or nil for the whole profile. **The button that makes one
---- passes nil**: there is no screen for picking first, because everything a profile holds is
---- already the answer and asking would put a step in front of the one press. Narrowing is what the
---- entry itself is for afterwards -- a row can have actions deleted out of it, and what gets handed
---- out is ticked at the moment it is handed out (`FilterPayload`). The one caller that does pass a
---- set is the key group shortcut, which has a range in its hand already.
+--- **There is no picking first**: everything a profile holds is already the answer, and asking would
+--- put a step in front of the one press. Narrowing is what the entry itself is for afterwards -- a
+--- row can have actions deleted out of it, and what gets handed out is ticked at the moment it is
+--- handed out (`FilterPayload`).
 ---
 --- **Badged actions are left out**, by `BuildExportPayload` asking `IsExportable`. So a fresh entry
 --- never shows a blue row: what is in it is what this reader has approved, which is also what makes
 --- it worth anything as a backup -- the thing a key group operation can take away is an approved
 --- action, and a badged one still has its own entry sitting in the list to be added again.
-function DebindStorage.CreateEntry(selection)
-    return StoreEntry(DebindStorage.BuildExportPayload(selection), RECEIVED_FROM_PROFILE);
+function DebindStorage.CreateEntry()
+    return StoreEntry(DebindStorage.BuildExportPayload(), RECEIVED_FROM_PROFILE);
 end
 
 --- `CreateEntry` for the whole account (`BuildAccountPayload`).
@@ -750,6 +884,9 @@ function DebindStorage.RemoveEntryActions(entry, actions)
         end
     end
 
+    if (removed > 0) then
+        StoreChanged();
+    end
     return removed;
 end
 
@@ -772,6 +909,7 @@ function DebindStorage.DeleteEntry(id)
     for i = 1, #entries do
         if (entries[i].id == id) then
             tremove(entries, i);
+            StoreChanged();
             return true;
         end
     end
@@ -837,8 +975,7 @@ end
 ---
 --- **The key that is this character wins, then a lone candidate, then nobody.** Two strangers of
 --- this class give no ground to pick one, and one picked anyway would be a guess the reader did
---- not see. One rule for the add dialog and the Switches tab, so the two halves of one payload
---- start on the same character.
+--- not see.
 local function PickCharacter(characters, seen)
     sort(characters, function(lhs, rhs) return tostring(lhs) < tostring(rhs); end);
     if (seen[DebindPrivate.playerGUID]) then
@@ -857,7 +994,12 @@ end
 function DebindStorage.AddChoices(payload, selection)
     local choices = { general = false, class = false, characters = {} };
     local seen = {};
-    DebindStorage.ForEachPayloadLayer(payload, function(list, owner, class)
+    DebindStorage.ForEachPayloadLayer(payload, function(list, owner, class, spec)
+        -- **Only a cell `PlanArrival` can place from is a choice.** One with no address is counted as left out
+        -- whatever the reader answers, so a box or a character for it would be asked and change nothing.
+        if (not DebindStorage.ImportAddress(owner, class, spec)) then
+            return;
+        end
         local ticked = false;
         for _, action in ipairs(list) do
             if (not selection or selection[action]) then
@@ -912,7 +1054,7 @@ end
 --- one: the accept-on-arrival verb skipped the badge and put the actions straight on the sender's
 --- keys. That is the same thing accepting does, and accepting asks first where a key is already in
 --- use -- so the door that skipped the badge was the door that skipped the question. That verb
---- lands here like any other now and runs the approval afterwards (`DebindFrameMixin:ApproveArrivals`).
+--- lands here like any other now, and the approval runs afterwards.
 ---
 --- `options.selection` is a set of the payload's action tables to take, or nil for all of them.
 --- **Unticked is not skipped** -- that is an answer the reader gave, where `skipped` counts what
@@ -924,7 +1066,7 @@ end
 --- preview column replaced both: a reader looking at the actions themselves has no reason to be
 --- asked about the layers first, and the answer is no longer worth a window of its own
 --- (`building-export-import.md` 12절). **A Clique entry is the exception** (below): it has no
---- layers to show, so where it goes is a question and `DebindAddFrame` asks it.
+--- layers to show, so where it goes is a question for the caller (`options.layer`).
 ---
 --- **A Clique payload is the one that is asked where to go** (`importing-clique-profiles.md` §3).
 --- The file names no layer and no class, so it waits in General and `options.layer` (`"general"`,
@@ -959,7 +1101,7 @@ function DebindStorage.PlanArrival(payload, options)
         --- How many of `list` the reader ticked: what is counted where a cell has nowhere to go.
         --- **An unticked one is an answer, not a loss**, which is what the add's message promises
         --- (`CommitSelected`: "Actions the reader unticked are not in here"). The preview draws every
-        --- cell, those with no address included (`PreviewLayerOf`), and its rows tick alike.
+        --- cell, those with no address included (`Preview.lua`'s `PlaceOf`), and its rows tick alike.
         local function CountTicked()
             local n = 0;
             for _, source in ipairs(list) do
@@ -973,26 +1115,31 @@ function DebindStorage.PlanArrival(payload, options)
         if (fromClique) then
             local cell = CLIQUE_CELLS[layer];
             listOwner, listClass, listSpec = cell and cell[1], cell and cell[2], 0;
-        elseif (listOwner == DebindStorage.ACCOUNT_OWNER) then
-            if (listClass == "GENERAL") then
-                if (not parts.general) then
-                    return;
-                end
-            elseif (listClass == Constants.PLAYER_CLASS) then
-                if (not parts.class) then
-                    return;
-                end
-            elseif (DebindStorage.ImportAddress(listOwner, listClass, listSpec)) then
-                skipped = skipped + CountTicked();
-                return;
-            end
-        elseif (listClass == Constants.PLAYER_CLASS and listOwner ~= parts.character) then
-            return;
         end
         local scope, class, spec = DebindStorage.ImportAddress(listOwner, listClass, listSpec);
+        -- **A cell with no address is counted before the reader's answers are asked**: no answer gives it a
+        -- place, and one that left its class or its character out of the add did not leave this out.
         if (not scope) then
             skipped = skipped + CountTicked();
             return;
+        end
+        if (not fromClique) then
+            if (listOwner == DebindStorage.ACCOUNT_OWNER) then
+                if (listClass == "GENERAL") then
+                    if (not parts.general) then
+                        return;
+                    end
+                elseif (listClass == Constants.PLAYER_CLASS) then
+                    if (not parts.class) then
+                        return;
+                    end
+                else
+                    skipped = skipped + CountTicked();
+                    return;
+                end
+            elseif (listClass == Constants.PLAYER_CLASS and listOwner ~= parts.character) then
+                return;
+            end
         end
 
         --- One action built from `source`, badged, with nothing untranslated left on it.
@@ -1054,7 +1201,10 @@ function DebindStorage.PlanArrival(payload, options)
     return placements, skipped;
 end
 
---- Commits an entry into the profile, badged.
+--- Commits a payload into the profile, badged. The payload is in this version's shape: an entry's
+--- after `GetEntryPayload`, or the live row's (`BuildLiveView`), whose actions are the stored ones and
+--- must not go through `GetEntryPayload`. `PlanArrival` builds copies (`BuildAction`) and writes
+--- nothing to `payload`.
 ---
 --- `options` is `PlanArrival`'s, and comes from the dialog the press opened rather than from the
 --- entry. **Which lines to take is not stored**: that answer is worth exactly one press. Stored on
@@ -1068,17 +1218,6 @@ end
 --- (`importing-switches-apart-from-actions.md`). Writing a switch here would
 --- change what the reader's *existing* actions do, and making one would leave it behind when the
 --- actions are rejected.
-function DebindStorage.CommitEntry(entry, options)
-    local payload, reason = DebindStorage.GetEntryPayload(entry);
-    if (not payload) then
-        return nil, reason;
-    end
-    return DebindStorage.CommitPayload(payload, options);
-end
-
---- `CommitEntry` past the entry's door, for a payload that is already in this version's shape: the
---- live row's (`BuildLiveView`), whose actions are the stored ones and must not go through
---- `GetEntryPayload`. `PlanArrival` builds copies (`BuildAction`) and writes nothing to `payload`.
 function DebindStorage.CommitPayload(payload, options)
     local placements, skipped = DebindStorage.PlanArrival(payload, options);
     if (#placements == 0) then
@@ -1089,8 +1228,7 @@ function DebindStorage.CommitPayload(payload, options)
 
     -- **What went in, for the caller that has something else to do to it.** The tables here are the
     -- ones now sitting in the profile - `PlaceArrivedActions` inserts these, it does not copy them -
-    -- so accepting this arrival and no other is a matter of handing this list on
-    -- (`DebindFrameMixin:ApproveArrivals`).
+    -- so accepting this arrival and no other is a matter of handing this list on.
     local actions = {};
     for i = 1, #placements do
         actions[i] = placements[i].action;
@@ -1099,195 +1237,3 @@ function DebindStorage.CommitPayload(payload, options)
     return #placements, skipped, actions;
 end
 
--- ---------------------------------------------------------------------------------------------
--- Switches, brought in apart from the actions (`importing-switches-apart-from-actions.md` 2-7)
--- ---------------------------------------------------------------------------------------------
-
-local SWITCH_MODE_VALUES = {};
-for _, mode in pairs(Constants.SWITCH_MODES) do
-    SWITCH_MODE_VALUES[mode] = true;
-end
-
---- One payload switch row, the three fields `SWITCH_FIELDS` carries, type-checked. A pasted string
---- is untrusted and these are written into the reader's switches. A mode nothing knows drops the
---- row; a field of the wrong type drops the field.
-local function KeptRow(row)
-    if (luatype(row) ~= "table") then
-        return nil;
-    end
-    if (row.mode ~= nil and not SWITCH_MODE_VALUES[row.mode]) then
-        return nil;
-    end
-    local kept = { mode = row.mode };
-    if (luatype(row.resetValue) == "boolean") then
-        kept.resetValue = row.resetValue;
-    end
-    if (luatype(row.expr) == "string") then
-        kept.expr = row.expr;
-    end
-    return kept;
-end
-
---- **Each field is compared only under the answer that reads it**: `resetValue` under the manual
---- answer, `expr` under the expression one. Choosing another answer leaves both behind on the row
---- (`SetSwitchAnswer`), where they decide nothing; compared anyway, two rows that behave the same
---- would be put to the reader as different.
-local function SameSwitchRow(lhs, rhs)
-    local MANUAL, EXPR = Constants.SWITCH_MODES.MANUAL, Constants.SWITCH_MODES.EXPR;
-    local mode = lhs.mode or MANUAL;
-    if (mode ~= (rhs.mode or MANUAL)) then
-        return false;
-    end
-    if (mode == MANUAL) then
-        return lhs.resetValue == rhs.resetValue;
-    end
-    return mode ~= EXPR or lhs.expr == rhs.expr;
-end
-
---- The character cells of this class the switch tab's dropdown offers, sorted, and the one it
---- starts on (`PickCharacter`). **Cells of actions and of switches both count**, since the tab
---- stands apart from which actions are ticked.
-function DebindStorage.SwitchImportOwners(payload)
-    local seen, owners = {}, {};
-    local function offer(owner, class)
-        if (owner ~= DebindStorage.ACCOUNT_OWNER and class == Constants.PLAYER_CLASS and not seen[owner]) then
-            seen[owner] = true;
-            owners[#owners + 1] = owner;
-        end
-    end
-    DebindStorage.ForEachPayloadLayer(payload, function(_, owner, class)
-        offer(owner, class);
-    end);
-    DebindStorage.ForEachPayloadSwitchRow(payload, function(_, _, owner, class)
-        offer(owner, class);
-    end);
-    return owners, PickCharacter(owners, seen);
-end
-
---- The layer a payload switch cell lands on for this character, or nil.
----
---- **This class's account cells and the picked character's cells, nothing of another class**: the
---- rule the actions go by (`reshaping-stored-layers.md` 6-2), for the same reason. Writing another
---- class's row would change that class's existing actions with nobody there to see it.
----
---- **A class with no specialization layers takes its specialization 0 row and drops the others.**
---- Actions in those cells merge into one list; a switch has one row per layer, and which of the
---- sender's specializations should win has no ground.
-local function SwitchCellLayerID(owner, class, spec, character, specLayers)
-    if (class ~= "GENERAL" and class ~= Constants.PLAYER_CLASS) then
-        return nil;
-    end
-    if (owner ~= DebindStorage.ACCOUNT_OWNER and owner ~= character) then
-        return nil;
-    end
-    if (specLayers == 0 and spec ~= 0) then
-        return nil;
-    end
-    local scope, _, at = DebindStorage.ImportAddress(owner, class, spec);
-    if (scope == "general") then
-        return 1;
-    elseif (scope == "class" and (at == 0 or at <= specLayers)) then
-        return DebindPrivate.GetLayerID(at, false);
-    elseif (scope == "character") then
-        return DebindPrivate.GetLayerID(at, true);
-    end
-    return nil;
-end
-
---- What the switch tab draws for `payload`, with `character` the payload's character key picked in
---- its dropdown (nil for none). A list sorted by name of
----
----     { name, isNew, included, rows = { { layerID, incoming, mine, kind, checked, locked } } }
----
---- rows sorted by layer. `kind` is `"new"` (a switch this profile lacks), `"same"`, `"overwrite"`
---- or `"fill"` (this layer has no row of mine; giving it one changes what my actions there do, so it
---- is asked like an overwrite). **The ticks mean "my row is this once written"** (owner): the same
---- stands ticked and locked, a new switch's root follows `included` and is locked, since a switch
---- cannot be made without it, and everything else is the reader's to tick.
----
---- **Only a name a switch can be filed under is offered.** `CreateSwitch` folds the case, so `$Burst`
---- would be made as `$burst` while the actions went on calling the other spelling.
-function DebindStorage.BuildSwitchImport(payload, character)
-    local specLayers = DebindPrivate.SpecLayerCount(PlayableClassID(Constants.PLAYER_CLASS));
-    local byName = {};
-    DebindStorage.ForEachPayloadSwitchRow(payload, function(row, name, owner, class, spec)
-        local layerID = SwitchCellLayerID(owner, class, spec, character, specLayers);
-        local kept = layerID and KeptRow(row);
-        if (kept and Constants.IsValidSwitchName(name) and name == strlower(name)) then
-            byName[name] = byName[name] or {};
-            byName[name][layerID] = kept;
-        end
-    end);
-
-    local items = {};
-    for name, cells in pairs(byName) do
-        local isNew = DebindPrivate.Switches[name] == nil;
-        local item = { name = name, isNew = isNew, included = isNew, rows = {} };
-        for layerID, incoming in pairs(cells) do
-            -- **A layer with no key is no place to write**, and nil is the root's key: a character
-            -- layer answers nil while there is no `playerGUID`, and taken as is, its row would be
-            -- read from and written over the account-wide definition.
-            local layerKey = layerID ~= 1 and DebindPrivate.GetSwitchLayerKey(layerID) or nil;
-            if (layerID == 1 or layerKey ~= nil) then
-                local row = { layerID = layerID, layerKey = layerKey, incoming = incoming };
-                if (isNew) then
-                    row.kind, row.checked, row.locked = "new", true, layerID == 1;
-                else
-                    local mode, resetValue, expr = DebindPrivate.GetSwitchAnswerAt(name, layerKey);
-                    if (mode ~= nil) then
-                        row.mine = { mode = mode, resetValue = resetValue, expr = expr };
-                    end
-                    if (row.mine and SameSwitchRow(row.mine, incoming)) then
-                        row.kind, row.checked, row.locked = "same", true, true;
-                    else
-                        row.kind, row.checked, row.locked = row.mine and "overwrite" or "fill", false, false;
-                    end
-                end
-                item.rows[#item.rows + 1] = row;
-            end
-        end
-        sort(item.rows, function(lhs, rhs) return lhs.layerID < rhs.layerID; end);
-        items[#items + 1] = item;
-    end
-    sort(items, function(lhs, rhs) return lhs.name < rhs.name; end);
-    return items;
-end
-
---- Writes what `BuildSwitchImport`'s items say is ticked. A new switch is made only when
---- `included`, and the root goes first: a layer row written before it would stand under a
---- definition still holding the defaults. Answers how many switches were made or written to.
----
---- **The expression is written only with the expression answer**, the rule `SetSwitchAnswer` keeps:
---- a reader whose row computes itself and who takes the entry's "on" has not asked to lose what
---- they typed there.
----
---- **No `OnSwitchesChanged` here.** That is for the set of switches moving, and `CreateSwitch`
---- already says so for each one made; rows written to a switch the reader has move nothing in it.
-function DebindStorage.ImportSwitches(items)
-    local touched = 0;
-    for _, item in ipairs(items) do
-        local name = item.name;
-        local proceed = true;
-        if (item.isNew) then
-            proceed = item.included and DebindPrivate.Switches[name] == nil
-                and DebindPrivate.CreateSwitch(name);
-        end
-        local wrote = item.isNew and proceed;
-        if (proceed) then
-            for _, row in ipairs(item.rows) do
-                if ((row.checked or (item.isNew and row.locked)) and row.kind ~= "same") then
-                    local incoming = row.incoming;
-                    DebindPrivate.SetSwitchAnswer(name, row.layerKey, incoming.mode, incoming.resetValue);
-                    if (incoming.mode == Constants.SWITCH_MODES.EXPR) then
-                        DebindPrivate.SetSwitchExpression(name, row.layerKey, incoming.expr);
-                    end
-                    wrote = true;
-                end
-            end
-        end
-        if (wrote) then
-            touched = touched + 1;
-        end
-    end
-    return touched;
-end

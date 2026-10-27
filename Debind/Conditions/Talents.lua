@@ -153,8 +153,8 @@ end
 local LIST_NAMES = { "taken", "notTaken" };
 Talents.LIST_NAMES = LIST_NAMES;
 
---- Drops what says nothing from an action's `talents` condition: an empty list, an entry left with
---- no list, and the table once no entry is left.
+--- Drops what says nothing from a `talents` condition, in place: an empty list, an entry left with no
+--- list, and the table once no entry is left, which comes out nil.
 ---
 --- **An empty entry is not a condition.** A specialization key saying nothing reads as a talent
 --- condition wherever the table being there is the gate (`IsConditionalBinding`), and it moves the
@@ -162,11 +162,10 @@ Talents.LIST_NAMES = LIST_NAMES;
 ---
 --- **An entry holding no list at all goes with the empty ones**, whatever else it holds. The menu
 --- cannot make one, and one that arrived in a shared string says nothing the menu can draw or undo.
-function Talents.Prune(action)
-    local talents = action.conditions and action.conditions.talents;
-    if (type(talents) ~= "table") then
-        return;
-    end
+---
+--- **The table and not the action**, so the menu can ask the same rule of a copy it is editing: this
+--- is the one place the stored shape of the condition is decided.
+function Talents.PruneCondition(talents)
     for specID, entry in pairs(talents) do
         local any = false;
         for _, name in ipairs(LIST_NAMES) do
@@ -182,7 +181,16 @@ function Talents.Prune(action)
         end
     end
     if (next(talents) == nil) then
-        action.conditions.talents = nil;
+        return nil;
+    end
+    return talents;
+end
+
+--- `PruneCondition` over an action's own `talents`.
+function Talents.Prune(action)
+    local talents = action.conditions and action.conditions.talents;
+    if (type(talents) == "table") then
+        action.conditions.talents = Talents.PruneCondition(talents);
     end
 end
 
@@ -231,16 +239,14 @@ function Talents.Holds(talents, specID, index, GetSpellName)
     return EntryHolds(entry, index, GetSpellName);
 end
 
---- One row of a menu list: the id it stores and the name it shows.
----
---- **The id is the talent's own spell**, which is what §3 says the condition stores, and the name
---- is what the judgment matches on. The two come off the same entry so they cannot part.
+--- The id is the talent's own spell, and the name is what the judgment matches on. The two come
+--- off the same entry so they cannot part.
 local function AddRow(list, seen, api, configID, entryID)
     local entry = api.GetEntryInfo(configID, entryID);
     local definition = entry and entry.definitionID and api.GetDefinitionInfo(entry.definitionID);
     local spellID = definition and definition.spellID;
     local name = spellID and api.GetSpellName(spellID);
-    -- **One row per name.** The condition matches on the name, so two ids sharing one would be two
+    -- One row per name: the condition matches on the name, so two ids sharing one would be two
     -- rows that do the same thing and disagree about which is ticked.
     if (name and not seen[name]) then
         seen[name] = true;
@@ -255,19 +261,19 @@ local function SortRows(list)
     return list;
 end
 
---- The lists the menu offers, for the specialization being played: the class tree, this
+--- The lists a menu offers, for the specialization being played: the class tree, this
 --- specialization's tree, one per hero tree, and the pvp talents.
 ---
---- **This specialization only** (`adding-a-talent-condition.md` §5). Another one's nodes
+--- **This specialization only** (`adding-a-talent-condition.md` section 5). Another one's nodes
 --- are reachable through a view config, but its pvp talents are not reachable at all, and a branch
 --- that opens four specializations beside one that opens one is worse than either.
 ---
---- **The sections are the client layer's** (`Client.TalentSections`): the two clients cut the tree
---- differently, and this only turns each section's nodes into rows.
+--- The sections are `Client.TalentSections`': the two clients cut the tree differently, and this
+--- only turns each section's nodes into rows.
 ---
---- **Built on demand and not kept**, the way `Spells.BuildBranches` is: only a menu asks, and a
+--- **Built on demand and not kept**, the way `Spells.BuildFamilies` is: only a menu asks, and a
 --- second cache is a second thing to invalidate.
-function Talents.BuildMenu(api)
+function Talents.BuildSectionRows(api)
     local out = {};
     local configID = api.GetActiveConfigID();
     local configInfo = configID and api.GetConfigInfo(configID);
@@ -292,8 +298,9 @@ function Talents.BuildMenu(api)
         end
     end
 
-    -- **One list and not one per slot.** The three slots offer the same talents; which of them a
-    -- talent sits in is the slot's answer, not a question the condition asks (§9).
+    -- One list and not one per slot: measured on all four retail druid specializations, the three
+    -- slots hold the same list (`adding-a-talent-condition.md`, section 6-1), and which slot a talent
+    -- sits in is the slot's answer, not a question the condition asks.
     local pvpRows, pvpSeen = {}, {};
     local slot = api.GetPvpTalentSlotInfo(1);
     local available = slot and slot.availableTalentIDs;
@@ -309,7 +316,6 @@ function Talents.BuildMenu(api)
 
     return out;
 end
-
 
 local function LiveAPI()
     return {
@@ -343,20 +349,20 @@ function Talents.Wipe()
     index = nil;
 end
 
---- `BuildMenu` against the client. **A fresh walk every call**, so it is for a menu and not for a
+--- `BuildSectionRows` against the client. A fresh walk every call, so it is for a menu and not for a
 --- rebuild.
 ---
 --- The three names come from the client rather than from our locale files: the class and the
 --- specialization are the headings the talent frame itself puts over those two panels, and the
 --- reader has one name for each already.
-function Talents.GetMenu()
+function Talents.GetSectionRows()
     local api = LiveAPI();
     api.GetTreeCurrencyInfo = C_Traits.GetTreeCurrencyInfo;
     api.GetNodeCost = C_Traits.GetNodeCost;
     api.GetSubTreeInfo = C_Traits.GetSubTreeInfo;
-    --- Camelot only; nil on retail, which is what keeps the class and specialization split there.
+    -- Camelot only; nil on retail, which is what keeps the class and specialization split there.
     api.GetGroupDisplayInfoByTreeID = C_Traits.GetGroupDisplayInfoByTreeID;
-    --- **`MayReturnNothing`**, so it is wrapped rather than called into a list.
+    -- MayReturnNothing, so it is wrapped rather than called into a list.
     api.GetHeroTalentSpecs = function()
         return (C_ClassTalents.GetHeroTalentSpecsForClassSpec());
     end;
@@ -364,7 +370,7 @@ function Talents.GetMenu()
     api.specName = select(2, C_SpecializationInfo.GetSpecializationInfo(
         C_SpecializationInfo.GetSpecialization() or 0));
     api.pvpName = PVP_TALENTS;
-    return Talents.BuildMenu(api);
+    return Talents.BuildSectionRows(api);
 end
 
 --- Does this action name talents from both hero trees at once, on the specialization being played?

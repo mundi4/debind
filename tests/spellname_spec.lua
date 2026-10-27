@@ -73,7 +73,7 @@ return function(DebindPrivate, DebindStorage, harness)
             switches = {},
         };
         DebindPrivate.InitDB();
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
     end
 
     --- What the key's action casts, twice over: the value its record carries and the `*spell-` on
@@ -128,13 +128,13 @@ return function(DebindPrivate, DebindStorage, harness)
 
         installWorld(3);
         shim.world.spellbook[78674] = true;
-        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, nil, true) == true, "the second rebuild declined");
+        check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the second rebuild declined");
         ExpectCast("F1", "Starsurge(Balance)");
     end);
 
     test("a name is drawn as the id it resolves to, or as itself", function()
         installWorld(1);
-        local NameAndIcon = DebindPrivate.DebindUI.NameAndIconForAction;
+        local NameAndIcon = DebindPrivate.NameAndIconForAction;
 
         local _, icon, name = NameAndIcon({ type = SPELL, value = "Regrowth" });
         check(name == "Regrowth" and icon == 136085,
@@ -152,9 +152,9 @@ return function(DebindPrivate, DebindStorage, harness)
     test("a name converts to the body its button casts", function()
         installWorld(1);
         local function convert(value)
-            local action = { type = SPELL, value = value };
-            check(DebindPrivate.ConvertToMacroText(action), "the conversion refused " .. value);
-            return action.value;
+            local entry = DebindPrivate.MacroTextEntryOf({ type = SPELL, value = value });
+            check(entry, "the conversion refused " .. value);
+            return entry.value;
         end
         check(convert("Regrowth") == "/cast Regrowth(Restoration)", "resolved: " .. convert("Regrowth"));
         check(convert(INCARNATION) == "/cast Celestial Alignment", "several: " .. convert(INCARNATION));
@@ -185,13 +185,13 @@ return function(DebindPrivate, DebindStorage, harness)
 
     test("the stored id reaches the row and the macro conversion", function()
         installWorld(1);
-        local _, icon, name = DebindPrivate.DebindUI.NameAndIconForAction(
+        local _, icon, name = DebindPrivate.NameAndIconForAction(
             { type = SPELL, value = FOREIGN, resolvedSpellID = 8936 });
         check(name == "Regrowth" and icon == 136085, "row: " .. tostring(name) .. " / " .. tostring(icon));
 
-        local action = { type = SPELL, value = FOREIGN, resolvedSpellID = 8936 };
-        check(DebindPrivate.ConvertToMacroText(action), "the conversion refused");
-        check(action.value == "/cast Regrowth(Restoration)", "macro: " .. tostring(action.value));
+        local entry = DebindPrivate.MacroTextEntryOf({ type = SPELL, value = FOREIGN, resolvedSpellID = 8936 });
+        check(entry, "the conversion refused");
+        check(entry.value == "/cast Regrowth(Restoration)", "macro: " .. tostring(entry.value));
     end);
 
     test("an arriving name has the id it resolves to stored beside it", function()
@@ -228,12 +228,6 @@ return function(DebindPrivate, DebindStorage, harness)
         check(byName.resolvedSpellID == 8936, "name: " .. tostring(byName.resolvedSpellID));
         check(byID.resolvedSpellID == nil, "id: " .. tostring(byID.resolvedSpellID));
         check(macro.resolvedSpellID == nil, "macro: " .. tostring(macro.resolvedSpellID));
-    end);
-
-    test("picking another spell drops the stored id", function()
-        local action = { type = SPELL, value = "Regrowth", resolvedSpellID = 8936 };
-        DebindPrivate.SetActionEntry(action, SPELL, 78674, nil, nil, nil);
-        check(action.resolvedSpellID == nil, "kept: " .. tostring(action.resolvedSpellID));
     end);
 
     test("the stored id travels in a payload", function()

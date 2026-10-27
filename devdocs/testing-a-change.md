@@ -7,7 +7,7 @@ change spans layers, land a check in each.
 | | runs | sees | cannot see |
 |---|---|---|---|
 | `specs` (and the slow `judgment`, `solver`) | headless, no client, **both shapes** | **the whole pipeline** — solving, ordering, derivations, migration, what a rebuild decides, what it emits, which record a press picks, and **what a key ends up bound to** | the sandbox itself, taint, combat lockdown, Blizzard's own registries and state driver, a real frame under a real cursor |
-| `static`, `lint`, `snippets` | headless | Lua and XML syntax, lint, locale parity, snippet syntax, **the exact bytes every snippet bakes to** | whether any of it behaves |
+| `static`, `lint`, `snippets` | headless | Lua and XML syntax, lint, locale parity, the shim's client strings against the client's, snippet syntax, **the exact bytes every snippet bakes to** | whether any of it behaves |
 | `/debbench test` | in the game | the real restricted environment: snippets compiling, attributes wiring, event ordering, the client's own frames, dialogs and menus | nothing that needs a second player or a real fight |
 
 `npm run check -- <names>` runs the first two, the names the change needs; which those are is the
@@ -20,16 +20,17 @@ change spans layers, land a check in each.
 The cheapest layer, and the only one that runs without the game. Use it for anything that is a
 function of its inputs — which, since `going-headless-outside-the-ui.md`, is the whole pipeline.
 
-`tests/run.lua` reads **`Debind.xml` plus two of `DebindUI.xml`'s**, in their order, under a shim.
-The rule is not whether a file is UI but **whether the function needs a frame**. `Flyout.lua` is UI,
-needs one, and is in anyway — the pipeline asks it for a flyout opener. `ActionDisplay.lua` and
-`ActionTooltip.lua` are UI files that need none: one resolves what an action is called, the other
-takes the tooltip as an argument, so both are in and the words a reader sees became testable with
-them. `Public.lua` is not UI, is not in `Debind.xml`, and is out. `StorageUI.lua` was in for two
-functions that needed no frame, and went when those went with the bring dialog.
+`tests/run.lua` loads every addon **by its TOC**, in the order the client reads it (`tests/toc.lua`),
+under a shim. The rule is not whether a file is UI but **whether the function needs a frame**.
+`Flyout.lua` is UI, needs one, and is in anyway — the pipeline asks it for a flyout opener. The TOC
+lines a spec loads without are named in `tests/run.lua`, each with its reason: `Public.lua`, for one,
+is loaded only for the specs that ask for it (`cliqueFake`). `DebindUI`'s files under `Model/` and
+`Frames/` come in through `LoadDebindUI` for the specs of the new window; Blizzard's own
+`CallbackRegistryMixin`, `DataProvider` and `EventRegistry` are copies under `tests/blizzard/`. The
+locales load as the TOC loads them, so a spec reads the strings an enUS reader reads.
 
-**The list is the answer, not this paragraph.** It has grown twice; read `tests/run.lua` before
-concluding that something is out of reach.
+**Those left-out lines are the answer, not this paragraph.** Read `tests/run.lua` before concluding
+that something is out of reach.
 
 What stands in for the client is three things:
 
@@ -67,7 +68,9 @@ can report a key is not evidence** — check `tests/run.lua` and this table befo
 Two of the specs are worth knowing about before adding one:
 
 - **`emit_spec.lua` is the emission golden.** One rebuild against a fixed profile, every string it
-  hands to the secure side, held byte for byte against `tests/emit-golden.txt`. It is a net for
+  hands to the secure side, held byte for byte against `tests/emit-golden.txt`. It runs twice, as
+  `emit` with `giveBackWhenNoActionRuns` on and as `emit/off` with it left at its default, and the
+  second is held against `tests/emit-off-golden.txt`. It is a net for
   refactoring and **not a specification**: when the emission is meant to move, run
   `npm run goldens` and read the diff.
 - **Every spec gets its own addon and its own client**, loaded and reset a moment before it runs.
@@ -77,7 +80,7 @@ Two of the specs are worth knowing about before adding one:
 `specs` runs the suite **twice**: once as the working tree reads, once as
 `lua5.1 tests/run.lua --shipped`, which cuts the `--@debug@` blocks out the way the packager does.
 That second pass is the only place the shape a user actually gets is ever run. It emits different
-bytes and has its own recording (`tests/emit-shipped-golden.txt`), because `Constants.DEBUG` being
+bytes and has its own recordings (`tests/emit-shipped-golden.txt`, `tests/emit-off-shipped-golden.txt`), because `Constants.DEBUG` being
 false takes the DEBUG-only lines out of what a rebuild emits and leaves the driver frame unnamed.
 
 `eval_spec` has nothing to run in that pass and says so with the one check that is left: the
@@ -164,8 +167,7 @@ so** — a test still here without one is a test nobody has re-read.
 
 **An event handler needs the login fired first.** Everything but `ADDON_LOADED` and `PLAYER_LOGIN`
 is registered inside `Events.PLAYER_LOGIN`, so `frames.fireEvent("PLAYER_LOGIN")` comes before
-`frames.fireEvent(whatever)`. The login's last line reaches `DebindUI.lua`, which needs frames, so
-a spec stands `ShowMigrationDialogIfPending` in — that one call is UI and has its own coverage.
+`frames.fireEvent(whatever)`.
 
 **A line saying so is not proof that it is still true.** The five that came down last were all
 carrying confident ones, and four of those named a file the harness had started loading a year
@@ -174,20 +176,30 @@ before. So when the line names something the harness cannot do, read `tests/run.
 
 ```
 /debbench test        the list window. Everything a run needs is in it:
-                        [Run]                everything that does not end the session
-                        [With reload]        also the cases that cross a /reload
+                        [Run]                every case
                         [Reload, then run]   [Run] on a freshly logged-in session
 /debbench test last   the stored report of the last run
 ```
 
-What a run carries across a reload and the last report live in `DebindBench_testRun`;
+**No case crosses a reload.** A session where the kit has run is not one anybody plays on, so
+nothing a run leaves behind in the session is put back: a reload is how to start again.
+The last report, and a run that the session ended under, live in `DebindBench_testRun`;
 `/debbench forget testRun` empties it.
 
 ### What a run does to the session
 
-**The profile is put aside and nothing else is.** For the length of a run the layer walk yields
-only the test's layer, so a record a test looks up cannot be one of the tester's. That swap lives
-in memory, dies with the session, and is the **runner's** to undo rather than a test's.
+**The profile is put aside and nothing else is.** For the length of a run `DebindPrivate.db` is a
+profile of the run's own (`Kit.SetIsolated`), empty until a case plants in it and never saved. Every
+reader and writer of the profile goes through that table, so a record a test looks up cannot be one
+of the tester's, a window opened during a run draws the run's layers, and nothing a run writes,
+actions, switches or options, reaches the saved profile. A session that ends while a run is
+isolated gives the tester's profile back and settles it before it is saved. `kitisolation_spec`
+holds both. Lifting isolation gives the tester's back as a load would, its switch values worked out
+again, which is not put right, for the reason above.
+
+**A case's own writes end in `ProfileWritten` (`Kit.Write`), like any other**, so whatever listens
+for `OnProfileChanged` meets them. They answer for the whole profile: a case sets things up and does
+not say what it touched.
 
 **The game's own binding table is never written to, so a case asserting what a key answers uses a
 key nothing else holds.** `GetBindingAction(KEY, true)` answers with everything on the key at once:
@@ -278,10 +290,9 @@ writes the verdict and the time beside it, in the window and in the report.
 | `SetMockModifiedClick(name)` | every press answers `IsModifiedClick(name)` true, as with that cast key held. `EnableProbes()` first |
 | `ReadRoleMap(unit)` + `WaitForRoleMap()` | the restricted side's role map: whether it stands at all, the unit's role, how many it holds |
 | `ReadSecureState(name)` / `ReadSecureUnit(alias)` | a switch as `States` holds it, an alias as `UnitAliasMap` holds it — asked of the restricted side, not of a mirror |
-| `UseOffSpecLayer()` | puts another specialization's layer into the run and hands back an `InsertAction` for it |
+| `PlantIn(layer, action)` | `InsertAction` into a run layer of the case's choosing, such as `GetOffSpecLayer()`: another specialization's, which the all-layers walk yields and the live walk does not, nil for a class with no other specialization |
 | `HoldUnmatchedKeys()` | `giveBackWhenNoActionRuns` off for one case, without writing the saved option |
 | `PeriodKit.chosen` | the state driver period this run goes by; the default unless a case sets it |
-| `RequestReload(phase)` + `crossesReload = true` | end the session and resume in the same test. `Scratch()` is what survives |
 | `applies = function() ... end` | asked by the runner just before the test; return `false, why` and it is **skipped with that reason** instead of run |
 
 `applies` exists for the tests about another addon's frames. Those can assert nothing on a board
@@ -302,7 +313,7 @@ that up for the sake of a few tests.
 section used to say the opposite — that nothing lands in the frame you asked for it, so when in
 doubt spend 0.4s — and it was wrong on three of its four counts. `CallMethod` is called rather
 than queued, restricted `SetBindingClick` binds the key on the spot, and a forced
-`UpdateBindings(kinds, nil, true)` runs its own state pass before it returns. The full map is
+`UpdateBindings(kinds, true)` runs its own state pass before it returns. The full map is
 [reading-back-what-you-just-set.md](reading-back-what-you-just-set.md); read it before adding a
 wait.
 
@@ -395,8 +406,8 @@ a hole in the sweep, not a pass).
 the test. A test only has to fail early once and everything after it runs against a state nobody
 chose.
 
-**A test session is a test session.** Actions really firing, bindings really moving, the UI
-reloading — none of that is a cost worth bending the design around. Do not avoid pressing a key
+**A test session is a test session.** Actions really firing, bindings really moving — none of that
+is a cost worth bending the design around. Do not avoid pressing a key
 because pressing it does something.
 
 **The client you verify in is a PTR build, and it can be the thing that is wrong — until it isn't.**

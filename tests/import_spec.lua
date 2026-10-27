@@ -301,7 +301,7 @@ return function(DebindPrivate, DebindStorage, ctx)
         end
     end);
 
-    -- **No key, no number** is an invariant of the profile (`ClearActionKey`), and a hand-made
+    -- **No key, no number** is an invariant of the profile (`ClearKey`), and a hand-made
     -- string is exactly the input that would walk one past it.
     test("키 없이 온 액션의 seq는 버린다", function()
         ResetProfile();
@@ -372,7 +372,7 @@ return function(DebindPrivate, DebindStorage, ctx)
     -- **A pasted string is untrusted input and none of this may error.** The schema check turns
     -- away anything from a version we do not know, so what is left is a string somebody built by
     -- hand - which is exactly what that rule exists for. An error here goes off inside
-    -- `CommitEntry`, after part of an entry has already been placed.
+    -- `CommitPayload`, after part of an entry has already been placed.
     ---------------------------------------------------------------------------
 
     test("액션 자리에 액션이 아닌 것이 있어도 안 터진다", function()
@@ -447,7 +447,7 @@ return function(DebindPrivate, DebindStorage, ctx)
         -- 정하는 타입 셋에서만 `true`가 "이 액션의 주문"을 뜻한다
         -- (`making-known-a-spell-name.md`). 그 갈래는 아래 테스트가 따로 본다.
         known = "Regrowth",
-        -- `DropDownMenus.lua`의 `setActionValue`가 조건에 쓰는 것: 예/아니오/안 물음 = true/false/nil.
+        -- A yes/no condition is stored as true, false, or nil for not asked.
         combat = true,
         stealth = true,
         extrabar = true,
@@ -854,6 +854,60 @@ return function(DebindPrivate, DebindStorage, ctx)
         check(skipped == 2, "못 놓은 둘을 안 세었다: " .. skipped);
     end);
 
+    --- Runs `fn` with this class one specialization layer short of what the client says, so that the
+    --- number past the last one (`past`) still is a number `ImportAddress` would take for a class that has it.
+    --- The shim's class has as many as `MAX_SPEC`, where the range check would refuse the number before the
+    --- bound on the count had a say.
+    local function WithAShorterClass(fn)
+        local real = DebindPrivate.SpecLayerCount;
+        local classID = Constants.CLASS_IDS[CLASS];
+        local past = real(classID);
+        DebindPrivate.SpecLayerCount = function(id)
+            local count = real(id);
+            return id == classID and count - 1 or count;
+        end;
+        local ok, err = pcall(fn, past);
+        DebindPrivate.SpecLayerCount = real;
+        check(ok, err);
+    end
+
+    -- **An account cell of this class past the class's specializations has nowhere to go**, as a character cell
+    -- does: `LoadLayer` loads no layer past `NUM_SPEC_LAYERS`, so what landed there would sit pending where no tab,
+    -- no accept and no login reaches it (`ImportAddress`, the account branch). It is counted, and it is counted
+    -- whatever the reader chose, because choosing cannot give it a place.
+    test("an account cell of this class past its last specialization is counted and not placed", function()
+        WithAShorterClass(function(past)
+            ResetProfile();
+            local ticked = { type = Constants.SPELL, value = 1 };
+            local payload = General({ { type = Constants.SPELL, value = 3 } });
+            payload.layers.account[CLASS] = { [past] = { ticked } };
+            for _, options in ipairs({ {}, { parts = { general = true, class = true } },
+                { parts = { general = true, class = false } } }) do
+                local placements, skipped = DebindStorage.PlanArrival(payload, options);
+                check(#placements == 1 and placements[1].scope == "general", "placed " .. #placements);
+                check(skipped == 1, "counted " .. skipped);
+            end
+        end);
+    end);
+
+    -- **The choices are what the plan will act on.** A box for a cell the plan then places nothing from is a
+    -- choice that does nothing, and with nothing else ticked the window has nothing to choose at all.
+    test("the add choices leave out a cell the plan has no place for", function()
+        WithAShorterClass(function(past)
+            ResetProfile();
+            local payload = General({});
+            payload.layers.account.GENERAL = nil;
+            payload.layers.account[CLASS] = { [past] = { { type = Constants.SPELL, value = 1 } } };
+            payload.layers["Player-9-A"] = { [CLASS] = { [past] = { { type = Constants.SPELL, value = 2 } } } };
+            local choices = DebindStorage.AddChoices(payload);
+            check(not choices.general and not choices.class, "a box for a cell with no place");
+            check(#choices.characters == 0 and choices.character == nil, "a character for a cell with no place");
+
+            local placements, skipped = DebindStorage.PlanArrival(payload);
+            check(#placements == 0 and skipped == 2, "placed " .. #placements .. ", counted " .. skipped);
+        end);
+    end);
+
     -- **The receiving character is one**, and a character cell of its class is what it takes. The
     -- key says nothing about where it goes: a guid of some other install and a v2 string's number
     -- both land on this character.
@@ -899,7 +953,7 @@ return function(DebindPrivate, DebindStorage, ctx)
     end);
 
     -- **What has nowhere to go is counted only where it was ticked.** The preview draws those cells
-    -- and their rows tick like any other (`PreviewLayerOf`), so an unticked one is an answer the
+    -- and their rows tick like any other (`Preview.lua`'s `PlaceOf`), so an unticked one is an answer the
     -- reader gave, and the add's message leaves those out (`CommitSelected`: "Actions the reader
     -- unticked are not in here").
     test("갈 데 없는 칸도 체크된 것만 센다", function()
@@ -1116,7 +1170,7 @@ return function(DebindPrivate, DebindStorage, ctx)
             { type = Constants.MACRO, value = "내매크로", key = "G", seq = 1 },
             { type = Constants.MACROTEXT, value = "/cast 재생", key = "H", seq = 1 },
             { type = Constants.COMMAND, value = "JUMP", key = "J", seq = 1 },
-            { type = Constants.PETACTION, value = "PETATTACK", key = "K", seq = 1 },
+            { type = Constants.PETACTION, value = "PET_ATTACK", key = "K", seq = 1 },
             { type = Constants.WORLDMARKER, value = 3, key = "L", seq = 1 },
             { type = Constants.SETCUSTOM, value = 1, key = "M", seq = 1 },
             { type = Constants.TARGET, key = "N", seq = 1 },

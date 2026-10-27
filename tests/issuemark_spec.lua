@@ -1,14 +1,7 @@
--- How an issue is drawn, and what it does to its action (`Constants.BINDING_ISSUE_OUTCOMES`).
--- No WoW client needed.
---
--- **One way of drawing** (owner, 2026-10-07; `giving-keys-back-when-no-action-runs.md` 1-1). Every issue
--- means the same thing to the key, that the action is sometimes or always skipped, so every issue
--- is drawn in one colour. `npm run check` cannot see a colour, so the value that picks it is caught
--- here.
+-- What an issue does to its action (`Constants.BINDING_ISSUE_OUTCOMES`). No WoW client needed.
 
 return function(DebindPrivate)
     local Constants = DebindPrivate.Constants;
-    local GetIssueColor = DebindPrivate.GetIssueColor;
 
     local T = { passed = 0, failures = {} };
 
@@ -39,27 +32,6 @@ return function(DebindPrivate)
         end
         check(seen > 0, "no issue code found - did the prefix change?");
     end
-
-    ---------------------------------------------------------------------------
-    -- Colour
-    ---------------------------------------------------------------------------
-
-    test("every issue code is drawn in orange", function()
-        ForEachIssueCode(function(name, code)
-            check(GetIssueColor(code) == _G.ORANGE_FONT_COLOR, name .. " is not orange");
-        end);
-    end);
-
-    -- A code with no row anywhere is still an issue, and no issue has no colour: a caller writes
-    -- `if (color)`.
-    test("an unknown code is orange, and nil has no colour", function()
-        check(GetIssueColor("NO_SUCH_ISSUE_CODE") == _G.ORANGE_FONT_COLOR, "an unknown code is not orange");
-        check(GetIssueColor(nil) == nil, "no issue has a colour");
-    end);
-
-    ---------------------------------------------------------------------------
-    -- Outcome (`Constants.BINDING_ISSUE_OUTCOMES`)
-    ---------------------------------------------------------------------------
 
     -- A code added without a row falls to leaving the action out, which is safe, and nobody was asked
     -- whether that was meant.
