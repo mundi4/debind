@@ -1699,6 +1699,25 @@ function DebindPrivate.GetSwitchNames(out)
     return out;
 end
 
+--- Every switch a press of this action works: an on/off/toggle action's target, or what a macro
+--- body's `/click DebindSwitch` lines name. `action` may be a binding, which has the same `type` and
+--- `value`: the rebuild registers by this what a press works (`BuildKeyRecord`).
+local function ForEachSwitchWorkedByAction(action, fn)
+    if (luatype(action.value) ~= "string") then
+        return;
+    end
+    if (Constants.SETSWITCH_MODES[action.type]) then
+        fn(action.value);
+    elseif (action.type == Constants.MACROTEXT) then
+        -- **Answering nothing is what keeps this walking.** `ForEachClickedSwitch` hands back the
+        -- first answer it gets, so a collector that returned a value would stop at line one.
+        DebindPrivate.ForEachClickedSwitch(action.value, function(clicked)
+            fn(clicked);
+        end);
+    end
+end
+DebindPrivate.ForEachSwitchWorkedByAction = ForEachSwitchWorkedByAction;
+
 --- Every switch name this action holds, in the four places one can be named.
 ---
 --- A condition key, an on/off/toggle target, and a macro body twice over: the conditions in it, and
@@ -1719,9 +1738,7 @@ local function ForEachSwitchInAction(action, fn)
             end
         end
     end
-    if (Constants.SETSWITCH_MODES[action.type] and luatype(action.value) == "string") then
-        fn(action.value);
-    end
+    ForEachSwitchWorkedByAction(action, fn);
     if (action.type == Constants.MACROTEXT and luatype(action.value) == "string") then
         local _, args = DebindPrivate.ParseMacroText(action.value);
         for i = 1, (args and #args or 0) do
@@ -1730,11 +1747,6 @@ local function ForEachSwitchInAction(action, fn)
                 fn(arg.name);
             end
         end
-        -- **Answering nothing is what keeps this walking.** `ForEachClickedSwitch` hands back the
-        -- first answer it gets, so a collector that returned a value would stop at line one.
-        DebindPrivate.ForEachClickedSwitch(action.value, function(clicked)
-            fn(clicked);
-        end);
     end
 end
 DebindPrivate.ForEachSwitchInAction = ForEachSwitchInAction;

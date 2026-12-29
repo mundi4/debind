@@ -101,6 +101,54 @@ RegisterTest("Switch toggle flips the value", {
     end,
 })
 
+-- **A switch only a macro body's click line works comes up in `States` with its stored value.** The
+-- rebuild registers it off the body (`BuildKeyRecord`); missed, the first press of a toggle flips a
+-- `nil` to on and does nothing to a switch that was on. `tests/clickswitch_spec.lua` holds the press
+-- for every mode; what is asked here is that the value reaches the client's own restricted side.
+--
+-- The press itself is not here: a `Click()` from addon code is tainted, so `_onclick` runs no body for
+-- it. The toggle goes in through the attribute, where `_onclick` hands it too.
+RegisterTest("Switch worked only by a macro body's click line keeps its stored value", {
+    description = "A rebuild puts back the value of a switch only `/click DebindSwitch` works, and one toggle turns it off",
+    run = function()
+        local KEY = "CTRL-SHIFT-F7"
+        local NAME = "$clickedonly"
+
+        if InCombatLockdown() then
+            return Fail("rebuilds are deferred in combat, so nothing can be judged")
+        end
+
+        local saved = DebindPrivate.Switches[NAME]
+        AddTeardown(function()
+            Write(function() DebindPrivate.Switches[NAME] = saved end)
+            DebindPrivate.SetRememberedSwitch(NAME, nil)
+            if not InCombatLockdown() then
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true)
+            end
+        end)
+        Write(function()
+            DebindPrivate.Switches[NAME] = { mode = Constants.SWITCH_MODES.MANUAL, resetValue = true }
+        end)
+
+        local entry = DebindPrivate.MacroTextEntryOf({ type = Constants.SETSWITCH_TOGGLE, value = NAME })
+        InsertAction({ type = entry.type, value = entry.value, key = KEY })
+        ApplyBindings()
+
+        local st = ReadSecureState(NAME)
+        if not (st and st.present and st.value == true) then
+            return Fail(format("the switch is stored on and States says %s", tostring(st and st.value)))
+        end
+
+        DebindPrivate.SwitchesUpdaterFrame:SetAttribute(NAME, "toggle")
+        st = ReadSecureState(NAME)
+        if not (st and st.value == false) then
+            return Fail(format("one toggle of a switch that was on left States at %s", tostring(st and st.value)))
+        end
+
+        return Pass("stored on -> on in States -> one toggle -> off")
+    end,
+})
+
 -- **The window's toggle is `Core.ToggleSwitchByHand`, and its value reaches the press only through the
 -- attribute frame.** `tests/switch_spec.lua` holds the three steps it takes; whether the attribute it
 -- hands over moves a key is the restricted side's answer, which no headless spec gives
