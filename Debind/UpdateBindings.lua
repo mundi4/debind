@@ -909,6 +909,7 @@ local _record            = {
     units = false,
     switches = {},
     undefinedSwitches = {},
+    setsSwitches = {},
 };
 
 --- A judged key's self and focus tier entries, kept until its chords are known.

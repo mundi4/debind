@@ -110,8 +110,8 @@ end
 --- restricted side, which is why one works in a fight and this does not.
 ---
 --- **The value, and not `"toggle"`.** The restricted side may hold none: `BuildSwitchesSnippet` puts a
---- value into `States` only for a switch some binding reads, and `ToggleSwitch` asked to flip a `nil`
---- lands on on.
+--- value into `States` only for a switch some binding reads or works, and `ToggleSwitch` asked to flip
+--- a `nil` lands on on.
 ---
 --- **Written here, not left to the report.** `SetSwitch` reports back through `C_Timer.After(0)`
 --- (`OnSwitchChanged`), so a second press in the same frame would flip the old value again; and only

@@ -297,7 +297,7 @@ local function BuildKeyRecord(binding, isClickCast, holdsKey, out)
     -- and still goes out asking; the unit it aims at reaches the snippet through its conditions.
     local castUnit = DebindPrivate.CastUnitOf(binding);
     out.targetUnit = castUnit;
-    out.setsSwitch = nil;
+    wipe(out.setsSwitches);
 
     if (binding.clickframe and binding.clickbutton) then
         field(out, "clickbutton", binding.clickbutton);
@@ -378,16 +378,22 @@ local function BuildKeyRecord(binding, isClickCast, holdsKey, out)
     end
 
     -- **A switch is used by acting on it too, not only by being a condition.** An on/off/toggle
-    -- action names its switch in `value`, so the condition loop below never sees it, and
-    -- registration is what puts the switch's stored value back into `States` at every rebuild.
-    -- Without it the restricted side holds nil while the window shows the stored value, and the
-    -- first press only brings the two back together -- it reads as a press that did nothing, and
-    -- the rebuild after it puts the pair back out of step.
+    -- action names its switch in `value`, and the body [Convert to macro text] opens it out into
+    -- names it in a `/click` line, so neither the condition loop below nor the body's parser
+    -- (`addMacrotext`) sees it, and registration is what puts the switch's stored value back into
+    -- `States` at every rebuild. Without it the restricted side holds nil while the window shows
+    -- the stored value, and the first press only brings the two back together -- it reads as a press
+    -- that did nothing, and the rebuild after it puts the pair back out of step.
     --
     -- No flag: this key's own wiring does not depend on the switch, so there is nothing to
     -- re-decide when it changes.
     if (Constants.SETSWITCH_MODES[binding.type] and luatype(binding.value) == "string") then
-        out.setsSwitch = binding.value;
+        out.setsSwitches[binding.value] = true;
+    elseif (binding.type == Constants.MACROTEXT) then
+        -- Answers nothing, so that every click line is walked (`ForEachClickedSwitch`).
+        DebindPrivate.ForEachClickedSwitch(binding.value, function(name)
+            out.setsSwitches[name] = true;
+        end);
     end
 
     -- **A `SETCUSTOM` action reads the pointed frame's unit, and it is the one reader that names no
@@ -442,8 +448,8 @@ local function CollectRecordNeeds(record)
         _unitsSeen[unit] = true;
     end
 
-    if (record.setsSwitch) then
-        addSwitch(record.setsSwitch);
+    for name in pairs(record.setsSwitches) do
+        addSwitch(name);
     end
 
     for name in pairs(record.switches) do

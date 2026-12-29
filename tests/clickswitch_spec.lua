@@ -308,5 +308,114 @@ return function(DebindPrivate, _, ctx)
         check(i.env.States["$state1"] == true, "1-on left $state1 " .. tostring(i.env.States["$state1"]));
     end);
 
+    ---------------------------------------------------------------------------
+    -- An on/off/toggle action and the macro body it converts into
+    --
+    -- **No binding reads the switch in any of these**, so what puts its stored value into `States` is
+    -- only that an action works it. Every rebuild empties `States`, and a toggle flips a nil to on.
+    ---------------------------------------------------------------------------
+
+    --- What the restricted side and the profile hold after a rebuild and again after one press, as
+    --- one string, for an action of `type` on `$s1` and for the body it converts into.
+    local function BothWays(type, definition)
+        local action = { type = type, value = "$s1", key = "F1", seq = 1 };
+
+        local function Holds(i)
+            local listed = false;
+            for _, name in ipairs(i.env.ComputedSwitches) do
+                listed = listed or name == "$s1";
+            end
+            frames.drainTimers();
+            return "States " .. tostring(i.env.States["$s1"])
+                .. ", profile " .. tostring(DebindPrivate.GetSwitchValue("$s1"))
+                .. ", computed " .. tostring(listed);
+        end
+
+        local i = Bind({ ["$s1"] = definition() }, "F1", { action });
+        local plain = Holds(i);
+        restricted.handleFor(i, DebindPrivate.SwitchesUpdaterFrame):SetAttribute("$s1", Constants.SETSWITCH_MODES[type]);
+        plain = plain .. " / " .. Holds(i);
+
+        local entry = DebindPrivate.MacroTextEntryOf(action);
+        i = Bind({ ["$s1"] = definition() }, "F1", { { type = entry.type, value = entry.value, key = "F1", seq = 1 } });
+        local converted = Holds(i);
+        ClickSwitchFrame(i, (entry.value:match("^/click DebindSwitch (%S+)$")));
+        converted = converted .. " / " .. Holds(i);
+
+        return plain, converted;
+    end
+
+    test("one press of a converted toggle turns off a switch that was on", function()
+        local plain, converted = BothWays(Constants.SETSWITCH_TOGGLE, function()
+            return { mode = MODES.MANUAL, resetValue = true };
+        end);
+        local want = "States true, profile true, computed false / States false, profile false, computed false";
+        check(plain == want, "the toggle action: " .. plain);
+        check(converted == want, "the converted one: " .. converted);
+    end);
+
+    for _, type in ipairs({ Constants.SETSWITCH_ON, Constants.SETSWITCH_OFF, Constants.SETSWITCH_TOGGLE }) do
+        for _, stored in ipairs({ true, false }) do
+            test(type .. " on a switch stored " .. tostring(stored) .. " does the same converted", function()
+                local plain, converted = BothWays(type, function()
+                    return { mode = MODES.MANUAL, resetValue = stored };
+                end);
+                check(converted == plain, converted .. ", not " .. plain);
+            end);
+        end
+
+        test(type .. " on a computed switch does the same converted", function()
+            local plain, converted = BothWays(type, function()
+                return { mode = MODES.EXPR, expr = "[combat]" };
+            end);
+            check(plain:find("computed true", 1, true), "setup: the action does not register it: " .. plain);
+            check(converted == plain, converted .. ", not " .. plain);
+        end);
+    end
+
+    local function BindBody(body, ...)
+        local switches = {};
+        for _, name in ipairs({ ... }) do
+            switches[name] = { mode = MODES.MANUAL, resetValue = true };
+        end
+        return Bind(switches, "F1", { { type = Constants.MACROTEXT, value = body, key = "F1", seq = 1 } });
+    end
+
+    test("a number in a body's click line registers its $state switch", function()
+        local i = BindBody("/click DebindSwitch 1-toggle", "$state1");
+        check(i.env.States["$state1"] == true, "$state1 is " .. tostring(i.env.States["$state1"]));
+        ClickSwitchFrame(i, "1-toggle");
+        check(i.env.States["$state1"] == false, "one press left it " .. tostring(i.env.States["$state1"]));
+    end);
+
+    test("a body registers the switch it reads and every one it clicks", function()
+        local i = BindBody("/cast [$s1] Smite\n/click DebindSwitch $s2-toggle\n/click DebindSwitch $s3",
+            "$s1", "$s2", "$s3", "$s4");
+        for _, name in ipairs({ "$s1", "$s2", "$s3" }) do
+            check(i.env.States[name] == true, name .. " is " .. tostring(i.env.States[name]));
+        end
+        check(i.env.States["$s4"] == nil, "a switch the body does not name was registered");
+    end);
+
+    -- One table is refilled for every record (`BuildKeyRecord`).
+    test("the switches one body clicks do not stay on the next key's record", function()
+        BindBody("/click DebindSwitch $s1-toggle", "$s1");
+        local out = { fieldNames = {}, fieldValues = {}, fieldCount = 0, switches = {}, undefinedSwitches = {},
+            setsSwitches = {} };
+        local function Sets(type, value)
+            local binding = { type = type, value = value, conditions = {} };
+            DebindPrivate.BuildUnitStates(binding);
+            local names = {};
+            for name in pairs(DebindPrivate.BuildKeyRecord(binding, false, true, out).setsSwitches) do
+                names[#names + 1] = name;
+            end
+            table.sort(names);
+            return table.concat(names, " ");
+        end
+        check(Sets(Constants.MACROTEXT, "/click DebindSwitch $s1\n/click DebindSwitch 2") == "$s1 $state2", "the body");
+        check(Sets(Constants.SETSWITCH_ON, "$s3") == "$s3", "the action after it");
+        check(Sets(Constants.SPELL, 585) == "", "the spell after that");
+    end);
+
     return T;
 end
