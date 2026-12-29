@@ -6,7 +6,6 @@ local DEBUG                   = DebindPrivate.DEBUG;
 local SPECIAL_UNITS           = Constants.SPECIAL_UNITS;
 local BASIC_UNITS             = Constants.BASIC_UNITS;
 
-local luatype                            = type;
 local format, tostring                   = format, tostring;
 local wipe, ipairs, pairs, tinsert       = wipe, ipairs, pairs, tinsert;
 local band                               = bit.band;
@@ -387,14 +386,9 @@ local function BuildKeyRecord(binding, isClickCast, holdsKey, out)
     --
     -- No flag: this key's own wiring does not depend on the switch, so there is nothing to
     -- re-decide when it changes.
-    if (Constants.SETSWITCH_MODES[binding.type] and luatype(binding.value) == "string") then
-        out.setsSwitches[binding.value] = true;
-    elseif (binding.type == Constants.MACROTEXT) then
-        -- Answers nothing, so that every click line is walked (`ForEachClickedSwitch`).
-        DebindPrivate.ForEachClickedSwitch(binding.value, function(name)
-            out.setsSwitches[name] = true;
-        end);
-    end
+    DebindPrivate.ForEachSwitchWorkedByAction(binding, function(name)
+        out.setsSwitches[name] = true;
+    end);
 
     -- **A `SETCUSTOM` action reads the pointed frame's unit, and it is the one reader that names no
     -- unit.** Its value is which custom slot to fill; where the unit comes from is baked as the
