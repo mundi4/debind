@@ -309,44 +309,6 @@ end
 -- Switches referenced by what is being sent
 -- ---------------------------------------------------------------------------------------------
 
---- Every switch the exported actions name, by name.
----
---- Four places hold a reference (`redesigning-custom-states.md` §3-4) and three of them are
---- reachable from an action: the condition fields on the action itself, an on/off/toggle action's
---- `value`, and names typed into macro text. The fourth is a switch's own `expr` naming another
---- switch; this does not follow it, `BuildSwitchCells` closes over it.
-local function CollectSwitchNames(actions, found)
-    for i = 1, #actions do
-        local action = actions[i];
-
-        -- 조건 표 안이다. 액션 최상단을 훑던 자리인데, `dbver <= 5`가 조건을 한 겹
-        -- 내리면서 거기엔 `$` 이름이 하나도 안 남는다.
-        if (action.conditions) then
-            for k in pairs(action.conditions) do
-                if (strsub(k, 1, 1) == "$") then
-                    found[k] = true;
-                end
-            end
-        end
-
-        if (Constants.SETSWITCH_MODES[action.type] and luatype(action.value) == "string") then
-            found[action.value] = true;
-        end
-
-        if (action.type == Constants.MACROTEXT and luatype(action.value) == "string") then
-            local _, args = DebindPrivate.ParseMacroText(action.value);
-            if (args) then
-                for j = 1, #args do
-                    local arg = args[j];
-                    if (arg.type == Constants.MACROTEXT_ARG_SWITCH) then
-                        found[arg.name] = true;
-                    end
-                end
-            end
-        end
-    end
-end
-
 --- `payload.switches`: every referenced switch, keyed by name, in the cells it has rows in. The
 --- definition is the row at `account.GENERAL[0]`, and a layer's override is the row at that layer's
 --- own cell.
@@ -368,7 +330,11 @@ end
 --- two that drift.
 local function BuildSwitchCells(actions, RowsOf)
     local referenced = {};
-    CollectSwitchNames(actions, referenced);
+    for i = 1, #actions do
+        DebindPrivate.ForEachSwitchInAction(actions[i], function(name)
+            referenced[name] = true;
+        end);
+    end
 
     local switches, seen, any = {}, {}, false;
     local pending = referenced;

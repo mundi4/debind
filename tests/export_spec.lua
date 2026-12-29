@@ -1298,6 +1298,89 @@ return function(DebindPrivate, DebindStorage, harness)
     end);
 
     ---------------------------------------------------------------------------
+    -- A switch named only by a macro body's `/click DebindSwitch` line
+    --
+    -- [Convert to macro text] writes an on/off/toggle action out as that line, so an action that
+    -- sent its switch before the conversion has to send it after.
+    ---------------------------------------------------------------------------
+
+    local function Clicks(body, key)
+        return { type = Constants.MACROTEXT, value = body, key = key };
+    end
+
+    --- The names `payload` defines, sorted into one string.
+    local function DefinedNames(payload)
+        local names = {};
+        for name in pairs(Definitions(payload) or {}) do
+            names[#names + 1] = name;
+        end
+        table.sort(names);
+        return table.concat(names, " ");
+    end
+
+    local function CheckDefines(payload, want, where)
+        local got = DefinedNames(payload);
+        check(got == want, where .. " defines <" .. got .. ">, not <" .. want .. ">");
+    end
+
+    test("a clicked switch goes into this character's snapshot", function()
+        ResetStore();
+        StatefulProfile({ Clicks("/click DebindSwitch $state3-on", "F") });
+        CheckDefines(DebindStorage.CreateEntry().payload, "$state3", "the snapshot");
+    end);
+
+    test("a switch another character's body clicks goes into the account's snapshot", function()
+        AccountProfile();
+        DebindPrivate.db.global.layers[ALT].PRIEST[1][1] = Clicks("/click DebindSwitch $state2-off", "A");
+        local payload = DebindStorage.CreateAccountEntry().payload;
+        CheckDefines(payload, "$state1 $state2", "the snapshot");
+        check(payload.switches.account.PRIEST[2]["$state2"], "its override row stayed home");
+    end);
+
+    test("a clicked switch is in the live view", function()
+        StatefulProfile({ Clicks("/click DebindSwitch $state3-toggle", "F") });
+        CheckDefines(DebindStorage.BuildLiveView(), "$state3", "the view");
+    end);
+
+    local function TwoClicks()
+        ResetStore();
+        StatefulProfile({
+            Clicks("/click DebindSwitch $state1-on", "F"),
+            Clicks("/click DebindSwitch $state3-on", "G"),
+        });
+    end
+
+    test("the live row's code of one ticked action carries the switch it clicks", function()
+        TwoClicks();
+        local code = DebindStorage.EncodeExportPayload(
+            DebindStorage.BuildAccountPayload({ [LayerActions(1)[2]] = true }));
+        CheckDefines(DebindStorage.DecodeExportString(code), "$state3", "the code");
+    end);
+
+    test("a snapshot's code of one ticked action carries the switch it clicks", function()
+        TwoClicks();
+        local payload = DebindStorage.CreateEntry().payload;
+        local code = DebindStorage.ExportPayload(payload, { [OneOn(payload, "G")] = true });
+        CheckDefines(DebindStorage.DecodeExportString(code), "$state3", "the code");
+    end);
+
+    test("a number in the click line is its $state switch", function()
+        StatefulProfile({ Clicks("/click DebindSwitch 1", "F"), Clicks("/click DebindSwitch 3-off", "G") });
+        CheckDefines(DebindStorage.BuildExportPayload(), "$state1 $state3", "the payload");
+    end);
+
+    test("every click line of a body is read, past one that names no switch", function()
+        StatefulProfile({ Clicks("/click DebindSwitch burst-on\n/click DebindSwitch\n"
+            .. "/click DebindSwitch $state1-on\n/click DebindSwitch $state3-off", "F") });
+        CheckDefines(DebindStorage.BuildExportPayload(), "$state1 $state3", "the payload");
+    end);
+
+    test("what a clicked switch's expression names goes with it", function()
+        StatefulProfile({ Clicks("/click DebindSwitch $state4-on", "F") });
+        CheckDefines(DebindStorage.BuildExportPayload(), "$state4 $state5", "the payload");
+    end);
+
+    ---------------------------------------------------------------------------
     -- The shape itself
     --
     -- **저장 구조 그대로**가 이 포맷의 결론이고, 그리는 코드를 번역 없이 재사용하려는 것이
