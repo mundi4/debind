@@ -6,6 +6,7 @@ tools/cache
 .editorconfig
 .claude/settings.local.json
 .claude/worktrees
+.claude/skills/bw-coordinator
 Debind/DevStamp.lua
 # Moved out to wow-reference; a worktree made before that still holds one.
 reference
