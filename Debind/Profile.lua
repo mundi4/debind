@@ -1706,8 +1706,10 @@ end
 --- Both halves of the body are asked through the same doors the issue check uses, so what is
 --- reported here is exactly what is marked there.
 ---
---- **One grammar, two readers.** `ActionNamesSwitch` asks about one name and `CollectSwitchUsage`
---- wants them all; written twice, the day comes when a fifth place is added to one of them.
+--- **One grammar, every reader**, the storage addon included: `BuildSwitchCells` in `Export.lua`
+--- decides by it which switches travel with an action. A second walk that misses one of the places
+--- raises nothing here, and the action arrives in somebody else's profile without its switch.
+--- `fn` may be handed one name more than once.
 local function ForEachSwitchInAction(action, fn)
     local conditions = action.conditions;
     if (conditions) then
@@ -1735,6 +1737,7 @@ local function ForEachSwitchInAction(action, fn)
         end);
     end
 end
+DebindPrivate.ForEachSwitchInAction = ForEachSwitchInAction;
 
 --- Does this action name that switch? **Exported for Overview's search box**, which takes a
 --- switch's name as a term and has to ask the same question this file answers everywhere else.
