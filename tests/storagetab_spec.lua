@@ -3097,7 +3097,7 @@ return function(DebindPrivate, DebindStorage, ctx)
     end);
 
     ---------------------------------------------------------------------------
-    -- [Add to...] (`importing-switches-row-by-row.md` 2-1 to 2-3)
+    -- [Add...] (`importing-switches-row-by-row.md` 2-1 to 2-3)
     ---------------------------------------------------------------------------
 
     local Switches = DebindUI.Switches;
@@ -3113,7 +3113,7 @@ return function(DebindPrivate, DebindStorage, ctx)
         error("no row " .. name .. " " .. where, 2);
     end
 
-    --- [Add to...] on that row as a press on its button opens it: the request the model keeps, handed to the column's
+    --- [Add...] on that row as a press on its button opens it: the request the model keeps, handed to the column's
     --- Menu.
     local function SwitchMenuOf(name, where)
         local id = SwitchRow(name, where).id;
@@ -3142,7 +3142,7 @@ return function(DebindPrivate, DebindStorage, ctx)
         return DebindUI.LayerNames.LayerLabel(DebindUI.Overview.Tabs(layerID));
     end
 
-    test("[Add to...] lists the layers the Switches panel does, the one deciding here marked, and a layer holding the row by value marked the same", function()
+    test("[Add...] lists the layers the Switches panel does, the one deciding here marked, and a layer holding the row by value marked the same", function()
         LoadSwitches();
         -- A row that moved between answers keeps the fields of the one it left, which the one it is on does not read:
         -- ignore reads neither, the manual answer no expression.
@@ -3219,7 +3219,7 @@ return function(DebindPrivate, DebindStorage, ctx)
         end);
     end);
 
-    test("[Add to...] on a switch I lack marks no layer and gives every one the reason it cannot be had", function()
+    test("[Add...] on a switch I lack marks no layer and gives every one the reason it cannot be had", function()
         LoadSwitches();
         Start();
         WithInputs(function()
@@ -3258,7 +3258,7 @@ return function(DebindPrivate, DebindStorage, ctx)
     end);
 
     -- A menu stays open while a write that needs no click in the panel moves the revision or the pick.
-    test("a command of [Add to...] made at an older revision or for another pick writes nothing, and one with no revision or to a layer it never offers raises", function()
+    test("a command of [Add...] made at an older revision or for another pick writes nothing, and one with no revision or to a layer it never offers raises", function()
         LoadSwitches();
         Start();
         WithInputs(function()
@@ -3290,7 +3290,7 @@ return function(DebindPrivate, DebindStorage, ctx)
         end);
     end);
 
-    test("a press on [Add to...] is withdrawn by a pick, by a write that moves the revision, and with the window; a row not stood asks for none", function()
+    test("a press on [Add...] is withdrawn by a pick, by a write that moves the revision, and with the window; a row not stood asks for none", function()
         LoadSwitches();
         Start();
         WithInputs(function()
@@ -3478,7 +3478,7 @@ return function(DebindPrivate, DebindStorage, ctx)
         end);
     end);
 
-    test("[Add to...] on a switch I have says for each layer what it holds, or that it holds nothing", function()
+    test("[Add...] on a switch I have says for each layer what it holds, or that it holds nothing", function()
         LoadSwitches();
         Start();
         WithInputs(function()

@@ -265,16 +265,23 @@ function ActionText.SwitchStartLabel(startKey)
 	return LabelIn(ActionText.SWITCH_STARTS, startKey);
 end
 
--- One row of a switch's answer on one line: the answer, then the starting value or the expression behind
--- it. For a place that shows a row without its editor (the Storage tab). A row that says no mode is the
--- core's default (Core.GetSwitchAnswerAt reads it so).
-function ActionText.DescribeSwitchRow(mode, resetValue, expr)
+-- A row of a switch's answer in its parts: the answer's label, then the starting value's label or the
+-- expression, whichever the answer has. A row that says no mode is the core's default
+-- (Core.GetSwitchAnswerAt reads it so).
+function ActionText.SwitchRowParts(mode, resetValue, expr)
 	mode = mode or Core.SWITCH_DEFAULT_MODE;
-	local text = ActionText.SwitchAnswerLabel(mode) or ActionText.SwitchAnswerLabel(Core.SWITCH_DEFAULT_MODE);
+	local answer = ActionText.SwitchAnswerLabel(mode) or ActionText.SwitchAnswerLabel(Core.SWITCH_DEFAULT_MODE);
 	if (mode == Constants.SWITCH_MODES.MANUAL) then
-		text = text .. " - " .. ActionText.SwitchStartLabel(DebindUI.SwitchStartKey(resetValue));
-	elseif (mode == Constants.SWITCH_MODES.EXPR and expr) then
-		text = text .. " - " .. expr;
+		return answer, ActionText.SwitchStartLabel(DebindUI.SwitchStartKey(resetValue)), nil;
+	elseif (mode == Constants.SWITCH_MODES.EXPR) then
+		return answer, nil, expr;
 	end
-	return text;
+	return answer, nil, nil;
+end
+
+-- The same on one line, for a place with the room for it that shows a row without its editor.
+function ActionText.DescribeSwitchRow(mode, resetValue, expr)
+	local answer, start, shownExpr = ActionText.SwitchRowParts(mode, resetValue, expr);
+	local detail = start or shownExpr;
+	return detail and (answer .. " - " .. detail) or answer;
 end

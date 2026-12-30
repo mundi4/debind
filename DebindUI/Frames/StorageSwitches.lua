@@ -75,12 +75,16 @@ function DebindUIStorageSwitchHeaderMixin:Apply(row)
 	end
 end
 
--- The longest the value gets beside the name, v1's: a fixed width would cut a name short beside a short value, and
--- no cap would let an expression push the name off the row.
-local VALUE_TEXT_WIDTH = 180;
+-- The answer as a row shows it; the tooltip says it in words. Drawn at one height, each in its own proportions.
+local MODE_ATLASES = {
+	[DebindUI.Core.Constants.SWITCH_MODES.MANUAL] = "newplayertutorial-icon-key",
+	[DebindUI.Core.Constants.SWITCH_MODES.EXPR] = "UI-RefreshButton",
+	[DebindUI.Core.Constants.SWITCH_MODES.IGNORE] = "common-icon-redx",
+};
+local MODE_ICON_HEIGHT = 16;
 
--- One cell of the pick that sets a switch: where it came from, what it holds, a mark where the profile holds it alike,
--- and [Add to...].
+-- One cell of the pick that sets a switch: where it came from, its answer's icon, a check where the profile holds it
+-- alike, and [Add...]. What it holds is in the tooltip.
 DebindUIStorageSwitchRowMixin = {};
 
 -- UIPanelDynamicResizeButtonTemplate fits the button to its label in its own OnLoad, which runs before this one sets
@@ -94,11 +98,25 @@ function DebindUIStorageSwitchRowMixin:OnLoad()
 	end);
 end
 
--- The value whole, which the row may have cut.
+-- What the row holds, in the Switches panel's editor's words: the answer, then the starting value under its caption or
+-- the expression.
+-- The expression is drawn as stored, as the Switches panel draws it: a snapshot's came past `SanitizePayload`, which
+-- drops one holding a lone "|", and the live row's is the profile's, which is not checked again (owner: a profile
+-- the user edited by hand is not ours to answer for).
 function DebindUIStorageSwitchRowMixin:ShowTooltip()
+	local answer, start, expr = DebindUI.ActionText.SwitchRowParts(self.mode, self.resetValue, self.expr);
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
 	GameTooltip_SetTitle(GameTooltip, self.label);
-	GameTooltip_AddHighlightLine(GameTooltip, self.value, true);
+	GameTooltip_AddHighlightLine(GameTooltip, answer, true);
+	if (start) then
+		GameTooltip_AddHighlightLine(GameTooltip, format("%s: %s", DebindUI.Core.L["SWITCH_START_VALUE"], start), true);
+	end
+	if (expr) then
+		GameTooltip_AddHighlightLine(GameTooltip, expr, true);
+	end
+	if (self.held) then
+		GameTooltip_AddNormalLine(GameTooltip, DebindUI.Core.L["STORAGE_SWITCH_ROW_HELD"], true);
+	end
 	GameTooltip:Show();
 end
 
@@ -111,29 +129,27 @@ function DebindUIStorageSwitchRowMixin:OnLeave()
 end
 
 -- Compared with what this frame was last given, so a row applied again with the same values writes nothing. The name
--- and the value are made here, for the rows on screen, and not for every row of the pick in the model's build
+-- is made here, for the rows on screen, and not for every row of the pick in the model's build
 -- (`importing-switches-row-by-row.md` 6-3 item 7); the binder gives a row on screen its row again at every draw.
--- The expression is drawn as stored, as the Switches panel draws it: a snapshot's came past `SanitizePayload`, which
--- drops one holding a lone "|", and the live row's is the profile's, which is not checked again (owner: a profile
--- the user edited by hand is not ours to answer for).
 function DebindUIStorageSwitchRowMixin:Apply(row)
 	local label = DebindUI.LayerNames.SourceLabel(row);
 	if (label ~= self.label) then
 		self.label = label;
 		self.Name:SetText(label);
 	end
-	local value = DebindUI.ActionText.DescribeSwitchRow(row.mode, row.resetValue, row.expr);
-	if (value ~= self.value) then
-		self.value = value;
-		self.Value:SetText(value);
-		self.Value:SetWidth(math.min(self.Value:GetUnboundedStringWidth(), VALUE_TEXT_WIDTH));
+	self.mode, self.resetValue, self.expr = row.mode, row.resetValue, row.expr;
+	-- A row that says no mode is the core's default, as ActionText.SwitchRowParts reads it.
+	local atlas = MODE_ATLASES[row.mode or DebindUI.Core.SWITCH_DEFAULT_MODE]
+		or MODE_ATLASES[DebindUI.Core.SWITCH_DEFAULT_MODE];
+	if (atlas ~= self.atlas) then
+		self.atlas = atlas;
+		local info = C_Texture.GetAtlasInfo(atlas);
+		self.Mode:SetAtlas(atlas);
+		self.Mode:SetSize(MODE_ICON_HEIGHT * info.width / info.height, MODE_ICON_HEIGHT);
 	end
-	-- The value ends at the mark where there is one, else at the button: an empty mark between the two would leave the
-	-- space around it.
 	if (row.held ~= self.held) then
 		self.held = row.held;
-		self.Held:SetText(row.held and DebindUI.Core.L["STORAGE_SWITCH_ROW_HELD"] or "");
-		self.Value:SetPoint("RIGHT", row.held and self.Held or self.AddButton, "LEFT", -8, 0);
+		self.Held:SetShown(row.held);
 	end
 	if (GameTooltip:IsOwned(self)) then
 		self:ShowTooltip();

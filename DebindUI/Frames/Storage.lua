@@ -381,8 +381,8 @@ function DebindUIStoragePanelMixin:InitDetail()
 end
 
 -- The Switches face: a header for each switch, and under an open one its rows. No band over the list and no
--- indent under a header: there is no box or [View] to stand in a band, and a row's own cells (name, value,
--- [Add to...]) take the width. A header takes a press and its button another, and a row only on its [Add to...],
+-- indent under a header: there is no box or [View] to stand in a band, and a row's own cells (name, icon,
+-- check, [Add...]) take the width. A header takes a press and its button another, and a row only on its [Add...],
 -- whose menu opens on that button.
 function DebindUIStoragePanelMixin:InitSwitchDetail()
 	local column = self.SwitchDetail;
@@ -405,7 +405,7 @@ function DebindUIStoragePanelMixin:InitSwitchDetail()
 	});
 end
 
--- [Add to...]'s list (StorageSwitches.RowMenu): a layer per line in the Switches panel's names, the one that decides
+-- [Add...]'s list (StorageSwitches.RowMenu): a layer per line in the Switches panel's names, the one that decides
 -- the switch here in blue, as that panel's list draws it. After each name, what a press does to that layer. **A layer
 -- that already holds the row is grey and says so on its own line, not in a tooltip** (owner,
 -- `importing-switches-row-by-row.md` 2-2): the eye looking down the list for a place reads the line. Then the row's

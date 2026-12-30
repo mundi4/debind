@@ -217,7 +217,7 @@ StorageCopy.handlers = {
 			Open(model, copy.value, "STORAGE_MACRO_TEXT_TITLE", "STORAGE_MACRO_TEXT_NOT_SAVED");
 		end
 	end),
-	-- [Add to...]'s "View macro conditional", named by its row id: shown as a macro's text is. A row the pick no longer
+	-- [Add...]'s "View macro conditional", named by its row id: shown as a macro's text is. A row the pick no longer
 	-- has, or one with no expression to show (the item is grey there), opens nothing.
 	OpenStorageSwitchExpr = DebindUI.Store.Intent(function(model, command)
 		if (type(command.row) ~= "string") then

@@ -58,7 +58,7 @@ Storage.declaration = {
 	-- throws them away.
 	collapsedSwitches = State.Set(),
 	switchFoldRevision = 0,
-	-- A press on a Switches tab row's [Add to...], { kind = "item", key = the row id, source, revision }, handled once
+	-- A press on a Switches tab row's [Add...], { kind = "item", key = the row id, source, revision }, handled once
 	-- by that list as rowMenuRequest is by the Actions tab's, and withdrawn the same way (StorageSwitches.CloseStale).
 	switchMenuRequest = NONE,
 };
