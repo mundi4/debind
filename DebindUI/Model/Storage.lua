@@ -151,6 +151,14 @@ function Storage.PlainSwitchName(name)
 	return Core.PlainText(name, Core.Constants.MAX_SWITCH_NAME_LETTERS + 1) or "";
 end
 
+function Storage.PlainSwitchNames(names)
+	local out = {};
+	for i, name in ipairs(names) do
+		out[i] = Storage.PlainSwitchName(name);
+	end
+	return out;
+end
+
 -- The id of the newest snapshot that holds a row of the switch `name`, where the reader can go to it: nil with the
 -- Storage tab not there.
 function Storage.SnapshotHoldingSwitch(name)
@@ -159,14 +167,6 @@ function Storage.SnapshotHoldingSwitch(name)
 		return nil;
 	end
 	return Core.FindStoreSwitchSnapshot(name);
-end
-
-function Storage.PlainSwitchNames(names)
-	local out = {};
-	for i, name in ipairs(names) do
-		out[i] = Storage.PlainSwitchName(name);
-	end
-	return out;
 end
 
 -- What the tooltip names: the classes the entry holds, each by ClassName, and the characters, each field made

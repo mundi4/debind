@@ -28,14 +28,18 @@ StaticPopup.declaration = {
 	-- declare `needsEntry` have them.
 	entry = NONE,
 	lost = NONE,
-	-- The switch a rename or delete question is about, and what its sentence says of it: { name } for a
-	-- rename; for the question before a merge or a rename is written, the other name (`into`, `to`) and what
-	-- would be left marked, `opposites` actions and the switches named in `oppositeSwitches`; for one about to
-	-- be made under a name in use, `inSnapshot`, whether a snapshot the reader can go to holds it; for a delete also `others` (the names a merge could go into) and the counts, as the core
-	-- gave them when the question was asked, so that the sentence does not change under the reader; for
-	-- taking a layer's row away also the `layer` (a layerID) it is of. The answer acts on this name and
-	-- layer and not on the pick of the Switches panel, which can have moved. Only the kinds that declare
-	-- `needsSwitch` have one.
+	-- The switch a rename or delete question is about, and what its sentence says of it, as the core gave it when
+	-- the question was asked, so that the sentence does not change under the reader:
+	--   * the box of a rename: { name }
+	--   * the question before a merge or a rename is written: also the other name (`into`, or `to` with
+	--     `count`, the actions that use it), and what would be left marked,
+	--     `opposites` actions and the switches named in `oppositeSwitches`
+	--   * one about to be made under a name in use: also `count`, and `inSnapshot`, whether a snapshot the reader
+	--     can go to holds it
+	--   * a delete: also `others` (the names a merge could go into) and the counts
+	--   * taking a layer's row away: also the `layer` (a layerID) it is of
+	-- The answer acts on this name and layer and not on the pick of the Switches panel, which can have moved. Only
+	-- the kinds that declare `needsSwitch` have one.
 	switch = NONE,
 	-- The entry of the store a deleteEntry question is about, as the row drew it when it was asked: { id, name,
 	-- colorKey, received, switches }, `switches` the names of the Switches it holds that actions wait for, nil for
