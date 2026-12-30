@@ -115,10 +115,6 @@ v2의 창은 DEBUG 빌드에서만 열린다(`Debind/Public.lua`의 `ToggleUI`).
     `LoadWithGlobal`(`Public.lua`)의 `xpcall`은 `LoadAddOn` 자체가 raise한 것만 받는다. README가 함께 적은 "DEBUG에서 테이블이 늘 `_G`에"는 더는
     해당하지 않는다: `_G`에 `DebindUIDoor`를 두는 곳은 그 함수 하나이고 싣는 동안만 둔다(`public_spec`의 `SeenByLoad`/`WithPreviousGlobals`).
   - **두 결함은 스킵.** 소유자가 V1을 대체할 때까지 두기로 했다(README "알고 남겨 둔 것"). 다시 서는 창은 "동작을 그대로 두라"는 말까지 적혀 있다.
-- **main(v1) 쪽 두 가지를 need-fixing에 적기**: `Debind/DebindUI.lua:3059`의 `Menu.GetManager():HandleESC()`가 효과가 없는 것, v1 창도 죽음·제어
-  상실·로딩에 다시 서는가. [확인] 어느 need-fixing에도 없다. (v1은 이 브랜치에 없다.)
-  - **스킵.** v1의 결함이라 `main`의 `need-fixing.md`에 들어가야 한다. 이 워크트리에서 `main`에 쓰는 것은 다른 세션의 브랜치를 건드리는 일이다.
-    결정할 것: `main`의 어느 세션이 적을지. 이 브랜치의 `need-fixing.md`에 적으면 v1을 걷은 브랜치에 v1 코드를 가리키는 항목이 하나 더 는다.
 
 ## 3. 소유자가 정할 것, 화면에서 볼 것
 - **스킵(3절 전체).** 절의 이름대로 모두 소유자가 정하거나 화면에서 볼 것이다. 결정할 것은 항목마다 적혀 있다. 하나만 보탠다. 저장소 탭의 화면 목록은
@@ -175,8 +171,7 @@ v2의 창은 DEBUG 빌드에서만 열린다(`Debind/Public.lua`의 `ToggleUI`).
   - 102: 카탈로그 보기가 `overview` 노드 전체를 구독해 선택이 바뀔 때마다 다시 그린다. 먼저 잴 것. [확인] `Root.lua`의 `nodes = { "catalog", "overview" }`.
     - **스킵.** 결함 문서가 적은 대로, 좁히려면 저장소가 루트 노드보다 작은 구독을 받게 하거나 레이어만 든 파생 노드를 두어야 한다. 둘 다 스토어 규칙을
       바꾸는 일이고, 문서는 비용을 먼저 재고 정하자고 했다.
-- **`devdocs/working/need-fixing.md`**: 열린 항목과 각 항목이 무엇을 기다리는지는 그 파일이 든다(머리말의 열린 목록, 항목마다의 스킵 줄). v1 코드에
-  적힌 항목들은 2026-10-27에 `ui-v2-b5`와 `ui-v2-f4`가 v2에서 따라가 닫거나 까닭을 적었다. 여기에는 옮겨 적지 않는다.
+- **그 밖의 결함**은 작업 hub의 이슈가 든다. 새로 찾은 것도 거기 적고, 여기에는 옮겨 적지 않는다. `need-fixing.md`는 닫혔다.
 - **`holding-the-once-a-frame-store-findings.md`의 보류와 지켜볼 것**: 계기가 오면 고친다. [확인] 대부분 그대로다.
   - 보류: DEBUG에서 `Dispatch`마다 `debugstack`, 세션 첫 `/deb`이 한 프레임 늦게 그려짐, 창이 닫혀도 틱이 돎, 킷의 클라이언트 재는 케이스가 주석
     처리됨(클라이언트 판이 바뀔 때만 도는 장치를 짓고 옮긴다), `Overview.Picked`가 `pairs`로 당김.

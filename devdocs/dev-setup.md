@@ -92,8 +92,8 @@ in [testing-a-change.md](testing-a-change.md) before reading an in-game failure 
 A released build shows its version in the window title and the login line, read from the TOC, which
 the packager stamps from the tag. A working copy has no version there, so it shows the checkout's
 name instead — that is `Debind/DevStamp.lua`, which the `post-checkout` hook and `npm run link`
-write. A worktree under `.claude/worktrees/<name>` is stamped `<name>`; any other checkout gets its
-branch, or its tag, or its short sha.
+write. A worktree under `.claude/worktrees/<name>` is stamped `<name>`; any other checkout, an
+employee's work folder included, gets its branch, or its tag, or its short sha.
 
 Hooks live outside the working tree and git cannot ship them, which is what `npm run stamp:install`
 is for. Run it once per clone; worktrees share the common `.git` and therefore the hook. **A
@@ -117,6 +117,32 @@ skipped without a word.
 **A symlink, never a junction.** Removing a worktree, by Claude or by `git worktree remove --force`,
 deletes a symlink and leaves what it points at. Through a junction, `git worktree remove --force`
 deleted the files on the far side.
+
+### An employee's work folder
+
+An employee of the boogerworks hub works in a git worktree the hub makes, one per employee, outside
+the repository: `boogerworks\debind\worktrees\<name>` under the user's home folder, `<name>` being the
+employee's. It stays when the employee's task changes, and each task is a branch of its own in it
+(`bw/<ticket number>-<two words>`). Every checkout shares the one `.git`, so `git worktree list` shows
+them beside Claude's.
+
+**To see an employee's work in the game, link its folder by the employee's name**:
+
+```
+npm run link -- ptr <name>
+```
+
+It works from any checkout. The folder name is all `link` looks at, so an employee named like another
+worktree would get whichever `git worktree list` shows first; give the full path then.
+
+- **The stamp is the branch, not the employee.** The `post-checkout` hook runs here as in any
+  worktree, but the hub does not always change the folder in a way that fires it, so `DevStamp.lua`
+  can name an older commit or task. `npm run link` writes it again.
+- **There is no `.zzz/` in it.** The symlink above comes from Claude's own worktrees only.
+- **`wow-reference` is found from it**, since the tools look beside the main worktree
+  (`tools/lib/reference.js`).
+
+### Worktrees from before `wow-reference`
 
 **A worktree made before `reference/` moved out to `wow-reference` may still hold one**, with
 `reference/wow-ui-source/mainline` and `forever` as junctions into the clone of Blizzard's interface
