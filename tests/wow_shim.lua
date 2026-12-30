@@ -1618,9 +1618,8 @@ function M.install()
             return flyout and flyout.icon;
         end,
     };
-    --- **Both clients have these two calls since 12.1.7, and only camelot has spell ranks.** Through
-    --- 12.1.5 retail had neither, so a call being there once told the two apart and no longer does.
-    --- A low rank is an id in `M.world.lowRanks`.
+    --- **Both clients have these two calls since 12.1.7, and only camelot has spell ranks**, so a call
+    --- being there does not tell the two apart. A low rank is an id in `M.world.lowRanks`.
     ---
     --- What `GetClassSkillLineInfo` answers on retail is not measured, and nothing in Blizzard's retail
     --- code asks it, so the line here is one that shows on the spot where somebody draws it.

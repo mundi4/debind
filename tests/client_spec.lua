@@ -70,9 +70,8 @@ return function(DebindPrivate, DebindStorage, harness)
         end);
     end
 
-    -- **Which client this is cannot be read off a call being there.** Retail gained camelot's rank,
-    -- class line and talent group calls in 12.1.7, and what told the clients apart by one of them
-    -- took retail for a client with ranks. Every such call stands in both worlds here.
+    -- **Which client this is cannot be read off a call being there**: retail has camelot's rank, class
+    -- line and talent group calls too since 12.1.7. Every such call stands in both worlds here.
     test("what the clients differ in is this client's own, whatever calls it has", function()
         check(C_SpellBook.IsSpellBookItemLowRank and C_SpellBook.GetClassSkillLineInfo
             and C_Traits.GetGroupDisplayInfoByTreeID, "bad premise: a call is missing");

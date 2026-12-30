@@ -5,8 +5,8 @@ DebindPrivate.GAME_TYPE = "camelot";
 
 --- What this client's data is like, for `Client/` and through it for everything else.
 --- `GameType_Standard.lua` answers the same names for retail. **It is written down here because no
---- call tells it**: 12.1.7 gave retail every call that had been this client's alone, and retail was
---- taken for a client with ranks until this file said so.
+--- call tells it**: since 12.1.7 retail has every call this client has for them, so one being there does
+--- not tell the two apart.
 local Client = {};
 DebindPrivate.Client = Client;
 

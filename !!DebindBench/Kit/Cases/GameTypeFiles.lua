@@ -112,11 +112,11 @@ RegisterTest("Game type: this client's own file loads", {
     end,
 })
 
--- **The same file says what this client's data is like** (`Client.SPELLS_HAVE_RANKS`). It used to be
--- read off a call being there, until 12.1.7 gave retail the call: retail then offered two spells of one
--- name as ranks, and every cast name lost the subtext that tells them apart. Both are asked, the fact
--- and the cast name that hangs on it, so that whatever comes to decide them next is held to the client's
--- interface number and to nothing the client may gain. The names are made up: no client is asked.
+-- **The same file says what this client's data is like** (`Client.SPELLS_HAVE_RANKS`). Wrong on retail,
+-- two spells of one name are offered as ranks and every cast name loses the subtext that tells them
+-- apart, and nothing raises. Both are asked, the fact and the cast name that hangs on it, and held to the
+-- client's interface number: both clients have the rank calls since 12.1.7, so those tell nothing. The
+-- names are made up: no client is asked.
 RegisterTest("Spell ranks: on for camelot and off for retail", {
     description = "SPELLS_HAVE_RANKS and TALENTS_IN_NAMED_GROUPS are true on camelot and false on retail, and an unpinned cast name keeps its subtext on retail alone",
     run = function()
