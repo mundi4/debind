@@ -8,6 +8,7 @@ DebindUI.Inputs = Inputs;
 local SIGNALS = {
 	{ event = "OnWindowRequested", command = "ToggleWindow" },
 	{ event = "OnOverviewRequested", command = "ShowOverview" },
+	{ event = "OnSettingsRequested", command = "ShowSettings" },
 	{ event = "OnChangelogRequested", command = "ShowChangelog" },
 	{ event = "OnProfileChanged", command = "ProfileChanged" },
 	{ event = "OnSpecializationChanged", command = "SpecializationChanged" },
@@ -46,6 +47,11 @@ end
 -- The Switches panel's: whether a fight is on, as the client's event or the panel opening answers it.
 function Inputs.SendCombatChanged(store, inCombat)
 	store:Dispatch({ type = "CombatChanged", inCombat = inCombat });
+end
+
+-- The settings screen's: a setting of the game that it shows the answer of was changed.
+function Inputs.SendGameSettingsChanged(store)
+	store:Dispatch({ type = "GameSettingsChanged" });
 end
 
 -- The Switches panel's: a switch value moved (it polls Core.SwitchValueSerial).

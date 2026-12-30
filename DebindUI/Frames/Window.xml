@@ -17,6 +17,31 @@
 			</Layer>
 		</Layers>
 		<Frames>
+			<!--
+				The way to the settings screen, on every panel, and the way back from it: a press there again is that
+				screen's [Back]. That is why it has no tooltip, since one fixed word under the cursor would be wrong half
+				the time.
+
+				A DropdownButton for its artwork alone. With no menu set up the client's press finds none and returns, and
+				the press is ours to take on the way back up (OnLoad).
+
+				frameLevel is what makes it visible. The window's border is a child of its own at level 500
+				(NineSlicePanelTemplate), so a button at the default level is drawn under the corner art and still takes
+				the cursor. 510 is the close button's and the title's.
+			-->
+			<DropdownButton parentKey="SettingsButton" inherits="UIPanelIconDropdownButtonTemplate" frameLevel="510">
+				<Anchors>
+					<Anchor point="TOPRIGHT" relativeKey="$parent.CloseButton" relativePoint="TOPLEFT" x="-4" y="-4"/>
+				</Anchors>
+				<Frames>
+					<!-- Under its corner, the arrow pointing up at it (Window.SettingsTip). -->
+					<Frame parentKey="Tip" inherits="DebindUISettingsTipTemplate">
+						<Anchors>
+							<Anchor point="TOPRIGHT" relativePoint="BOTTOMRIGHT" x="27" y="-20"/>
+						</Anchors>
+					</Frame>
+				</Frames>
+			</DropdownButton>
 			<Frame parentKey="Overview" useParentLevel="true" setAllPoints="true">
 				<Frames>
 					<Frame parentKey="LayerPanel" useParentLevel="true" setAllPoints="true">

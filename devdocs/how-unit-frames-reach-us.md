@@ -68,12 +68,12 @@ Both store `false` for "leave alone" and nothing at all for "ours", and both say
 which frames get picked up is decided as each one is built, so the values are read once at login
 (`InitDB`) and a frame already wired stays wired.
 
-**Both gates read `DebindPrivate.optionsAtLogin`, not the stored table.** That is what makes the
-promise true in both directions: ticking a box cannot take a wired frame back, and until this went
-in, unticking one reached `UpdateBlizzardFrames` through `ApplyOptions` and registered on the spot
-under the same tooltip. `RELOAD_REQUIRED_OPTIONS` in `Profile.lua` names the options read this way,
-the login snapshot is built from that list, and `tools/check-reload-options.js`
-goes red if a name on it also appears in a branch of `ApplyOptions`.
+**Both gates read what was stored at login (`OptionAtLogin`), not the stored table.** That is what
+makes the promise true in both directions: ticking a box cannot take a wired frame back, and until
+this went in, unticking one reached `UpdateBlizzardFrames` through `ApplyOptions` and registered on
+the spot under the same tooltip. The rows of `OPTIONS` in `Options.lua` with `after = RELOAD` are the
+options read this way, the login snapshot is built from them, and `tools/check-reload-options.js`
+goes red if one of them also appears in `ApplyOptions`.
 
 **The pack box is asked in `RegisterFrame` and nowhere else**, so it covers every door at once, the
 header door included. A frame whose name matches no row in `KNOWN_PACK_FRAMES` is not any pack's and

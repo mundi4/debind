@@ -844,12 +844,13 @@ return function(DebindPrivate, _, ctx)
         check(type(parts) == "table", "the bench was handed nothing of DebindUI");
         check(parts.Overview ~= nil and parts.Overview == ui.Overview, "Overview is not DebindUI's");
         check(parts.ItemList ~= nil and parts.ItemList == ui.ItemList, "ItemList is not DebindUI's");
+        check(parts.Settings ~= nil and parts.Settings == ui.Settings, "Settings is not DebindUI's");
         local names = {};
         for name in pairs(parts) do
             names[#names + 1] = name;
         end
         table.sort(names);
-        check(table.concat(names, " ") == "ItemList Overview", "the bench was handed: " .. table.concat(names, " "));
+        check(table.concat(names, " ") == "ItemList Overview Settings", "the bench was handed: " .. table.concat(names, " "));
     end);
     return T;
 end

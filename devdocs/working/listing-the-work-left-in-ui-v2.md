@@ -13,20 +13,6 @@
 
 v2의 창은 DEBUG 빌드에서만 열린다(`Debind/Public.lua`의 `ToggleUI`). 그러므로 아래는 모두 배포 빌드에도 없는 것이다.
 
-### 1-1. 설정 탭
-- **설정 탭과 톱니 버튼, [Back]** (Z1~Z16, W9). Self/Focus Cast 키, Hover Cast 모드, Keys Given Back 셋, 역할 유닛에서 자신 빼기, Click Timing,
-  Unit Frame Support, Switch 메시지, State Driver Interval 슬라이더, [Defaults], [Reload UI], 도움말로 가는 초록 줄. [확인] `Window.PANELS`에 없고
-  관련 로케일 키가 DebindUI에서 쓰이지 않는다. 출처: `listing-what-the-ui-does-now.md` 3-Z, `fitting-the-ui-features-to-the-new-model.md` Z1~Z16.
-  - 코어 쪽: 문에 옵션 setter가 없다. v1은 `Options`를 직접 썼고 필드 목록을 두 군데(`SettingsTab.lua`, `DebindStorage/Export.lua`의 `OPTION_FIELDS`)에
-    두었다. `SetOption`(`giving-the-ui-copies-of-actions.md` 3-7)도 없다 [확인]. `IsReloadRequired`, `InstalledKnownPacks`는 `0099fa0`에서 코어에서
-    빠졌고 Z11, Z15가 그것을 쓴다 [확인].
-  - Z13(슬라이더): 끄는 중에 쓰지 않는 것, `Init`이 내는 `OnValueChanged`를 사용자 입력과 가르는 것. C-21, C-22는 재지 않았다.
-  - 물음: 설정 탭이 열린 동안 가져오기(`payload.options`)가 옵션을 바꿀 수 있는가(`listing` 12절 물음 12).
-  - **스킵.** 코어 입구를 새로 정해야 한다. 옵션을 쓰는 문(`SetOption`), 필드 목록을 둘 한 곳, `0099fa0`이 걷은 `IsReloadRequired`와
-    `InstalledKnownPacks`를 되돌릴지가 거기 든다. 다른 조각이 그 위에 서므로 되돌리기 어렵다. 위의 물음 12도 열려 있다.
-- **톱니를 가리키는 도움말 팁**(P6, `SETTINGS_TIP`). [확인] 쓰는 곳이 없다. `tipsSeen`은 `UIVars.lua`가 들고만 있다. 설정 탭 뒤.
-  - **스킵.** 가리킬 톱니가 설정 탭과 함께 생긴다. 우리 도움말 팁 부품도 아직 없다(need-fixing 100이 적은 그 부품).
-
 ### 1-2. 로그인 때 뜨는 창
 - **옛 설정 옮기기 대화상자**(N1, 세 답). [확인] `0099fa0`에서 빠졌고 대신할 것이 없다. `DeclineLegacyMigration` 등(`Legacy.lua`)에 UI 호출자가 없다.
   물음: "MISSING" 말고 다른 실패에서는 무엇을 하나, 변경 기록과 같은 로그인에 뜰 수 있나(`listing` 12절 Q1, Q4).
@@ -36,7 +22,7 @@ v2의 창은 DEBUG 빌드에서만 열린다(`Debind/Public.lua`의 `ToggleUI`).
   - **스킵.** 결정할 것: Q8, 그리고 배포 빌드가 무엇을 말할지. 실패한 마이그레이션 뒤 배포 빌드가 아무것도 말하지 않는 것은 `migration_spec`과
     `public_spec`의 DEFERRED 케이스 넷이 일부러 빨갛게 들고 있다. [Reset]은 저장된 프로필을 지운다.
 - **꼬리 알림**(N3, `TAIL_NOTICE`): WoW Binding이나 Give Key Back 액션을 넣거나 바꾼 뒤의 "다시 보지 않기" 알림. [확인] 쓰는 곳이 없다.
-  - **스킵.** "다시 보지 않기"를 어디에 저장할지(저장 데이터)와 무엇으로 띄울지(우리 도움말 팁 부품이 아직 없다)를 정해야 한다.
+  - **스킵.** "다시 보지 않기"를 어디에 저장할지(저장 데이터)와 무엇으로 띄울지(우리 말풍선은 톱니를 가리키는 `SettingsTip` 하나뿐이다)를 정해야 한다.
 
 ### 1-3. 오버뷰
 - **받은 것 일괄 처리**: "N Pending Actions…" 버튼과 [Accept all]·[Reject all], [Accept all]이 묻는 키 겹침 질문(내 것/들어온 것/합치기/취소)
@@ -69,11 +55,6 @@ v2의 창은 DEBUG 빌드에서만 열린다(`Debind/Public.lua`의 `ToggleUI`).
 - **매크로텍스트 행의 아이콘을 본문에서 구하기**(T5, `defects-in-debindui.md` 80 앞쪽). [확인] 코어는 저장된 아이콘을 돌려주고 "그리는 쪽"이 구하라고
   하는데 아무도 하지 않아 물음표다. 먼저 잴 것: 애드온의 `CreateMacro`/`DeleteMacro`가 `UPDATE_MACROS`를 내는가(듣다가 돌 수 있다).
   - **스킵.** 적힌 대로 게임에서 먼저 재야 한다.
-
-### 1-4. 도움말로 가는 길
-- **설정 탭의 초록 도움말 줄 셋**(Z5): 쪽은 `hover-cast`, `targeting`, `keys-given-back`이고 v1은 각각 그 설정 묶음 밑에 달았다. 액션 메뉴의 도움말 줄,
-  카탈로그 묶음 머리의 (i), 매크로 창의 (i)는 섰다. 이 셋은 설정 탭이 선 뒤에 선다(1-1). `keys-given-back`은 v1에서 이 줄이 유일한 길이었고,
-  지금은 도움말 창의 목록으로만 닿는다.
 
 ### 1-5. 저장소 탭에서 미룬 것(`bringing-the-storage-tab-over.md` 5절)
 - 현재 계정 행의 키별 보기(보류, 2절 4): 계정 전체를 키로 묶는 순서에 뜻이 생기고 비용이 받아들여질 때.

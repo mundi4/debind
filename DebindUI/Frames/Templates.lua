@@ -42,6 +42,13 @@ function DebindUIHelpLinkMixin:OnLeave()
 	DebindUI.HideTooltipOf(self);
 end
 
+-- What a row that leads into a help page says (a menu's, the settings screen's): the map's (i), and the title in
+-- the green every link in a page body carries (tools/build-help.js). The icon is a glyph of the row's text,
+-- which takes no highlight; the row's own highlight is what answers the mouse.
+function DebindUI.HelpLinkText(title)
+	return CreateSimpleTextureMarkup([[Interface\common\help-i]], 28, 28) .. GREEN_FONT_COLOR:WrapTextInColorCode(title);
+end
+
 -- A window a drag moves for the session. A named frame that has been moved is user-placed, and the client then
 -- writes its corner to layout-cache.txt and puts it back there at the next login, per character; taking the flag
 -- off leaves the window where it was dropped and opens it where the XML says next time. The frame is movable and

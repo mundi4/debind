@@ -208,13 +208,6 @@ local function Responder(node, state)
 	return nil;
 end
 
--- What a way into a help page looks like: the map's (i), and the title in the green every link in a page
--- body carries (tools/build-help.js). The icon is a glyph of the row's text, which takes no highlight; the
--- row's own highlight is what answers the mouse.
-local function HelpLinkText(title)
-	return CreateSimpleTextureMarkup([[Interface\common\help-i]], 28, 28) .. GREEN_FONT_COLOR:WrapTextInColorCode(title);
-end
-
 local function Add(parent, node, state)
 	local kind = node.kind;
 	if (kind == "title") then
@@ -231,7 +224,7 @@ local function Add(parent, node, state)
 		description = kind == "radio" and parent:CreateRadio(node.label, IsSelected, respond)
 			or parent:CreateCheckbox(node.label, IsSelected, respond);
 	elseif (node.help) then
-		description = parent:CreateButton(HelpLinkText(node.label), Responder(node, state));
+		description = parent:CreateButton(DebindUI.HelpLinkText(node.label), Responder(node, state));
 	else
 		description = parent:CreateButton(node.label, Responder(node, state));
 	end

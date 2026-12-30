@@ -591,7 +591,7 @@ local function ApplyBindingPlan(plan)
 end
 
 --- Every option whose answer reaches a secure frame is applied from here or from the plan, and
---- **no setter applies one**. The settings panel is open during a fight and every control in it is
+--- **no setter applies one**. The settings screen is open during a fight and every control in it is
 --- pressable there, so a setter that wrote its own answer through would raise inside the panel's own
 --- click handler. A setter writes the stored value and asks for a rebuild instead; `FinishBindingUpdate`
 --- calls this with no argument, and a rebuild that could not run during the fight is replayed at
@@ -603,17 +603,16 @@ end
 function DebindPrivate.ApplyOptions(option)
     if (option == nil or option == "unitframeUseMouseDown" or option == "empowerTapControls") then
         --- **Three answers folded into one boolean before it crosses.** The restricted side
-        --- cannot read a CVar, so `nil` - the reader not having chosen - is resolved here, and
+        --- cannot read a CVar, so `game` - the reader not having chosen - is resolved here, and
         --- re-resolved whenever the CVar moves (`Events.CVAR_UPDATE`).
         ---
         --- **`ActionButtonUseKeyDown` is a setting about keys**, and this is a click on somebody
-        --- else's frame. It is what `nil` follows because it is the only place the game asks the
+        --- else's frame. It is what `game` follows because it is the only place the game asks the
         --- question at all, and because the key side of the addon already falls to it: a reader
         --- who answered it once should not have to answer it twice.
-        local onMouseDown = DebindPrivate.Options.unitframeUseMouseDown;
-        if (onMouseDown == nil) then
-            onMouseDown = GetCVarBool("ActionButtonUseKeyDown") and true or false;
-        end
+        local edge = DebindPrivate.GetOption("unitframeUseMouseDown");
+        local onMouseDown = edge == "down"
+            or (edge == "game" and GetCVarBool("ActionButtonUseKeyDown") and true or false);
         --- **강화 주문 입력도 같은 문으로 간다.** 설정의 값이 `0`이면 길게 누르기, `1`이면 두 번
         --- 누르기다(`Blizzard_SettingsDefinitions_Frame/Combat.lua`). 두 번 누르기에서는 쥐는
         --- 구간이 없어서 뗌 엣지로 놓을 것이 없고, 그 판단을 클릭 때 해야 한다.
@@ -646,12 +645,11 @@ function DebindPrivate.ApplyOptions(option)
     --- (`CreateUnitWatchHeader`), so what is left here is the ones that already exist.
     if (option == nil or option == "excludePlayer") then
         if (not InCombatLockdown()) then
-            local excluded = DebindPrivate.Options.excludePlayer;
             local units = DebindPrivate.EXCLUDE_PLAYER_UNITS;
             for i = 1, #units do
                 local header = DebindPrivate.GetUnitWatchHeader(units[i]);
                 if (header) then
-                    header:SetAttribute("showPlayer", not (excluded and excluded[units[i]]));
+                    header:SetAttribute("showPlayer", not DebindPrivate.GetOption("excludePlayer", units[i]));
                 end
             end
         end

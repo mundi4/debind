@@ -122,8 +122,8 @@ return function(DebindPrivate, _, ctx)
         end
     end);
 
-    test("a question kind that names a panel names one the window has", function()
-        local panels = {};
+    test("a question kind that names a panel names one the window has, or the settings screen", function()
+        local panels = { settings = true };
         for _, panel in ipairs(DebindUI.Window.PANELS) do
             panels[panel.key] = true;
         end
@@ -134,7 +134,7 @@ return function(DebindPrivate, _, ctx)
                 check(panels[definition.panel], kind .. " belongs to " .. tostring(definition.panel) .. ", which is no panel");
             end
         end
-        check(named == 10, named .. " kinds name a panel");
+        check(named == 11, named .. " kinds name a panel");
     end);
 
     test("moving to another panel takes down the windows over the picks and the menu asked for", function()

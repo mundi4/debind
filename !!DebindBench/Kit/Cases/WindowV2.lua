@@ -21,7 +21,7 @@ local function ToggleV2()
     SlashCmdList["DEBIND"]("")
 end
 
---- The parts of DebindUI this file reads (`Overview`, `ItemList`), which DebindUI hands the bench as it
+--- The parts of DebindUI this file reads (`Overview`, `ItemList`, `Settings`), which DebindUI hands the bench as it
 --- loads (`DebindUI/DebindBench.lua`): asked after the window has been opened, which is what loads it.
 local function UIParts()
     return Bench.debindUI or error("the bench was handed nothing of DebindUI", 0)
@@ -1877,5 +1877,221 @@ RegisterTest("UI v2: the merge list greys a Switch whose macro conditional uses 
             return Fail(format("%s enabled %s, %s enabled %s", other, tostring(enabled[other]), caller, tostring(enabled[caller])))
         end
         return Pass("the caller's row is grey, the other one is not")
+    end,
+})
+
+--- The settings screen up, on the client's own checkboxes, dropdowns and slider. What each sends and
+--- when is headless (`settings_spec`), over stand-ins for the three.
+local function OpenSettings()
+    OpenV2()
+    Send({ type = "ShowSettings" })
+    return DebindUIWindow.Settings
+end
+
+--- The frame of a row by its id, with the row it was drawn from.
+local function SettingsRow(panel, id)
+    for i, row in ipairs(UIParts().Settings.View().rows) do
+        if row.id == id and row.value ~= nil then
+            return panel.rows[i], row
+        end
+    end
+    error("no settings row " .. id, 0)
+end
+
+RegisterTest("UI v2: the settings screen stands alone in the window and [Back] leads to the panel", {
+    description = "The panel, the tabs and the window's background give way to it, and the gear stands over the border",
+    run = function()
+        local panel = OpenSettings()
+        local window = DebindUIWindow
+        if not panel:IsVisible() or window.Overview:IsShown() or window.PanelTabs:IsShown() then
+            return Fail("the screen does not stand alone")
+        end
+        if window.Bg:IsShown() or window.TopTileStreaks:IsShown() then
+            return Fail("the window's background is drawn over the screen's")
+        end
+        if not window.SettingsButton:IsVisible() or window.SettingsButton:GetFrameLevel() <= window.NineSlice:GetFrameLevel() then
+            return Fail("the border is drawn over the gear")
+        end
+        if window.CombatNotice:GetBottom() < panel.BackButton:GetTop() then
+            return Fail("[Back] stands on the line that says changes wait for the end of the fight")
+        end
+        panel.BackButton:Click()
+        Settled()
+        if panel:IsShown() or not window.Overview:IsShown() or not window.PanelTabs:IsShown() or not window.Bg:IsShown() then
+            return Fail("[Back] did not bring the panel back")
+        end
+        return Pass("alone, and back")
+    end,
+})
+
+RegisterTest("UI v2: ESC on the settings screen goes back and leaves the window up", {
+    description = "The first ESC takes the screen down, the second the window",
+    run = function()
+        local panel = OpenSettings()
+        DebindUIWindow:OnKeyDown("ESCAPE")
+        DebindUIWindow:Hide()
+        Settled()
+        if panel:IsShown() or not DebindUIWindow:IsShown() then
+            return Fail("the first ESC did not go back to the panel")
+        end
+        DebindUIWindow:OnKeyDown("ESCAPE")
+        DebindUIWindow:Hide()
+        Settled()
+        if DebindUIWindow:IsShown() then
+            return Fail("the second ESC did not close the window")
+        end
+        return Pass("back, then closed")
+    end,
+})
+
+RegisterTest("UI v2: nothing the settings screen says is cut", {
+    description = "Every label in its row, and every choice on the button of its dropdown, in the font and the language of this client",
+    run = function()
+        local panel = OpenSettings()
+        local rows = UIParts().Settings.View().rows
+        local choices = 0
+        for i, row in ipairs(rows) do
+            local frame = panel.rows[i]
+            local text = frame.Text:GetText()
+            if frame.Text:IsTruncated() or frame.Text:GetStringHeight() > frame:GetHeight() then
+                return Fail("cut: " .. tostring(text))
+            end
+            if row.kind == "choice" then
+                local dropdown = frame.Control.Dropdown
+                local room = dropdown.Text:GetWidth()
+                local measure = frame:CreateFontString(nil, "ARTWORK")
+                measure:SetFontObject(dropdown.Text:GetFontObject())
+                local wide
+                for _, description in dropdown:GetMenuDescription():EnumerateElementDescriptions() do
+                    local label = MenuUtil.GetElementText(description)
+                    measure:SetText(label or "")
+                    choices = choices + (label and 1 or 0)
+                    if measure:GetUnboundedStringWidth() > room then
+                        wide = format("%s is %.0f wide in %.0f", tostring(label), measure:GetUnboundedStringWidth(), room)
+                    end
+                end
+                measure:SetText("")
+                if wide then
+                    return Fail("cut: " .. wide)
+                end
+            end
+        end
+        if choices == 0 then
+            return Fail("no dropdown gave its choices")
+        end
+        for _, button in ipairs({ panel.BackButton, panel.ReloadButton, panel.DefaultsButton }) do
+            if button:GetFontString():IsTruncated() then
+                return Fail("cut: " .. tostring(button:GetText()))
+            end
+        end
+        return Pass(format("%d rows, %d choices", #rows, choices))
+    end,
+})
+
+RegisterTest("UI v2: a box, a dropdown's stepper and the slider's stepper write the setting and show it", {
+    description = "Each is pressed on the client's own control; the option moves, the control shows it, and the stepper goes dark at the end",
+    run = function()
+        local GetOption, SetOption = DebindPrivate.GetOption, DebindPrivate.SetOption
+        for _, name in ipairs({ "selfCast", "hoverCastMode", "stateDriverPeriod" }) do
+            local held = GetOption(name)
+            AddTeardown(function() SetOption(name, held) end)
+        end
+        SetOption("selfCast", true)
+        SetOption("hoverCastMode", "unitframe")
+        SetOption("stateDriverPeriod", 0.2)
+        local panel = OpenSettings()
+
+        local box = SettingsRow(panel, "selfCast").Checkbox
+        if not box:GetChecked() then
+            return Fail("the box is not ticked")
+        end
+        box:Click()
+        Settled()
+        if GetOption("selfCast") ~= false or box:GetChecked() then
+            return Fail("the box: " .. tostring(GetOption("selfCast")) .. ", shown " .. tostring(box:GetChecked()))
+        end
+
+        local control = SettingsRow(panel, "hoverCastMode").Control
+        local before = control.Dropdown.Text:GetText()
+        control.IncrementButton:Click()
+        Settled()
+        if GetOption("hoverCastMode") ~= "mouseover" then
+            return Fail("the dropdown's stepper left " .. tostring(GetOption("hoverCastMode")))
+        end
+        if control.Dropdown.Text:GetText() == before or control.IncrementButton:IsEnabled() or not control.DecrementButton:IsEnabled() then
+            return Fail("the dropdown or its steppers did not follow")
+        end
+
+        local period = SettingsRow(panel, "stateDriverPeriod").Control
+        if period.Forward:IsEnabled() then
+            return Fail("the slider does not stand at its end")
+        end
+        period.Back:Click()
+        Settled()
+        local value = GetOption("stateDriverPeriod")
+        if math.abs(value - 0.19) > 0.0001 or period.RightText:GetText() ~= "0.19" then
+            return Fail(format("the slider's stepper left %s, shown %s", tostring(value), tostring(period.RightText:GetText())))
+        end
+        period.Forward:Click()
+        Settled()
+        if GetOption("stateDriverPeriod") ~= 0.2 then
+            return Fail("the slider's end is not the default: " .. tostring(GetOption("stateDriverPeriod")))
+        end
+        return Pass("all three wrote and followed")
+    end,
+})
+
+RegisterTest("UI v2: the balloon at the gear stands under it until it is closed", {
+    description = "Its arrow points at the gear, its text is inside it, the settings screen is clear of it, and closed it does not stand at the next opening",
+    run = function()
+        OpenV2()
+        DebindUIWindow.CloseButton:Click()
+        Settled()
+        local vars = DebindUIVars2
+        local held = vars.tipsSeen and vars.tipsSeen.settingsGear
+        AddTeardown(function()
+            vars.tipsSeen = vars.tipsSeen or {}
+            vars.tipsSeen.settingsGear = held
+        end)
+        if vars.tipsSeen then
+            vars.tipsSeen.settingsGear = nil
+        end
+        ToggleV2()
+        Settled()
+        local gear = DebindUIWindow.SettingsButton
+        local tip = gear.Tip
+        if not tip:IsVisible() then
+            return Fail("it does not stand")
+        end
+        local arrowX, gearX = tip.Arrow:GetCenter(), gear:GetCenter()
+        if math.abs(arrowX - gearX) > gear:GetWidth() then
+            return Fail(format("the arrow is at %.1f and the gear at %.1f", arrowX, gearX))
+        end
+        if tip.Text:GetTop() > tip:GetTop() or tip.Text:GetBottom() < tip.OkayButton:GetTop() then
+            return Fail("the text runs out of the box or over its button")
+        end
+        Send({ type = "ToggleSettings" })
+        Settled()
+        if tip:IsShown() then
+            return Fail("it stands over the buttons of the settings screen")
+        end
+        Send({ type = "ToggleSettings" })
+        Settled()
+        if not tip:IsVisible() then
+            return Fail("it did not come back with the panel")
+        end
+        tip.OkayButton:Click()
+        Settled()
+        if tip:IsShown() then
+            return Fail("closed, it stands")
+        end
+        ToggleV2()
+        Settled()
+        ToggleV2()
+        Settled()
+        if tip:IsShown() then
+            return Fail("closed, it came back with the window")
+        end
+        return Pass("under the gear, off the settings screen, and gone once closed")
     end,
 })

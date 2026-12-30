@@ -34,7 +34,7 @@ return function(Constants)
     };
     local CAST_KEYS_OFF = { selfCast = false, focusCast = false };
 
-    --- `units` and `groups` go under `conditions`; `options` is the settings tab. A row that says
+    --- `units` and `groups` go under `conditions`; `options` is the settings screen. A row that says
     --- nothing about Casting gets Hover Cast on, which is the shape most of these rows were written
     --- against.
     local function row(n, label, fields)
@@ -67,7 +67,7 @@ return function(Constants)
     return {
         row(1, "\"@\" reaction 0", { units = { ["@"] = { reaction = 0 } } }),
         row(2, "\"@\" [friendly], target [hostile]", { units = { ["@"] = HELP, target = HARM } }),
-        row(3, "2 with both cast keys off in the settings tab",
+        row(3, "2 with both cast keys off in the settings screen",
             { units = { ["@"] = HELP, target = HARM }, options = CAST_KEYS_OFF }),
         row(4, "target focus, \"@\" [friendly], focus [hostile]",
             { unit = "focus", units = { ["@"] = HELP, focus = HARM } }),

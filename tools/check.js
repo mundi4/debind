@@ -54,7 +54,7 @@ const NAMES = [
         ["xml", node("check-xml.js")],
         ["help", node("build-help.js", "--check")],
         ["locales", node("check-locales.js")],
-        ["export-fields", node("check-export-fields.js")],
+        ["options", node("check-options.js")],
         ["dbver", node("check-dbver.js")],
         ["reload-options", node("check-reload-options.js")],
         ["kit", node("check-kit-files.js")],

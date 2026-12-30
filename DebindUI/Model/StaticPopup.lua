@@ -117,8 +117,8 @@ end
 -- `targets`, `needsSwitch` the ones about a switch, `needsSwitchLayer` those that name one of its layers as well,
 -- `needsStoreEntry` the ones about an entry of the store, `needsStoreRows` the ones about rows of one,
 -- `needsSwitchPlan` the one over a switch brought whole.
--- `panel` names the panel a question belongs to: it is withdrawn when the window moves to another
--- (Window.SelectPanel). A write that moves the set picks it again through `model`.
+-- `panel` names the panel a question belongs to, or "settings": it is withdrawn when the window shows another
+-- (Window.Shown). A write that moves the set picks it again through `model`.
 StaticPopup.Kinds = {
 	delete = {
 		needsActions = true,
@@ -287,6 +287,15 @@ StaticPopup.Kinds = {
 			end,
 		},
 	},
+	-- Every setting back to its default.
+	resetSettings = {
+		panel = "settings",
+		answers = {
+			accept = function()
+				DebindUI.Core.ResetOptions();
+			end,
+		},
+	},
 	-- Delete, or merge into another switch: the second answer opens the list of the others.
 	deleteSwitch = {
 		needsSwitch = true,
@@ -370,7 +379,7 @@ function StaticPopup.Close(model)
 	node.switchPlan = nil;
 end
 
--- The window moves to `panel`: a question whose kind names another panel is withdrawn.
+-- The window now shows `panel` (Window.Shown): a question whose kind names another is withdrawn.
 function StaticPopup.CloseForPanel(model, panel)
 	local kind = model.state.staticPopup.kind;
 	if (kind == nil) then

@@ -41,13 +41,14 @@ return function(DebindPrivate)
             { "the compartment button", function() Debind_CompartmentFunc(); end },
             { "/deb", function() SlashCmdList["DEBIND"](""); end },
             { "/deb overview", function() SlashCmdList["DEBIND"]("overview"); end },
+            { "/deb settings", function() SlashCmdList["DEBIND"]("settings"); end },
         };
     end
 
-    --- How many times each of the two requests for the window was sent while `fn` ran.
+    --- How many times each of the requests for the window was sent while `fn` ran.
     local function RequestCounts(fn)
         local Signals, owner, counts = DebindPrivate.Signals, {}, {};
-        for _, name in ipairs({ "OnWindowRequested", "OnOverviewRequested" }) do
+        for _, name in ipairs({ "OnWindowRequested", "OnOverviewRequested", "OnSettingsRequested" }) do
             counts[name] = 0;
             Signals:RegisterCallback(Signals.Event[name], function()
                 counts[name] = counts[name] + 1;
@@ -60,10 +61,10 @@ return function(DebindPrivate)
         return counts;
     end
 
-    --- How many times the window was asked for while `fn` ran, by either request.
+    --- How many times the window was asked for while `fn` ran, by any of the requests.
     local function WindowRequests(fn)
         local counts = RequestCounts(fn);
-        return counts.OnWindowRequested + counts.OnOverviewRequested;
+        return counts.OnWindowRequested + counts.OnOverviewRequested + counts.OnSettingsRequested;
     end
 
     --- **A case whose released-build half is deferred work**, not settled behaviour: what it answered
@@ -181,6 +182,21 @@ return function(DebindPrivate)
             check(said == "", "/deb overview said: " .. said);
         else
             check(counts.OnOverviewRequested == 0, "/deb overview asked for a window a released build does not have");
+        end
+    end);
+
+    test("/deb settings asks for the settings screen, and never closes the window", function()
+        local raised, said;
+        local counts = RequestCounts(function()
+            raised, said = Press(function() SlashCmdList["DEBIND"]("Settings"); end);
+        end);
+        check(not raised, "/deb settings raised");
+        check(counts.OnWindowRequested == 0, "/deb settings asked for the toggle");
+        if (Constants.DEBUG) then
+            check(counts.OnSettingsRequested == 1, "/deb settings asked for the settings " .. counts.OnSettingsRequested .. " times");
+            check(said == "", "/deb settings said: " .. said);
+        else
+            check(counts.OnSettingsRequested == 0, "/deb settings asked for a window a released build does not have");
         end
     end);
 

@@ -248,13 +248,13 @@ RegisterTest("Click bakes the deferred macro body", {
 RegisterTest("Self and focus cast: the chord's own binding picks the twin at the press", {
     description = "A chord built from the game's Self Cast and Focus Cast settings is bound to our button, and that button's name picks the self or focus twin",
     -- **The premise is the tester's game options, which a test may not write** (the binding table
-    -- rule in `Harness.lua`), and the settings tab's Self and Focus Cast Keys. Without two different
+    -- rule in `Harness.lua`), and the settings screen's Self and Focus Cast Keys. Without two different
     -- cast keys there is nothing to assert, so the run is skipped with what they hold rather than
     -- failed. Asked of `CastKeyModifiers`, which is what the rebuild binds the chords with.
     applies = function()
         local selfMod, focusMod = DebindPrivate.CastKeyModifiers()
         if not selfMod or not focusMod or selfMod == focusMod then
-            return false, format("needs two different cast keys, on in the settings tab and set in the game's "
+            return false, format("needs two different cast keys, on in the settings screen and set in the game's "
                 .. "options; the rebuild has self %s, focus %s", tostring(selfMod), tostring(focusMod))
         end
         return true

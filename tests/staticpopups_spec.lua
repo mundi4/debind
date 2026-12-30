@@ -1023,7 +1023,7 @@ return function(DebindPrivate, _, ctx)
             local want = entry.takesText and "prompt" or (answers > 1 and "choice" or "confirm");
             check(StaticPopups.DrawnAs(kind) == want, kind .. " is drawn as " .. tostring(StaticPopups.DrawnAs(kind)) .. ", not " .. want);
         end
-        check(count == 22, count .. " kinds");
+        check(count == 23, count .. " kinds");
         check(not pcall(function()
             Ask("nothing", { {} });
             store:Flush();

@@ -147,8 +147,8 @@ local function WindowShutReason()
 	return nil;
 end
 
---- **The one door to the window**: `/deb`, `/deb overview`, the addon compartment button and other
---- addons all come through here, so what keeps the window shut is said once.
+--- **The one door to the window**: `/deb`, `/deb overview`, `/deb settings`, the addon compartment
+--- button and other addons all come through here, so what keeps the window shut is said once.
 local function RequestWindow(event)
 	local shut = WindowShutReason();
 	if (shut == "newer") then
@@ -246,6 +246,11 @@ SlashCmdList["DEBIND"] = function(msg)
 
 	if (chunks[1] == "overview") then
 		RequestWindow(DebindPrivate.Signals.Event.OnOverviewRequested);
+		return;
+	end
+
+	if (chunks[1] == "settings") then
+		RequestWindow(DebindPrivate.Signals.Event.OnSettingsRequested);
 		return;
 	end
 

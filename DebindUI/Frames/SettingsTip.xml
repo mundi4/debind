@@ -1,0 +1,44 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="SettingsTip.lua"/>
+
+	<!--
+		The balloon that points at the title bar's gear until the reader closes it, for the reason SettingsTip.lua
+		gives a copy of HelpTipTemplate (Blizzard_SharedXML/HelpTip.xml) and not that template: it wears
+		HelpTipTemplateMixin, which hands the frame back to the client's pool on hide, and this one was never in it.
+
+		The art is the client's (GlowBoxTemplate, GlowBoxArrowTemplate). The arrow is the one pointing down, turned
+		over in OnLoad, and it stands where HelpTip puts it for a tip under the right end of what it points at.
+	-->
+	<Frame name="DebindUISettingsTipTemplate" inherits="GlowBoxTemplate" mixin="DebindUISettingsTipMixin" virtual="true" hidden="true" toplevel="true" enableMouse="true" flattenRenderLayers="true" frameStrata="DIALOG">
+		<Size x="226" y="10"/>
+		<Layers>
+			<Layer level="OVERLAY">
+				<FontString parentKey="Text" inherits="GameFontHighlightLeft" justifyV="TOP">
+					<Size x="196" y="0"/>
+					<Anchors>
+						<Anchor point="LEFT" x="15" y="16"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<Button parentKey="OkayButton" inherits="UIPanelButtonTemplate">
+				<Size x="110" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOM" x="0" y="12"/>
+				</Anchors>
+			</Button>
+			<Frame parentKey="Arrow" inherits="GlowBoxArrowTemplate">
+				<Size x="61" y="61"/>
+				<Anchors>
+					<Anchor point="CENTER" relativePoint="TOPRIGHT" x="-35" y="5"/>
+				</Anchors>
+			</Frame>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnShow method="OnShow"/>
+		</Scripts>
+	</Frame>
+</Ui>

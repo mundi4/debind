@@ -26,12 +26,12 @@ local EvalClickTimeKey = Kit.EvalClickTimeKey
 -- thing the decision reads.
 RegisterTest("Cast chord: another addon's override on it is left to that addon", {
     description = "With an override of another owner on the focus chord, the rebuild does not bind that chord",
-    -- **The focus modifier the rebuild binds with**, which is the game's only where the settings tab
+    -- **The focus modifier the rebuild binds with**, which is the game's only where the settings screen
     -- has the Focus Cast Key on (`CastKeyModifiers`).
     applies = function()
         local _, focusMod = DebindPrivate.CastKeyModifiers()
         if not focusMod then
-            return false, "no Focus Cast Key: off in the settings tab, or not ALT, CTRL or SHIFT in the game"
+            return false, "no Focus Cast Key: off in the settings screen, or not ALT, CTRL or SHIFT in the game"
         end
         return true
     end,
@@ -86,7 +86,7 @@ RegisterTest("Cast tier: a Self Cast Key on the bare key picks the self twin", {
     description = "With the Self Cast Key showing, a key with a self twin sends it and a key without one sends nothing",
     applies = function()
         if not CastKeysInForce().SELFCAST then
-            return false, "the Self Cast Key is not on in both the settings tab and the game"
+            return false, "the Self Cast Key is not on in both the settings screen and the game"
         end
         return true
     end,

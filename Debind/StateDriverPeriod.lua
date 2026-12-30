@@ -47,21 +47,11 @@ if (ZeroedByUs and name == "updatetime" and value and value ~= 0) then
 end
 ]];
 
---- A value outside the slider's range reads as the default, which is "leave the manager alone".
---- `value ~= value` is NaN, which every comparison below would let through.
-local function InRange(value)
-    if (type(value) ~= "number" or value ~= value or value < 0 or value >= DEFAULT) then
-        return DEFAULT;
-    end
-    return value;
-end
-
---- The period the reader stored. **What the settings slider shows**, and not `Chosen`: the slider
---- commits the value it is set up with, so showing it the bench's period would write that period
+--- The period the reader stored. **What the settings screen shows** (`GetOption`), and not `Chosen`: a
+--- slider commits the value it is set up with, so showing it the bench's period would write that period
 --- into the reader's options.
 function StateDriverPeriod.Stored()
-    local options = DebindPrivate.Options;
-    return InRange(options and options.stateDriverPeriod);
+    return DebindPrivate.GetOption("stateDriverPeriod");
 end
 
 --- The period a rebuild goes by: the one a developer put in place on the bench, or else the stored
@@ -71,7 +61,7 @@ function StateDriverPeriod.Chosen()
     if (Bench) then
         local override = Bench.Ask("stateDriverPeriod");
         if (override ~= nil) then
-            return InRange(override);
+            return DebindPrivate.OptionValueOf("stateDriverPeriod", override);
         end
     end
     return StateDriverPeriod.Stored();
