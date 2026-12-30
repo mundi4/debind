@@ -127,14 +127,21 @@ RegisterTest("Boss frame covers: a frame that comes late is covered", {
         end
         Kit.SetFrameUnit(frame, "player")
 
-        local press = Kit.RunClickWrapper(cover, "MiddleButton", true)
-        local release = Kit.RunClickWrapper(cover, "MiddleButton", false)
-        if press ~= "debindnull" or release ~= "debind1" then
-            return Fail(format("a bound click on the cover answered %s and %s, it should be debindnull and debind1",
-                tostring(press), tostring(release)))
+        for _, edge in ipairs({
+            { false, "casting on the release", "debindnull", "debind1" },
+            { true, "casting on the press", "debind1", "debindnull" },
+        }) do
+            local onMouseDown, mode, wantPress, wantRelease = unpack(edge)
+            Kit.CastOnMouseDown(onMouseDown)
+            local press = Kit.RunClickWrapper(cover, "MiddleButton", true)
+            local release = Kit.RunClickWrapper(cover, "MiddleButton", false)
+            if press ~= wantPress or release ~= wantRelease then
+                return Fail(format("%s, a bound click on the cover answered %s and %s, it should be %s and %s",
+                    mode, tostring(press), tostring(release), wantPress, wantRelease))
+            end
         end
 
-        return Pass("asked again, covered, unit and click follow the frame")
+        return Pass("asked again, covered, unit and click follow the frame on both edges")
     end,
 })
 

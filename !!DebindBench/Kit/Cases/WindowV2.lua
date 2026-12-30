@@ -47,27 +47,9 @@ local function Settled()
     end
 end
 
---- Opens it whatever state the last case left, on the overview, and closes it again after the case. The
---- window opens on the panel it was closed on (`window.panel`), and a reader who left it on another panel
---- would leave every case below here with lists nobody draws.
-local function OpenV2()
-    Settled()
-    if not (DebindUIWindow and DebindUIWindow:IsShown()) then
-        ToggleV2()
-        Settled()
-    end
-    DebindUIWindow.store:Dispatch({ type = "SelectPanel", panel = "overview" })
-    Settled()
-    AddTeardown(function()
-        if DebindUIWindow:IsShown() then
-            DebindUIWindow.CloseButton:Click()
-        end
-    end)
-end
-
 --- A function that sends the window's chosen layer back to where it stands now, sent through the store
---- like a press, and the layer tab it stands under. The account tab's General or class goes back
---- first: a case that passes through it moves where the account tab comes back to.
+--- like a press. The account tab's General or class goes back first: a case that passes through it moves
+--- where the account tab comes back to.
 local function LayerKept(store)
     local overview = store.model.state.overview
     local tab, side = UIParts().Overview.Tabs(overview.layer)
@@ -77,7 +59,45 @@ local function LayerKept(store)
         store:Dispatch({ type = "PickSideTab", side = accountBase })
         store:Dispatch({ type = "PickLayerTab", tab = tab })
         store:Dispatch({ type = "PickSideTab", side = side })
-    end, tab
+    end
+end
+
+--- Opens it whatever state it was left in, and closes it again after the case. The window keeps the panel it
+--- was closed on, the layer it shows, the search and the filters, and a case reads its lists as the
+--- overview's general layer draws them with nothing narrowed. The layer, search and filters are put back.
+local function OpenV2()
+    Settled()
+    if not (DebindUIWindow and DebindUIWindow:IsShown()) then
+        ToggleV2()
+        Settled()
+    end
+    local store = DebindUIWindow.store
+    local overview = store.model.state.overview
+    local SendLayerBack = LayerKept(store)
+    local search = overview.searchText or ""
+    local filters = {}
+    for name, on in overview.filters:Enumerate() do
+        filters[name] = on
+    end
+    store:Dispatch({ type = "SelectPanel", panel = "overview" })
+    store:Dispatch({ type = "PickLayerTab", tab = 1 })
+    store:Dispatch({ type = "PickSideTab", side = 1 })
+    store:Dispatch({ type = "OverviewSearch", text = "" })
+    store:Dispatch({ type = "ResetOverviewFilters" })
+    Settled()
+    AddTeardown(function()
+        if DebindUIWindow:IsShown() then
+            DebindUIWindow.CloseButton:Click()
+        end
+    end)
+    -- **Sent and not waited for**: a teardown runs outside the case's coroutine and cannot yield.
+    AddTeardown(function()
+        SendLayerBack()
+        store:Dispatch({ type = "OverviewSearch", text = search })
+        for name, on in pairs(filters) do
+            store:Dispatch({ type = "OverviewFilter", name = name, checked = on })
+        end
+    end)
 end
 
 RegisterTest("UI v2: /deb opens the window and closes it again", {
@@ -438,15 +458,6 @@ RegisterTest("UI v2: the layer tabs and the side tabs pick the layer the list sh
         local panel = DebindUIWindow.Overview.LayerPanel
         local store = DebindUIWindow.store
         local overview = store.model.state.overview
-        local SendLayerBack, tab = LayerKept(store)
-        AddTeardown(function()
-            SendLayerBack()
-            Settled()
-        end)
-        if tab ~= 1 then
-            panel.Tabs[1]:Click()
-            Settled()
-        end
         if panel.Tabs[2]:GetText() ~= DebindPrivate.GetUnitFullName("player") then
             return Fail(format("the character tab reads %q", tostring(panel.Tabs[2]:GetText())))
         end
@@ -751,17 +762,11 @@ RegisterTest("UI v2: the lists follow the profile the kit swaps in", {
     description = "A run action leaves both lists when isolation is lifted and comes back when it is restored; an off-spec layer's action is drawn in the key list",
     run = function()
         OpenV2()
-        local store = DebindUIWindow.store
-        local SendLayerBack = LayerKept(store)
         -- Registered after every other teardown of this case, so it runs first and the others run
         -- isolated (`Kit.SetIsolated`).
         AddTeardown(function()
             Kit.SetIsolated(true)
-            SendLayerBack()
-            Settled()
         end)
-        store:Dispatch({ type = "PickLayerTab", tab = 1 })
-        store:Dispatch({ type = "PickSideTab", side = 1 })
         -- The lists hold the copies of the planted actions (`CopyOfAction`).
         local testAction = DebindPrivate.CopyOfAction(InsertAction({ type = Constants.SPELL, value = 17, key = Kit.TEST_KEYS[1] }))
         local offSpecLayer = Kit.GetOffSpecLayer()
@@ -1242,18 +1247,11 @@ end
 --- The window open on the general layer, and whatever the case plants, picks up or holds put back after it.
 local function PrepareDrop()
     OpenV2()
-    local store = DebindUIWindow.store
-    local SendLayerBack = LayerKept(store)
     AddTeardown(function()
         ClearCursor()
         Kit.CleanupActions()
-        SendLayerBack()
-        Settled()
     end)
-    store:Dispatch({ type = "PickLayerTab", tab = 1 })
-    store:Dispatch({ type = "PickSideTab", side = 1 })
-    Settled()
-    return store
+    return DebindUIWindow.store
 end
 
 local function PickupAutoAttack()

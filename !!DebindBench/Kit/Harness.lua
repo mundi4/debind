@@ -995,6 +995,21 @@ function Kit.CreateTestUnitFrame(unit, frameType)
     return frame;
 end
 
+--- Which edge click casting acts on, for the rest of the case. **A case whose answer depends on the edge
+--- says so here**: unset, `ApplyOptions` takes the game's `ActionButtonUseKeyDown`, which is the tester's.
+function Kit.CastOnMouseDown(value)
+    AssertIsolated("CastOnMouseDown");
+    local function Choose(chosen)
+        DebindPrivate.Options.unitframeUseMouseDown = chosen;
+        DebindPrivate.ApplyOptions("unitframeUseMouseDown");
+    end
+    Kit.AddTeardown(function()
+        AssertIsolated("CastOnMouseDown");
+        Choose(nil);
+    end);
+    Choose(value);
+end
+
 --- One edge of a click on `frame`, through the body our click wrapper runs: the button name it answers
 --- with, or nil where it leaves the click alone.
 ---
