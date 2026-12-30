@@ -58,7 +58,7 @@ Storage.declaration = {
 	-- throws them away.
 	collapsedSwitches = State.Set(),
 	switchFoldRevision = 0,
-	-- A press on a Switches tab row's [Add to...], { kind = "item", key = the row id, source, revision }, handled once
+	-- A press on a Switches tab row's [Add...], { kind = "item", key = the row id, source, revision }, handled once
 	-- by that list as rowMenuRequest is by the Actions tab's, and withdrawn the same way (StorageSwitches.CloseStale).
 	switchMenuRequest = NONE,
 };
@@ -157,6 +157,16 @@ function Storage.PlainSwitchNames(names)
 		out[i] = Storage.PlainSwitchName(name);
 	end
 	return out;
+end
+
+-- The id of the newest snapshot that holds a row of the switch `name`, where the reader can go to it: nil with the
+-- Storage tab not there.
+function Storage.SnapshotHoldingSwitch(name)
+	local Core = DebindUI.Core;
+	if (not Core.StoreEnabled() or not Core.LoadStore()) then
+		return nil;
+	end
+	return Core.FindStoreSwitchSnapshot(name);
 end
 
 -- What the tooltip names: the classes the entry holds, each by ClassName, and the characters, each field made

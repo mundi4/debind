@@ -2403,7 +2403,7 @@ return function(DebindPrivate, _, ctx)
             "the Switches face does not reach the bottom the two verbs would have taken");
     end);
 
-    test("a switch row's [Add to...] opens its list once, a layer holding the row grey and saying so on its line, every layer grey with the reason for a switch I lack, and the conditional grey with its reason", function()
+    test("a switch row's [Add...] opens its list once, a layer holding the row grey and saying so on its line, every layer grey with the reason for a switch I lack, and the conditional grey with its reason", function()
         TwoCopies();
         _G.DebindStorageVars = nil;
         local MODES = DebindPrivate.Constants.SWITCH_MODES;
@@ -2437,7 +2437,7 @@ return function(DebindPrivate, _, ctx)
         end
         check(rows["$burst"] and rows["$fresh"], "the rows are not drawn");
 
-        --- [Add to...] on `frame` pressed: the command it sent and the menu that opened.
+        --- [Add...] on `frame` pressed: the command it sent and the menu that opened.
         local function Open(frame)
             for i = #dispatched, 1, -1 do
                 dispatched[i] = nil;
@@ -2495,12 +2495,12 @@ return function(DebindPrivate, _, ctx)
         panel.scripts.OnHide();
     end);
 
-    test("a switch row's [Add to...] hands on the row's press, and a header of a switch I lack alone has the button that brings it whole, its tooltip naming that button", function()
+    test("a switch row's [Add...] hands on the row's press, and a header of a switch I lack alone has the button that brings it whole, its tooltip naming that button", function()
         local frame = Mixin(shim.frames.newFrame("Button"), DebindUIStorageSwitchRowMixin);
         local function Text()
-            return { SetText = function() end, SetWidth = function() end, GetUnboundedStringWidth = function() return 0; end };
+            return { SetText = function() end };
         end
-        frame.Name, frame.Value, frame.Held, frame.AddButton = Text(), Text(), Text(), VerbButton();
+        frame.Name, frame.AddButton = Text(), VerbButton();
         frame:OnLoad();
         local pressed;
         frame.onPress = function(elementData, modifiers) pressed = { elementData, modifiers }; end;
@@ -2906,26 +2906,28 @@ return function(DebindPrivate, _, ctx)
         check(pressed and pressed.button == "LeftButton" and pressed.action == nil, "the bar's press");
     end);
 
-    test("a switch row names the cell it came from, writes its value no wider than its cap and nothing when given the same again, and its tooltip holds the whole value", function()
+    test("a switch row names the cell it came from, shows the check only where I hold it alike, writes nothing when given the same again, and its tooltip holds what it sets", function()
         local writes = {};
-        local function Text(key)
-            local text = {};
-            function text:SetText(value) self.text = value; writes[#writes + 1] = { key, value }; end
-            function text:SetWidth(width) self.width = width; end
-            function text:GetUnboundedStringWidth() return 7 * #self.text; end
-            function text:SetPoint(_, relativeTo) self.endsAt = relativeTo; end
-            return text;
-        end
         local frame = Mixin(shim.frames.newFrame("Button"), DebindUIStorageSwitchRowMixin);
-        frame.Name, frame.Value, frame.Held, frame.AddButton = Text("Name"), Text("Value"), Text("Held"), VerbButton();
+        frame.Name = { SetText = function(self, value) self.text = value; writes[#writes + 1] = value; end };
+        frame.Held = { SetShown = function(self, shown) self.shown = shown; writes[#writes + 1] = tostring(shown); end };
+        frame.Mode = {
+            -- A texture the XML does not hide, so the row has to take it down itself.
+            shown = true,
+            SetShown = function(self, shown) self.shown = shown; writes[#writes + 1] = tostring(shown); end,
+            SetAtlas = function(self, atlas) self.atlas = atlas; writes[#writes + 1] = atlas; end,
+            SetSize = function(self, width, height) self.width, self.height = width, height; end,
+        };
+        frame.AddButton = VerbButton();
         frame:OnLoad();
         local button = frame.AddButton;
-        check(button.text == DebindPrivate.L["STORAGE_SWITCH_ADD"] and button.width >= button:GetTextWidth() + button.padding,
+        local L = DebindPrivate.L;
+        check(button.text == L["STORAGE_SWITCH_ADD"] and button.width >= button:GetTextWidth() + button.padding,
             "the button: " .. tostring(button.text) .. ", " .. tostring(button.width));
         local MODES = DebindPrivate.Constants.SWITCH_MODES;
         local function Row(changes)
             local row = { id = "x", scope = "class", class = "MAGE", spec = 2, known = true, ownerKey = "account",
-                mode = MODES.MANUAL, resetValue = true };
+                mode = MODES.MANUAL, resetValue = true, held = false };
             for k, v in pairs(changes or {}) do
                 row[k] = v;
             end
@@ -2933,24 +2935,63 @@ return function(DebindPrivate, _, ctx)
         end
         frame:Apply(Row());
         check(frame.Name.text == DebindUI.LayerNames.SourceLabel(Row()), "the name: " .. tostring(frame.Name.text));
-        local value = DebindUI.ActionText.DescribeSwitchRow(MODES.MANUAL, true);
-        check(frame.Value.text == value and frame.Value.width == 7 * #value, "the value: " .. tostring(frame.Value.text) .. ", " .. tostring(frame.Value.width));
+        check(frame.Held.shown == false, "a row I do not hold has the check");
+        check(frame.Mode.shown == false, "set manually has an icon: " .. tostring(frame.Mode.atlas));
         local count = #writes;
         frame:Apply(Row());
         check(#writes == count, "the same row wrote again");
-        frame:Apply(Row({ held = true }));
-        check(frame.Held.text == DebindPrivate.L["STORAGE_SWITCH_ROW_HELD"] and frame.Value.endsAt == frame.Held,
-            "a row I hold alike: " .. tostring(frame.Held.text));
-        frame:Apply(Row({ held = false }));
-        check(frame.Held.text == "" and frame.Value.endsAt == frame.AddButton, "the mark stayed: " .. tostring(frame.Held.text));
-        local long = "[combat]" .. string.rep(",nostealth", 20);
+
+        --- The tooltip's title and lines as the cursor on the row would have them.
+        local function Says(want)
+            frame:OnEnter();
+            check(GameTooltip.shown and GameTooltip:IsOwned(frame), "the tooltip is not up");
+            local got = Texts(GameTooltip.lines);
+            want = frame.label .. "\n" .. table.concat(want, "\n");
+            check(got == want, "the tooltip:\n" .. got .. "\nnot:\n" .. want);
+            frame:OnLeave();
+            check(not GameTooltip:IsOwned(frame), "the tooltip stayed up");
+        end
+        local function Start(label)
+            return L["SWITCH_START_VALUE"] .. ": " .. label;
+        end
+        Says({ L["SWITCH_ANSWER_MANUAL"], Start(L["SWITCH_ANSWER_ON"]) });
+        frame:Apply(Row({ resetValue = false, held = true }));
+        check(frame.Held.shown == true, "a row I hold alike has no check");
+        Says({ L["SWITCH_ANSWER_MANUAL"], Start(L["SWITCH_ANSWER_OFF"]), L["STORAGE_SWITCH_ROW_HELD"] });
+        local remembered = Row();
+        remembered.resetValue = nil;
+        frame:Apply(remembered);
+        check(frame.Held.shown == false, "the check stayed");
+        Says({ L["SWITCH_ANSWER_MANUAL"], Start(L["SWITCH_ANSWER_REMEMBER"]) });
+        local long = "[combat]" .. string.rep(",nostealth", 9);
         frame:Apply(Row({ mode = MODES.EXPR, expr = long }));
-        check(frame.Value.width == 180, "a long value is " .. tostring(frame.Value.width) .. " wide");
+        Says({ L["SWITCH_MODE_MACRO_CONDITIONAL"], long });
+        check(frame.Mode.shown == true and frame.Mode.atlas == "UI-RefreshButton",
+            "set automatically: " .. tostring(frame.Mode.shown) .. " " .. tostring(frame.Mode.atlas));
+        frame:Apply(Row({ mode = MODES.IGNORE }));
+        Says({ L["SWITCH_ANSWER_IGNORE"] });
+        check(frame.Mode.atlas == "common-icon-redx", "ignored: " .. tostring(frame.Mode.atlas));
+        check(frame.Mode.shown == true, "ignored has no icon");
+        -- The frame is used again: a row set manually, saying so or saying no mode, takes the icon of the last off.
+        frame:Apply(Row());
+        check(frame.Mode.shown == false, "set manually kept the icon of the row before");
+        frame:Apply(Row({ mode = MODES.IGNORE }));
+        frame:Apply(Row({ mode = false }));
+        check(frame.Mode.shown == false, "a row with no mode kept the icon of the row before");
+        -- Each at one height and in its atlas's proportions.
+        local atlasInfo = C_Texture.GetAtlasInfo;
+        C_Texture.GetAtlasInfo = function() return { width = 30, height = 24 }; end;
+        local ok, err = pcall(function()
+            frame:Apply(Row({ mode = MODES.EXPR, expr = long }));
+        end);
+        C_Texture.GetAtlasInfo = atlasInfo;
+        check(ok, tostring(err));
+        check(frame.Mode.height == 16 and frame.Mode.width == 20, "the icon: " .. tostring(frame.Mode.width) .. " by " .. tostring(frame.Mode.height));
+        -- A row applied under the cursor redraws the tooltip.
         frame:OnEnter();
-        check(GameTooltip.shown and GameTooltip:IsOwned(frame), "the tooltip is not up");
-        check(Texts(GameTooltip.lines):find(long, 1, true), "the tooltip does not hold the whole value:\n" .. Texts(GameTooltip.lines));
+        frame:Apply(Row({ mode = MODES.IGNORE, held = true }));
+        check(Texts(GameTooltip.lines):find(L["STORAGE_SWITCH_ROW_HELD"], 1, true), "the tooltip under the cursor was not redrawn");
         frame:OnLeave();
-        check(not GameTooltip:IsOwned(frame), "the tooltip stayed up");
     end);
 
     --- The name window as EntryText.xml lays it out, boxes that keep their text and their focus.

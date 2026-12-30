@@ -277,7 +277,8 @@ local specs = {
     { name = "tristate/camelot", path = root .. "/tristate_spec.lua", client = "camelot" },
     { name = "actionmenutree", path = root .. "/actionmenutree_spec.lua" },
     { name = "actionmenu", path = root .. "/actionmenu_spec.lua" },
-    { name = "staticpopups", path = root .. "/staticpopups_spec.lua" },
+    -- New Switch asks whether a snapshot holds the name, which loads the store (`Public.lua`).
+    { name = "staticpopups", path = root .. "/staticpopups_spec.lua", cliqueFake = true },
     { name = "keyassign", path = root .. "/keyassign_spec.lua" },
     { name = "bindmode", path = root .. "/bindmode_spec.lua" },
     { name = "cleanup", path = root .. "/cleanup_spec.lua" },

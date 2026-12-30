@@ -95,7 +95,7 @@ end
 
 -- Every layer a row of a switch can be written at, in the order the window's tabs stand: the root, `root` set, then
 -- the layers of OverridableLayers that have a key. What the Switches panel's layer list and the Storage panel's
--- [Add to...] list are both built from.
+-- [Add...] list are both built from.
 function Switches.WritableLayers()
 	local places = { { layerID = ROOT_LAYER_ID, root = true, tab = 1, side = 1 } };
 	for _, place in ipairs(Switches.OverridableLayers()) do
@@ -570,13 +570,18 @@ local function SayRefusal(why, exprOwner)
 end
 
 -- Renames `name` to `typed` (with its `$`). A name actions already use is asked about first
--- (`renameSwitchUsed`), since taking it brings them back.
+-- (`renameSwitchUsed`), since taking it brings them back, and so is one that would leave a macro conditional
+-- marked, which no action need name.
 function Switches.Rename(model, name, typed)
 	local Core = DebindUI.Core;
-	local count = Core.CountActionsAwaitingSwitch(typed);
-	if (count > 0 and Core.ResolveSwitchDefinition(name) ~= nil) then
-		DebindUI.StaticPopup.Ask(model, "renameSwitchUsed", { switch = { name = name, to = typed:lower(), count = count } });
-		return;
+	if (Core.ResolveSwitchDefinition(name) ~= nil) then
+		local count = Core.CountActionsAwaitingSwitch(typed);
+		local opposites, oppositeSwitches = Core.CountRenameOpposites(name, typed);
+		if (count > 0 or #oppositeSwitches > 0) then
+			DebindUI.StaticPopup.Ask(model, "renameSwitchUsed", { switch = { name = name, to = typed:lower(), count = count,
+				opposites = opposites, oppositeSwitches = oppositeSwitches } });
+			return;
+		end
 	end
 	Switches.WriteRename(model, name, typed);
 end
@@ -759,8 +764,9 @@ Switches.handlers = {
 		if (Core.ResolveSwitchDefinition(name) ~= nil and Core.ResolveSwitchDefinition(into) ~= nil
 			and not Core.SwitchesCallingInExpression(name)[into]) then
 			-- Counted here and carried in the question: the count walks every action of the account.
+			local opposites, oppositeSwitches = Core.CountMergeOpposites(name, into);
 			DebindUI.StaticPopup.Ask(model, "mergeSwitch",
-				{ switch = { name = name, into = into, opposites = Core.CountMergeOpposites(name, into) } });
+				{ switch = { name = name, into = into, opposites = opposites, oppositeSwitches = oppositeSwitches } });
 		end
 	end),
 	-- The value the row drew is the one the core flips (Core.ToggleSwitchByHand reads it), so a name the

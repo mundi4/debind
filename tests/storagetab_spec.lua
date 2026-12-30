@@ -1352,15 +1352,15 @@ return function(DebindPrivate, DebindStorage, ctx)
             local real = DebindUI.Core.AddFromStore;
             local lines = Said(function()
                 DebindUI.Core.AddFromStore = function()
-                    return { placed = 1, skipped = 0, missingSwitches = { "$|cffff0000red|r", "$|Hitem:1|hlink|h" },
-                        definedSwitches = {} };
+                    return { placed = 1, skipped = 0, missingSwitches = {},
+                        absentSwitches = { "$|cffff0000red|r", "$|Hitem:1|hlink|h" }, definedSwitches = {} };
                 end;
                 Send({ type = "AddStoreSelection" });
             end);
             DebindUI.Core.AddFromStore = real;
             check(#lines == 2, "lines " .. #lines);
-            check(lines[2].text == string.format(L["IMPORT_COMMITTED_MISSING_SWITCHES"],
-                "$||cffff0000red||r" .. LIST_DELIMITER .. "$||Hitem:1||hlink||h", L["STORAGE_TAB_SWITCHES"]), "the names: " .. lines[2].text);
+            check(lines[2].text == string.format(L["IMPORT_COMMITTED_UNDEFINED_SWITCHES"],
+                "$||cffff0000red||r" .. LIST_DELIMITER .. "$||Hitem:1||hlink||h"), "the names: " .. lines[2].text);
 
             Send({ type = "OpenStorageAdd" });
             lines = Said(function()
@@ -1381,14 +1381,15 @@ return function(DebindPrivate, DebindStorage, ctx)
         local entry = DebindStorage.CreateAccountEntry();
         Start();
         WithInputs(function()
-            local function AddFrom(source, missing, defined)
+            local function AddFrom(source, missing, defined, absent)
                 if (Storage.Picked(store.model) ~= source) then
                     Send({ type = "PickStorageRow", item = source });
                 end
                 Send({ type = "OpenStorageAdd" });
                 local real = DebindUI.Core.AddFromStore;
                 DebindUI.Core.AddFromStore = function()
-                    return { placed = 1, skipped = 0, missingSwitches = missing, definedSwitches = defined };
+                    return { placed = 1, skipped = 0, missingSwitches = missing, absentSwitches = absent or {},
+                        definedSwitches = defined };
                 end;
                 local ok, lines = pcall(Said, function()
                     Send({ type = "AddStoreSelection" });
@@ -1411,8 +1412,22 @@ return function(DebindPrivate, DebindStorage, ctx)
             check(#lines == 2 and lines[2].text == string.format(L["IMPORT_COMMITTED_OWN_SWITCHES"], "$mine"),
                 "with none missing, lines " .. #lines);
 
+            -- The names the snapshot does not hold go on a line of their own, after the ones it does.
+            lines = AddFrom(entry.id, { "$there" }, { "$mine" }, { "$gone" });
+            check(#lines == 4 and lines[2].text == string.format(L["IMPORT_COMMITTED_MISSING_SWITCHES"], "$there", L["STORAGE_TAB_SWITCHES"]),
+                "with one of each, lines " .. #lines);
+            check(lines[3].g == 0.5 and lines[3].text
+                == "Not in this snapshot either: $gone. Actions that use it do nothing until you make a Switch by that name.",
+                "the name it lacks: " .. lines[3].text);
+            lines = AddFrom(entry.id, {}, {}, { "$gone", "$|cffred" });
+            check(#lines == 2 and lines[2].text == "Not in this snapshot either: $gone" .. LIST_DELIMITER .. "$||cffred. "
+                .. "Actions that use them do nothing until you make Switches by those names.", "the names it lacks: " .. lines[2].text);
+
             lines = AddFrom(Storage.LIVE, {}, { "$mine" });
             check(#lines == 1, "the live row said its own names back: " .. #lines);
+            lines = AddFrom(Storage.LIVE, {}, {}, { "$gone" });
+            check(#lines == 2 and lines[2].text == "Actions that use $gone do nothing until you make a Switch by that name.",
+                "the live row spoke of a snapshot: " .. lines[2].text);
 
             -- The cut is the core's limit for a name, whatever a character's name is cut at.
             local limit = Constants.MAX_SWITCH_NAME_LETTERS;
@@ -3097,7 +3112,7 @@ return function(DebindPrivate, DebindStorage, ctx)
     end);
 
     ---------------------------------------------------------------------------
-    -- [Add to...] (`importing-switches-row-by-row.md` 2-1 to 2-3)
+    -- [Add...] (`importing-switches-row-by-row.md` 2-1 to 2-3)
     ---------------------------------------------------------------------------
 
     local Switches = DebindUI.Switches;
@@ -3113,7 +3128,7 @@ return function(DebindPrivate, DebindStorage, ctx)
         error("no row " .. name .. " " .. where, 2);
     end
 
-    --- [Add to...] on that row as a press on its button opens it: the request the model keeps, handed to the column's
+    --- [Add...] on that row as a press on its button opens it: the request the model keeps, handed to the column's
     --- Menu.
     local function SwitchMenuOf(name, where)
         local id = SwitchRow(name, where).id;
@@ -3142,7 +3157,7 @@ return function(DebindPrivate, DebindStorage, ctx)
         return DebindUI.LayerNames.LayerLabel(DebindUI.Overview.Tabs(layerID));
     end
 
-    test("[Add to...] lists the layers the Switches panel does, the one deciding here marked, and a layer holding the row by value marked the same", function()
+    test("[Add...] lists the layers the Switches panel does, the one deciding here marked, and a layer holding the row by value marked the same", function()
         LoadSwitches();
         -- A row that moved between answers keeps the fields of the one it left, which the one it is on does not read:
         -- ignore reads neither, the manual answer no expression.
@@ -3219,7 +3234,7 @@ return function(DebindPrivate, DebindStorage, ctx)
         end);
     end);
 
-    test("[Add to...] on a switch I lack marks no layer and gives every one the reason it cannot be had", function()
+    test("[Add...] on a switch I lack marks no layer and gives every one the reason it cannot be had", function()
         LoadSwitches();
         Start();
         WithInputs(function()
@@ -3258,7 +3273,7 @@ return function(DebindPrivate, DebindStorage, ctx)
     end);
 
     -- A menu stays open while a write that needs no click in the panel moves the revision or the pick.
-    test("a command of [Add to...] made at an older revision or for another pick writes nothing, and one with no revision or to a layer it never offers raises", function()
+    test("a command of [Add...] made at an older revision or for another pick writes nothing, and one with no revision or to a layer it never offers raises", function()
         LoadSwitches();
         Start();
         WithInputs(function()
@@ -3290,7 +3305,7 @@ return function(DebindPrivate, DebindStorage, ctx)
         end);
     end);
 
-    test("a press on [Add to...] is withdrawn by a pick, by a write that moves the revision, and with the window; a row not stood asks for none", function()
+    test("a press on [Add...] is withdrawn by a pick, by a write that moves the revision, and with the window; a row not stood asks for none", function()
         LoadSwitches();
         Start();
         WithInputs(function()
@@ -3478,7 +3493,7 @@ return function(DebindPrivate, DebindStorage, ctx)
         end);
     end);
 
-    test("[Add to...] on a switch I have says for each layer what it holds, or that it holds nothing", function()
+    test("[Add...] on a switch I have says for each layer what it holds, or that it holds nothing", function()
         LoadSwitches();
         Start();
         WithInputs(function()

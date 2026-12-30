@@ -1773,6 +1773,11 @@ RegisterTest("UI v2: a Switch made under a name an action uses asks first", {
         if DebindPrivate.Switches[name] then
             return Fail("made before the answer")
         end
+        -- No snapshot holds the kit's name, so the question points at none.
+        local L = DebindPrivate.L
+        if question.data.text_arg1 ~= format(L["SWITCH_CREATE_USED_CONFIRM_NO_SNAPSHOT"], format(L["COUNT_ACTIONS"], 1), name) then
+            return Fail("asked " .. tostring(question.data.text_arg1))
+        end
         question:GetButton2():Click()
         Settled()
         if DebindPrivate.Switches[name] or Popup("GENERIC_CONFIRMATION") then
@@ -1793,12 +1798,15 @@ RegisterTest("UI v2: a Switch made under a name an action uses asks first", {
 })
 
 RegisterTest("UI v2: a merge asks before it writes", {
-    description = "The merge question counts the action asking the two for opposite things; Cancel keeps both Switches",
+    description = "The merge question counts the action and names the Switch asking the two for opposite things; Cancel keeps both",
     run = function()
-        local loser, winner = KIT_SWITCHES[1], KIT_SWITCHES[2]
+        local loser, winner, caller = KIT_SWITCHES[1], KIT_SWITCHES[2], KIT_SWITCHES[3]
         OpenSwitches()
         DebindPrivate.CreateSwitch(loser)
         DebindPrivate.CreateSwitch(winner)
+        DebindPrivate.CreateSwitch(caller)
+        DebindPrivate.SetSwitchAnswer(caller, nil, Constants.SWITCH_MODES.EXPR)
+        DebindPrivate.SetSwitchExpression(caller, nil, "[" .. loser .. ",no" .. winner .. "]")
         InsertAction({ type = Constants.SPELL, value = 585, conditions = { [loser] = true, [winner] = false } })
         Settled()
 
@@ -1808,7 +1816,7 @@ RegisterTest("UI v2: a merge asks before it writes", {
             return Fail("no merge question")
         end
         local L = DebindPrivate.L
-        local opposite = format(L["SWITCH_MERGE_CONFIRM_OPPOSITE"], format(L["COUNT_ACTIONS"], 1))
+        local opposite = format(L["SWITCH_OPPOSITES_ACTIONS_AND_SWITCH"], format(L["COUNT_ACTIONS"], 1), caller)
         local asked = format(L["SWITCH_MERGE_CONFIRM"], loser, winner) .. "|n|n" .. opposite
         if question.data.text_arg1 ~= asked then
             return Fail("asked " .. tostring(question.data.text_arg1))
