@@ -409,6 +409,91 @@ return function(DebindPrivate, _, ctx)
         end), "an answer that names the copies and no question was taken");
     end);
 
+    test("New Switch over a name actions already use asks first from all three boxes: no makes nothing, yes makes and puts it", function()
+        for _, kind in ipairs({ "newSwitch", "newSwitchCondition", "newSwitchEntry" }) do
+            store = DebindUI.NewStore();
+            StaticPopups.Bind(store);
+            store:Flush();
+            local stored = Load({
+                Spell(1, "F1", 1, { conditions = { ["$theirs"] = true } }),
+                Spell(2, "F2", 2, { conditions = { ["$theirs"] = false } }),
+                Spell(3, "F3", 3),
+                { type = Constants.SETSWITCH_ON, key = "F4", seq = 4 },
+            });
+            local over = kind == "newSwitchCondition" and stored[3] or (kind == "newSwitchEntry" and stored[4]) or nil;
+            local function Type()
+                Ask(kind, over and CopiesOf({ over }) or nil);
+                store:Flush();
+                local box = OnlyOne("GENERIC_INPUT_BOX");
+                box:GetEditBox():SetText("Theirs");
+                Accept(box);
+                return OnlyOne("GENERIC_CONFIRMATION");
+            end
+            local function Put()
+                if (kind == "newSwitchCondition") then
+                    return over.conditions ~= nil and over.conditions["$theirs"] == true;
+                elseif (kind == "newSwitchEntry") then
+                    return over.value == "$theirs";
+                end
+                return store.model.state.switches.selected == "$theirs";
+            end
+
+            local dialog = Type();
+            check(not DebindPrivate.ResolveSwitchDefinition("$theirs"), kind .. ": made before the answer");
+            local sentence = format(L["SWITCH_CREATE_USED_CONFIRM"], ActionText.CountText("actions", 2), "$theirs",
+                ActionText.DescribeSwitchRow(Constants.SWITCH_MODES.MANUAL), L["STORAGE_TITLE"]);
+            check(format(dialog.data.text, dialog.data.text_arg1) == sentence,
+                kind .. ": the sentence: " .. format(dialog.data.text, tostring(dialog.data.text_arg1)));
+            check(dialog.data.acceptText == YES and dialog.data.cancelText == NO, kind .. ": the buttons");
+            Cancel(dialog);
+            check(not DebindPrivate.ResolveSwitchDefinition("$theirs") and not Put(), kind .. ": no made something");
+            Accept(Type());
+            check(DebindPrivate.ResolveSwitchDefinition("$theirs") and Put(), kind .. ": yes did not make and put it");
+        end
+    end);
+
+    test("a name taken while the question stood is refused at the yes", function()
+        Load({ Spell(1, "F1", 1, { conditions = { ["$theirs"] = true } }) });
+        Ask("newSwitch");
+        store:Flush();
+        local box = OnlyOne("GENERIC_INPUT_BOX");
+        box:GetEditBox():SetText("theirs");
+        Accept(box);
+        DebindPrivate.CreateSwitch("$theirs");
+        local said = Said(function()
+            Accept(OnlyOne("GENERIC_CONFIRMATION"));
+        end);
+        check(#said == 1 and said[1]:find(L["SWITCH_NAME_ERROR_TAKEN"], 1, true), "said " .. table.concat(said, " | "));
+    end);
+
+    test("the merge question says what goes, with Merge and Cancel", function()
+        Load({});
+        DebindPrivate.CreateSwitch("$a");
+        DebindPrivate.CreateSwitch("$b");
+        store:Dispatch({ type = "AskMergeSwitch", name = "$a", into = "$b" });
+        store:Flush();
+        local dialog = OnlyOne("GENERIC_CONFIRMATION");
+        local said = format(dialog.data.text, dialog.data.text_arg1);
+        check(said == format(L["SWITCH_MERGE_CONFIRM"], "$a", "$b"), "the sentence: " .. said);
+        check(dialog.data.acceptText == L["SWITCH_MERGE_ACCEPT"] and dialog.data.cancelText == CANCEL, "the buttons");
+    end);
+
+    test("the merge question says how many actions ask the two for opposite things", function()
+        local opposed = Spell(1, "F1", 1);
+        opposed.conditions = { ["$a"] = true, ["$b"] = false };
+        local agreeing = Spell(2, "F2", 1);
+        agreeing.conditions = { ["$a"] = true, ["$b"] = true };
+        Load({ opposed, agreeing });
+        DebindPrivate.CreateSwitch("$a");
+        DebindPrivate.CreateSwitch("$b");
+        store:Dispatch({ type = "AskMergeSwitch", name = "$a", into = "$b" });
+        store:Flush();
+        local dialog = OnlyOne("GENERIC_CONFIRMATION");
+        local said = format(dialog.data.text, dialog.data.text_arg1);
+        check(said == format(L["SWITCH_MERGE_CONFIRM"], "$a", "$b") .. "|n|n"
+            .. format(L["SWITCH_MERGE_CONFIRM_OPPOSITE"], format(L["COUNT_ACTIONS"], 1)), "the sentence: " .. said);
+    end);
+
     test("New Switch asks for a name in a box with the $ in front of it", function()
         local stored = Load({ Spell(1, "F1", 1) });
         local copies = CopiesOf(stored);
@@ -840,7 +925,7 @@ return function(DebindPrivate, _, ctx)
             local want = entry.takesText and "prompt" or (answers > 1 and "choice" or "confirm");
             check(StaticPopups.DrawnAs(kind) == want, kind .. " is drawn as " .. tostring(StaticPopups.DrawnAs(kind)) .. ", not " .. want);
         end
-        check(count == 17, count .. " kinds");
+        check(count == 22, count .. " kinds");
         check(not pcall(function()
             Ask("nothing", { {} });
             store:Flush();

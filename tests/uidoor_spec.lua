@@ -159,7 +159,7 @@ return function(DebindPrivate, _, ctx)
             "SetSwitchExpression", "RemoveSwitchOverride", "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
             "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
             "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen",
-            "PinnedSpellOf" };
+            "PinnedSpellOf", "UndefinedSwitchNames" };
         for _, name in ipairs(names) do
             local real, asked = DebindPrivate[name], false;
             DebindPrivate[name] = function() asked = true; end;
@@ -319,6 +319,11 @@ return function(DebindPrivate, _, ctx)
         local answer, reason = UI.GetStoreSwitchSources(3);
         Store.PreviewSwitchSources = real;
         check(answer == "rows" and reason == "reason" and got[1] == 3, "GetStoreSwitchSources did not pass on what it was given");
+        local realFind = Store.PreviewSwitchSnapshot;
+        Store.PreviewSwitchSnapshot = function(...) got = { ... }; return 9; end;
+        answer = UI.FindStoreSwitchSnapshot("$burst");
+        Store.PreviewSwitchSnapshot = realFind;
+        check(answer == 9 and got[1] == "$burst", "FindStoreSwitchSnapshot did not pass on what it was given");
         local realWrite = Store.PreviewImportSwitchRow;
         Store.PreviewImportSwitchRow = function(...) got = { ... }; return "written"; end;
         answer = UI.ImportSwitchRowFromStore(3, 7, "row", 4);

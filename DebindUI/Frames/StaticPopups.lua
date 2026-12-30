@@ -26,6 +26,17 @@ local REPLACE_LOST_LABELS = {
 	skipWhenUnusable = "CONDITION_SPELL_TO_CAST",
 };
 
+-- A yes or no over a finished sentence: it goes as a value for the reason `replace` below gives.
+local function YesNo(text)
+	return { text = "%s", text_arg1 = text, acceptText = YES, cancelText = NO, showAlert = true };
+end
+
+-- A Switch about to be made under a name actions already use, with the answer it would start with.
+local function NewSwitchUsed(_, view)
+	return YesNo(format(L["SWITCH_CREATE_USED_CONFIRM"], ActionText.CountText("actions", view.switch.count),
+		view.switch.name, ActionText.DescribeSwitchRow(Core.SWITCH_DEFAULT_MODE), L["STORAGE_TITLE"]));
+end
+
 -- What each confirm kind asks: the sentence and the values it takes, over the copies the node names as
 -- `targets`. The delete sentence names a single action and counts several, since naming a dozen would cover
 -- the screen and naming a few would hide the rest.
@@ -83,6 +94,22 @@ local CONFIRMS = {
 	deleteEntryActions = function(_, view)
 		return { text = L["STORAGE_DELETE_SELECTED_CONFIRM"], text_arg1 = ActionText.CountText("actions", view.storeRows.count),
 			acceptText = YES, cancelText = NO, showAlert = true };
+	end,
+	newSwitchUsed = NewSwitchUsed,
+	newSwitchConditionUsed = NewSwitchUsed,
+	newSwitchEntryUsed = NewSwitchUsed,
+	renameSwitchUsed = function(_, view)
+		return YesNo(format(L["SWITCH_RENAME_USED_CONFIRM"], ActionText.CountText("actions", view.switch.count),
+			view.switch.to));
+	end,
+	mergeSwitch = function(_, view)
+		local text = format(L["SWITCH_MERGE_CONFIRM"], view.switch.name, view.switch.into);
+		if (view.switch.opposites > 0) then
+			text = text .. "|n|n" .. format(L["SWITCH_MERGE_CONFIRM_OPPOSITE"],
+				ActionText.CountText("actions", view.switch.opposites));
+		end
+		return { text = "%s", text_arg1 = text,
+			acceptText = L["SWITCH_MERGE_ACCEPT"], cancelText = CANCEL, showAlert = true };
 	end,
 	-- The plan the core gave, a line under the question for each part of it that has something in it. Finished here and
 	-- passed through "%s", since it is more than the two values the client formats.

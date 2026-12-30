@@ -56,6 +56,19 @@ local function Add(lines, kind, text, indent, wrap, color)
 	lines[#lines + 1] = { kind = kind, text = text, indent = indent, wrap = wrap, color = color };
 end
 
+-- One line under the last sentence about a switch nothing defines (`lines[at]`), for all of them: where one
+-- of that name can be had from. None where the window has no Storage tab to have it from.
+local function AddStorageHint(lines, at)
+	if (at and Core.StoreEnabled()) then
+		tinsert(lines, at + 1, {
+			kind = "normal",
+			text = format(L["BINDING_ERROR_UNDEFINED_SWITCH_HINT"], L["STORAGE_TITLE"]),
+			indent = lines[at].indent,
+			wrap = true,
+		});
+	end
+end
+
 -- A value line names its axis ahead of the value where it stands under a label of its own block. The
 -- label line's shape is not reused: that one opens a block and this one is inside it.
 local function LabelledValue(label, value)
@@ -674,6 +687,7 @@ function ActionTooltip.Lines(action, opts)
 	-- macro the action names. Each name once, though one name can be raised from several places.
 	if (hasIssues) then
 		local said = {};
+		local lastUndefined;
 		for _, category in ipairs({ "switches", "macro" }) do
 			for _, issue in ipairs(judge.Issues(category)) do
 				local named = issue.code == Constants.BINDING_ISSUE_UNDEFINED_SWITCH
@@ -682,9 +696,13 @@ function ActionTooltip.Lines(action, opts)
 					said[issue.arg] = true;
 					Add(lines, "blank");
 					Issue(issue.code, issue.arg, 1, true);
+					if (issue.code == Constants.BINDING_ISSUE_UNDEFINED_SWITCH) then
+						lastUndefined = #lines;
+					end
 				end
 			end
 		end
+		AddStorageHint(lines, lastUndefined);
 	end
 
 	if (action.priority and action.priority ~= Constants.DEFAULT_IMPORTANCE) then
@@ -789,6 +807,7 @@ function ActionTooltip.IssueLines(action)
 	Add(lines, "title", L["ORDER_FLAG_ISSUE"]);
 	Add(lines, "normal", L["MARK_TOOLTIP_ISSUE_DESC"], nil, true);
 	local done = {};
+	local lastUndefined;
 	for i = 1, #issues do
 		if (not done[i]) then
 			local label = issues[i].label;
@@ -802,10 +821,14 @@ function ActionTooltip.IssueLines(action)
 					done[j] = true;
 					Add(lines, "colored", ActionText.IssueSentence(issue.code, issue.arg), label and 1 or 0, true,
 						ActionText.IssueColor(issue.code));
+					if (issue.code == Constants.BINDING_ISSUE_UNDEFINED_SWITCH) then
+						lastUndefined = #lines;
+					end
 				end
 			end
 		end
 	end
+	AddStorageHint(lines, lastUndefined);
 	return lines;
 end
 

@@ -134,7 +134,7 @@ return function(DebindPrivate, _, ctx)
                 check(panels[definition.panel], kind .. " belongs to " .. tostring(definition.panel) .. ", which is no panel");
             end
         end
-        check(named == 7, named .. " kinds name a panel");
+        check(named == 10, named .. " kinds name a panel");
     end);
 
     test("moving to another panel takes down the windows over the picks and the menu asked for", function()
@@ -383,6 +383,12 @@ return function(DebindPrivate, _, ctx)
         return store.model.state.switches.selected;
     end
 
+    --- Picks `into` off the merge list for `name` and answers yes.
+    local function Merge(name, into)
+        Send({ type = "AskMergeSwitch", name = name, into = into });
+        Answer(StaticPopup.ACCEPT);
+    end
+
     local function Exists(name)
         return DebindPrivate.ResolveSwitchDefinition(name) ~= nil;
     end
@@ -513,6 +519,114 @@ return function(DebindPrivate, _, ctx)
         check(Picked() == "$b", "the pick is " .. tostring(Picked()));
     end);
 
+    test("a rename onto a name actions already use asks first: no keeps the name, yes renames", function()
+        Load({ Spell(1, "F1", { ["$theirs"] = true }), Spell(2, "F2", { ["$theirs"] = true }) });
+        DebindPrivate.CreateSwitch("$mine");
+        Start();
+        Send({ type = "PickSwitch", name = "$mine" });
+        local function Ask()
+            Send({ type = "AskRenameSwitch", name = "$mine" });
+            Answer(StaticPopup.ACCEPT, " Theirs ");
+        end
+        Ask();
+        local node = store.model.state.staticPopup;
+        check(Exists("$mine") and not Exists("$theirs"), "renamed before the answer");
+        check(node.kind == "renameSwitchUsed" and node.switch.to == "$theirs" and node.switch.count == 2,
+            "the question: " .. tostring(node.kind));
+        Send({ type = "ClosePopup", id = node.id });
+        check(AllNames() == "$mine", "no renamed it: " .. AllNames());
+        Ask();
+        Answer(StaticPopup.ACCEPT);
+        check(AllNames() == "$theirs" and Picked() == "$theirs", "after yes: " .. AllNames() .. ", " .. tostring(Picked()));
+    end);
+
+    test("a pick in the merge list asks before it merges, and a target the core would refuse asks nothing", function()
+        Load();
+        for _, name in ipairs({ "$a", "$b", "$c" }) do
+            DebindPrivate.CreateSwitch(name);
+        end
+        DebindPrivate.SetSwitchExpression("$c", nil, "[$a]");
+        Start();
+        Send({ type = "AskDeleteSwitch", name = "$a" });
+        Answer("merge");
+        local request = store.model.state.switches.mergeRequest;
+        check(request.uses["$c"] and not request.uses["$b"], "which targets use $a");
+        Send({ type = "AskMergeSwitch", name = "$a", into = "$c" });
+        check(store.model.state.staticPopup.kind == nil, "a target that uses the switch was asked about");
+        check(store.model.state.switches.mergeRequest == nil, "the request was not spent");
+        Send({ type = "AskMergeSwitch", name = "$a", into = "$b" });
+        local node = store.model.state.staticPopup;
+        check(node.kind == "mergeSwitch" and Exists("$a"), "merged without asking: " .. tostring(node.kind));
+        Send({ type = "ClosePopup", id = node.id });
+        check(Exists("$a"), "cancel merged it");
+        Send({ type = "AskMergeSwitch", name = "$a", into = "$b" });
+        Answer(StaticPopup.ACCEPT);
+        check(AllNames() == "$b,$c", "after yes: " .. AllNames());
+    end);
+
+    test("the merge menu greys a target whose macro conditional uses the switch, and says why", function()
+        local shim = require("wow_shim");
+        local asked = {};
+        DebindUISwitchesPanelMixin.OpenMergeMenu({ Detail = {}, store = { Dispatch = function(_, command)
+            asked[#asked + 1] = command.type .. " " .. command.name .. " " .. command.into;
+        end } }, { name = "$a", others = { "$b", "$c" }, uses = { ["$c"] = true } });
+        local menu = shim.world.menus[#shim.world.menus];
+        local b, c;
+        for _, row in ipairs(menu:Rows()) do
+            if (row.text == "$b") then
+                b = row;
+            elseif (row.text == "$c") then
+                c = row;
+            end
+        end
+        check(b:IsEnabled() and not c:IsEnabled(), "which rows can be picked");
+        menu:Hover(c);
+        local last = GameTooltip.lines[#GameTooltip.lines];
+        check(last and last.text == format(DebindPrivate.L["SWITCH_MERGE_USES_THIS"], "$a"),
+            "the reason: " .. tostring(last and last.text));
+        menu:Pick(c);
+        menu:Pick(b);
+        check(table.concat(asked, "; ") == "AskMergeSwitch $a $b", "sent: " .. table.concat(asked, "; "));
+    end);
+
+    --- A snapshot of the account as it stands, in an emptied store.
+    local function Snapshot()
+        check(DebindPrivate.LoadStore(), "the store did not load");
+        return DebindPrivate.Store.CreateAccountEntry();
+    end
+
+    test("finding a switch lands on the newest snapshot that holds it, on its Switches tab", function()
+        _G.DebindStorageVars = nil;
+        Load();
+        DebindPrivate.CreateSwitch("$burst");
+        local older = Snapshot();
+        local newer = Snapshot();
+        DebindPrivate.DeleteSwitch("$burst");
+        local without = Snapshot();
+        Start();
+        Send({ type = "SelectPanel", panel = "overview" });
+        Send({ type = "FindSwitchInStorage", name = "$burst" });
+        local node = store.model.state.storage;
+        check(store.model.state.window.panel == "storage", "the panel is " .. store.model.state.window.panel);
+        check(node.selected == newer.id and node.previewTab == "switches",
+            "picked " .. tostring(node.selected) .. " (" .. older.id .. "," .. newer.id .. "," .. without.id .. ") on " .. node.previewTab);
+        check(node.reveal and node.reveal.key == newer.id, "the row was not asked into sight");
+    end);
+
+    test("finding a switch no snapshot holds says so in chat and leaves the window where it is", function()
+        _G.DebindStorageVars = nil;
+        Load();
+        Snapshot();
+        Start();
+        Send({ type = "SelectPanel", panel = "overview" });
+        local said = Said(function()
+            Send({ type = "FindSwitchInStorage", name = "$gone" });
+        end);
+        check(#said == 1 and said[1]:find(format(DebindPrivate.L["SWITCH_NOT_IN_STORAGE"], "$gone"), 1, true),
+            "said " .. table.concat(said, " | "));
+        check(store.model.state.window.panel == "overview" and store.model.state.storage.selected == nil, "the window moved");
+    end);
+
     test("a rename the core refuses is told, writes nothing, and the pick stays", function()
         Load();
         DebindPrivate.CreateSwitch("$a");
@@ -543,7 +657,7 @@ return function(DebindPrivate, _, ctx)
         check(#said == 1 and said[1]:find(format(L["SWITCH_RENAME_ERROR_EXPR_TOO_LONG"], "$c", 100), 1, true),
             "the rename said " .. table.concat(said, " | "));
         said = Said(function()
-            Send({ type = "MergeSwitch", name = "$a", into = "$longer" });
+            Merge("$a", "$longer");
         end);
         check(#said == 1 and said[1]:find(format(L["SWITCH_MERGE_ERROR_EXPR_TOO_LONG"], "$c", 100), 1, true),
             "the merge said " .. table.concat(said, " | "));
@@ -580,7 +694,7 @@ return function(DebindPrivate, _, ctx)
     test("merging the picked switch into another picks the one it was merged into, on the layer that decides it", function()
         ThreeInTwoHalves();
         Send({ type = "PickSwitch", name = "$a" });
-        Send({ type = "MergeSwitch", name = "$a", into = "$b" });
+        Merge("$a", "$b");
         check(not Exists("$a") and Exists("$b"), "the merge did not happen");
         check(Picked() == "$b", "the pick is " .. tostring(Picked()) .. ", not $b");
         check(store.model.state.switches.layer == DebindUI.Switches.WinningLayerID("$b"), "the layer is not the new pick's");
@@ -606,7 +720,7 @@ return function(DebindPrivate, _, ctx)
         local classLayer = DebindUI.Core.GetLayerID(0, false);
         DebindPrivate.SetSwitchAnswer("$b", DebindPrivate.GetSwitchLayerKey(classLayer), MODES.MANUAL);
         Send({ type = "PickSwitch", name = "$b" });
-        Send({ type = "MergeSwitch", name = "$a", into = "$c" });
+        Merge("$a", "$c");
         check(not Exists("$a") and Picked() == "$b" and store.model.state.switches.layer == classLayer,
             "the pick or its layer moved: " .. tostring(Picked()) .. ", " .. store.model.state.switches.layer);
     end);
@@ -643,7 +757,7 @@ return function(DebindPrivate, _, ctx)
         check(switches.mergeRequest ~= nil and switches.mergeRequest.name == "$a"
             and table.concat(switches.mergeRequest.others, ",") == "$b,$c", "the request is not for the others");
         check(Views.SwitchDetail.View(store.model).mergeRequest == switches.mergeRequest, "the right column is not given the request");
-        Send({ type = "MergeSwitch", name = "$a", into = "$b" });
+        Merge("$a", "$b");
         check(not Exists("$a") and switches.mergeRequest == nil and Picked() == "$b", "the merge, the request or the pick");
     end);
 
@@ -678,15 +792,16 @@ return function(DebindPrivate, _, ctx)
         DebindPrivate.DeleteSwitch("$a");
         local said = Said(function()
             Answer("delete");
-            Send({ type = "MergeSwitch", name = "$a", into = "$b" });
+            Send({ type = "AskMergeSwitch", name = "$a", into = "$b" });
         end);
         check(#said == 0 and AllNames() == "$b" and store.model.state.switches.selected == "$a",
             "said " .. table.concat(said, " | ") .. "; " .. AllNames() .. "; the pick is " .. tostring(store.model.state.switches.selected));
-        Send({ type = "AskDeleteSwitch", name = "$b" });
         DebindPrivate.CreateSwitch("$c");
+        Send({ type = "AskMergeSwitch", name = "$b", into = "$c" });
         DebindPrivate.DeleteSwitch("$c");
         said = Said(function()
-            Send({ type = "MergeSwitch", name = "$b", into = "$c" });
+            Answer(StaticPopup.ACCEPT);
+            Send({ type = "AskMergeSwitch", name = "$b", into = "$c" });
         end);
         check(#said == 0 and AllNames() == "$b", "a merge into a switch that went said or wrote: " .. AllNames());
     end);
@@ -710,7 +825,7 @@ return function(DebindPrivate, _, ctx)
         Send({ type = "AskRenameSwitch", name = "$nothere" });
         Send({ type = "AskDeleteSwitch", name = "$nothere" });
         check(store.model.state.staticPopup.kind == nil, "a question was asked");
-        for _, command in ipairs({ { type = "AskRenameSwitch" }, { type = "AskDeleteSwitch", name = 5 }, { type = "MergeSwitch", name = "$a" } }) do
+        for _, command in ipairs({ { type = "AskRenameSwitch" }, { type = "AskDeleteSwitch", name = 5 }, { type = "AskMergeSwitch", name = "$a" } }) do
             store = DebindUI.NewStore();
             store:Dispatch(command);
             local ok, err = pcall(store.Flush, store);

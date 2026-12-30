@@ -1026,6 +1026,34 @@ function DebindStorage.PreviewRemove(source, revision, ticked)
     return { removed = removed, renumbered = renumbered };
 end
 
+--- The id of the newest entry holding a row of the switch `name`, or nil. **By id**, which is the order the
+--- window lists entries in. An entry out of another addon holds no switches.
+---
+--- **Each read under `pcall`**, for the reason `PreviewAwaitedSwitches` gives: one damaged entry would
+--- otherwise take the answer for every switch with it. Newest first, so that nothing older than the answer
+--- is read.
+function DebindStorage.PreviewSwitchSnapshot(name)
+    local entries = { unpack(DebindStorage.GetEntries()) };
+    table.sort(entries, function(a, b)
+        return a.id > b.id;
+    end);
+    for _, entry in ipairs(entries) do
+        local ok, payload = pcall(DebindStorage.GetEntryPayload, entry);
+        if (not ok) then
+            geterrorhandler()(payload);
+        elseif (payload and not DebindStorage.IsForeignPayload(payload)) then
+            local holds = false;
+            DebindStorage.ForEachPayloadSwitchRow(payload, function(_, held)
+                holds = holds or held == name;
+            end);
+            if (holds) then
+                return entry.id;
+            end
+        end
+    end
+    return nil;
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- The Switches tab (`importing-switches-row-by-row.md` 2-1)
 -- ---------------------------------------------------------------------------------------------

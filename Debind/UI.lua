@@ -35,6 +35,8 @@ UI.SpecSpellPickerTypes     = DebindPrivate.SpecSpellPickerTypes;
 --- The mode a row made at a layer starts as: a string, where the core's table of defaults would be
 --- one the window could write.
 UI.SWITCH_DEFAULT_MODE      = DebindPrivate.SWITCH_DEFAULTS.mode;
+--- The client's word for a name it does not have, which a model builds a label out of.
+UI.UNKNOWN                  = UNKNOWN;
 --- Nil where the client has no ranks (`ClassSpells_Camelot.lua` is loaded on camelot only).
 UI.CamelotSpells            = DebindPrivate.CamelotSpells;
 
@@ -58,7 +60,7 @@ for _, name in ipairs({ "GetUnitFullName", "CharacterSpecLayers", "GetLayerID", 
     "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
     "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
     "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen",
-    "PinnedSpellOf" }) do
+    "PinnedSpellOf", "UndefinedSwitchNames" }) do
     UI[name] = function(...)
         return DebindPrivate[name](...);
     end
@@ -496,4 +498,8 @@ end
 --- switched off.
 function UI.StoreEnabled()
     return C_AddOns.GetAddOnEnableState("DebindStorage", UnitGUID("player")) == Enum.AddOnEnableState.All;
+end
+
+function UI.FindStoreSwitchSnapshot(name)
+    return DebindPrivate.Store.PreviewSwitchSnapshot(name);
 end

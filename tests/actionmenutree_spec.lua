@@ -163,6 +163,54 @@ return function(DebindPrivate, _, ctx)
     end);
 
     ---------------------------------------------------------------------------
+    -- The way to a switch nothing defines
+    ---------------------------------------------------------------------------
+
+    test("an item for each switch the picks name that nothing defines, and none without the Storage tab", function()
+        local first = Load({
+            { type = Constants.MACROTEXT, value = "/cast [$typo] Foo", key = "F1", seq = 1,
+                conditions = { ["$other"] = true, ["$made"] = false } },
+            Spell(585, "F2", 1),
+        });
+        DebindPrivate.CreateSwitch("$made");
+        local function Items(nodes)
+            local out = {};
+            for _, node in ipairs(nodes) do
+                if (node.findSwitch) then
+                    out[#out + 1] = node.findSwitch .. "=" .. node.label;
+                end
+            end
+            return table.concat(out, "; ");
+        end
+        local function Item(name)
+            return name .. "=" .. format(L["SWITCH_FIND_IN_STORAGE"], name, L["STORAGE_TITLE"]);
+        end
+        local want = Item("$other") .. "; " .. Item("$typo");
+        local nodes = Build({ CopyOf(first[1]) }, ROW);
+        check(Items(nodes) == want, "the items: " .. Items(nodes));
+        check(Items(Build(CopiesOf(first), ROW)) == want, "over two picks: " .. Items(Build(CopiesOf(first), ROW)));
+        check(Items(Build({ CopyOf(first[2]) }, ROW)) == "", "an item over an action that names no switch");
+
+        -- The drawn row hands the name on and closes the menu.
+        local asked;
+        local menu = DebindUI.ActionMenu.Show({}, nodes, { CopyOf(first[1]) }, nil, nil, nil, function(name) asked = name; end);
+        local label = format(L["SWITCH_FIND_IN_STORAGE"], "$typo", L["STORAGE_TITLE"]);
+        for _, row in ipairs(menu:Rows()) do
+            if (row.text == label) then
+                menu:Pick(row);
+            end
+        end
+        check(asked == "$typo" and menu.closed, "the press handed on " .. tostring(asked));
+
+        local shim = require("wow_shim");
+        local kept = shim.world.addOnStates;
+        shim.world.addOnStates = { DebindStorage = Enum.AddOnEnableState.None };
+        local ok, got = pcall(function() return Items(Build({ CopyOf(first[1]) }, ROW)); end);
+        shim.world.addOnStates = kept;
+        check(ok and got == "", "with no Storage tab: " .. tostring(got));
+    end);
+
+    ---------------------------------------------------------------------------
     -- Accept and Reject
     ---------------------------------------------------------------------------
 

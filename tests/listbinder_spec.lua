@@ -3367,7 +3367,7 @@ return function(DebindPrivate, _, ctx)
         panel.List.scripts.OnHide();
     end);
 
-    test("a request for the list of the others opens one menu of them, once, and a pick in it is MergeSwitch", function()
+    test("a request for the list of the others opens one menu of them, once, and a pick in it is AskMergeSwitch", function()
         EmptyProfile();
         for _, name in ipairs({ "$a", "$b", "$c" }) do
             DebindPrivate.CreateSwitch(name);
@@ -3393,7 +3393,10 @@ return function(DebindPrivate, _, ctx)
             dispatched[i] = nil;
         end
         menu:Pick(rows[2]);
-        check(Sent(dispatched) == "MergeSwitch" and dispatched[1].name == "$a" and dispatched[1].into == "$b", "the pick sent " .. Sent(dispatched));
+        check(Sent(dispatched) == "AskMergeSwitch" and dispatched[1].name == "$a" and dispatched[1].into == "$b", "the pick sent " .. Sent(dispatched));
+        store:Flush();
+        check(DebindPrivate.ResolveSwitchDefinition("$a") ~= nil, "merged before the answer");
+        store:Dispatch({ type = "AnswerPopup", id = store.model.state.staticPopup.id, answer = "accept" });
         WithInputs(store, function()
             store:Flush();
         end);

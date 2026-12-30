@@ -82,9 +82,9 @@ end
 --
 -- The refusal is told to the reader from here, as a core call like the writes: it is not state, so no field
 -- carries it to the frames.
-local function NewSwitch(typed, put)
+local function NewSwitch(name, put)
 	local Core = DebindUI.Core;
-	local made, nameOrWhy = Core.CreateSwitch(StaticPopup.TypedSwitchName(typed));
+	local made, nameOrWhy = Core.CreateSwitch(name);
 	if (made) then
 		put(nameOrWhy);
 	else
@@ -204,43 +204,6 @@ StaticPopup.Kinds = {
 			end,
 		},
 	},
-	newSwitchCondition = {
-		needsActions = true,
-		takesText = true,
-		answers = {
-			accept = function(copies, typed)
-				return NewSwitch(typed, function(name)
-					for i = 1, #copies do
-						DebindUI.WriteCondition(copies[i], name, true);
-					end
-					DebindUI.Core.UpdateActions(copies);
-				end);
-			end,
-		},
-	},
-	newSwitchEntry = {
-		needsActions = true,
-		takesText = true,
-		answers = {
-			accept = function(copies, typed)
-				return NewSwitch(typed, function(name)
-					DebindUI.ReplaceEntries(copies, DebindUI.WithSwitch(name));
-				end);
-			end,
-		},
-	},
-	-- The [+] of the Switches panel: it makes the switch and picks it, and writes to no action.
-	newSwitch = {
-		takesText = true,
-		panel = "switches",
-		answers = {
-			accept = function(_, typed, model)
-				return NewSwitch(typed, function(name)
-					DebindUI.Switches.PickCreated(model, name);
-				end);
-			end,
-		},
-	},
 	renameSwitch = {
 		takesText = true,
 		needsSwitch = true,
@@ -286,6 +249,26 @@ StaticPopup.Kinds = {
 			end,
 		},
 	},
+	-- Asked before a rename onto a name actions already use: naming it brings them back.
+	renameSwitchUsed = {
+		needsSwitch = true,
+		panel = "switches",
+		answers = {
+			accept = function(_, _, model, question)
+				DebindUI.Switches.WriteRename(model, question.switch.name, question.switch.to);
+			end,
+		},
+	},
+	-- Asked before a merge, which no other press takes back.
+	mergeSwitch = {
+		needsSwitch = true,
+		panel = "switches",
+		answers = {
+			accept = function(_, _, model, question)
+				DebindUI.Switches.Merge(model, question.switch.name, question.switch.into);
+			end,
+		},
+	},
 	-- The button on a switch the profile lacks, in the Storage panel. The question also goes when its pick or revision
 	-- moves (StorageSwitches.CloseStale).
 	addStoreSwitch = {
@@ -311,6 +294,57 @@ StaticPopup.Kinds = {
 		},
 	},
 };
+
+-- The three places a switch is made, each with what its new switch is put on: `put(name, copies, model)`.
+-- A name actions already use is asked about first (`<kind>Used`), since making the switch brings them back.
+-- The question keeps the name folded the way the core will store it.
+local function NewSwitchKinds(kind, needsActions, panel, put)
+	local function Make(name, copies, model)
+		return NewSwitch(name, function(made)
+			put(made, copies, model);
+		end);
+	end
+	StaticPopup.Kinds[kind] = {
+		takesText = true,
+		needsActions = needsActions,
+		panel = panel,
+		answers = {
+			accept = function(copies, typed, model)
+				local name = StaticPopup.TypedSwitchName(typed);
+				local count = DebindUI.Core.CountActionsAwaitingSwitch(name);
+				if (count > 0) then
+					StaticPopup.Ask(model, kind .. "Used", { copies = copies, switch = { name = name:lower(), count = count } });
+					return;
+				end
+				return Make(name, copies, model);
+			end,
+		},
+	};
+	StaticPopup.Kinds[kind .. "Used"] = {
+		needsSwitch = true,
+		needsActions = needsActions,
+		panel = panel,
+		answers = {
+			accept = function(copies, _, model, question)
+				return Make(question.switch.name, copies, model);
+			end,
+		},
+	};
+end
+
+NewSwitchKinds("newSwitchCondition", true, nil, function(name, copies)
+	for i = 1, #copies do
+		DebindUI.WriteCondition(copies[i], name, true);
+	end
+	DebindUI.Core.UpdateActions(copies);
+end);
+NewSwitchKinds("newSwitchEntry", true, nil, function(name, copies)
+	DebindUI.ReplaceEntries(copies, DebindUI.WithSwitch(name));
+end);
+-- The [+] of the Switches panel: it makes the switch and picks it, and writes to no action.
+NewSwitchKinds("newSwitch", nil, "switches", function(name, _, model)
+	DebindUI.Switches.PickCreated(model, name);
+end);
 
 function StaticPopup.Close(model)
 	local node = model.state.staticPopup;

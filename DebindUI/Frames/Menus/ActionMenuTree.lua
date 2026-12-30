@@ -48,6 +48,7 @@ ActionMenuTree.GROUP_ORDER = {
 --             for by name; the window reads the selection and not the copies this menu was built over
 --   help      the name of a help page (Core.HELP_SECTIONS)  (button) leaves the menu for that page; its label
 --             is the page's title, and the drawing layer dresses it as a way into a page
+--   findSwitch  a switch's name                       (button) leaves the menu for a snapshot that holds it
 --   enabled   function(copies) -> boolean             (any row but a title or divider) a lock drawn with no
 --             reason, asked on every refresh over the selection the menu was built on: one that follows the
 --             values, or one fixed when the menu is built that always answers false, where the row's own label
@@ -75,6 +76,7 @@ ActionMenuTree.GROUP_ORDER = {
 --                 question; read by the drawing layer (ActionMenu), never by the tree
 --   open          function(window) where a row with a `window` hands its ask; read by the drawing layer too
 --   showHelp      function(page) where a row with a `help` hands the page; read by the drawing layer too
+--   findSwitch    function(name) where a row with a `findSwitch` hands the name; read by the drawing layer too
 --   key          a heading's key, nil for the heap of actions with none
 --   arrivalID     a heading's arrival, nil for the reader's own
 -- A heading's kind, key and arrivalID are made by HeaderContext, for the menu a press opens and for the
@@ -675,6 +677,24 @@ local function ForRows(build)
 		return build(actions, context);
 	end;
 end
+
+-- One row for each switch the picks name that nothing defines, leading to a snapshot that holds it. Drawn
+-- with the actions' rows and not under the conditions, since a macro body names a switch as well. None
+-- where the window has no Storage tab to lead to.
+Groups.FindSwitch = ForRows(function(actions)
+	if (not Core.StoreEnabled()) then
+		return nil;
+	end
+	local nodes = {};
+	for _, name in ipairs(Core.UndefinedSwitchNames(actions)) do
+		nodes[#nodes + 1] = {
+			kind = "button",
+			label = format(L["SWITCH_FIND_IN_STORAGE"], name, L["STORAGE_TITLE"]),
+			findSwitch = name,
+		};
+	end
+	return nodes;
+end);
 
 Groups.Combat = ForRows(function()
 	return { YesNoRow("CONDITION_COMBAT", "combat") };
@@ -2096,7 +2116,7 @@ end
 -- The sections in the order they are drawn, each with the groups it holds; a section with a title is
 -- drawn after a divider, and only when a group in it stands.
 local SECTIONS = {
-	{ groups = { "Accept", "Reject", "SwitchEntry", "EditMacro", "SetKey", "Unbind", "Order", "Target", "CastOptions", "ResurrectOptions", "SpellRank" } },
+	{ groups = { "Accept", "Reject", "FindSwitch", "SwitchEntry", "EditMacro", "SetKey", "Unbind", "Order", "Target", "CastOptions", "ResurrectOptions", "SpellRank" } },
 	{ title = "CONDITIONS", groups = ConditionGroupNames() },
 	{ title = "OTHER_OPTIONS", groups = { "Importance", "MoveTo", "CopyTo", "TurnOff", "Convert", "Replace", "Delete" } },
 };

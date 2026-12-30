@@ -405,6 +405,31 @@ Storage.handlers = {
 		end
 		model.state.storage.menuRequest = { kind = "item", key = id };
 	end),
+	-- An action's menu leads to the newest snapshot that holds a switch nothing defines, on its Switches tab.
+	-- With none holding it the chat is told and the window stays where it is.
+	FindSwitchInStorage = DebindUI.Store.Intent(function(model, command)
+		local Core = DebindUI.Core;
+		if (not Core.LoadStore()) then
+			return;
+		end
+		local id = Core.FindStoreSwitchSnapshot(command.name);
+		if (id == nil) then
+			Core.DisplayMessage(string.format(Core.L["SWITCH_NOT_IN_STORAGE"], command.name));
+			return;
+		end
+		DebindUI.Window.SelectPanel(model, "storage");
+		if (model.state.window.panel ~= "storage") then
+			return;
+		end
+		-- Only another row: picking one starts its ticks over.
+		if (Storage.Picked(model) ~= id) then
+			Storage.SetSelected(model, id);
+		end
+		-- After SelectPanel, which forgets the requests standing (ForgetRequests).
+		local node = model.state.storage;
+		node.reveal = { key = id };
+		node.previewTab = "switches";
+	end),
 	-- The [+] menu. The new entry is landed on. A Clique profile is named by `profile`, the name Clique keeps it
 	-- under (CreateMenu's `key`).
 	CreateStoreEntry = DebindUI.Store.Intent(function(model, command)
