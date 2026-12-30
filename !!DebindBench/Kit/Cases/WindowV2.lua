@@ -2034,7 +2034,7 @@ RegisterTest("UI v2: a box, a dropdown's stepper and the slider's stepper write 
 })
 
 RegisterTest("UI v2: the balloon at the gear stands under it until it is closed", {
-    description = "Its arrow points at the gear, its text is inside it, and closed it does not stand at the next opening",
+    description = "Its arrow points at the gear, its text is inside it, the settings screen is clear of it, and closed it does not stand at the next opening",
     run = function()
         OpenV2()
         DebindUIWindow.CloseButton:Click()
@@ -2062,6 +2062,16 @@ RegisterTest("UI v2: the balloon at the gear stands under it until it is closed"
         if tip.Text:GetTop() > tip:GetTop() or tip.Text:GetBottom() < tip.OkayButton:GetTop() then
             return Fail("the text runs out of the box or over its button")
         end
+        Send({ type = "ToggleSettings" })
+        Settled()
+        if tip:IsShown() then
+            return Fail("it stands over the buttons of the settings screen")
+        end
+        Send({ type = "ToggleSettings" })
+        Settled()
+        if not tip:IsVisible() then
+            return Fail("it did not come back with the panel")
+        end
         tip.OkayButton:Click()
         Settled()
         if tip:IsShown() then
@@ -2074,6 +2084,6 @@ RegisterTest("UI v2: the balloon at the gear stands under it until it is closed"
         if tip:IsShown() then
             return Fail("closed, it came back with the window")
         end
-        return Pass("under the gear, and gone once closed")
+        return Pass("under the gear, off the settings screen, and gone once closed")
     end,
 })

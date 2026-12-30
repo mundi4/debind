@@ -41,7 +41,7 @@ DebindUI.Views = {
 				helpOpen = Help.IsOpen(model), helpTopic = model.state.help.topic, panel = Window.Shown(model),
 				disabledPanels = model.state.window.disabledPanels or {}, helpPlate = Window.HelpPlate(model),
 				clearCursor = model.state.window.clearCursor, dropAllowed = DebindUI.Allows(model, { type = "DropAction" }),
-				settingsTip = model.state.window.settingsTip, settingsAllowed = DebindUI.Allows(model, { type = "ToggleSettings" }) };
+				settingsTip = Window.SettingsTip(model), settingsAllowed = DebindUI.Allows(model, { type = "ToggleSettings" }) };
 		end,
 	},
 	-- Drawn by the window (Frames/Window.lua) on a subscription of its own: the portrait is lit by the profile,

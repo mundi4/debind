@@ -13,8 +13,9 @@ Window.declaration = {
 	-- Whether the settings screen is up. It stands over `panel`, which stays the panel to go back to. It is no
 	-- panel of its own (Window.PANELS): the tabs hold what the reader made, and this is how the addon runs.
 	settings = false,
-	-- Whether the balloon that points at the gear stands: from the window opening until the reader closes it
-	-- once for the account (`tipsSeen.settingsGear`).
+	-- Whether the balloon that points at the gear is still to be read, which is not whether it stands
+	-- (Window.SettingsTip): from the window opening until the reader closes it once for the account
+	-- (`tipsSeen.settingsGear`).
 	settingsTip = false,
 	-- The panels whose tab is dark, { [key] = true }, read from the client when the window first opens and not
 	-- again: what the session was started with is what the tabs stand on.
@@ -89,6 +90,14 @@ function Window.HelpPlate(model)
 		return panel.key;
 	end
 	return nil;
+end
+
+-- Whether the balloon at the gear stands. Not over the settings screen: it hangs from the gear down over that
+-- screen's [Defaults] and [Reload UI] and would take their clicks. Pressing the gear is not closing the balloon,
+-- so it stands again on the panel the reader goes back to.
+function Window.SettingsTip(model)
+	local node = model.state.window;
+	return node.settingsTip and not node.settings;
 end
 
 -- A request for a menu (Overview.PressForMenu) or to show a row is one the window's click made, and

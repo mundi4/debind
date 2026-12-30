@@ -34,7 +34,7 @@
 					<Anchor point="TOPRIGHT" relativeKey="$parent.CloseButton" relativePoint="TOPLEFT" x="-4" y="-4"/>
 				</Anchors>
 				<Frames>
-					<!-- Under its corner, the arrow pointing up at it (Window.settingsTip). -->
+					<!-- Under its corner, the arrow pointing up at it (Window.SettingsTip). -->
 					<Frame parentKey="Tip" inherits="DebindUISettingsTipTemplate">
 						<Anchors>
 							<Anchor point="TOPRIGHT" relativePoint="BOTTOMRIGHT" x="27" y="-20"/>

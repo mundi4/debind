@@ -266,7 +266,7 @@ return function(DebindPrivate, _, ctx)
         check(Shown() == "overview", "the screen came up over the mode");
     end);
 
-    test("the balloon stands from every opening until it is closed once, and going down with the window is no closing", function()
+    test("the balloon stands on the panels until it is closed once, and giving way to the screen or going down with the window is no closing", function()
         Start();
         local function Tip()
             return Views.Window.View(store.model).settingsTip;
@@ -275,9 +275,14 @@ return function(DebindPrivate, _, ctx)
         Send({ type = "ToggleWindow" });
         check(Tip() == true, "it does not stand");
         Send({ type = "ToggleSettings" });
-        check(Tip() == true, "the gear took it down");
+        check(Tip() == false, "it stands over the screen's own buttons");
+        Send({ type = "ToggleSettings" });
+        check(Tip() == true, "it did not come back with the panel");
         Send({ type = "CloseWindow" });
         check(Tip() == false, "it stayed on a closed window");
+        Send({ type = "ShowSettings" });
+        check(Tip() == false, "it stands over the screen the window opened on");
+        Send({ type = "CloseWindow" });
         Send({ type = "ToggleWindow" });
         check(Tip() == true, "it went for good with the window");
         Send({ type = "CloseSettingsTip" });

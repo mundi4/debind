@@ -3,7 +3,7 @@ local _, DebindUI = ...;
 -- The balloon that points at the gear. Nothing else on screen says the way to the settings screen is there: it
 -- is the client's small icon in the title bar, the seat that says "minor options", and the help plate cannot
 -- point at it, since its canvas leaves the title bar out (Frames/HelpPlate.lua). Whether it stands is the
--- model's (`state.window.settingsTip`).
+-- model's (Window.SettingsTip).
 --
 -- **A copy of the client's HelpTip, and the reason is taint**, as with HelpPlate. The client keeps one
 -- HelpTip.framePool for the whole game and HelpTip:Show takes a frame out of it, so calling it from here would
