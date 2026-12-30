@@ -579,6 +579,33 @@ local function StandDown(button)
 	end
 end
 
+--- Whether the frame was built from `SecureUnitButtonTemplate`.
+---
+--- **Each template hangs a global function of its own on `OnClick`** (`SecureTemplates.xml`):
+--- `SecureUnitButton_OnClick` here, `SecureActionButton_OnClick` on `SecureActionButtonTemplate`.
+--- That is what makes the comparison answer "unit frame" rather than "secure button", which no
+--- other test on the frame can do: a cast button is protected, takes clicks, and can carry a `unit`
+--- attribute of its own.
+---
+--- **A false answer here is always the safe direction.** An addon that replaced the script, or a
+--- wrapper already standing on it, reads as "not one of ours" and the frame is left alone.
+local function IsUnitButtonTemplate(frame)
+    if (not SecureUnitButton_OnClick or not frame.GetScript) then
+        return false;
+    end
+    -- **The `pcall` does not cover the compare.** 12.1 answers `GetScript` on the arena frames with
+    -- a secret function, the call itself returns fine, and it is the `==` that raises (issue #12).
+    local ok, handler = pcall(frame.GetScript, frame, "OnClick");
+    return ok and DebindPrivate.PlainOrNil(handler) == SecureUnitButton_OnClick;
+end
+
+--- Frames whose own handler acts on every edge it is handed, which is what
+--- `SecureUnitButton_OnClick` does. `SecureActionButton_OnClick` picks one edge by itself.
+---
+--- **Written only while every wrapper is off the script** (`ReassembleBody`), because `GetScript`
+--- answers the wrapper when there is one.
+local _actsOnEveryEdge = setmetatable({}, { __mode = "k" });
+
 --- Takes the wrappers another addon put on this script off, puts every one of them back where it
 --- was, and lays ours on top.
 ---
@@ -615,6 +642,12 @@ local function ReassembleBody(button, script, pre, post)
 		end
 		taken = taken + 1;
 		headers[taken], pres[taken], posts[taken] = header, tookPre, tookPost;
+	end
+
+	-- Met ours, the walk stopped above whatever is still wrapped below it, and the answer from the
+	-- pass that went all the way down stands.
+	if (script == "OnClick" and not metOurs) then
+		_actsOnEveryEdge[button] = IsUnitButtonTemplate(button) or nil;
 	end
 
 	for i = taken, 1, -1 do
@@ -1050,6 +1083,45 @@ function SetPropagate(...)
     end
 end
 
+--- The edge each button was last asked to deliver by anyone but us: `"up"`, `"down"`, or nil where
+--- both were asked for, or a different one per mouse button, or nobody was heard asking.
+local _askedEdge = setmetatable({}, { __mode = "k" });
+
+--- Writes the edge the frame's own action has to run on, `ownEdge`, on both rows. **nil leaves the
+--- frame's clicks alone on both edges**: its handler picks one itself, or what it asked for is not
+--- known, and swallowing an edge could then swallow the one it acts on.
+---
+--- **Blizzard's own are "up" without asking the handler**: every one of them is registered for the
+--- release (`SecureUnitButton_OnLoad`), and 12.1 answers the arena frames' `OnClick` with a secret.
+--- Another click-casting engine asking for the press on one is asking for itself, not for the
+--- frame.
+local function SettleOwnEdge(button)
+    local row = DebindPrivate.ccframes[button];
+    if (not row) then
+        return;
+    end
+
+    local ownEdge;
+    if (DebindPrivate.blizzardFrames[button]) then
+        ownEdge = "up";
+    elseif (_actsOnEveryEdge[button]) then
+        ownEdge = _askedEdge[button];
+    end
+    if (row.ownEdge == ownEdge) then
+        return;
+    end
+
+    row.ownEdge = ownEdge;
+    BindingDriver:SetAttribute("clickcast_ownedge", ownEdge);
+    SecureHandlerSetFrameRef(BindingDriver, "clickcast_button", button);
+    SecureHandlerExecute(BindingDriver, [=[
+		local info = ccframes[self:GetFrameRef("clickcast_button")]
+		if (info) then
+			info.ownEdge = self:GetAttribute("clickcast_ownedge")
+		end
+	]=]);
+end
+
 --- 우리 자리를 프레임에 얹는다.
 ---
 --- **남의 자리를 안 건드리는 것이 요점이다.** 접미사가 `-debind1`이라 블리자드의 `type1`/`type2`와
@@ -1066,6 +1138,8 @@ local function ApplyDebindRouting(button)
         _wrapped[button] = true;
         Reassemble(button, "OnClick");
     end
+
+    SettleOwnEdge(button);
 end
 
 --- 본문이 다시 구워졌을 때(테스트 키트의 프로브 스위치) 감싼 것을 새 본문으로 갈아준다.
@@ -1115,11 +1189,10 @@ local _reassertingClicks           = false;
 --- click-cast engine sets its own. Widening it is also what makes a binding on the middle or thumb
 --- buttons arrive: a frame registered for left and right delivers nothing else.
 ---
---- **It does not make the frame's own action fire twice.** Delivery and action are separate:
---- `SecureActionButton_OnClick` computes
---- `clickAction = (down and useOnKeyDown) or (not down and not useOnKeyDown)`, so the frame acts on
---- exactly one of the two edges however many are delivered, and `useOnKeyDown` falls back to
---- `ActionButtonUseKeyDown`. Registering an edge only decides what arrives.
+--- **Left at that, the frame's own action would run on both.** `SecureActionButton_OnClick` picks
+--- one edge by itself, and `SecureUnitButton_OnClick`, which is what a unit frame carries, acts on
+--- every one it is handed. So the click wrapper hands such a frame only the edge it had asked for
+--- (`SettleOwnEdge`).
 ---
 --- Which of the two we answer on is the reader's, and the click wrapper's to apply
 --- (`SecureBindings.lua`).
@@ -1133,6 +1206,34 @@ local function ReassertClickInput(button)
     button:EnableMouseWheel(true);
     _reassertingClicks = false;
 end
+
+--- **The client has no getter for the edges a button is registered for**, so the asking is what has
+--- to be heard, and most of it is done before a frame reaches us. That is why this is on the methods
+--- every button shares and not on the frame: `OnFrameClickInputChanged` is only there from the
+--- registration on. Hooked at file scope, it hears whatever is asked after this file loads; what was
+--- asked before that stays unknown.
+---
+--- **Nothing here calls the frame.** Every button in the game comes through, forbidden ones too.
+local function OnClicksAskedFor(button, ...)
+    if (_reassertingClicks) then
+        return;
+    end
+
+    local asked;
+    for i = 1, select("#", ...) do
+        local click = DebindPrivate.PlainOrNil((select(i, ...)));
+        click = type(click) == "string" and strlower(click) or "";
+        local edge = strmatch(click, "up$") or strmatch(click, "down$");
+        if (not edge or (asked and asked ~= edge)) then
+            asked = nil;
+            break;
+        end
+        asked = edge;
+    end
+    _askedEdge[button] = asked;
+end
+
+hooksecurefunc(getmetatable(DebindPrivate.DefaultClickFrame).__index, "RegisterForClicks", OnClicksAskedFor);
 
 --- **Somebody else has narrowed the frame, so put it back.**
 ---
@@ -1161,6 +1262,7 @@ local function OnFrameClickInputChanged(button)
     end
 
     ReassertClickInput(button);
+    SettleOwnEdge(button);
 end
 
 function DebindPrivate.UpdateRegisteredClicks(button)
@@ -1263,6 +1365,24 @@ function DebindPrivate.CollectOUFFrames()
     end
 end
 
+--- Whether the client's own door owns this frame.
+---
+--- Blizzard's unit frames carry the same template, so `IsUnitButtonTemplate` says yes to all of
+--- them. They have their own door and their own seven boxes (`registerBlizzardFrame`), and a frame
+--- taken here instead would answer to `Any Other Addon` -- the reader would tick "Party Frames" and
+--- nothing would happen.
+---
+--- **`ignoreCUFNameRequirement` is Blizzard's own mark on the ones with no name**, the nameplate
+--- unit frame among them, and the compact hook already leaves on it for that reason.
+local function IsBlizzardsOwn(frame, name)
+    if (DebindPrivate.blizzardFrames[frame] ~= nil or frame.ignoreCUFNameRequirement) then
+        return true;
+    end
+    return strfind(name, "^compact") ~= nil
+        or strfind(name, "^boss%d+targetframe$") ~= nil
+        or BLIZZARD_FRAME_NAMES[name] == true;
+end
+
 --- **Caught as the pack wires the frame up, because that is the only moment there is.** A pack
 --- builds these when they are first needed rather than at login, so a look on any event of ours
 --- finds only whatever happened to exist by then. `SecureUnitButtonTemplate` carries no `OnLoad`
@@ -1281,45 +1401,6 @@ end
 ---
 --- **A wrap of our own is not a discovery.** `RegisterFrame` wraps through `BindingDriver` on the
 --- very frames the table matches, and the row it is about to write is not there yet.
---- Whether the frame was built from `SecureUnitButtonTemplate`.
----
---- **The template hangs the global function itself on `OnClick`**
---- (`SecureTemplates.xml`: `<OnClick function="SecureUnitButton_OnClick"/>`), while
---- `SecureActionButtonTemplate` carries an inline body, so a cast button's handler is a closure of
---- its own and never this object. That is what makes the comparison answer "unit frame" rather
---- than "secure button", which no other test on the frame can do -- a cast button is protected,
---- takes clicks, and can carry a `unit` attribute of its own.
----
---- **A false answer here is always the safe direction.** An addon that replaced the script, or a
---- wrapper already standing on it, reads as "not one of ours" and the frame is left alone.
-local function IsUnitButtonTemplate(frame)
-    if (not SecureUnitButton_OnClick or not frame.GetScript) then
-        return false;
-    end
-    -- **The `pcall` does not cover the compare.** 12.1 answers `GetScript` on the arena frames with
-    -- a secret function, the call itself returns fine, and it is the `==` that raises (issue #12).
-    local ok, handler = pcall(frame.GetScript, frame, "OnClick");
-    return ok and DebindPrivate.PlainOrNil(handler) == SecureUnitButton_OnClick;
-end
-
---- Whether the client's own door owns this frame.
----
---- Blizzard's unit frames carry the same template, so the test above says yes to all of them. They
---- have their own door and their own seven boxes (`registerBlizzardFrame`), and a frame taken here
---- instead would answer to `Any Other Addon` -- the reader would tick "Party Frames" and nothing
---- would happen.
----
---- **`ignoreCUFNameRequirement` is Blizzard's own mark on the ones with no name**, the nameplate
---- unit frame among them, and the compact hook already leaves on it for that reason.
-local function IsBlizzardsOwn(frame, name)
-    if (DebindPrivate.blizzardFrames[frame] ~= nil or frame.ignoreCUFNameRequirement) then
-        return true;
-    end
-    return strfind(name, "^compact") ~= nil
-        or strfind(name, "^boss%d+targetframe$") ~= nil
-        or BLIZZARD_FRAME_NAMES[name] == true;
-end
-
 function TakeNamedFrame(frame)
     -- Under `pcall` for the reason `SetPropagateOne` gives: on 12.1 a frame answering
     -- `IsForbidden` false is no longer proof that touching it will not raise. `GetName` in
@@ -1485,6 +1566,14 @@ local function registerBlizzardFrame(frame, category)
     if (blacklist == nil or blacklist.blizzard[category] ~= false) then
         local options = BLIZZARD_UNITFRAME_OPTIONS[category];
         DebindPrivate.RegisterFrame(frame, options and options.type);
+
+        -- **An addon can hand one of these over before `blizzardFrames` lists it**: `ClickCastFrames` is
+        -- adopted first at login. The row it got then stands, so the call above returns early, and what
+        -- it was settled as was another addon's frame.
+        local row = DebindPrivate.ccframes[frame];
+        if (row and row.ownEdge ~= "up") then
+            DebindPrivate.UpdateRegisteredClicks(frame);
+        end
     end
 end
 

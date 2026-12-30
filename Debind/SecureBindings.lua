@@ -1015,6 +1015,8 @@ BindingDriver:SetAttribute("InitFrame", [==[
 	ccframes[button] = ccframes[button] or newtable()
 	ccframes[button].frame = button
 	ccframes[button].frameType = 0
+	ccframes[button].ownEdge = nil
+	ccframes[button].clickNotes = ccframes[button].clickNotes or newtable()
 	-- `*clickbutton-debind1`은 여기 없다. 값이 프레임이라 보안 스니펫이 쓰면 핸들이 그대로
 	-- 저장되고 비보안 쪽이 진짜 프레임을 못 얻는다. 등록 때 비보안 쪽에서 한 번 쓴다
 	-- (`FrameRegistry.lua`의 `ApplyDebindRouting`).
@@ -1644,6 +1646,38 @@ end, [==[
 		return
 	end
 
+	-- **A press leaves a note of what came of it, and its release goes by the note**: 1 for a press
+	-- the frame kept, 2 for one we took. Judged again, a release whose conditions moved since the
+	-- press would run the other side of the same click.
+	--
+	-- **No note means the press never came, so the release is judged as the edge we act on.** Blizzard
+	-- registers a compact frame for the release again when it changes the unit on it in combat
+	-- (`CompactUnitFrame_SetUnit`), where we cannot ask for the press back. Swallowing the release for
+	-- not being our edge left a reader who casts on the press with no click at all there.
+	--
+	-- **Acting on the release needs no note**, since the release always comes. The one exception is a
+	-- frame whose own action runs on the press: only the note says whether it already ran.
+	local onMouseDown = ClickCastOnMouseDown
+	local ownEdge = info.ownEdge
+	local clickNotes = (onMouseDown or ownEdge == "down") and info.clickNotes
+	if (clickNotes) then
+		if (down) then
+			clickNotes[button] = 1
+		else
+			local note = clickNotes[button]
+			clickNotes[button] = nil
+			if (note == 1) then
+				if (ownEdge == "down") then
+					return "debindnull"
+				end
+				return
+			end
+			if (note and onMouseDown) then
+				return "debindnull"
+			end
+		end
+	end
+
 	local bindings
 	local n = MouseButtonNumbers[button]
 	if (n) then
@@ -1662,7 +1696,14 @@ end, [==[
 		bindings = byMod and byMod[mod]
 	end
 
+	-- **A click left to the frame runs once, on the edge the frame itself asked for.** We are the ones
+	-- who had both edges delivered (`ReassertClickInput`) and `SecureUnitButton_OnClick` acts on every
+	-- one it is handed, so the press of a frame that asked for the release is spent. `ownEdge` is nil
+	-- where the frame gates itself or nobody knows what it asked for (`SettleOwnEdge`).
 	if (not bindings) then
+		if (down and ownEdge == "up") then
+			return "debindnull"
+		end
 		return
 	end
 
@@ -1673,28 +1714,27 @@ end, [==[
 ]==] .. EVAL_SNIPPET .. [==[
 
 	if (not winner or winner.letsClickThrough) then
+		if (down and ownEdge == "up") then
+			return "debindnull"
+		end
 		return
+	end
+	if (down and clickNotes) then
+		clickNotes[button] = 2
 	end
 	if (not winner.clickbutton) then
 		return "debindnull"
 	end
 
-	-- **The edge we do not act on is swallowed.** Both edges are registered because
-	-- which ones arrive is the frame's state and not ours (`FrameRegistry.lua`), so the press is
-	-- there to be dealt with whether we wanted it or not, and it has to be spent: left alone it
-	-- would run the frame's own action on the press and ours on the release, casting twice for one
-	-- click. Answering it with `debindnull` -- a suffix nobody wrote an attribute for -- takes the
-	-- click without running anything, and the frame's own `type1` is not read for it either.
+	-- **A press we match and do not act on is swallowed.** Left alone it would run the frame's own
+	-- action on the press and ours on the release, two for one click. `debindnull` is a suffix nobody
+	-- wrote an attribute for, so the click is taken and nothing runs, the frame's own `type1`
+	-- included. `ClickCastOnMouseDown` carries the edge the reader chose, and the game's where they
+	-- left it alone (`ApplyOptions`).
 	--
-	-- **Which edge that is, is the reader's.** `ClickCastOnMouseDown` carries their answer, and
-	-- where they left it alone it carries the game's (`ApplyOptions`). The release is what every
-	-- unit frame Blizzard ships is registered for (`SecureUnitButton_OnLoad`), so that is what
-	-- leaving it alone comes out as.
-	--
-	-- Only a click we are actually taking is swallowed. One we decline is left alone on both
-	-- edges, and `SecureActionButton_OnClick` gates the frame's own action to one of them by
-	-- itself: `clickAction = (down and useOnKeyDown) or (not down and not useOnKeyDown)`.
-	if ((down and true or false) ~= ClickCastOnMouseDown) then
+	-- A release needs no such test: one that reaches here while we act on the press is one whose press
+	-- never came.
+	if (down and not onMouseDown) then
 		return "debindnull"
 	end
 

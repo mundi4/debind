@@ -77,6 +77,7 @@ read_globals = {
 	"Enum",
 	"C_AddOns",
 	"C_ClassTalents",
+	"C_ClickBindings",
 	"C_ActionBar",
 	"C_CreatureInfo",
 	"C_EncodingUtil",

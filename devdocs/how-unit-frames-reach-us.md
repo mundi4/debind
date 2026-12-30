@@ -100,8 +100,16 @@ and whether to attach to Clique's table and header (`InitDB`).
    (`_headerChildren`), then `KNOWN_PACK_FRAMES` rows that carry a kind, then the frame's `unit`
    attribute, and `player` alone gets a second question off the name. Failing everything, `unknown`.
 7. `InitFrame` on the restricted side, `OnEnter` and `OnLeave` wrapped once, the row written, and
-   `UpdateRegisteredClicks` for the routing attributes, the `OnClick` wrapper, `AnyUp`/`AnyDown`
-   plus the wheel, and `SetPropagateMouseMotion` down the children.
+   `UpdateRegisteredClicks` for the routing attributes, the `OnClick` wrapper, the edge the frame's
+   own action runs on, `AnyUp`/`AnyDown` plus the wheel, and `SetPropagateMouseMotion` down the
+   children.
+
+**The edge matters because we have both delivered.** A click we leave to the frame has to run once,
+and `SecureUnitButton_OnClick` acts on every edge it is handed. `SettleOwnEdge` writes `ownEdge` on
+the row and the click wrapper reads it: a Blizzard frame acts on the release, another addon's on the
+edge we last heard it ask for (`OnClicksAskedFor`). It is nil, and both edges go through, for a frame
+whose handler picks an edge itself (`SecureActionButton_OnClick`), one that asked for both or for a
+different edge per mouse button, and one that asked before our files were read.
 
 Wrapping is always **on top of whatever is already there**: `Reassemble` unwraps down to our own
 header, puts every wrapper it took back where it was, and lays ours on top, so the other addon's

@@ -995,6 +995,17 @@ function Kit.CreateTestUnitFrame(unit, frameType)
     return frame;
 end
 
+--- The edge the frame's own action runs on, as its restricted row holds it (`SettleOwnEdge`): `"up"`,
+--- `"down"`, or `"none"`. `"no row"` where the restricted side does not know the frame.
+function Kit.ReadOwnEdge(frame)
+    SecureHandlerSetFrameRef(DebindPrivate.BindingDriver, "debindtest_ownedge", frame);
+    local answer = Ask("DebindTestOwnEdge", [[
+        local info = ccframes[self:GetFrameRef("debindtest_ownedge")]
+        self:CallMethod("DebindTestOwnEdge", info and (info.ownEdge or "none") or "no row")
+    ]]);
+    return answer and answer[1];
+end
+
 --- The whole simulation of "the unit under a still cursor changed": no enter or leave fires, and
 --- what a press reads is this attribute.
 function Kit.SetFrameUnit(frame, unit)

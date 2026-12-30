@@ -48,6 +48,13 @@ DelegateFrames[frame:GetName()] = frame
 		ccframes[button].frameType = button:GetAttribute("debind_frametype")
 	
 
+### FrameRegistry.lua #4 SecureHandlerExecute
+		local info = ccframes[self:GetFrameRef("clickcast_button")]
+		if (info) then
+			info.ownEdge = self:GetAttribute("clickcast_ownedge")
+		end
+	
+
 ### SecureBindings.lua #1 SecureHandlerExecute
 
 	debind_driver = self
@@ -484,6 +491,8 @@ self:RunAttribute("SetPetBattle", true)self:RunAttribute("SetPetBattle", false)
 	ccframes[button] = ccframes[button] or newtable()
 	ccframes[button].frame = button
 	ccframes[button].frameType = 0
+	ccframes[button].ownEdge = nil
+	ccframes[button].clickNotes = ccframes[button].clickNotes or newtable()
 
 
 
@@ -623,6 +632,38 @@ self:RunAttribute("SetPetBattle", true)self:RunAttribute("SetPetBattle", false)
 		return
 	end
 
+
+
+
+
+
+
+
+
+
+
+
+	local onMouseDown = ClickCastOnMouseDown
+	local ownEdge = info.ownEdge
+	local clickNotes = (onMouseDown or ownEdge == "down") and info.clickNotes
+	if (clickNotes) then
+		if (down) then
+			clickNotes[button] = 1
+		else
+			local note = clickNotes[button]
+			clickNotes[button] = nil
+			if (note == 1) then
+				if (ownEdge == "down") then
+					return "debindnull"
+				end
+				return
+			end
+			if (note and onMouseDown) then
+				return "debindnull"
+			end
+		end
+	end
+
 	local bindings
 	local n = MouseButtonNumbers[button]
 	if (n) then
@@ -641,7 +682,14 @@ self:RunAttribute("SetPetBattle", true)self:RunAttribute("SetPetBattle", false)
 		bindings = byMod and byMod[mod]
 	end
 
+
+
+
+
 	if (not bindings) then
+		if (down and ownEdge == "up") then
+			return "debindnull"
+		end
 		return
 	end
 
@@ -961,7 +1009,13 @@ self:RunAttribute("SetPetBattle", true)self:RunAttribute("SetPetBattle", false)
 	end
 
 	if (not winner or winner.letsClickThrough) then
+		if (down and ownEdge == "up") then
+			return "debindnull"
+		end
 		return
+	end
+	if (down and clickNotes) then
+		clickNotes[button] = 2
 	end
 	if (not winner.clickbutton) then
 		return "debindnull"
@@ -975,14 +1029,7 @@ self:RunAttribute("SetPetBattle", true)self:RunAttribute("SetPetBattle", false)
 
 
 
-
-
-
-
-
-
-
-	if ((down and true or false) ~= ClickCastOnMouseDown) then
+	if (down and not onMouseDown) then
 		return "debindnull"
 	end
 
