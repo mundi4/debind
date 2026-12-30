@@ -26,10 +26,12 @@ return function(DebindPrivate, DebindStorage)
     local Constants = DebindPrivate.Constants;
     local MODES = Constants.SWITCH_MODES;
     local CLASS = Constants.PLAYER_CLASS;
-    local GUID = "Player-1-TESTGUID";
-    local ALT = "Player-1-ALTDRUID";
+    -- GUIDs as the client writes them: a row is written under no other owner (`TakesSwitchRowAt`).
+    local GUID = "Player-1-0000C0DE";
+    _G.UnitGUID = function() return GUID; end
+    local ALT = "Player-1-0A17D401";
     -- A character of a class the shim plays and this character does not.
-    local MAGE = "Player-1-SOMEMAGE";
+    local MAGE = "Player-1-0A17D402";
 
     local function Row(mode, resetValue, expr)
         return { mode = mode, resetValue = resetValue, expr = expr };
@@ -389,7 +391,7 @@ return function(DebindPrivate, DebindStorage)
     end);
 
     ---------------------------------------------------------------------------
-    -- Writing one row (`PreviewImportSwitchRow`, `ImportSwitchRow`): `importing-switches-row-by-row.md` 2-1 and 2-3
+    -- Writing one row of a switch I have (`PreviewImportSwitchRow`, `ImportSwitchRow`): `importing-switches-row-by-row.md` 2-1
     ---------------------------------------------------------------------------
 
     local CLASS0 = DebindPrivate.GetLayerID(0, false);
@@ -429,7 +431,7 @@ return function(DebindPrivate, DebindStorage)
         ResetProfile();
         local Write = Writer(Entry().id);
         local result = Write("$burst", "account:" .. CLASS .. ":2", CLASS2);
-        check(result and result.made == false and result.withRoot == false, "the answer: " .. tostring(result and result.made));
+        check(result and result.reason == nil and result.was == nil, "a layer with no row answers that it held one");
         check(At("$burst", CLASS2) == MODES.IGNORE .. "/nil/nil", "the layer picked holds " .. At("$burst", CLASS2));
         check(At("$burst", 1) == MODES.MANUAL .. "/true/nil", "the root became " .. At("$burst", 1));
         check(At("$burst", CLASS1) == MODES.MANUAL .. "/false/nil", "another layer became " .. At("$burst", CLASS1));
@@ -481,33 +483,31 @@ return function(DebindPrivate, DebindStorage)
         check(At("$burst", CHAR0) == MODES.EXPR .. "/nil/" .. long, "the layer holds " .. At("$burst", CHAR0));
     end);
 
-    -- `importing-switches-row-by-row.md` 2-3 (owner): whichever layer a row goes to, a switch I lack is made with the
-    -- snapshot's General row.
-    test("a switch I lack is made with the snapshot's General row, whichever layer the row goes to", function()
+    -- Nothing undoes the write, so what it went over is said while it is still known.
+    test("the write answers what the layer held before it, the whole row", function()
         ResetProfile();
+        DebindPrivate.db.global.switches.account[CLASS][2] = { ["$burst"] = Row(MODES.EXPR, nil, "[stealth]") };
         local Write = Writer(Entry().id);
-        local result = Write("$fresh", "account:" .. CLASS .. ":0", CLASS2);
-        check(result and result.made == true and result.withRoot == true, "the answer");
-        check(At("$fresh", 1) == MODES.MANUAL .. "/true/nil", "the root is " .. At("$fresh", 1));
-        check(At("$fresh", CLASS2) == MODES.EXPR .. "/nil/[combat]", "the layer picked holds " .. At("$fresh", CLASS2));
-        check(At("$fresh", CLASS0) == "none", "the row went to its own cell's layer as well");
-
-        ResetProfile();
-        Write = Writer(Entry().id);
-        result = Write("$fresh", "account:" .. CLASS .. ":0", 1);
-        check(result and result.made == true and result.withRoot == false, "the answer, on General");
-        check(At("$fresh", 1) == MODES.EXPR .. "/nil/[combat]", "General holds " .. At("$fresh", 1));
+        local was = Write("$burst", "account:" .. CLASS .. ":2", CLASS2).was;
+        check(was and was.mode == MODES.EXPR and was.resetValue == nil and was.expr == "[stealth]", "the class layer's row");
+        was = Write("$burst", "account:nil:0", 1).was;
+        check(was and was.mode == MODES.MANUAL and was.resetValue == true, "the root's row");
+        was = Write("$burst", "account:nil:0", 1).was;
+        check(was and was.resetValue == false, "written again, the answer is not the row the write before it left");
     end);
 
-    test("a switch the snapshot has no General row of is made with the defaults", function()
+    -- Made from one row, the switch would have a name, and with a name it can no longer be brought whole.
+    test("one row of a switch I lack is refused with the reason, on any layer, and makes nothing", function()
         ResetProfile();
-        local Write = Writer(Entry(function(payload)
-            payload.switches.account.GENERAL[0]["$fresh"] = nil;
-        end).id);
-        local result = Write("$fresh", "account:" .. CLASS .. ":0", CLASS2);
-        check(result and result.made == true and result.withRoot == false, "the answer");
-        check(At("$fresh", 1) == DebindPrivate.SWITCH_DEFAULTS.mode .. "/nil/nil", "the root is " .. At("$fresh", 1));
-        check(At("$fresh", CLASS2) == MODES.EXPR .. "/nil/[combat]", "the layer picked holds " .. At("$fresh", CLASS2));
+        local Write = Writer(Entry().id);
+        local serial = DebindPrivate.profileSerial;
+        for _, layerID in ipairs({ 1, CLASS2, CHAR0 }) do
+            local result = Write("$fresh", "account:" .. CLASS .. ":0", layerID);
+            check(result and result.reason == "SWITCH_MISSING" and result.was == nil, "the answer on layer " .. layerID);
+        end
+        check(DebindPrivate.Switches["$fresh"] == nil, "the switch was made");
+        check(DebindPrivate.CountSwitchOverrides("$fresh") == 0, "a row was written under a name nothing defines");
+        check(DebindPrivate.profileSerial == serial, "a refusal was announced as a write");
     end);
 
     -- A character layer has no key while there is no `playerGUID`, and nil is the root's key.
@@ -544,6 +544,382 @@ return function(DebindPrivate, DebindStorage)
         local id = Entry().id;
         local current = UI.GetStoreSwitchSources(id).revision;
         check(not pcall(UI.ImportSwitchRowFromStore, id, current, "no|such#row", CLASS2), "an id naming no row was taken");
+        -- An id of the right shape that this source has no row under.
+        local ghost = answer.items[1].rows[1].id:gsub("%$burst", "$ghost");
+        check(not pcall(UI.ImportSwitchRowFromStore, id, current, ghost, CLASS2), "an id of a row the source does not have was taken");
+    end);
+
+    ---------------------------------------------------------------------------
+    -- A switch I lack, whole (`PreviewSwitchPlan`, `PreviewImportSwitch`, `ImportSwitches`)
+    ---------------------------------------------------------------------------
+
+    --- Every row the profile stores of `name`, wherever it is, as "owner:class:spec=mode/resetValue/expr", in one order.
+    local function Stored(name)
+        local out = {};
+        for owner, classes in pairs(DebindPrivate.db.global.switches) do
+            for class, specs in pairs(classes) do
+                for spec, cell in pairs(specs) do
+                    local row = cell[name];
+                    if (row) then
+                        out[#out + 1] = owner .. ":" .. class .. ":" .. spec .. "=" .. tostring(row.mode) .. "/"
+                            .. tostring(row.resetValue) .. "/" .. tostring(row.expr);
+                    end
+                end
+            end
+        end
+        table.sort(out);
+        return table.concat(out, " ");
+    end
+
+    local function Sorted(list)
+        table.sort(list);
+        return table.concat(list, " ");
+    end
+
+    --- Everything `switches` holds, as text, to see that a refusal left it as it was.
+    local function Everything()
+        local names, seen = {}, {};
+        for _, classes in pairs(DebindPrivate.db.global.switches) do
+            for _, specs in pairs(classes) do
+                for _, cell in pairs(specs) do
+                    for name in pairs(cell) do
+                        if (not seen[name]) then
+                            seen[name] = true;
+                            names[#names + 1] = name;
+                        end
+                    end
+                end
+            end
+        end
+        table.sort(names);
+        for i, name in ipairs(names) do
+            names[i] = name .. "{" .. Stored(name) .. "}";
+        end
+        return table.concat(names, " ");
+    end
+
+    --- The plan for `name` out of the entry `id`, at its revision now, and a function that writes that plan.
+    local function Plan(id, name)
+        local revision = UI.GetStoreSwitchSources(id).revision;
+        local plan = UI.GetStoreSwitchPlan(id, revision, name);
+        return plan, function()
+            return UI.ImportSwitchFromStore(id, plan.revision, name, plan.profileRevision);
+        end;
+    end
+
+    local function Names(list)
+        return table.concat(list, " ");
+    end
+
+    --- `$fresh` of the payload on every kind of address the profile takes besides its own two: another class's
+    --- specialization, an alt of this class and a character of another.
+    local function Spread(payload)
+        payload.switches.account.MAGE[3] = { ["$fresh"] = Row(MODES.IGNORE) };
+        payload.switches[ALT][CLASS][4] = { ["$fresh"] = Row(MODES.MANUAL, false) };
+        payload.switches[MAGE].MAGE[2] = { ["$fresh"] = Row(MODES.EXPR, nil, "[stealth]") };
+    end
+
+    test("a switch I lack comes whole, every row at the address it has in the snapshot and nowhere else", function()
+        ResetProfile();
+        local plan, Write = Plan(Entry(Spread).id, "$fresh");
+        check(plan.rows == 5 and plan.skipped == 0, "the plan counts " .. plan.rows .. " and " .. plan.skipped);
+        check(Names(plan.names) == "$fresh" and #plan.mine == 0 and #plan.absent == 0 and #plan.defaults == 0, "the plan's names");
+        local mine = Stored("$burst");
+        check(Stored("$fresh") == "", "asking for the plan wrote something");
+        local done = Write();
+        check(done and done.reason == nil and done.rows == 5 and Names(done.names) == "$fresh", "the answer of the write");
+        local want = Sorted({
+            "account:GENERAL:0=" .. MODES.MANUAL .. "/true/nil",
+            "account:" .. CLASS .. ":0=" .. MODES.EXPR .. "/nil/[combat]",
+            "account:MAGE:3=" .. MODES.IGNORE .. "/nil/nil",
+            ALT .. ":" .. CLASS .. ":4=" .. MODES.MANUAL .. "/false/nil",
+            MAGE .. ":MAGE:2=" .. MODES.EXPR .. "/nil/[stealth]",
+        });
+        check(Stored("$fresh") == want, "stored:\n" .. Stored("$fresh") .. "\nagainst:\n" .. want);
+        check(Stored("$burst") == mine, "a switch I have was written: " .. Stored("$burst"));
+    end);
+
+    -- The words under another answer are what the sender goes back to; and a row that is the snapshot's own table would
+    -- have an edit of mine change the snapshot.
+    test("a row comes with the words it keeps under another answer, and as a table of its own", function()
+        ResetProfile();
+        local entry = Entry(function(payload)
+            payload.switches.account.GENERAL[0]["$fresh"] = Row(MODES.MANUAL, true, "[$elsewhere]");
+            payload.switches.account[CLASS][0]["$fresh"] = { resetValue = false };
+        end);
+        local plan, Write = Plan(entry.id, "$fresh");
+        check(#plan.absent == 0, "words that decide nothing were followed: " .. Names(plan.absent));
+        Write();
+        check(At("$fresh", 1) == MODES.MANUAL .. "/true/[$elsewhere]", "the root holds " .. At("$fresh", 1));
+        check(DebindPrivate.db.global.switches.account[CLASS][0]["$fresh"].mode == MODES.MANUAL, "a row with no mode was stored with none");
+        DebindPrivate.SetSwitchAnswer("$fresh", nil, MODES.IGNORE);
+        check(entry.payload.switches.account.GENERAL[0]["$fresh"].mode == MODES.MANUAL, "my edit reached the snapshot");
+        DebindPrivate.DeleteSwitch("$fresh");
+        check(DebindPrivate.SWITCH_DEFAULTS.mode == MODES.MANUAL, "the defaults were handed out as a row");
+    end);
+
+    -- Rule: only what a login on this client reads. The Switches tab shows these rows all the same.
+    test("a row at an address no login here reads is left out and counted, and the rest comes", function()
+        ResetProfile();
+        local MARKUP = "|TInterface\\Icons\\INV_Misc_QuestionMark:0|t";
+        local bad = {
+            { "account", NOCLASS, 0 }, { "account", "MAGE", 4 }, { "account", "*", 0 },
+            { ALT, "*", 0 }, { ALT, NOCLASS, 1 }, { MAGE, "MAGE", 4 },
+            { "Somebody", CLASS, 0 }, { "1", CLASS, 0 }, { "Player-1-", CLASS, 0 }, { "Player-x-0A17D401", CLASS, 0 },
+            { MARKUP .. ALT, CLASS, 0 }, { ALT .. MARKUP, CLASS, 0 }, { ALT .. "\n", CLASS, 0 },
+        };
+        local entry = Entry(function(payload)
+            for _, address in ipairs(bad) do
+                local owner, class, spec = address[1], address[2], address[3];
+                payload.switches[owner] = payload.switches[owner] or {};
+                payload.switches[owner][class] = payload.switches[owner][class] or {};
+                payload.switches[owner][class][spec] = payload.switches[owner][class][spec] or {};
+                payload.switches[owner][class][spec]["$fresh"] = Row(MODES.IGNORE);
+            end
+        end);
+        for _, item in ipairs(UI.GetStoreSwitchSources(entry.id).items) do
+            check(item.name ~= "$fresh" or #item.rows == #bad + 2, "the premise: the tab stands " .. #item.rows .. " rows");
+        end
+        local plan, Write = Plan(entry.id, "$fresh");
+        check(plan.rows == 2 and plan.skipped == #bad, "the plan counts " .. plan.rows .. " and " .. plan.skipped);
+        Write();
+        check(Stored("$fresh") == Sorted({ "account:GENERAL:0=" .. MODES.MANUAL .. "/true/nil",
+            "account:" .. CLASS .. ":0=" .. MODES.EXPR .. "/nil/[combat]" }), "stored: " .. Stored("$fresh"));
+        for owner in pairs(DebindPrivate.db.global.switches) do
+            check(owner == "account", "an owner was left behind: " .. owner);
+        end
+    end);
+
+    test("a switch the snapshot has no General row of says so in the plan and is made with the defaults", function()
+        ResetProfile();
+        local plan, Write = Plan(Entry(function(payload)
+            payload.switches.account.GENERAL[0]["$fresh"] = nil;
+        end).id, "$fresh");
+        check(Names(plan.defaults) == "$fresh" and plan.rows == 1, "the plan: " .. Names(plan.defaults) .. ", " .. plan.rows);
+        Write();
+        check(At("$fresh", 1) == DebindPrivate.SWITCH_DEFAULTS.mode .. "/nil/nil", "the root is " .. At("$fresh", 1));
+        check(At("$fresh", CLASS0) == MODES.EXPR .. "/nil/[combat]", "its row holds " .. At("$fresh", CLASS0));
+    end);
+
+    --- `$fresh` calls `$b` and itself, `$b` calls `$c`, mine and one nobody has, and `$c` calls back to `$fresh`. The
+    --- rows of `$c` at a class nobody plays here call `$left`, which nothing that comes needs.
+    local function Chain(payload)
+        local general = payload.switches.account.GENERAL[0];
+        payload.switches.account[CLASS][0]["$fresh"] = Row(MODES.EXPR, nil, "[$b,$fresh]");
+        general["$b"] = Row(MODES.MANUAL, true);
+        payload.switches[MAGE].MAGE[0]["$b"] = Row(MODES.EXPR, nil, "[$c][no$burst,$gone][$gone]");
+        general["$c"] = Row(MODES.EXPR, nil, "[no$fresh]");
+        payload.switches.account[NOCLASS] = { [0] = { ["$c"] = Row(MODES.EXPR, nil, "[$left,$nowhere]") } };
+        general["$left"] = Row(MODES.IGNORE);
+        general["$other"] = Row(MODES.IGNORE);
+    end
+
+    test("the switches its macro conditionals call come with it to the end, mine are left as they are, and what neither has is named", function()
+        ResetProfile();
+        local mine = Stored("$burst");
+        local plan, Write = Plan(Entry(Chain).id, "$fresh");
+        check(Names(plan.names) == "$fresh $b $c", "the names: " .. Names(plan.names));
+        check(Names(plan.mine) == "$burst", "mine: " .. Names(plan.mine));
+        check(Names(plan.absent) == "$gone", "absent: " .. Names(plan.absent));
+        check(plan.rows == 5 and plan.skipped == 1, "the counts: " .. plan.rows .. ", " .. plan.skipped);
+        Write();
+        check(Names(DebindPrivate.GetSwitchNames()) == "$b $burst $c $fresh", "I have " .. Names(DebindPrivate.GetSwitchNames()));
+        check(Stored("$b") == Sorted({ "account:GENERAL:0=" .. MODES.MANUAL .. "/true/nil",
+            MAGE .. ":MAGE:0=" .. MODES.EXPR .. "/nil/[$c][no$burst,$gone][$gone]" }), "stored of $b: " .. Stored("$b"));
+        check(Stored("$burst") == mine, "mine was written: " .. Stored("$burst"));
+    end);
+
+    -- The names come out of `pairs`: the switch asked for goes first whatever it is called.
+    test("the switch asked for is named first, the others by name", function()
+        ResetProfile();
+        local plan = Plan(Entry(function(payload)
+            local general = payload.switches.account.GENERAL[0];
+            general["$z"] = Row(MODES.EXPR, nil, "[$y,$a,$m]");
+            general["$y"], general["$a"], general["$m"] = Row(MODES.IGNORE), Row(MODES.IGNORE), Row(MODES.IGNORE);
+        end).id, "$z");
+        check(Names(plan.names) == "$z $a $m $y", "the names: " .. Names(plan.names));
+    end);
+
+    -- A switch made since is the case that matters: `$b` shown as coming would go over the one I have just made.
+    test("a plan the profile has moved past is refused, writes nothing, and can be asked for again", function()
+        ResetProfile();
+        local id = Entry(Chain).id;
+        local _, Write = Plan(id, "$fresh");
+        DebindPrivate.CreateSwitch("$b");
+        local before = Everything();
+        local answer = Write();
+        check(answer and answer.reason == "STALE" and answer.names == nil, "the answer: " .. tostring(answer and answer.reason));
+        check(Everything() == before, "a refused write wrote: " .. Everything());
+        local plan, Again = Plan(id, "$fresh");
+        check(Names(plan.names) == "$fresh" and Names(plan.mine) == "$b", "asked again: " .. Names(plan.names) .. ", mine " .. Names(plan.mine));
+        check(Again().reason == nil and DebindPrivate.Switches["$fresh"] ~= nil, "the plan asked for again was not written");
+    end);
+
+    test("a plan the store has moved past is refused, and one asked for at an old revision is not made", function()
+        ResetProfile();
+        local id = Entry().id;
+        local revision = UI.GetStoreSwitchSources(id).revision;
+        local _, Write = Plan(id, "$fresh");
+        DebindStorage.StorePayload(Payload(), "another");
+        check(Write().reason == "STALE" and DebindPrivate.Switches["$fresh"] == nil, "a plan of an older store was written");
+        check(UI.GetStoreSwitchPlan(id, revision, "$fresh") == nil, "a plan was made at an old revision");
+        _, Write = Plan(id, "$fresh");
+        DebindStorage.DeleteEntry(id);
+        check(Write().reason == "STALE", "a plan of an entry that is gone was not refused");
+    end);
+
+    test("a switch I have is brought by no plan, and says why", function()
+        ResetProfile();
+        local id = Entry().id;
+        local before, revision = Everything(), UI.GetStoreSwitchSources(id).revision;
+        check(UI.GetStoreSwitchPlan(id, revision, "$burst").reason == "SWITCH_EXISTS", "the plan");
+        check(UI.ImportSwitchFromStore(id, revision, "$burst", DebindPrivate.profileSerial).reason == "SWITCH_EXISTS", "the write");
+        check(Everything() == before, "a switch I have was written: " .. Everything());
+    end);
+
+    test("a switch the source does not hold, and another addon's data, are the window's defect and raise", function()
+        ResetProfile();
+        local id = Entry().id;
+        check(not pcall(Plan, id, "$nosuch"), "a plan was made of a switch the source does not hold");
+        local foreign = Entry(function(payload)
+            payload.fromAddon = DebindStorage.FROM_ADDON_CLIQUE;
+        end);
+        check(not pcall(Plan, foreign.id, "$fresh"), "a plan was made of another addon's data");
+    end);
+
+    -- The core takes no row on the plan's word: each of these is refused with the good rows ahead of it unwritten.
+    test("rows the core cannot write whole raise, and leave no switch, no row and no announcement", function()
+        local function Good()
+            return { name = "$new", owner = "account", class = "GENERAL", spec = 0, row = Row(MODES.MANUAL, true) };
+        end
+        local function At0(name, owner, class, spec)
+            return { name = name, owner = owner, class = class, spec = spec, row = Row(MODES.IGNORE) };
+        end
+        for what, last in pairs({
+            ["a name I have"] = At0("$burst", "account", "GENERAL", 0),
+            ["a name no switch is filed under"] = At0("$New", "account", "GENERAL", 0),
+            ["a name that is none"] = At0("new", "account", "GENERAL", 0),
+            ["a class nobody plays here"] = At0("$new", "account", NOCLASS, 0),
+            ["the class of the rows that wait"] = At0("$new", ALT, "*", 0),
+            ["a character's General"] = At0("$new", ALT, "GENERAL", 0),
+            ["a switch with no root"] = At0("$rootless", ALT, CLASS, 0),
+            ["an entry with no row"] = { name = "$new", owner = ALT, class = CLASS, spec = 0 },
+        }) do
+            ResetProfile();
+            local before, serial = Everything(), DebindPrivate.profileSerial;
+            check(not pcall(DebindPrivate.ImportSwitches, { Good(), At0("$new", ALT, CLASS, 1), last }), what .. " was taken");
+            check(Everything() == before, what .. " left " .. Everything());
+            check(DebindPrivate.profileSerial == serial, what .. " was announced");
+        end
+        -- A cell the profile cannot hold a row in, which only a hand makes: it raises where the cells are made.
+        ResetProfile();
+        DebindPrivate.db.global.switches[MAGE] = { MAGE = "broken" };
+        check(not pcall(DebindPrivate.ImportSwitches, { Good(), At0("$new", MAGE, "MAGE", 0) }), "a broken cell was written in");
+        check(DebindPrivate.Switches["$new"] == nil, "the switch stands without the row that raised");
+    end);
+
+    ---------------------------------------------------------------------------
+    -- Whether I hold a row of the snapshot, at its own address (`PreviewHoldsSwitchRow`)
+    ---------------------------------------------------------------------------
+
+    --- Which rows of `name` in the entry `id` the profile holds, as Where names them.
+    local function Held(id, name)
+        local held = {};
+        for _, item in ipairs(UI.GetStoreSwitchSources(id).items) do
+            for _, row in ipairs(item.name == name and item.rows or {}) do
+                if (UI.HoldsStoreSwitchRow(row)) then
+                    held[#held + 1] = Where({ row });
+                end
+            end
+        end
+        return table.concat(held, " ");
+    end
+
+    test("a row is held where mine at the same address says the same, another class's and another character's too", function()
+        ResetProfile();
+        local id = Entry().id;
+        check(Held(id, "$burst") == "account:" .. CLASS .. ":1", "held: " .. Held(id, "$burst"));
+        local switches = DebindPrivate.db.global.switches;
+        switches.account.MAGE = { [0] = { ["$burst"] = Row(MODES.IGNORE) } };
+        switches[MAGE] = { MAGE = { [0] = { ["$burst"] = Row(MODES.MANUAL, true) } } };
+        -- The alt's row says ignore as this one does, and stands at another specialization.
+        switches[ALT] = { [CLASS] = { [1] = { ["$burst"] = Row(MODES.IGNORE) } } };
+        local want = "account:" .. CLASS .. ":1 account:MAGE:0 " .. MAGE .. ":MAGE:0";
+        check(Held(id, "$burst") == want, "held: " .. Held(id, "$burst"));
+        switches[MAGE].MAGE[0]["$burst"].resetValue = nil;
+        check(Held(id, "$burst") == "account:" .. CLASS .. ":1 account:MAGE:0", "another starting value is called the same");
+        check(Held(id, "$fresh") == "", "a switch I lack is held");
+    end);
+
+    test("a field the answer does not read makes no difference, and the words of an expression do", function()
+        ResetProfile();
+        local cell = DebindPrivate.db.global.switches.account[CLASS];
+        local id = Entry(function(payload)
+            payload.switches.account[CLASS][3] = { ["$burst"] = Row(MODES.EXPR, nil, "[combat]") };
+            payload.switches.account[CLASS][4] = { ["$burst"] = { resetValue = true } };
+        end).id;
+        cell[1]["$burst"].expr = "[stealth]";
+        cell[2] = { ["$burst"] = Row(MODES.IGNORE, true, "[stealth]") };
+        cell[3] = { ["$burst"] = Row(MODES.EXPR, nil, "[stealth]") };
+        cell[4] = { ["$burst"] = Row(MODES.MANUAL, true) };
+        local function Want(...)
+            local parts = { ... };
+            for i, spec in ipairs(parts) do
+                parts[i] = "account:" .. CLASS .. ":" .. spec;
+            end
+            return table.concat(parts, " ");
+        end
+        check(Held(id, "$burst") == Want(1, 2, 4), "held: " .. Held(id, "$burst"));
+        cell[3]["$burst"].expr = "[combat]";
+        check(Held(id, "$burst") == Want(1, 2, 3, 4), "held with the same words: " .. Held(id, "$burst"));
+    end);
+
+    test("every row a switch came with is held after it, and the ones left out are not", function()
+        ResetProfile();
+        local id = Entry(function(payload)
+            Spread(payload);
+            payload.switches.account[NOCLASS] = { [0] = { ["$fresh"] = Row(MODES.IGNORE) } };
+        end).id;
+        local _, Write = Plan(id, "$fresh");
+        Write();
+        local all;
+        for _, item in ipairs(UI.GetStoreSwitchSources(id).items) do
+            all = item.name == "$fresh" and Where(item.rows) or all;
+        end
+        local want = all:gsub(" account:" .. NOCLASS .. ":0", "");
+        check(want ~= all and Held(id, "$fresh") == want, "held: " .. Held(id, "$fresh") .. "\nof: " .. all);
+    end);
+
+    -- The window asks it of every row it draws. An id that holds the separators is read whole; no other text is one.
+    test("the question reads no source, takes any owner's key, and raises for an id that is none", function()
+        ResetProfile();
+        local odd = "a|s3:x#b";
+        local rows = {};
+        for _, item in ipairs(UI.GetStoreSwitchSources(Entry(function(payload)
+            payload.switches[odd] = { [CLASS] = { [0] = { ["$burst"] = Row(MODES.IGNORE) } } };
+        end).id).items) do
+            for _, row in ipairs(item.rows) do
+                rows[#rows + 1] = row;
+            end
+        end
+        DebindPrivate.db.global.switches[odd] = { [CLASS] = { [0] = { ["$burst"] = Row(MODES.IGNORE) } } };
+        local getPayload, buildView = DebindStorage.GetEntryPayload, DebindStorage.BuildLiveView;
+        DebindStorage.GetEntryPayload = function() error("an entry was read"); end;
+        DebindStorage.BuildLiveView = function() error("the account was read"); end;
+        local held = {};
+        local ok, err = pcall(function()
+            for _, row in ipairs(rows) do
+                if (UI.HoldsStoreSwitchRow(row)) then
+                    held[#held + 1] = row.ownerKey;
+                end
+            end
+        end);
+        DebindStorage.GetEntryPayload, DebindStorage.BuildLiveView = getPayload, buildView;
+        check(ok, tostring(err));
+        check(table.concat(held, " ") == "account " .. odd, "held of: " .. table.concat(held, " "));
+        for _, id in ipairs({ "", "no|such#row", rows[1].id .. "x", (rows[1].id:gsub("^s7", "s07")) }) do
+            check(not pcall(UI.HoldsStoreSwitchRow, { id = id, mode = MODES.IGNORE }), "an id that is none was taken: " .. id);
+        end
     end);
 
     return T;

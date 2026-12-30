@@ -2327,7 +2327,7 @@ return function(DebindPrivate, _, ctx)
             "the Switches face does not reach the bottom the two verbs would have taken");
     end);
 
-    test("a switch row's [Add to...] opens its list once, a layer holding the row grey and saying so on its line, General named on the others for a switch I lack, and the conditional grey with its reason", function()
+    test("a switch row's [Add to...] opens its list once, a layer holding the row grey and saying so on its line, every layer grey with the reason for a switch I lack, and the conditional grey with its reason", function()
         TwoCopies();
         _G.DebindStorageVars = nil;
         local MODES = DebindPrivate.Constants.SWITCH_MODES;
@@ -2409,9 +2409,11 @@ return function(DebindPrivate, _, ctx)
 
         sent, menu = Open(rows["$fresh"]);
         items = menu:Rows();
-        local withRoot = GRAY_FONT_COLOR:WrapTextInColorCode(string.format(L["STORAGE_SWITCH_WITH_ROOT"], general));
-        check(menu:TextOf(items[1]) == general and items[1]:IsEnabled(), "General, for a switch I lack: " .. tostring(menu:TextOf(items[1])));
-        check(menu:TextOf(items[2]):sub(-#withRoot) == withRoot, "the next layer does not say it sets General: " .. tostring(menu:TextOf(items[2])));
+        for i = 1, 2 do
+            check(not items[i]:IsEnabled(), "a layer of a switch I lack can be pressed: " .. tostring(menu:TextOf(items[i])));
+            menu:Hover(items[i]);
+            check(Texts(GameTooltip.lines):find(L["STORAGE_SWITCH_ADD_NEEDS_SWITCH"], 1, true), "the grey layer does not say why");
+        end
         panel.scripts.OnHide();
     end);
 

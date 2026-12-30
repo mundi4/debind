@@ -140,6 +140,38 @@ RegisterTest("Storage: a DEB2 string keeps its cells", {
     end,
 })
 
+--- **What an address is judged by is the client's**: how it writes a GUID, which classes can be played and how many
+--- specializations each has. Headless makes all three up, and a judgment that refuses one of these leaves a Switch
+--- brought from a snapshot without that row. It writes nothing.
+RegisterTest("Storage: a Switch row's address", {
+    description = "This character's GUID and every playable class take a Switch row at each specialization layer they have here, and none past the last",
+    run = function()
+        local guid = UnitGUID("player")
+        local asked = 0
+        for _, class in ipairs(DebindPrivate.ClassSpecCatalog()) do
+            local last = DebindPrivate.SpecLayerCount(class.id)
+            for _, owner in ipairs({ DebindPrivate.ACCOUNT_OWNER, guid }) do
+                for spec = 0, last do
+                    asked = asked + 1
+                    if not DebindPrivate.TakesSwitchRowAt(owner, class.classFile, spec) then
+                        return Fail(format("%s / %s / %d is refused", owner, class.classFile, spec))
+                    end
+                end
+                if DebindPrivate.TakesSwitchRowAt(owner, class.classFile, last + 1) then
+                    return Fail(format("%s / %s / %d is taken", owner, class.classFile, last + 1))
+                end
+            end
+        end
+        if asked == 0 then
+            return Fail("the client named no playable class")
+        end
+        if not DebindPrivate.TakesSwitchRowAt(guid, Constants.PLAYER_CLASS, 0) then
+            return Fail(format("this character's own layer is refused: %s / %s", guid, Constants.PLAYER_CLASS))
+        end
+        return Pass(format("%d addresses taken", asked))
+    end,
+})
+
 --- The most the core may spend building a snapshot's key view for a pick. **Ours, not measured off anything**: the
 --- point past which a pick visibly hitches. It means that only for the snapshot below: General, the class's cell
 --- and this character's, each holding 488 keys (8 modifier sets over 61 keys) twice, 2,928 keyed actions, and 300

@@ -195,6 +195,28 @@ local function SwitchRowId(owner, class, spec, name)
     return CellId(owner, class, spec) .. "#" .. Tag(name);
 end
 
+--- The `owner, class, spec, name` that `SwitchRowId` made `rowId` of, or nil for a text it never makes. Each part says
+--- its own length, so a key that holds a separator is read whole; and the id made again from what was read decides, so
+--- that no other text passes for one.
+local function SwitchRowAddress(rowId)
+    local parts, at = {}, 1;
+    for i = 1, 4 do
+        local kind, size, from = strmatch(rowId, "^(%a)(%d+):()", at);
+        if (not kind) then
+            return nil;
+        end
+        local past = from + tonumber(size);
+        local text = strsub(rowId, from, past - 1);
+        parts[i] = kind == "n" and tonumber(text) or text;
+        at = past + 1;
+    end
+    local owner, class, spec, name = parts[1], parts[2], parts[3], parts[4];
+    if (SwitchRowId(owner, class, spec, name) ~= rowId) then
+        return nil;
+    end
+    return owner, class, spec, name;
+end
+
 local function AddCell(cells, list, owner, class, spec, layerID, exportableOnly)
     local indices = {};
     for i = 1, #list do
@@ -750,7 +772,7 @@ end
 --- The payload the verbs take for `source` (ReadPayload).
 ---
 --- **Raises for an entry that is gone or unreadable**, and that cannot happen where this is asked: only once the
---- revision is found current (`PreviewSelection`, `PreviewImportSwitchRow`), and what the window was handed of an
+--- revision is found current (`PreviewSelection`, `SwitchPayloadOf`'s callers), and what the window was handed of an
 --- entry at a current revision was built from a `GetEntryPayload` that answered, with every write that could
 --- change that moving `storeSerial`.
 local function PayloadOf(source)
@@ -992,39 +1014,181 @@ function DebindStorage.PreviewSwitchSources(source)
     return { revision = SerialOf(source), items = items };
 end
 
+--- The payload of `source` for `caller`, a verb of the Switches tab (PayloadOf). Raises for another addon's data, which
+--- carries no switches: the window greys the tab that would ask.
+local function SwitchPayloadOf(source, caller)
+    local payload = PayloadOf(source);
+    if (DebindStorage.IsForeignPayload(payload)) then
+        error(caller .. ": another addon's data carries no switches", 3);
+    end
+    return payload;
+end
+
 --- Writes the row `rowId` of `source` (`PreviewSwitchSources`) on this character's layer `layerID`
---- (`ImportSwitchRow`), and answers `{ made, withRoot }`. Nil for a stale `revision`, and where nothing was
---- written.
+--- (`ImportSwitchRow`), and answers `{ was }`, what the layer held before it as `{ mode, resetValue, expr }`, nil for a
+--- layer that had no row. `{ reason = "SWITCH_MISSING" }` for a switch this profile lacks (`PreviewImportSwitch` makes
+--- it). Nil for a stale `revision`, and for a layer that has no key.
 ---
 --- **The row is read again here and never taken from the window**, so what is written is the source as it is at the
---- press. The root a switch I lack is made with is the source's General row of that switch, nil where it has none.
+--- press.
 ---
---- **Raises for another addon's data**, which carries no switches (the window greys the tab that would ask), and for
---- an id that names no row at a current revision, which is the window's defect: the rows it was handed are the ones
---- read now.
+--- **Raises for another addon's data**, and for an id that names no row at a current revision, which is the window's
+--- defect: the rows it was handed are the ones read now.
 function DebindStorage.PreviewImportSwitchRow(source, revision, rowId, layerID)
     if (revision ~= SerialOf(source)) then
         return nil;
     end
-    local payload = PayloadOf(source);
-    if (DebindStorage.IsForeignPayload(payload)) then
-        error("PreviewImportSwitchRow: another addon's data carries no switches", 2);
-    end
-    local row, name, roots = nil, nil, {};
-    DebindStorage.ForEachPayloadSwitchRow(payload, function(candidate, candidateName, owner, class, spec)
-        if (SwitchRowId(owner, class, spec, candidateName) == rowId) then
-            row, name = candidate, candidateName;
-        end
-        if (owner == DebindStorage.ACCOUNT_OWNER and class == "GENERAL" and spec == 0) then
-            roots[candidateName] = candidate;
-        end
-    end);
-    if (row == nil) then
+    local payload = SwitchPayloadOf(source, "PreviewImportSwitchRow");
+    local owner, class, spec, name = SwitchRowAddress(rowId);
+    local classes = owner ~= nil and payload.switches and payload.switches[owner];
+    local specs = classes and classes[class];
+    local cell = specs and specs[spec];
+    local row = cell and cell[name];
+    if (not row) then
         error("PreviewImportSwitchRow: " .. tostring(rowId) .. " names no row of " .. tostring(source), 2);
     end
-    local written, made, withRoot = DebindPrivate.ImportSwitchRow(name, layerID, row, roots[name]);
+    local written, modeOrWhy, resetValue, expr = DebindPrivate.ImportSwitchRow(name, layerID, row);
     if (not written) then
+        return modeOrWhy and { reason = modeOrWhy } or nil;
+    end
+    return { was = modeOrWhy and { mode = modeOrWhy, resetValue = resetValue, expr = expr } or nil };
+end
+
+--- Whether this profile holds what `row`, a record of `PreviewSwitchSources`, says, at the address it came from.
+---
+--- **Off the record alone, with no source read and no revision asked**: the window asks this of every row it draws, at
+--- every draw, since a snapshot's rows are not built again for a write to the profile, and `GetEntryPayload` cleans the
+--- whole entry each time it is called. What is answered is about the row on screen, which the record is.
+function DebindStorage.PreviewHoldsSwitchRow(row)
+    local owner, class, spec, name = SwitchRowAddress(row.id);
+    if (owner == nil) then
+        error("PreviewHoldsSwitchRow: " .. tostring(row.id) .. " is the id of no row", 2);
+    end
+    return DebindPrivate.HoldsSwitchRow(name, owner, class, spec, row);
+end
+
+--- What bringing `name`, a switch `payload` holds and this profile lacks, writes: the plan the window shows, and the
+--- rows `ImportSwitches` takes. **The one function both are made in**, so that what is shown and what is written cannot
+--- come apart. Nil where the payload has no row of `name`.
+---
+--- **The switches its macro conditionals call come too, to the end**, where the payload holds them and this profile
+--- does not: without them the conditional counts them as off. **Only a row that is written is followed**, and only
+--- under the expression answer, as `BuildSwitchCells` follows one: what a row left out calls is needed by nothing that
+--- comes, and under another answer the words decide nothing.
+local function PlanSwitch(payload, name)
+    local held = {};
+    DebindStorage.ForEachPayloadSwitchRow(payload, function(row, rowName, owner, class, spec)
+        local rows = held[rowName] or {};
+        held[rowName] = rows;
+        rows[#rows + 1] = { name = rowName, owner = owner, class = class, spec = spec, row = row };
+    end);
+    if (not held[name]) then
         return nil;
     end
-    return { made = made, withRoot = withRoot };
+
+    local plan = { names = { name }, mine = {}, absent = {}, defaults = {}, rows = 0, skipped = 0 };
+    local writes, seen = {}, { [name] = true };
+    local function Follow(expr)
+        local _, args = DebindPrivate.ParseMacroText(expr);
+        for i = 1, (args and #args or 0) do
+            local called = args[i].name;
+            if (args[i].type == Constants.MACROTEXT_ARG_SWITCH and not seen[called]) then
+                seen[called] = true;
+                local list = plan.absent;
+                if (DebindPrivate.ResolveSwitchDefinition(called)) then
+                    list = plan.mine;
+                elseif (held[called]) then
+                    list = plan.names;
+                end
+                list[#list + 1] = called;
+            end
+        end
+    end
+
+    -- `names` grows as the walk finds more, so its end is asked each time round.
+    local at = 1;
+    while (plan.names[at]) do
+        local coming, hasRoot = plan.names[at], false;
+        for _, found in ipairs(held[coming]) do
+            if (DebindPrivate.TakesSwitchRowAt(found.owner, found.class, found.spec)) then
+                writes[#writes + 1] = found;
+                plan.rows = plan.rows + 1;
+                hasRoot = hasRoot or (found.owner == DebindStorage.ACCOUNT_OWNER and found.class == "GENERAL");
+                if (found.row.mode == Constants.SWITCH_MODES.EXPR and luatype(found.row.expr) == "string") then
+                    Follow(found.row.expr);
+                end
+            else
+                plan.skipped = plan.skipped + 1;
+            end
+        end
+        if (not hasRoot) then
+            plan.defaults[#plan.defaults + 1] = coming;
+            writes[#writes + 1] = { name = coming, owner = DebindStorage.ACCOUNT_OWNER, class = "GENERAL", spec = 0,
+                row = DebindPrivate.SWITCH_DEFAULTS };
+        end
+        at = at + 1;
+    end
+
+    -- The rows were walked with `pairs`, so the names were found in no order the reader could follow.
+    sort(plan.names, function(lhs, rhs)
+        if (lhs == name or rhs == name) then
+            return lhs == name and rhs ~= name;
+        end
+        return lhs < rhs;
+    end);
+    sort(plan.mine);
+    sort(plan.absent);
+    sort(plan.defaults);
+    return plan, writes;
+end
+
+--- PlanSwitch for `caller`, a verb of the window, at a current revision: the plan and its rows, or `{ reason }`.
+local function AskSwitchPlan(source, revision, name, caller)
+    local payload = SwitchPayloadOf(source, caller);
+    if (DebindPrivate.ResolveSwitchDefinition(name)) then
+        return { reason = "SWITCH_EXISTS" };
+    end
+    local plan, writes = PlanSwitch(payload, name);
+    if (not plan) then
+        error(caller .. ": " .. tostring(source) .. " holds no switch " .. tostring(name), 3);
+    end
+    plan.revision, plan.profileRevision = revision, DebindPrivate.profileSerial;
+    return plan, writes;
+end
+
+--- What bringing switch `name` whole out of `source` would write, for the window to show ahead of the press:
+---
+--- - `names`: the switches that come, `name` first and then those the macro conditionals call, by name.
+--- - `mine`: the ones they call that this profile has. None of the source's rows of them come, and mine stay as they
+---   are.
+--- - `absent`: the ones they call that neither has.
+--- - `rows`: how many of the source's rows are written, over all of `names`; `skipped`: how many are left out because
+---   the profile takes no row at their address (`TakesSwitchRowAt`).
+--- - `defaults`: the ones of `names` whose General row the source does not have, made with `SWITCH_DEFAULTS`. That row
+---   is not counted in `rows`, being none of the source's.
+--- - `revision` and `profileRevision`: what it was read at, which `PreviewImportSwitch` is handed back.
+---
+--- `{ reason = "SWITCH_EXISTS" }` for a switch this profile has: the profile can have moved since the window drew, with
+--- no `revision` of a snapshot to show for it. Nil for a stale `revision`. **Raises for another addon's data and for a
+--- switch the source has no row of**, which at a current revision is the window's defect.
+function DebindStorage.PreviewSwitchPlan(source, revision, name)
+    if (revision ~= SerialOf(source)) then
+        return nil;
+    end
+    return (AskSwitchPlan(source, revision, name, "PreviewSwitchPlan"));
+end
+
+--- Writes what `PreviewSwitchPlan` answered at `revision` and `profileRevision`, all of it or none (`ImportSwitches`),
+--- and answers that plan. `{ reason = "STALE" }` where the source or the profile has moved past them: a switch made or
+--- deleted since changes which names come, so what would be written is not what the reader said yes to. Raises as
+--- `PreviewSwitchPlan` does.
+function DebindStorage.PreviewImportSwitch(source, revision, name, profileRevision)
+    if (revision ~= SerialOf(source) or profileRevision ~= DebindPrivate.profileSerial) then
+        return { reason = "STALE" };
+    end
+    local plan, writes = AskSwitchPlan(source, revision, name, "PreviewImportSwitch");
+    if (writes) then
+        DebindPrivate.ImportSwitches(writes);
+    end
+    return plan;
 end
