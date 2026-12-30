@@ -2889,8 +2889,8 @@ return function(DebindPrivate, DebindStorage, ctx)
                 Send(LayerIn(SwitchMenuOf("$burst", "account:" .. CLASS .. ":2"), CLASS1).command);
             end);
             check(At("$burst", CLASS1) == MODES.IGNORE .. "/nil/nil", "the layer holds " .. At("$burst", CLASS1));
-            check(#lines == 1 and lines[1].text == string.format(L["STORAGE_SWITCH_SET"], "$burst", LayerLabel(CLASS1)),
-                "said: " .. tostring(lines[1] and lines[1].text));
+            check(#lines == 1 and lines[1].text == string.format(L["STORAGE_SWITCH_SET_OVER"], "$burst", LayerLabel(CLASS1),
+                DebindUI.ActionText.DescribeSwitchRow(MODES.MANUAL, false)), "said: " .. tostring(lines[1] and lines[1].text));
             lines = Said(function()
                 Send(LayerIn(SwitchMenuOf("$fresh", "account:" .. CLASS .. ":0"), CLASS2).command);
             end);
@@ -2995,6 +2995,191 @@ return function(DebindPrivate, DebindStorage, ctx)
             Send({ type = "PickStoragePreviewTab", tab = "actions" });
             check(store.model.state.add.source == add and store.model.state.copy.opened == copy, "a tab switch closed a window");
             check(TickedCount() == ticked, "a tab switch moved the ticks");
+        end);
+    end);
+
+    ---------------------------------------------------------------------------
+    -- A switch I lack, whole (artifact rules 2 to 3), and what a write does to a layer (rules 4 and 5)
+    ---------------------------------------------------------------------------
+
+    --- `$fresh` calling a switch I have, one nobody has and one that comes along with no root of its own, and holding a
+    --- row past this class's specializations.
+    local function Calling(payload)
+        payload.switches.account[CLASS][0]["$fresh"] = { mode = MODES.EXPR, expr = "[$burst,$gone,$other]" };
+        payload.switches.account[CLASS][1]["$other"] = { mode = MODES.MANUAL, resetValue = true };
+        payload.switches.account.MAGE = { [4] = { ["$fresh"] = { mode = MODES.IGNORE } } };
+    end
+
+    local function AskWhole(name)
+        Send({ type = "RequestStorageSwitchWhole", name = name });
+        return Popup().switchPlan;
+    end
+
+    local function Accept()
+        Send({ type = "AnswerPopup", id = Popup().id, answer = DebindUI.StaticPopup.ACCEPT });
+    end
+
+    test("the button of a switch I lack asks over the core's plan, and the yes writes that plan and says what came", function()
+        LoadSwitches();
+        Start();
+        WithInputs(function()
+            PickSwitchSnapshot(Calling);
+            OnSwitches();
+            local asked = AskWhole("$fresh");
+            check(Popup().kind == "addStoreSwitch" and asked.name == "$fresh", "the question: " .. tostring(Popup().kind));
+            local plan = asked.plan;
+            check(table.concat(plan.names, " ") == "$fresh $other" and table.concat(plan.mine, " ") == "$burst"
+                and table.concat(plan.absent, " ") == "$gone" and table.concat(plan.defaults, " ") == "$other",
+                "the plan's names: " .. table.concat(plan.names, " "));
+            check(plan.rows == 3 and plan.skipped == 1, "the plan counts " .. plan.rows .. " and " .. plan.skipped);
+            check(DebindPrivate.Switches["$fresh"] == nil, "asking wrote");
+            local lines = Said(Accept);
+            check(Popup().kind == nil, "the question stands");
+            check(DebindPrivate.Switches["$fresh"] ~= nil and DebindPrivate.Switches["$other"] ~= nil, "the switches were not made");
+            check(At("$fresh", CLASS1) == "nil/nil/nil" and At("$other", CLASS1) == MODES.MANUAL .. "/true/nil",
+                "the rows: " .. At("$fresh", CLASS1) .. ", " .. At("$other", CLASS1));
+            check(#lines == 1 and lines[1].text == string.format(L["STORAGE_SWITCH_WHOLE_DONE"], "$fresh" .. LIST_DELIMITER .. "$other",
+                string.format(L["COUNT_SWITCH_SETTINGS"], 3)), "said: " .. tostring(lines[1] and lines[1].text));
+            check(not Switch("$fresh").isNew, "the header still says it is new");
+        end);
+    end);
+
+    test("the button of a switch I have asks nothing, and a no writes nothing", function()
+        LoadSwitches();
+        Start();
+        WithInputs(function()
+            PickSwitchSnapshot();
+            OnSwitches();
+            AskWhole("$burst");
+            check(Popup().kind == nil, "a switch I have was asked about");
+            AskWhole("$nosuch");
+            check(Popup().kind == nil, "a name the pick does not have was asked about");
+            AskWhole("$fresh");
+            local lines = Said(function()
+                Send({ type = "ClosePopup", id = Popup().id });
+            end);
+            check(DebindPrivate.Switches["$fresh"] == nil and #lines == 0, "a no wrote");
+        end);
+    end);
+
+    test("a profile that moved under the question is asked again with the new plan, and nothing is written until that one is answered", function()
+        LoadSwitches();
+        Start();
+        WithInputs(function()
+            PickSwitchSnapshot(Calling);
+            OnSwitches();
+            AskWhole("$fresh");
+            local first = Popup().id;
+            DebindPrivate.CreateSwitch("$gone");
+            store:Flush();
+            check(Popup().id == first, "the question was taken down by a write to the profile");
+            local lines = Said(Accept);
+            local asked = Popup().switchPlan;
+            check(Popup().kind == "addStoreSwitch" and Popup().id ~= first, "not asked again: " .. tostring(Popup().kind));
+            check(table.concat(asked.plan.mine, " ") == "$burst $gone" and #asked.plan.absent == 0, "the plan is the old one");
+            check(DebindPrivate.Switches["$fresh"] == nil and #lines == 0, "a plan the reader did not see was written");
+            Accept();
+            check(DebindPrivate.Switches["$fresh"] ~= nil, "the second yes wrote nothing");
+        end);
+    end);
+
+    test("a switch made by hand under the question closes it without a word", function()
+        LoadSwitches();
+        Start();
+        WithInputs(function()
+            PickSwitchSnapshot();
+            OnSwitches();
+            AskWhole("$fresh");
+            DebindPrivate.CreateSwitch("$fresh");
+            store:Flush();
+            local lines = Said(Accept);
+            check(Popup().kind == nil and #lines == 0, "the question: " .. tostring(Popup().kind));
+            check(At("$fresh", 1) == MODES.MANUAL .. "/nil/nil", "my new switch was written over: " .. At("$fresh", 1));
+        end);
+    end);
+
+    test("the question over a switch goes with its pick, its revision and its panel", function()
+        LoadSwitches();
+        Start();
+        WithInputs(function()
+            local entry = PickSwitchSnapshot();
+            OnSwitches();
+            AskWhole("$fresh");
+            Send({ type = "PickStorageRow", item = Storage.LIVE });
+            check(Popup().kind == nil, "the question stands over another pick");
+            Send({ type = "PickStorageRow", item = entry.id });
+            AskWhole("$fresh");
+            DebindStorage.CreateAccountEntry();
+            store:Flush();
+            check(Popup().kind == nil, "the question stands over a revision past its plan's");
+            AskWhole("$fresh");
+            DebindStorage.DeleteEntry(entry.id);
+            store:Flush();
+            check(Popup().kind == nil, "the question stands over a deleted snapshot");
+            PickSwitchSnapshot();
+            AskWhole("$fresh");
+            Send({ type = "SelectPanel", panel = "overview" });
+            check(Popup().kind == nil, "the question stands over another panel");
+        end);
+    end);
+
+    test("[Add to...] on a switch I have says for each layer what it holds, or that it holds nothing", function()
+        LoadSwitches();
+        Start();
+        WithInputs(function()
+            PickSwitchSnapshot();
+            OnSwitches();
+            local menu = SwitchMenuOf("$burst", "account:" .. CLASS .. ":1");
+            local root, same, empty = LayerIn(menu, 1), LayerIn(menu, CLASS1), LayerIn(menu, CLASS2);
+            check(root.holds and root.holds.mode == MODES.MANUAL and root.holds.resetValue == true and not root.fills,
+                "the root's row");
+            check(same.same and not same.holds and not same.fills, "the layer holding the row");
+            check(empty.fills and not empty.holds and not empty.same, "the empty layer");
+            for _, layer in ipairs(SwitchMenuOf("$fresh", "account:" .. CLASS .. ":0").layers) do
+                check(not layer.holds and not layer.fills, "a switch I lack is marked at " .. layer.layerID);
+            end
+        end);
+    end);
+
+    test("the line after a row is written says what the layer held, where it held anything", function()
+        LoadSwitches();
+        Start();
+        WithInputs(function()
+            PickSwitchSnapshot();
+            OnSwitches();
+            local lines = Said(function()
+                Send(LayerIn(SwitchMenuOf("$burst", "account:" .. CLASS .. ":1"), 1).command);
+            end);
+            local held = DebindUI.ActionText.DescribeSwitchRow(MODES.MANUAL, true);
+            check(#lines == 1 and lines[1].text == string.format(L["STORAGE_SWITCH_SET_OVER"], "$burst", LayerLabel(1), held),
+                "over: " .. tostring(lines[1] and lines[1].text));
+            lines = Said(function()
+                Send(LayerIn(SwitchMenuOf("$burst", "account:" .. CLASS .. ":1"), CLASS2).command);
+            end);
+            check(#lines == 1 and lines[1].text == string.format(L["STORAGE_SWITCH_SET"], "$burst", LayerLabel(CLASS2)),
+                "filled: " .. tostring(lines[1] and lines[1].text));
+        end);
+    end);
+
+    test("a row my profile holds alike at its own address is marked, as the profile stands at each draw, and no row of the live one is", function()
+        LoadSwitches();
+        Start();
+        WithInputs(function()
+            PickSwitchSnapshot();
+            OnSwitches();
+            local function Held()
+                local parts = {};
+                for i, row in ipairs(Switch("$burst").rows) do
+                    parts[i] = row.held and "1" or "0";
+                end
+                return table.concat(parts);
+            end
+            check(Held() == "0100", "the marks: " .. Held());
+            DebindPrivate.SetSwitchAnswer("$burst", nil, MODES.MANUAL, false);
+            store:Flush();
+            check(Held() == "1100", "after my root moved: " .. Held());
+            Send({ type = "PickStorageRow", item = Storage.LIVE });
+            check(not Held():find("1"), "the live row's rows are marked: " .. Held());
         end);
     end);
 

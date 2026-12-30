@@ -173,8 +173,19 @@
 		</Scripts>
 	</Button>
 
-	<!-- A switch of the Switches tab: the Actions tab's header bar without its box, its title the switch's name. -->
+	<!--
+		A switch of the Switches tab: the Actions tab's header bar without its box, its title the switch's name, and the
+		button that brings whole one the profile lacks.
+	-->
 	<Button name="DebindUIStorageSwitchHeaderTemplate" inherits="DebindUIListHeaderTemplate" mixin="DebindUIStorageSwitchHeaderMixin" registerForClicks="LeftButtonUp" virtual="true">
+		<Frames>
+			<Button parentKey="AddButton" inherits="UIPanelDynamicResizeButtonTemplate" hidden="true">
+				<Size x="80" y="22"/>
+				<Anchors>
+					<Anchor point="RIGHT" relativeKey="$parent.CollapseButton" relativePoint="LEFT" x="-4" y="0"/>
+				</Anchors>
+			</Button>
+		</Frames>
 		<Scripts>
 			<OnLoad method="OnLoad"/>
 			<OnClick method="OnClick"/>
@@ -184,9 +195,9 @@
 	</Button>
 
 	<!--
-		One cell of the pick that sets a switch: where it came from, what it holds, and [Add to...]. Declared right to
-		left, since each hangs off the one to its right and a relativeKey is resolved when the frame is built; the name
-		gives way.
+		One cell of the pick that sets a switch: where it came from, what it holds, the mark for one the profile holds
+		alike, and [Add to...]. Declared right to left, since each hangs off the one to its right and a relativeKey is
+		resolved when the frame is built; the name gives way.
 	-->
 	<Button name="DebindUIStorageSwitchRowTemplate" inherits="DebindUIShortRowTemplate" mixin="DebindUIStorageSwitchRowMixin" virtual="true">
 		<Frames>
@@ -199,6 +210,11 @@
 		</Frames>
 		<Layers>
 			<Layer level="ARTWORK">
+				<FontString parentKey="Held" inherits="GameFontDisableSmall" maxLines="1" justifyH="RIGHT">
+					<Anchors>
+						<Anchor point="RIGHT" relativeKey="$parent.AddButton" relativePoint="LEFT" x="-8" y="0"/>
+					</Anchors>
+				</FontString>
 				<FontString parentKey="Value" inherits="GameFontHighlightSmall" maxLines="1" justifyH="RIGHT">
 					<Anchors>
 						<Anchor point="RIGHT" relativeKey="$parent.AddButton" relativePoint="LEFT" x="-8" y="0"/>

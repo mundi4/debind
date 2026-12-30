@@ -782,6 +782,36 @@ return function(DebindPrivate, _, ctx)
         check(not pcall(function() Ask("replace", copies, copies); store:Flush(); end), "asked with no entry");
     end);
 
+    test("the question over a whole switch is made of its plan, a line only for what there is to say, under Add and Cancel", function()
+        Load();
+        -- Drawn from a view made here: what asks it is the Storage panel's handler, whose cases are storagetab_spec's.
+        local function AskWhole(plan)
+            StaticPopups.Apply({ kind = "addStoreSwitch", id = {}, switchPlan = { source = 1, name = "$fresh", plan = plan } });
+            return OnlyOne("GENERIC_CONFIRMATION").data;
+        end
+        local function Count(n)
+            return string.format(L["COUNT_SWITCH_SETTINGS"], n);
+        end
+        local bare = AskWhole({ names = { "$fresh" }, mine = {}, absent = {}, defaults = {}, rows = 5, skipped = 0,
+            revision = 1, profileRevision = 1 });
+        check(bare.text == "%s" and bare.text_arg1 == string.format(L["STORAGE_SWITCH_WHOLE_CONFIRM"], "$fresh", Count(5)),
+            "the bare question: " .. tostring(bare.text_arg1));
+        check(bare.acceptText == ADD and bare.cancelText == CANCEL, "the buttons");
+        local full = AskWhole({ names = { "$fresh", "$a", "$b" }, mine = { "$cd" }, absent = { "$gone" },
+            defaults = { "$a", "$b" }, rows = 2, skipped = 1, revision = 1, profileRevision = 1 });
+        local start = ActionText.DescribeSwitchRow(nil, nil, nil);
+        local general = DebindUI.LayerNames.SideLabel(1);
+        local want = string.format(L["STORAGE_SWITCH_WHOLE_CONFIRM"], "$fresh", Count(2)) .. "|n|n" .. table.concat({
+            string.format(L["STORAGE_SWITCH_WHOLE_WITH"], "$a" .. LIST_DELIMITER .. "$b"),
+            string.format(L["STORAGE_SWITCH_WHOLE_MINE"], "$cd"),
+            string.format(L["STORAGE_SWITCH_WHOLE_ABSENT"], "$gone"),
+            string.format(L["STORAGE_SWITCH_WHOLE_SKIPPED"], Count(1)),
+            string.format(L["STORAGE_SWITCH_WHOLE_NO_ROOT"], general, "$a", start),
+            string.format(L["STORAGE_SWITCH_WHOLE_NO_ROOT"], general, "$b", start),
+        }, "|n");
+        check(full.text_arg1 == want, "the full question:\n" .. tostring(full.text_arg1));
+    end);
+
     test("the model asks only kinds the popups can draw the way they are answered, and a question over no actions is refused", function()
         local count = 0;
         for kind, entry in pairs(StaticPopup.Kinds) do
@@ -793,7 +823,7 @@ return function(DebindPrivate, _, ctx)
             local want = entry.takesText and "prompt" or (answers > 1 and "choice" or "confirm");
             check(StaticPopups.DrawnAs(kind) == want, kind .. " is drawn as " .. tostring(StaticPopups.DrawnAs(kind)) .. ", not " .. want);
         end
-        check(count == 16, count .. " kinds");
+        check(count == 17, count .. " kinds");
         check(not pcall(function()
             Ask("nothing", { {} });
             store:Flush();

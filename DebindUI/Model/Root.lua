@@ -67,7 +67,8 @@ DebindUI.Views = {
 		View = function(model)
 			local node = model.state.staticPopup;
 			return { kind = node.kind, id = node.id, copies = node.copies, targets = node.targets, key = node.key,
-				entry = node.entry, lost = node.lost, switch = node.switch, storeEntry = node.storeEntry, storeRows = node.storeRows };
+				entry = node.entry, lost = node.lost, switch = node.switch, storeEntry = node.storeEntry, storeRows = node.storeRows,
+				switchPlan = node.switchPlan };
 		end,
 	},
 	-- Drawn by Frames/KeyAssign.lua. The profile moves the keys its rows print.
