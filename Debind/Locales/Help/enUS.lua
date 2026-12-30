@@ -268,7 +268,7 @@ To change one with a key, add a |cnBLUE_FONT_COLOR:Switch|r action to that key f
 
 Everything you pick in the condition menu has to be true at once, and some things have no row there at all. |cnBLUE_FONT_COLOR:Set automatically|r answers both: it takes a macro conditional, and the Switch is on exactly while that is true. |cnHIGHLIGHT_FONT_COLOR:[pet:Felhunter][pet:Voidwalker]|r is on while either of those two is out. One set this way cannot be flipped by hand or by a key.
 
-Actions you add from a snapshot may use Switches you do not have. They do nothing until you add those Switches: pick that snapshot in the |cnBLUE_FONT_COLOR:Storage|r tab and press |cnBLUE_FONT_COLOR:Add this Switch|r on its |cnBLUE_FONT_COLOR:Switches|r tab. An action that uses a Switch you already have follows yours, whatever the sender's was set to.
+Actions you add from a snapshot may use Switches you do not have. They do nothing until you add those Switches: pick that snapshot in the |cnBLUE_FONT_COLOR:Storage|r tab and press |cnBLUE_FONT_COLOR:Add this Switch|r on its |cnBLUE_FONT_COLOR:Switches|r tab. An action that uses a Switch you already have follows yours, not the one in the snapshot.
 ]==]
 
 L["HELP_TARGETING_TITLE"] = "Which unit is an action used on?"

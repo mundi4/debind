@@ -53,4 +53,4 @@ To change one with a key, add a *Switch* action to that key from the *Special* t
 
 Everything you pick in the condition menu has to be true at once, and some things have no row there at all. *Set automatically* answers both: it takes a macro conditional, and the Switch is on exactly while that is true. **[pet:Felhunter][pet:Voidwalker]** is on while either of those two is out. One set this way cannot be flipped by hand or by a key.
 
-Actions you add from a snapshot may use Switches you do not have. They do nothing until you add those Switches: pick that snapshot in the *Storage* tab and press *Add this Switch* on its *Switches* tab. An action that uses a Switch you already have follows yours, whatever the sender's was set to.
+Actions you add from a snapshot may use Switches you do not have. They do nothing until you add those Switches: pick that snapshot in the *Storage* tab and press *Add this Switch* on its *Switches* tab. An action that uses a Switch you already have follows yours, not the one in the snapshot.
