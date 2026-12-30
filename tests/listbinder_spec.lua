@@ -2856,6 +2856,9 @@ return function(DebindPrivate, _, ctx)
         frame.Name = { SetText = function(self, value) self.text = value; writes[#writes + 1] = value; end };
         frame.Held = { SetShown = function(self, shown) self.shown = shown; writes[#writes + 1] = tostring(shown); end };
         frame.Mode = {
+            -- A texture the XML does not hide, so the row has to take it down itself.
+            shown = true,
+            SetShown = function(self, shown) self.shown = shown; writes[#writes + 1] = tostring(shown); end,
             SetAtlas = function(self, atlas) self.atlas = atlas; writes[#writes + 1] = atlas; end,
             SetSize = function(self, width, height) self.width, self.height = width, height; end,
         };
@@ -2877,7 +2880,7 @@ return function(DebindPrivate, _, ctx)
         frame:Apply(Row());
         check(frame.Name.text == DebindUI.LayerNames.SourceLabel(Row()), "the name: " .. tostring(frame.Name.text));
         check(frame.Held.shown == false, "a row I do not hold has the check");
-        check(frame.Mode.atlas == "newplayertutorial-icon-key", "set manually: " .. tostring(frame.Mode.atlas));
+        check(frame.Mode.shown == false, "set manually has an icon: " .. tostring(frame.Mode.atlas));
         local count = #writes;
         frame:Apply(Row());
         check(#writes == count, "the same row wrote again");
@@ -2907,19 +2910,26 @@ return function(DebindPrivate, _, ctx)
         local long = "[combat]" .. string.rep(",nostealth", 9);
         frame:Apply(Row({ mode = MODES.EXPR, expr = long }));
         Says({ L["SWITCH_MODE_MACRO_CONDITIONAL"], long });
-        check(frame.Mode.atlas == "UI-RefreshButton", "set automatically: " .. tostring(frame.Mode.atlas));
+        check(frame.Mode.shown == true and frame.Mode.atlas == "UI-RefreshButton",
+            "set automatically: " .. tostring(frame.Mode.shown) .. " " .. tostring(frame.Mode.atlas));
         frame:Apply(Row({ mode = MODES.IGNORE }));
         Says({ L["SWITCH_ANSWER_IGNORE"] });
         check(frame.Mode.atlas == "common-icon-redx", "ignored: " .. tostring(frame.Mode.atlas));
+        check(frame.Mode.shown == true, "ignored has no icon");
+        -- The frame is used again: a row set manually, saying so or saying no mode, takes the icon of the last off.
+        frame:Apply(Row());
+        check(frame.Mode.shown == false, "set manually kept the icon of the row before");
+        frame:Apply(Row({ mode = MODES.IGNORE }));
+        frame:Apply(Row({ mode = false }));
+        check(frame.Mode.shown == false, "a row with no mode kept the icon of the row before");
         -- Each at one height and in its atlas's proportions.
         local atlasInfo = C_Texture.GetAtlasInfo;
         C_Texture.GetAtlasInfo = function() return { width = 30, height = 24 }; end;
         local ok, err = pcall(function()
-            frame:Apply(Row({ mode = false }));
+            frame:Apply(Row({ mode = MODES.EXPR, expr = long }));
         end);
         C_Texture.GetAtlasInfo = atlasInfo;
         check(ok, tostring(err));
-        check(frame.Mode.atlas == "newplayertutorial-icon-key", "a row with no mode: " .. tostring(frame.Mode.atlas));
         check(frame.Mode.height == 16 and frame.Mode.width == 20, "the icon: " .. tostring(frame.Mode.width) .. " by " .. tostring(frame.Mode.height));
         -- A row applied under the cursor redraws the tooltip.
         frame:OnEnter();
