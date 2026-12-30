@@ -168,18 +168,11 @@ function StorageSwitches.ExpressionOf(row)
 	return nil;
 end
 
--- Whether a layer holding `mode, resetValue, expr` (Core.GetSwitchAnswerAt's answer) holds what `row` says. **Each
--- field is compared only under the answer that reads it**: resetValue under the manual one, expr under the expression
--- one. Choosing another answer leaves both behind on a layer's row (Core.SetSwitchAnswer), where they decide nothing;
--- compared anyway, a layer that does what the row says would be offered as a change.
+-- Whether a layer holding `mode, resetValue, expr` (Core.GetSwitchAnswerAt's answer, no mode for a layer with no row)
+-- holds what `row` says. The core compares the two, as it does for Core.HoldsStoreSwitchRow, so that this menu and that
+-- answer cannot part on one row.
 local function Holds(row, mode, resetValue, expr)
-	local modes = DebindUI.Core.Constants.SWITCH_MODES;
-	if (mode == nil or (row.mode or DebindUI.Core.SWITCH_DEFAULT_MODE) ~= mode) then
-		return false;
-	elseif (mode == modes.MANUAL) then
-		return row.resetValue == resetValue;
-	end
-	return mode ~= modes.EXPR or row.expr == expr;
+	return mode ~= nil and DebindUI.Core.SameSwitchAnswer(row, { mode = mode, resetValue = resetValue, expr = expr });
 end
 
 -- What [Add to...] offers on a row, asked as it opens: every layer a row can be written at (Switches.WritableLayers,

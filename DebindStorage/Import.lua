@@ -315,8 +315,8 @@ end
 --- `payload.switches` cut down **in place** to what a client could have written: an address that is
 --- one, a name a switch can be filed under, a row `KeptSwitchRow` keeps. What is left empty goes too.
 ---
---- **The name has to be one a switch is filed under.** `CreateSwitch` folds the case, so `$Burst`
---- would be made as `$burst` while the actions went on calling the other spelling.
+--- **The name has to be one a switch is filed under, in lower case.** `ImportSwitches` files a row under
+--- the name as it came, and raises on any other.
 ---
 --- **A walk of its own, not `ForEachPayloadSwitchRow`**, which hands over rows alone: this has to
 --- take out a cell, a class or an owner that is no table or is left empty. So the shape of the cells

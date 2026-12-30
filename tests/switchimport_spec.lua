@@ -708,6 +708,29 @@ return function(DebindPrivate, DebindStorage)
         end
     end);
 
+    -- The snapshot calls both characters mages. What this account knows of a character decides, and of MAGE it knows
+    -- nothing, so its rows come under both classes.
+    test("a row under a class its character is not is left out where this account knows the character, and comes where it does not", function()
+        ResetProfile();
+        DebindPrivate.db.global.characters[ALT] = { name = "Alt", class = CLASS };
+        local plan, Write = Plan(Entry(function(payload)
+            local switches = payload.switches;
+            payload.characters[ALT].class = "MAGE";
+            switches[ALT].MAGE = { [0] = { ["$fresh"] = Row(MODES.IGNORE) } };
+            switches[ALT][CLASS][1] = { ["$fresh"] = Row(MODES.IGNORE) };
+            switches[GUID] = { MAGE = { [0] = { ["$fresh"] = Row(MODES.IGNORE) } }, [CLASS] = { [2] = { ["$fresh"] = Row(MODES.IGNORE) } } };
+            switches[MAGE].MAGE[0]["$fresh"] = Row(MODES.IGNORE);
+            switches[MAGE][CLASS] = { [0] = { ["$fresh"] = Row(MODES.IGNORE) } };
+        end).id, "$fresh");
+        check(plan.rows == 6 and plan.skipped == 2, "the plan counts " .. plan.rows .. " and " .. plan.skipped);
+        Write();
+        local switches = DebindPrivate.db.global.switches;
+        check(switches[ALT].MAGE == nil and switches[ALT][CLASS][1]["$fresh"] ~= nil, "the alt's rows: " .. Stored("$fresh"));
+        check(switches[GUID].MAGE == nil and switches[GUID][CLASS][2]["$fresh"] ~= nil, "my rows: " .. Stored("$fresh"));
+        check(switches[MAGE].MAGE[0]["$fresh"] ~= nil and switches[MAGE][CLASS][0]["$fresh"] ~= nil,
+            "the unknown character's rows: " .. Stored("$fresh"));
+    end);
+
     test("a switch the snapshot has no General row of says so in the plan and is made with the defaults", function()
         ResetProfile();
         local plan, Write = Plan(Entry(function(payload)

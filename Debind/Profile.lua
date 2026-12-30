@@ -1153,9 +1153,24 @@ end
 --- is drawn by its key: markup let in around a GUID would be drawn as markup.
 local CHARACTER_GUID = "^Player%-%d+%-%x+$";
 
+--- The class file of the character `guid`, or nil where this account does not know it: no entry, as for
+--- somebody else's character, or an entry with no class in it. **This character's is the client's**: its
+--- entry is filled in only at PLAYER_LOGIN (`RefreshIdentity` in `Events.lua`).
+local function KnownClassOf(guid)
+    if (guid == DebindPrivate.playerGUID) then
+        return Constants.PLAYER_CLASS;
+    end
+    local identity = DebindPrivate.GetCharacterIdentity(guid);
+    return identity and identity.class;
+end
+
 --- Whether a row may be written at `switches[owner][class][spec]`, an address that may be somebody
 --- else's. **The one place that is judged**, and it takes only what a login on this client reads: the
 --- root, a class's cell at a layer that class has here, and the same under a character.
+---
+--- **A character is one class for good**, so where its class is known a row under another is refused. One
+--- this account does not know is taken at the class the row came with: it may be a friend's, and nothing
+--- here says otherwise.
 ---
 --- **A class this client lacks is turned away here though the Storage tab shows its rows**
 --- (`IsSwitchCellAddress` in `DebindStorage/Import.lua`), and so is a specialization with no layer: no
@@ -1171,6 +1186,11 @@ function DebindPrivate.TakesSwitchRowAt(owner, class, spec)
         end
     elseif (luatype(owner) ~= "string" or not strmatch(owner, CHARACTER_GUID)) then
         return false;
+    else
+        local known = KnownClassOf(owner);
+        if (known ~= nil and known ~= class) then
+            return false;
+        end
     end
     local classID = DebindPrivate.PlayableClassID(class);
     -- A fraction would be a key no layer reads, and NaN one that raises at the write.
@@ -1366,25 +1386,30 @@ function DebindPrivate.GetSwitchAnswerAt(name, layerKey)
     return row.mode or SWITCH_DEFAULTS.mode, row.resetValue, row.expr;
 end
 
---- Whether the row of `name` at `switches[owner][class][spec]` says what `row` says. By address and not
---- by layer key, so that another class's row and another character's can be asked about.
+--- Whether two switch rows, `{ mode, resetValue, expr }` each, are the same answer.
 ---
 --- **A field is compared only under the answer that reads it**: the starting value under the manual
 --- one, the expression under the expression one. A row keeps the expression it held under the answer it
 --- left (`WriteSwitchAnswer`), and that decides nothing.
+function DebindPrivate.SameSwitchAnswer(lhs, rhs)
+    local mode = lhs.mode or SWITCH_DEFAULTS.mode;
+    if (mode ~= (rhs.mode or SWITCH_DEFAULTS.mode)) then
+        return false;
+    elseif (mode == Constants.SWITCH_MODES.MANUAL) then
+        return lhs.resetValue == rhs.resetValue;
+    end
+    return mode ~= Constants.SWITCH_MODES.EXPR or lhs.expr == rhs.expr;
+end
+
+--- Whether the row of `name` at `switches[owner][class][spec]` says what `row` says. By address and not
+--- by layer key, so that another class's row and another character's can be asked about.
 function DebindPrivate.HoldsSwitchRow(name, owner, class, spec, row)
     if (not DebindPrivate.Switches[name]) then
         return false;
     end
     local cell = CellAt(owner, class, spec);
     local mine = cell and cell[name];
-    local mode = row.mode or SWITCH_DEFAULTS.mode;
-    if (not mine or (mine.mode or SWITCH_DEFAULTS.mode) ~= mode) then
-        return false;
-    elseif (mode == Constants.SWITCH_MODES.MANUAL) then
-        return mine.resetValue == row.resetValue;
-    end
-    return mode ~= Constants.SWITCH_MODES.EXPR or mine.expr == row.expr;
+    return mine ~= nil and DebindPrivate.SameSwitchAnswer(mine, row);
 end
 
 --- Writes one of the four answers at one layer. `layerKey` nil writes the root.
@@ -2625,15 +2650,16 @@ end
 ---
 --- **The remembered value comes off this character, not off the definition.** The definition is
 --- account-wide and a name raises an expectation of scope that a number never did, so "remember"
---- used to mean "remember what the character who logged out last left" (§5 of
+--- used to mean "remember what the character who logged out last left" (section 5 of
 --- `redesigning-custom-states.md`). Keyed by name because that is what everything asking
 --- for a switch says, and because the five numbers stopped being the whole list.
 ---
 --- **Nothing is created.** A row is a switch somebody made; five empty ones were being planted on
---- every load, which put a row under a name the user never touched and would have filled §6-B's
+--- every load, which put a row under a name the user never touched and would have filled section 6-B's
 --- list with blanks for people who have never used the feature
---- (`redesigning-custom-states.md` §9-3). A definition is made by a reader naming one
---- (`CreateSwitch`), and `MigrateSwitches` cleared out the untouched ones once.
+--- (`redesigning-custom-states.md` section 9-3). A definition is made by a reader naming one
+--- (`CreateSwitch`) or bringing one in out of a snapshot (`ImportSwitches`), and `MigrateSwitches`
+--- cleared out the untouched ones once.
 function DebindPrivate.BindDerivedTables()
     local db = DebindPrivate.db.global;
 

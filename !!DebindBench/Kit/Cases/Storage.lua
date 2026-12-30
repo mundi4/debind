@@ -144,31 +144,31 @@ RegisterTest("Storage: a DEB2 string keeps its cells", {
 --- specializations each has. Headless makes all three up, and a judgment that refuses one of these leaves a Switch
 --- brought from a snapshot without that row. It writes nothing.
 RegisterTest("Storage: a Switch row's address", {
-    description = "This character's GUID and every playable class take a Switch row at each specialization layer they have here, and none past the last",
+    description = "Every playable class, and this character under its own class alone, take a Switch row at each specialization layer they have here, and none past the last",
     run = function()
         local guid = UnitGUID("player")
-        local asked = 0
+        local taken, own = 0, false
         for _, class in ipairs(DebindPrivate.ClassSpecCatalog()) do
             local last = DebindPrivate.SpecLayerCount(class.id)
+            local isMine = class.classFile == Constants.PLAYER_CLASS
+            own = own or isMine
             for _, owner in ipairs({ DebindPrivate.ACCOUNT_OWNER, guid }) do
+                local takes = owner ~= guid or isMine
                 for spec = 0, last do
-                    asked = asked + 1
-                    if not DebindPrivate.TakesSwitchRowAt(owner, class.classFile, spec) then
-                        return Fail(format("%s / %s / %d is refused", owner, class.classFile, spec))
+                    if DebindPrivate.TakesSwitchRowAt(owner, class.classFile, spec) ~= takes then
+                        return Fail(format("%s / %s / %d is %s", owner, class.classFile, spec, takes and "refused" or "taken"))
                     end
+                    taken = taken + (takes and 1 or 0)
                 end
                 if DebindPrivate.TakesSwitchRowAt(owner, class.classFile, last + 1) then
                     return Fail(format("%s / %s / %d is taken", owner, class.classFile, last + 1))
                 end
             end
         end
-        if asked == 0 then
-            return Fail("the client named no playable class")
+        if not own then
+            return Fail(format("the client's playable classes do not name this character's, %s", tostring(Constants.PLAYER_CLASS)))
         end
-        if not DebindPrivate.TakesSwitchRowAt(guid, Constants.PLAYER_CLASS, 0) then
-            return Fail(format("this character's own layer is refused: %s / %s", guid, Constants.PLAYER_CLASS))
-        end
-        return Pass(format("%d addresses taken", asked))
+        return Pass(format("%d addresses taken", taken))
     end,
 })
 

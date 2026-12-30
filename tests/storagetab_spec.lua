@@ -2823,6 +2823,47 @@ return function(DebindPrivate, DebindStorage, ctx)
         end);
     end);
 
+    -- One row against one layer, asked through both doors: the menu's mark, and the core's answer at the row's own
+    -- address. `says` is what a row does, so two rows are the same answer where theirs match.
+    test("the menu's same as now and the core's HoldsStoreSwitchRow agree on a row under every answer", function()
+        local rows = {
+            { says = "starts on", mode = MODES.MANUAL, resetValue = true },
+            { says = "starts on", resetValue = true },
+            { says = "starts on", mode = MODES.MANUAL, resetValue = true, expr = "[combat]" },
+            { says = "starts off", mode = MODES.MANUAL, resetValue = false },
+            { says = "as I left it", mode = MODES.MANUAL },
+            { says = "ignored", mode = MODES.IGNORE },
+            { says = "ignored", mode = MODES.IGNORE, resetValue = true, expr = "[combat]" },
+            { says = "combat", mode = MODES.EXPR, expr = "[combat]" },
+            { says = "combat", mode = MODES.EXPR, resetValue = true, expr = "[combat]" },
+            { says = "stealth", mode = MODES.EXPR, expr = "[stealth]" },
+        };
+        local where = "account:" .. CLASS .. ":1";
+        LoadSwitches();
+        local cell = DebindPrivate.db.global.switches.account[CLASS][1];
+        Start();
+        WithInputs(function()
+            for i, theirs in ipairs(rows) do
+                PickSwitchSnapshot(function(payload)
+                    payload.switches.account[CLASS][1]["$burst"] = { mode = theirs.mode, resetValue = theirs.resetValue, expr = theirs.expr };
+                end);
+                OnSwitches();
+                local function Ask(mine, want)
+                    local same = LayerIn(SwitchMenuOf("$burst", where), CLASS1).same;
+                    local held = DebindUI.Core.HoldsStoreSwitchRow(SwitchRow("$burst", where));
+                    check(same == want and held == want, "row " .. i .. " against " .. mine .. ": the menu says " .. tostring(same)
+                        .. ", the core " .. tostring(held));
+                end
+                for j, mine in ipairs(rows) do
+                    cell["$burst"] = { mode = mine.mode, resetValue = mine.resetValue, expr = mine.expr };
+                    Ask("mine " .. j, mine.says == theirs.says);
+                end
+                cell["$burst"] = nil;
+                Ask("no row", false);
+            end
+        end);
+    end);
+
     test("[Add to...] on a switch I lack marks no layer and gives every one the reason it cannot be had", function()
         LoadSwitches();
         Start();
