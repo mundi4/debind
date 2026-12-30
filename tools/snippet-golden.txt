@@ -43,16 +43,16 @@ DelegateFrames[frame:GetName()] = frame
 
 
 ### FrameRegistry.lua #3 SecureHandlerExecute
-		local button = self:GetFrameRef("clickcast_button")
-		self:RunFor(button, self:GetAttribute("InitFrame"))
-		ccframes[button].frameType = button:GetAttribute("debind_frametype")
-	
-
-### FrameRegistry.lua #4 SecureHandlerExecute
 		local info = ccframes[self:GetFrameRef("clickcast_button")]
 		if (info) then
 			info.ownEdge = self:GetAttribute("clickcast_ownedge")
 		end
+	
+
+### FrameRegistry.lua #4 SecureHandlerExecute
+		local button = self:GetFrameRef("clickcast_button")
+		self:RunFor(button, self:GetAttribute("InitFrame"))
+		ccframes[button].frameType = button:GetAttribute("debind_frametype")
 	
 
 ### SecureBindings.lua #1 SecureHandlerExecute

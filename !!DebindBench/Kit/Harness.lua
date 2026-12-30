@@ -995,6 +995,26 @@ function Kit.CreateTestUnitFrame(unit, frameType)
     return frame;
 end
 
+--- One edge of a click on `frame`, through the body our click wrapper runs: the button name it answers
+--- with, or nil where it leaves the click alone.
+---
+--- **Run for the frame rather than clicked.** A `Click()` from the kit is tainted, and the client
+--- refuses a wrapped body to it (`CallRestrictedClosure`). `RunFor` compiles with `self,...`, so the
+--- names the wrapper is given are declared in front.
+function Kit.RunClickWrapper(frame, button, down)
+    local driver = DebindPrivate.BindingDriver;
+    driver:SetAttribute("debindtest_click", "local button, down = ...\n" .. DebindPrivate.UnitFrameClickPre);
+    SecureHandlerSetFrameRef(driver, "debindtest_click", frame);
+    local answer = Ask("DebindTestClick", [[
+        local answer = self:RunFor(self:GetFrameRef("debindtest_click"), self:GetAttribute("debindtest_click"), %q, %s)
+        self:CallMethod("DebindTestClick", answer == nil and "none" or answer)
+    ]], button, tostring(down));
+    if (not answer) then
+        error("the click wrapper's body did not run");
+    end
+    return answer[1] ~= "none" and answer[1] or nil;
+end
+
 --- The edge the frame's own action runs on, as its restricted row holds it (`SettleOwnEdge`): `"up"`,
 --- `"down"`, or `"none"`. `"no row"` where the restricted side does not know the frame.
 function Kit.ReadOwnEdge(frame)

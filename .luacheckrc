@@ -174,6 +174,7 @@ read_globals = {
 	"SecureGroupPetHeader_OnLoad",
 	"SecureGroupPetHeader_Update",
 	"SecureUnitButton_OnLoad",
+	"SecureActionButton_OnClick",
 	"SecureUnitButton_OnClick",
 	"UnitFrame_Initialize",
 	-- HealBot's own, and the only names here that belong to another addon rather than to the

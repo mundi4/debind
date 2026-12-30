@@ -670,6 +670,47 @@ local function ReassembleBody(button, script, pre, post)
 	end
 end
 
+--- The edge each button was last asked to deliver by anyone but us: `"up"`, `"down"`, or nil where
+--- both were asked for, or a different one per mouse button, or nobody was heard asking.
+local _askedEdge = setmetatable({}, { __mode = "k" });
+
+--- Writes the edge the frame's own action has to run on, `ownEdge`, on both rows. **nil leaves the
+--- frame's clicks alone on both edges**: its handler picks one itself, or what it asked for is not
+--- known, and swallowing an edge could then swallow the one it acts on.
+---
+--- **Blizzard's own are "up" without asking the handler**: every one of them is registered for the
+--- release (`SecureUnitButton_OnLoad`), and 12.1 answers the arena frames' `OnClick` with a secret.
+--- Another click-casting engine asking for the press on one is asking for itself, and is not
+--- followed: the frame's own menu opens on the release alone (`SECURE_ACTIONS.menu`), so a frame
+--- left the press would lose it. What that engine keeps on the frame's own attributes goes out on the
+--- release as well.
+local function SettleOwnEdge(button)
+    local row = DebindPrivate.ccframes[button];
+    if (not row) then
+        return;
+    end
+
+    local ownEdge;
+    if (DebindPrivate.blizzardFrames[button]) then
+        ownEdge = "up";
+    elseif (_actsOnEveryEdge[button]) then
+        ownEdge = _askedEdge[button];
+    end
+    if (row.ownEdge == ownEdge) then
+        return;
+    end
+
+    row.ownEdge = ownEdge;
+    BindingDriver:SetAttribute("clickcast_ownedge", ownEdge);
+    SecureHandlerSetFrameRef(BindingDriver, "clickcast_button", button);
+    SecureHandlerExecute(BindingDriver, [=[
+		local info = ccframes[self:GetFrameRef("clickcast_button")]
+		if (info) then
+			info.ownEdge = self:GetAttribute("clickcast_ownedge")
+		end
+	]=]);
+end
+
 function Reassemble(button, script)
 	local pre, post = OurBodies(script);
 	if (type(pre) ~= "string") then
@@ -708,6 +749,11 @@ function Reassemble(button, script)
 		error(err, 0);
 	elseif (not wrapOk) then
 		error(wrapErr, 0);
+	end
+
+	-- The pass may have found another handler under the wrappers than the one the row was settled on.
+	if (script == "OnClick") then
+		SettleOwnEdge(button);
 	end
 end
 
@@ -1081,45 +1127,6 @@ function SetPropagate(...)
     for i = 1, n do
         Descend(pcall(SetPropagateOne, (select(i, ...))));
     end
-end
-
---- The edge each button was last asked to deliver by anyone but us: `"up"`, `"down"`, or nil where
---- both were asked for, or a different one per mouse button, or nobody was heard asking.
-local _askedEdge = setmetatable({}, { __mode = "k" });
-
---- Writes the edge the frame's own action has to run on, `ownEdge`, on both rows. **nil leaves the
---- frame's clicks alone on both edges**: its handler picks one itself, or what it asked for is not
---- known, and swallowing an edge could then swallow the one it acts on.
----
---- **Blizzard's own are "up" without asking the handler**: every one of them is registered for the
---- release (`SecureUnitButton_OnLoad`), and 12.1 answers the arena frames' `OnClick` with a secret.
---- Another click-casting engine asking for the press on one is asking for itself, not for the
---- frame.
-local function SettleOwnEdge(button)
-    local row = DebindPrivate.ccframes[button];
-    if (not row) then
-        return;
-    end
-
-    local ownEdge;
-    if (DebindPrivate.blizzardFrames[button]) then
-        ownEdge = "up";
-    elseif (_actsOnEveryEdge[button]) then
-        ownEdge = _askedEdge[button];
-    end
-    if (row.ownEdge == ownEdge) then
-        return;
-    end
-
-    row.ownEdge = ownEdge;
-    BindingDriver:SetAttribute("clickcast_ownedge", ownEdge);
-    SecureHandlerSetFrameRef(BindingDriver, "clickcast_button", button);
-    SecureHandlerExecute(BindingDriver, [=[
-		local info = ccframes[self:GetFrameRef("clickcast_button")]
-		if (info) then
-			info.ownEdge = self:GetAttribute("clickcast_ownedge")
-		end
-	]=]);
 end
 
 --- 우리 자리를 프레임에 얹는다.

@@ -1003,6 +1003,31 @@ return function(DebindPrivate)
         check(OwnEdge(frame) == "down", "after they wrapped over us: " .. tostring(OwnEdge(frame)));
     end);
 
+    -- **An addon can put another handler on its frame later**, which takes our wrapper off with it, and
+    -- we are back on top only when an engine wraps that script. The new handler may pick its own edge.
+    test("a handler replaced later is asked again when we go back on top", function()
+        for _, unwrapped in ipairs({ false, true }) do
+            local frame = UnitFrame();
+            frame:RegisterForClicks("AnyUp");
+            SecureHandlerWrapScript(frame, "OnClick", ForeignHeader(), "-- theirs");
+            DebindPrivate.RegisterFrame(frame, "group");
+            check(OwnEdge(frame) == "up", "setup: a unit button was not marked");
+
+            local chain = frames.wrapperChain(frame, "OnClick");
+            if (unwrapped) then
+                frame.__scripts.OnClick = function() end;
+                SecureHandlerUnwrapScript(frame, "OnClick");
+                frames.drainTimers();
+            else
+                for i = #chain, 1, -1 do chain[i] = nil; end
+                frame.__scripts.OnClick = function() end;
+                SecureHandlerWrapScript(frame, "OnClick", ForeignHeader(), "-- theirs, on the new one");
+            end
+            check(OwnEdge(frame) == nil, "still marked, unwrapped " .. tostring(unwrapped) .. ": "
+                .. tostring(OwnEdge(frame)));
+        end
+    end);
+
     -- **Blizzard's are known by the door and not by the handler**: 12.1 answers the arena frames'
     -- `OnClick` with a secret, and some of them were set up before anything of ours could hear them.
     test("Blizzard's unit frames are marked as acting on the release", function()

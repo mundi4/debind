@@ -306,9 +306,11 @@ RegisterTest("Click-cast: another addon narrowing the frame is put back", {
 --- Puts something countable on the middle button of `frame`: `ran.frame` goes up each time the frame's
 --- own action runs, and `ran.ours` each time the wrapper hands the click to us.
 ---
---- **Both ends are swapped for a counter, and everything between is the shipped one**: the client's
---- wrapper, our body in the restricted environment, and the handler the template hung on the frame.
-local function CountMiddleClicks(frame)
+--- **Both ends are swapped for a counter, and what stands between is the shipped one**: our body in the
+--- restricted environment, then `handler`, the client's function the frame's template names, under the
+--- button name the body answered with. That is what the client's wrapper does with the two
+--- (`Wrapped_Click`), and it cannot be sent through it from here (`Kit.RunClickWrapper`).
+local function CountMiddleClicks(frame, handler)
     local ran = { frame = 0, ours = 0 }
     frame:SetAttribute("*type3", "attribute")
     frame:SetAttribute("*attribute-name3", "debindtest_ran")
@@ -328,7 +330,8 @@ local function CountMiddleClicks(frame)
     return function(...)
         ran.frame, ran.ours = 0, 0
         for i = 1, select("#", ...) do
-            frame:Click("MiddleButton", (select(i, ...)))
+            local down = select(i, ...)
+            handler(frame, Kit.RunClickWrapper(frame, "MiddleButton", down) or "MiddleButton", down)
         end
         return ran.frame, ran.ours
     end
@@ -367,7 +370,7 @@ RegisterTest("Click-cast: a click left to the frame runs once, on the edge the f
         if type(DebindPrivate.ccframes[frame]) ~= "table" then
             return Fail("RegisterFrame did not take the unit button")
         end
-        local Send = CountMiddleClicks(frame)
+        local Send = CountMiddleClicks(frame, SecureUnitButton_OnClick)
 
         local gated = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
         gated:SetAttribute("unit", "player")
@@ -377,7 +380,7 @@ RegisterTest("Click-cast: a click left to the frame runs once, on the edge the f
         if type(DebindPrivate.ccframes[gated]) ~= "table" then
             return Fail("RegisterFrame did not take the action button")
         end
-        local SendGated = CountMiddleClicks(gated)
+        local SendGated = CountMiddleClicks(gated, SecureActionButton_OnClick)
 
         --- One way of sending the edges, and how often the frame's own action has to run for it.
         local function Expect(send, want, label, ...)
@@ -422,7 +425,7 @@ RegisterTest("Click-cast: a click left to the frame runs once, on the edge the f
 
 -- **Blizzard registers a compact frame for the release again in combat**, and from there on a reader
 -- who casts on the press sends releases alone. The client side of it needs a fight; what is measured
--- here is the wrapper answering those releases on a real frame.
+-- here is what the wrapper's body does with those releases in the real restricted environment.
 RegisterTest("Click-cast: casting on the press, a release with no press still casts", {
     description = "With the press chosen, releases that come alone are each taken by our binding, and a whole click is taken once",
     run = function()
@@ -439,7 +442,7 @@ RegisterTest("Click-cast: casting on the press, a release with no press still ca
 
         local frame, err = CreateTestUnitFrame("player", "group")
         if not frame then return Fail(err) end
-        local Send = CountMiddleClicks(frame)
+        local Send = CountMiddleClicks(frame, SecureUnitButton_OnClick)
 
         for _, case in ipairs({
             { "a whole click", 1, true, false },
