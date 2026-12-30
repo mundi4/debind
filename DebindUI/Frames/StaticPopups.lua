@@ -31,10 +31,34 @@ local function YesNo(text)
 	return { text = "%s", text_arg1 = text, acceptText = YES, cancelText = NO, showAlert = true };
 end
 
--- A Switch about to be made under a name actions already use, with the answer it would start with.
+-- A Switch about to be made under a name actions already use: with the answer it would start with where a snapshot
+-- holds the sender's settings of it, which is what the reader could take in its place.
 local function NewSwitchUsed(_, view)
-	return YesNo(format(L["SWITCH_CREATE_USED_CONFIRM"], ActionText.CountText("actions", view.switch.count),
-		view.switch.name, ActionText.DescribeSwitchRow(Core.SWITCH_DEFAULT_MODE), L["STORAGE_TITLE"]));
+	local count = ActionText.CountText("actions", view.switch.count);
+	if (not view.switch.inSnapshot) then
+		return YesNo(format(L["SWITCH_CREATE_USED_CONFIRM_NO_SNAPSHOT"], count, view.switch.name));
+	end
+	return YesNo(format(L["SWITCH_CREATE_USED_CONFIRM"], count, view.switch.name,
+		ActionText.DescribeSwitchRow(Core.SWITCH_DEFAULT_MODE), L["STORAGE_TITLE"]));
+end
+
+-- What a rename or a merge would leave marked, or nil for nothing. **A sentence of its own for one Switch and for
+-- several**, and not a `|4` in one: `|4` picks by the number before it, and the number before the verb can be a digit
+-- of a Switch's name.
+local function OppositesText(switch)
+	local names = switch.oppositeSwitches;
+	local listed = ActionText.NameList(names);
+	if (switch.opposites == 0) then
+		if (#names == 0) then
+			return nil;
+		end
+		return format(L[#names == 1 and "SWITCH_OPPOSITES_SWITCH" or "SWITCH_OPPOSITES_SWITCHES"], listed);
+	end
+	local count = ActionText.CountText("actions", switch.opposites);
+	if (#names == 0) then
+		return format(L["SWITCH_OPPOSITES_ACTIONS"], count);
+	end
+	return format(L[#names == 1 and "SWITCH_OPPOSITES_ACTIONS_AND_SWITCH" or "SWITCH_OPPOSITES_ACTIONS_AND_SWITCHES"], count, listed);
 end
 
 -- What each confirm kind asks: the sentence and the values it takes, over the copies the node names as
@@ -99,14 +123,21 @@ local CONFIRMS = {
 	newSwitchConditionUsed = NewSwitchUsed,
 	newSwitchEntryUsed = NewSwitchUsed,
 	renameSwitchUsed = function(_, view)
-		return YesNo(format(L["SWITCH_RENAME_USED_CONFIRM"], ActionText.CountText("actions", view.switch.count),
-			view.switch.to));
+		local switch, opposites = view.switch, OppositesText(view.switch);
+		if (switch.count == 0) then
+			return YesNo(format(L["SWITCH_RENAME_CONFIRM"], switch.name, switch.to) .. "|n|n" .. opposites);
+		end
+		local text = format(L["SWITCH_RENAME_USED"], ActionText.CountText("actions", switch.count), switch.to);
+		if (opposites ~= nil) then
+			text = text .. "|n|n" .. opposites;
+		end
+		return YesNo(text .. "|n|n" .. L["SWITCH_RENAME_USED_ASK"]);
 	end,
 	mergeSwitch = function(_, view)
 		local text = format(L["SWITCH_MERGE_CONFIRM"], view.switch.name, view.switch.into);
-		if (view.switch.opposites > 0) then
-			text = text .. "|n|n" .. format(L["SWITCH_MERGE_CONFIRM_OPPOSITE"],
-				ActionText.CountText("actions", view.switch.opposites));
+		local opposites = OppositesText(view.switch);
+		if (opposites ~= nil) then
+			text = text .. "|n|n" .. opposites;
 		end
 		return { text = "%s", text_arg1 = text,
 			acceptText = L["SWITCH_MERGE_ACCEPT"], cancelText = CANCEL, showAlert = true };

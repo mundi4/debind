@@ -154,7 +154,7 @@ return function(DebindPrivate, _, ctx)
             "ReplaceActions", "CreateAction", "ClimbBaseSpell", "GetFlyoutNameAndIcon", "IsEmptyCallPetSlot",
             "GetPetActionCommandByActionID", "GetPetActionMacroText", "NameAndIconForEntry", "EntryTakesUnit",
             "ResolveSwitchAnswer", "GetSwitchLayerKey", "GetSwitchValue", "CountSwitchReferences", "CountSwitchOverrides",
-            "RenameSwitch", "MergeSwitch", "CountActionsAwaitingSwitch", "CountMergeOpposites",
+            "RenameSwitch", "MergeSwitch", "CountActionsAwaitingSwitch", "CountMergeOpposites", "CountRenameOpposites",
             "SwitchesCallingInExpression", "DeleteSwitch", "GetSwitchAnswerAt", "SameSwitchAnswer", "SetSwitchAnswer",
             "SetSwitchExpression", "RemoveSwitchOverride", "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
             "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",

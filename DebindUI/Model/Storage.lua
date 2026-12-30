@@ -151,6 +151,16 @@ function Storage.PlainSwitchName(name)
 	return Core.PlainText(name, Core.Constants.MAX_SWITCH_NAME_LETTERS + 1) or "";
 end
 
+-- The id of the newest snapshot that holds a row of the switch `name`, where the reader can go to it: nil with the
+-- Storage tab not there.
+function Storage.SnapshotHoldingSwitch(name)
+	local Core = DebindUI.Core;
+	if (not Core.StoreEnabled() or not Core.LoadStore()) then
+		return nil;
+	end
+	return Core.FindStoreSwitchSnapshot(name);
+end
+
 function Storage.PlainSwitchNames(names)
 	local out = {};
 	for i, name in ipairs(names) do

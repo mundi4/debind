@@ -146,9 +146,9 @@ function StorageAdd.View(model)
 	return view;
 end
 
--- The sentence after an add: what came in, then what had nowhere to go, then the Switches that stand undefined,
--- then the ones the reader's own will answer for. The live row holds the reader's own profile, so the last line
--- would say nothing there.
+-- The sentence after an add: what came in, then what had nowhere to go, then the Switches that stand undefined, the
+-- ones the source can bring in apart from the others, then the ones the reader's own will answer for. The live row
+-- holds the reader's own profile: there is no snapshot to name, and the last line would say nothing.
 local function Say(result, source)
 	local Core = DebindUI.Core;
 	local L = Core.L;
@@ -163,6 +163,14 @@ local function Say(result, source)
 	if (#result.missingSwitches > 0) then
 		local names = DebindUI.ActionText.NameList(Storage.PlainSwitchNames(result.missingSwitches));
 		Core.DisplayMessage(string.format(L["IMPORT_COMMITTED_MISSING_SWITCHES"], names, L["STORAGE_TAB_SWITCHES"]), 1, 0.5, 0);
+	end
+	if (#result.absentSwitches > 0) then
+		local one, many = "IMPORT_COMMITTED_ABSENT_SWITCH", "IMPORT_COMMITTED_ABSENT_SWITCHES";
+		if (source == Storage.LIVE) then
+			one, many = "IMPORT_COMMITTED_UNDEFINED_SWITCH", "IMPORT_COMMITTED_UNDEFINED_SWITCHES";
+		end
+		local names = DebindUI.ActionText.NameList(Storage.PlainSwitchNames(result.absentSwitches));
+		Core.DisplayMessage(string.format(L[#result.absentSwitches == 1 and one or many], names), 1, 0.5, 0);
 	end
 	if (source ~= Storage.LIVE and #result.definedSwitches > 0) then
 		local names = DebindUI.ActionText.NameList(Storage.PlainSwitchNames(result.definedSwitches));

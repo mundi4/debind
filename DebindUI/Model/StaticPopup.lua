@@ -29,7 +29,9 @@ StaticPopup.declaration = {
 	entry = NONE,
 	lost = NONE,
 	-- The switch a rename or delete question is about, and what its sentence says of it: { name } for a
-	-- rename; for a delete also `others` (the names a merge could go into) and the counts, as the core
+	-- rename; for the question before a merge or a rename is written, the other name (`into`, `to`) and what
+	-- would be left marked, `opposites` actions and the switches named in `oppositeSwitches`; for one about to
+	-- be made under a name in use, `inSnapshot`, whether a snapshot the reader can go to holds it; for a delete also `others` (the names a merge could go into) and the counts, as the core
 	-- gave them when the question was asked, so that the sentence does not change under the reader; for
 	-- taking a layer's row away also the `layer` (a layerID) it is of. The answer acts on this name and
 	-- layer and not on the pick of the Switches panel, which can have moved. Only the kinds that declare
@@ -249,7 +251,8 @@ StaticPopup.Kinds = {
 			end,
 		},
 	},
-	-- Asked before a rename onto a name actions already use: naming it brings them back.
+	-- Asked before a rename onto a name actions already use, which brings them back, and before one that
+	-- leaves something marked.
 	renameSwitchUsed = {
 		needsSwitch = true,
 		panel = "switches",
@@ -313,7 +316,9 @@ local function NewSwitchKinds(kind, needsActions, panel, put)
 				local name = StaticPopup.TypedSwitchName(typed);
 				local count = DebindUI.Core.CountActionsAwaitingSwitch(name);
 				if (count > 0) then
-					StaticPopup.Ask(model, kind .. "Used", { copies = copies, switch = { name = name:lower(), count = count } });
+					name = name:lower();
+					StaticPopup.Ask(model, kind .. "Used", { copies = copies, switch = { name = name, count = count,
+						inSnapshot = DebindUI.Storage.SnapshotHoldingSwitch(name) ~= nil } });
 					return;
 				end
 				return Make(name, copies, model);
@@ -402,7 +407,7 @@ end
 local function SnapshotSwitch(switch)
 	local snapshot = {};
 	for field, value in pairs(switch) do
-		snapshot[field] = field == "others" and Snapshot(value) or value;
+		snapshot[field] = type(value) == "table" and Snapshot(value) or value;
 	end
 	return snapshot;
 end

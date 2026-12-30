@@ -409,6 +409,12 @@ return function(DebindPrivate, _, ctx)
         end), "an answer that names the copies and no question was taken");
     end);
 
+    --- The one yes-or-no up, as the client writes it.
+    local function Sentence()
+        local data = OnlyOne("GENERIC_CONFIRMATION").data;
+        return format(data.text, data.text_arg1);
+    end
+
     test("New Switch over a name actions already use asks first from all three boxes: no makes nothing, yes makes and puts it", function()
         for _, kind in ipairs({ "newSwitch", "newSwitchCondition", "newSwitchEntry" }) do
             store = DebindUI.NewStore();
@@ -440,16 +446,46 @@ return function(DebindPrivate, _, ctx)
 
             local dialog = Type();
             check(not DebindPrivate.ResolveSwitchDefinition("$theirs"), kind .. ": made before the answer");
-            local sentence = format(L["SWITCH_CREATE_USED_CONFIRM"], ActionText.CountText("actions", 2), "$theirs",
-                ActionText.DescribeSwitchRow(Constants.SWITCH_MODES.MANUAL), L["STORAGE_TITLE"]);
-            check(format(dialog.data.text, dialog.data.text_arg1) == sentence,
-                kind .. ": the sentence: " .. format(dialog.data.text, tostring(dialog.data.text_arg1)));
+            check(Sentence() == "2 |4action:actions; already |4uses:use; the name $theirs and will follow the Switch you make. Make it anyway?",
+                kind .. ": the sentence: " .. Sentence());
             check(dialog.data.acceptText == YES and dialog.data.cancelText == NO, kind .. ": the buttons");
             Cancel(dialog);
             check(not DebindPrivate.ResolveSwitchDefinition("$theirs") and not Put(), kind .. ": no made something");
             Accept(Type());
             check(DebindPrivate.ResolveSwitchDefinition("$theirs") and Put(), kind .. ": yes did not make and put it");
         end
+    end);
+
+    test("New Switch points at the snapshot in Storage only where one holds the name and the tab is there", function()
+        _G.DebindStorageVars = nil;
+        Load({ Spell(1, "F1", 1, { conditions = { ["$theirs"] = true } }) });
+        check(DebindPrivate.LoadStore(), "the store did not load");
+        local function Type()
+            Ask("newSwitch");
+            store:Flush();
+            local box = OnlyOne("GENERIC_INPUT_BOX");
+            box:GetEditBox():SetText("Theirs");
+            Accept(box);
+            local said = Sentence();
+            Cancel(OnlyOne("GENERIC_CONFIRMATION"));
+            return said;
+        end
+        local count = ActionText.CountText("actions", 1);
+        local bare = format(L["SWITCH_CREATE_USED_CONFIRM_NO_SNAPSHOT"], count, "$theirs");
+        local pointing = format(L["SWITCH_CREATE_USED_CONFIRM"], count, "$theirs",
+            ActionText.DescribeSwitchRow(Constants.SWITCH_MODES.MANUAL), L["STORAGE_TITLE"]);
+        DebindPrivate.Store.CreateAccountEntry();
+        check(Type() == bare, "a snapshot that does not hold it: " .. Type());
+        DebindPrivate.CreateSwitch("$theirs");
+        DebindPrivate.Store.CreateAccountEntry();
+        DebindPrivate.DeleteSwitch("$theirs");
+        check(Type() == pointing, "a snapshot that holds it: " .. Type());
+        local real = DebindUI.Core.StoreEnabled;
+        DebindUI.Core.StoreEnabled = function() return false; end;
+        local ok, said = pcall(Type);
+        DebindUI.Core.StoreEnabled = real;
+        check(ok and said == bare, "with no Storage tab: " .. tostring(said));
+        _G.DebindStorageVars = nil;
     end);
 
     test("a name taken while the question stood is refused at the yes", function()
@@ -491,7 +527,69 @@ return function(DebindPrivate, _, ctx)
         local dialog = OnlyOne("GENERIC_CONFIRMATION");
         local said = format(dialog.data.text, dialog.data.text_arg1);
         check(said == format(L["SWITCH_MERGE_CONFIRM"], "$a", "$b") .. "|n|n"
-            .. format(L["SWITCH_MERGE_CONFIRM_OPPOSITE"], format(L["COUNT_ACTIONS"], 1)), "the sentence: " .. said);
+            .. format(L["SWITCH_OPPOSITES_ACTIONS"], format(L["COUNT_ACTIONS"], 1)), "the sentence: " .. said);
+    end);
+
+    -- `|4` picks by the number before it, and "$c2" has one: after a name the verb is written out.
+    test("what a merge or a rename leaves marked is said of the actions, of the Switches, or of both, whichever there are", function()
+        local REST = " for one of the two on and the other off. That cannot be true once they are one Switch, so ";
+        local MANY = " ask" .. REST .. "they are left as they are and marked.";
+        local cases = {
+            { actions = 2, switches = {}, want = "2 |4action:actions; |4asks:ask;" .. REST .. "|4it is:they are; left as |4it is:they are; and marked." },
+            { actions = 0, switches = { "$c2" }, want = "The Switch $c2 asks" .. REST .. "it is left as it is and marked." },
+            { actions = 0, switches = { "$c1", "$d1" }, want = "The Switches $c1" .. LIST_DELIMITER .. "$d1" .. MANY },
+            { actions = 1, switches = { "$c1" }, want = "1 |4action:actions; and the Switch $c1" .. MANY },
+            { actions = 2, switches = { "$c1", "$d1" }, want = "2 |4action:actions; and the Switches $c1" .. LIST_DELIMITER .. "$d1" .. MANY },
+        };
+        for i, case in ipairs(cases) do
+            local actions = {};
+            for n = 1, case.actions do
+                actions[n] = Spell(n, "F" .. n, 1, { conditions = { ["$a"] = true, ["$b"] = false } });
+            end
+            local function Ready(names)
+                Load(actions);
+                for _, name in ipairs(names) do
+                    DebindPrivate.CreateSwitch(name);
+                end
+                for _, name in ipairs(case.switches) do
+                    DebindPrivate.CreateSwitch(name);
+                    DebindPrivate.SetSwitchAnswer(name, nil, Constants.SWITCH_MODES.EXPR);
+                    DebindPrivate.SetSwitchExpression(name, nil, "[$a,no$b]");
+                end
+            end
+            Ready({ "$a", "$b" });
+            store:Dispatch({ type = "AskMergeSwitch", name = "$a", into = "$b" });
+            store:Flush();
+            check(Sentence() == format(L["SWITCH_MERGE_CONFIRM"], "$a", "$b") .. "|n|n" .. case.want,
+                "merge " .. i .. ": " .. Sentence());
+            Cancel(OnlyOne("GENERIC_CONFIRMATION"));
+
+            Ready({ "$a" });
+            store:Dispatch({ type = "AskRenameSwitch", name = "$a" });
+            store:Flush();
+            local box = OnlyOne("GENERIC_INPUT_BOX");
+            box:GetEditBox():SetText("b");
+            Accept(box);
+            local want = "Rename $a to $b?|n|n" .. case.want;
+            if (case.actions > 0) then
+                want = format(L["SWITCH_RENAME_USED"], ActionText.CountText("actions", case.actions), "$b")
+                    .. "|n|n" .. case.want .. "|n|nRename it?";
+            end
+            check(Sentence() == want, "rename " .. i .. ": " .. Sentence());
+            Cancel(OnlyOne("GENERIC_CONFIRMATION"));
+        end
+    end);
+
+    test("a rename onto a used name with nothing opposite says no more than that", function()
+        Load({ Spell(1, "F1", 1, { conditions = { ["$b"] = true } }) });
+        DebindPrivate.CreateSwitch("$a");
+        store:Dispatch({ type = "AskRenameSwitch", name = "$a" });
+        store:Flush();
+        local box = OnlyOne("GENERIC_INPUT_BOX");
+        box:GetEditBox():SetText("b");
+        Accept(box);
+        check(Sentence() == "1 |4action:actions; already |4uses:use; the name $b and will follow this Switch once it has that name."
+            .. "|n|nRename it?", "the sentence: " .. Sentence());
     end);
 
     test("New Switch asks for a name in a box with the $ in front of it", function()
@@ -907,7 +1005,7 @@ return function(DebindPrivate, _, ctx)
             string.format(L["STORAGE_SWITCH_WHOLE_WITH"], "$a" .. LIST_DELIMITER .. "$b"),
             string.format(L["STORAGE_SWITCH_WHOLE_MINE"], "$cd"),
             string.format(L["STORAGE_SWITCH_WHOLE_ABSENT"], "$gone"),
-            string.format(L["STORAGE_SWITCH_WHOLE_SKIPPED"], Count(1)),
+            "1 |4setting:settings; |4is:are; left out: |4it is:they are; for a class, specialization or character that cannot be used here.",
             string.format(L["STORAGE_SWITCH_WHOLE_NO_ROOT"], general, "$a", start),
             string.format(L["STORAGE_SWITCH_WHOLE_NO_ROOT"], general, "$b", start),
         }, "|n");
