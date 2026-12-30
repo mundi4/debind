@@ -117,6 +117,7 @@ read_globals = {
 	-- Frame / Secure handler
 	"CreateFrame",
 	"RegisterUnitWatch",
+	"UnregisterUnitWatch",
 	"RegisterAttributeDriver",
 	"UnregisterAttributeDriver",
 	"SecureHandlerSetFrameRef",
@@ -183,6 +184,8 @@ read_globals = {
 	"HealBot_Action_RegisterUnitEvents",
 	"HealBot_Emerg_Button",
 	"GetCVarBool",
+	"GetNumBossTokens",
+	"BossFrameContainer",
 	"GetTime",
 	"debugprofilestop",
 	"debugstack",
@@ -412,6 +415,7 @@ read_globals = {
 	"DebindUIEntryText",
 	"DebindUIStorageAdd",
 	"DebindUIStorageCopy",
+	"DebindUIStorageCopySwitches",
 	"DebindUIStoragePaste",
 	"DebindUICatalog",
 	"DebindUIHelp",
@@ -444,6 +448,7 @@ files["!!DebindBench/Kit"] = {
 		"FrameUtil",
 		"GetActionInfo",
 		"GetBuildInfo",
+		"GetCursorPosition",
 		"GetMacroIndexByName",
 		"HasExtraActionBar",
 		-- The client's shared help plate balloon and the text its (?) carries: what the plate cases assert we leave alone.
@@ -598,6 +603,7 @@ files["DebindUI/Frames"] = {
 		"DebindUIEntryTextMixin",
 		"DebindUIStorageAddMixin",
 		"DebindUIStorageCopyMixin",
+		"DebindUIStorageCopySwitchesMixin",
 		"DebindUIStoragePasteMixin",
 	},
 	read_globals = {

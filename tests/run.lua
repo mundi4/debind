@@ -246,6 +246,7 @@ local specs = {
     { name = "record", path = root .. "/record_spec.lua" },
     { name = "context", path = root .. "/context_spec.lua" },
     { name = "frames", path = root .. "/frames_spec.lua" },
+    { name = "bosscovers", path = root .. "/bosscovers_spec.lua" },
     { name = "macroparse", path = root .. "/macroparse_spec.lua" },
     { name = "eval", path = root .. "/eval_spec.lua" },
     { name = "castchord", path = root .. "/castchord_spec.lua" },

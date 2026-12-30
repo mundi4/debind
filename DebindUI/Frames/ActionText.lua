@@ -109,10 +109,16 @@ local COUNT_KEYS = {
 	keys = "COUNT_KEYS",
 	classes = "COUNT_CLASSES",
 	characters = "COUNT_CHARACTERS",
+	switchSettings = "COUNT_SWITCH_SETTINGS",
 };
 
 function ActionText.CountText(noun, n)
 	return format(L[COUNT_KEYS[noun]], n);
+end
+
+-- Names as a sentence lists them, with the client's delimiter.
+function ActionText.NameList(names)
+	return table.concat(names, LIST_DELIMITER);
 end
 
 -- **The menu and the tooltip say the same words**: the tooltip points the reader at the menu's line,

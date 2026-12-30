@@ -140,6 +140,178 @@ RegisterTest("Storage: a DEB2 string keeps its cells", {
     end,
 })
 
+--- A snapshot of one General action and `switches` as General rows, taken out of the tester's store after the
+--- case. Registered before the store is written, and found by the payload it keeps, for the reason the key view
+--- case below gives.
+local function SnapshotHolding(switches)
+    local Store = DebindPrivate.Store
+    local payload = {
+        v = Store.PAYLOAD_VERSION, dbver = Constants.DB_VERSION,
+        layers = { account = { GENERAL = { [0] = { { type = Constants.SPELL, value = 6603, seq = 1 } } } } },
+        switches = switches and { account = { GENERAL = { [0] = switches } } },
+    }
+    AddTeardown(function()
+        for _, stored in ipairs(Store.GetEntries()) do
+            if stored.payload == payload then
+                Store.DeleteEntry(stored.id)
+                return
+            end
+        end
+    end)
+    return (Store.StorePayload(payload))
+end
+
+--- The window on its Storage tab, closed after the case, which takes its questions and the copy windows with it.
+--- Answers a function that sends a command and waits until the store has drawn what it did, and the wait alone,
+--- for after a button that sends one itself; nil where the tab could not be shown.
+local function OpenStorageTab()
+    if not (DebindUIWindow and DebindUIWindow:IsShown()) then
+        SlashCmdList["DEBIND"]("")
+    end
+    if not DebindUIWindow then
+        return nil
+    end
+    local store = DebindUIWindow.store
+    local function Drawn()
+        return Kit.WaitUntil(function()
+            return store.phase == nil and not store.undrawn and #store.queue == 0
+        end)
+    end
+    AddTeardown(function()
+        if DebindUIWindow:IsShown() then
+            DebindUIWindow.CloseButton:Click()
+        end
+    end)
+    local function Send(command)
+        store:Dispatch(command)
+        return Drawn()
+    end
+    if not (Drawn() and Send({ type = "SelectPanel", panel = "storage" })
+            and store.model.state.window.panel == "storage") then
+        return nil
+    end
+    return Send, Drawn
+end
+
+RegisterTest("Storage: a share code asks which Switches to send along", {
+    description = "The question stands only where a Switch would be left out, and the code holds the ticked one alone",
+    run = function()
+        if not DebindPrivate.LoadStore() then
+            return Fail("DebindStorage did not load")
+        end
+        local Store = DebindPrivate.Store
+        local manual = Constants.SWITCH_MODES.MANUAL
+        local entry = SnapshotHolding({ ["$debkitsent"] = { mode = manual }, ["$debkitstays"] = { mode = manual } })
+        local bare = SnapshotHolding()
+        if not (entry and bare) then
+            return Fail("the snapshots were refused")
+        end
+        local Send, Drawn = OpenStorageTab()
+        if not Send then
+            return Fail("the Storage tab did not open")
+        end
+
+        Send({ type = "PickStorageRow", item = entry.id })
+        Send({ type = "CreateStoreShareCode" })
+        local question, copy = DebindUIStorageCopySwitches, DebindUIStorageCopy
+        if not question:IsShown() or copy:IsShown() then
+            return Fail("no question stood before the code")
+        end
+        local first, second = question.boxes[1], question.boxes[2]
+        if not (first and second and first.Text:GetText() == "$debkitsent" and second.Text:GetText() == "$debkitstays") then
+            return Fail("the question does not list the two Switches")
+        end
+        if first:GetChecked() or second:GetChecked() then
+            return Fail("a box was ticked when the question opened")
+        end
+        first:Click()
+        Drawn()
+        question.CreateButton:Click()
+        Drawn()
+        if question:IsShown() or not copy:IsShown() then
+            return Fail("[Create share code] did not put the code up")
+        end
+        local back = Store.DecodeExportString(copy.Output.EditBox:GetText())
+        if not back then
+            return Fail("the code did not come back")
+        end
+        local carried = {}
+        Store.ForEachPayloadSwitchRow(back, function(_, name) carried[name] = true end)
+        if not carried["$debkitsent"] or carried["$debkitstays"] then
+            return Fail(format("carried: ticked %s, unticked %s", tostring(carried["$debkitsent"]), tostring(carried["$debkitstays"])))
+        end
+
+        Send({ type = "PickStorageRow", item = bare.id })
+        Send({ type = "CreateStoreShareCode" })
+        if question:IsShown() or not copy:IsShown() then
+            return Fail("a snapshot with no Switch to leave out did not make its code at once")
+        end
+        return Pass("asked once, sent the ticked Switch alone, and not asked where nothing was left out")
+    end,
+})
+
+RegisterTest("Storage: removing a snapshot names the Switches actions wait for", {
+    description = "The delete question names the Switch an action uses and the profile lacks, and not one nothing uses",
+    run = function()
+        if not DebindPrivate.LoadStore() then
+            return Fail("DebindStorage did not load")
+        end
+        local manual = Constants.SWITCH_MODES.MANUAL
+        Kit.InsertAction({ type = Constants.SPELL, value = 6603, conditions = { ["$debkitwanted"] = true } })
+        local entry = SnapshotHolding({ ["$debkitwanted"] = { mode = manual }, ["$debkitunused"] = { mode = manual } })
+        if not entry then
+            return Fail("the snapshot was refused")
+        end
+        local Send = OpenStorageTab()
+        if not Send then
+            return Fail("the Storage tab did not open")
+        end
+        Send({ type = "AskDeleteStoreEntry", id = entry.id })
+        local _, dialog = StaticPopup_Visible("GENERIC_CONFIRMATION")
+        if not dialog then
+            return Fail("no question was asked")
+        end
+        local said = dialog:GetTextFontString():GetText()
+        local line = format(DebindPrivate.L["IMPORT_DELETE_CONFIRM_SWITCHES"], "$debkitwanted")
+        if not said:find(line, 1, true) then
+            return Fail(format("the question reads %s", said))
+        end
+        return Pass("the paragraph names the awaited Switch alone")
+    end,
+})
+
+--- **What an address is judged by is the client's**: how it writes a GUID, which classes can be played and how many
+--- specializations each has. Headless makes all three up, and a judgment that refuses one of these leaves a Switch
+--- brought from a snapshot without that row. It writes nothing.
+RegisterTest("Storage: a Switch row's address", {
+    description = "Every playable class, and this character under its own class alone, take a Switch row at each specialization layer they have here, and none past the last",
+    run = function()
+        local guid = UnitGUID("player")
+        local taken, own = 0, false
+        for _, class in ipairs(DebindPrivate.ClassSpecCatalog()) do
+            local last = DebindPrivate.SpecLayerCount(class.id)
+            local isMine = class.classFile == Constants.PLAYER_CLASS
+            own = own or isMine
+            for _, owner in ipairs({ DebindPrivate.ACCOUNT_OWNER, guid }) do
+                local takes = owner ~= guid or isMine
+                for spec = 0, last do
+                    if DebindPrivate.TakesSwitchRowAt(owner, class.classFile, spec) ~= takes then
+                        return Fail(format("%s / %s / %d is %s", owner, class.classFile, spec, takes and "refused" or "taken"))
+                    end
+                    taken = taken + (takes and 1 or 0)
+                end
+                if DebindPrivate.TakesSwitchRowAt(owner, class.classFile, last + 1) then
+                    return Fail(format("%s / %s / %d is taken", owner, class.classFile, last + 1))
+                end
+            end
+        end
+        if not own then
+            return Fail(format("the client's playable classes do not name this character's, %s", tostring(Constants.PLAYER_CLASS)))
+        end
+        return Pass(format("%d addresses taken", taken))
+    end,
+})
+
 --- The most the core may spend building a snapshot's key view for a pick. **Ours, not measured off anything**: the
 --- point past which a pick visibly hitches. It means that only for the snapshot below: General, the class's cell
 --- and this character's, each holding 488 keys (8 modifier sets over 61 keys) twice, 2,928 keyed actions, and 300
@@ -237,5 +409,155 @@ RegisterTest(format("Storage: the core builds a large snapshot's key view inside
             return Fail(format("%.1f ms, over %d: %s", total, KEY_VIEW_CORE_MS, said))
         end
         return Pass(said)
+    end,
+})
+
+--- **The frames the specs stand in for**: the button of a Switch header is a child the XML makes and the client shows
+--- or hides, and the question is the client's own static popup, pressed by its own buttons. Headless holds what each
+--- is told; here they are pressed.
+RegisterTest("Storage: a Switch I lack comes whole by its header's button", {
+    description = "The button stands on a Switch the profile lacks and on no other, the question lists what the plan holds, a no writes nothing and a yes makes the Switch and the one it calls with their rows",
+    run = function()
+        if not DebindPrivate.LoadStore() then
+            return Fail("DebindStorage did not load")
+        end
+        local Store, L = DebindPrivate.Store, DebindPrivate.L
+        local whole, called, mine = "$debtest_whole", "$debtest_called", "$debtest_mine"
+        for _, name in ipairs({ whole, called, mine }) do
+            if DebindPrivate.ResolveSwitchDefinition(name) then
+                return Fail(format("this profile already has %s", name))
+            end
+        end
+
+        --- The store runs what is sent to it on a later frame, as the window's cases wait for it.
+        local function Settled()
+            if not Kit.WaitUntil(function()
+                local store = DebindUIWindow.store
+                return store.phase == nil and not store.undrawn and #store.queue == 0
+            end) then
+                error("DebindUI's store did not run what was sent to it", 0)
+            end
+        end
+        if not (DebindUIWindow and DebindUIWindow:IsShown()) then
+            SlashCmdList["DEBIND"]("")
+        end
+        Settled()
+        local store = DebindUIWindow.store
+        local state = store.model.state
+        local panel, tab = state.window.panel, state.storage.previewTab
+
+        local class = Constants.PLAYER_CLASS
+        local other = class == "MAGE" and "WARRIOR" or "MAGE"
+        local MODES = Constants.SWITCH_MODES
+        local payload = {
+            v = Store.PAYLOAD_VERSION, dbver = Constants.DB_VERSION,
+            layers = { account = { GENERAL = { [0] = {} } } },
+            switches = {
+                account = {
+                    GENERAL = { [0] = {
+                        [whole] = { mode = MODES.EXPR, expr = "[" .. called .. "]" },
+                        [mine] = { mode = MODES.MANUAL, resetValue = true },
+                    } },
+                    [class] = { [0] = {
+                        [whole] = { mode = MODES.MANUAL, resetValue = false },
+                        [called] = { mode = MODES.IGNORE },
+                    } },
+                },
+                -- This character's cell under a class it is not: a row the profile takes nowhere.
+                [UnitGUID("player")] = { [other] = { [0] = { [whole] = { mode = MODES.IGNORE } } } },
+            },
+        }
+        AddTeardown(function()
+            for _, stored in ipairs(Store.GetEntries()) do
+                if stored.payload == payload then
+                    Store.DeleteEntry(stored.id)
+                    break
+                end
+            end
+            for _, name in ipairs({ whole, called, mine }) do
+                DebindPrivate.DeleteSwitch(name)
+            end
+            store:Dispatch({ type = "PickStoragePreviewTab", tab = tab })
+            store:Dispatch({ type = "SelectPanel", panel = panel })
+            Settled()
+            DebindUIWindow.CloseButton:Click()
+        end)
+        DebindPrivate.CreateSwitch(mine)
+        local entry, reason = Store.StorePayload(payload)
+        if not entry then
+            return Fail(format("the snapshot was refused: %s", tostring(reason)))
+        end
+        store:Dispatch({ type = "SelectPanel", panel = "storage" })
+        store:Dispatch({ type = "PickStorageRow", item = entry.id })
+        store:Dispatch({ type = "PickStoragePreviewTab", tab = "switches" })
+        Settled()
+
+        local function Header(name)
+            local found
+            DebindUIWindow.Storage.switchList.scrollBox:ForEachFrame(function(frame, elementData)
+                if elementData.kind == "header" and frame.label == name then
+                    found = frame
+                end
+            end)
+            return found
+        end
+        if not (Header(whole) and Header(mine)) then
+            return Fail("the Switches tab does not stand the snapshot's Switches")
+        end
+        if not Header(whole).AddButton:IsShown() then
+            return Fail("a Switch the profile lacks has no button")
+        end
+        if Header(mine).AddButton:IsShown() then
+            return Fail("a Switch the profile has has the button")
+        end
+
+        --- The question up after the button's press, or nil.
+        local function Ask()
+            Header(whole).AddButton:Click()
+            Settled()
+            local _, dialog = StaticPopup_Visible("GENERIC_CONFIRMATION")
+            return dialog
+        end
+        local dialog = Ask()
+        if not dialog then
+            return Fail("the press asked nothing")
+        end
+        local text = dialog.data.text_arg1
+        local function Count(n)
+            return format(L["COUNT_SWITCH_SETTINGS"], n)
+        end
+        for _, line in ipairs({
+            format(L["STORAGE_SWITCH_WHOLE_CONFIRM"], whole, Count(3)),
+            format(L["STORAGE_SWITCH_WHOLE_WITH"], called),
+            format(L["STORAGE_SWITCH_WHOLE_SKIPPED"], Count(1)),
+        }) do
+            if not text:find(line, 1, true) then
+                return Fail(format("the question has no %q: %q", line, text))
+            end
+        end
+        dialog:GetButton(2):Click()
+        Settled()
+        if DebindPrivate.ResolveSwitchDefinition(whole) or DebindPrivate.ResolveSwitchDefinition(called) then
+            return Fail("a no made a Switch")
+        end
+
+        dialog = Ask()
+        if not dialog then
+            return Fail("the second press asked nothing")
+        end
+        dialog:GetButton(1):Click()
+        Settled()
+        local account = DebindPrivate.db.global.switches.account
+        local root, cell = account.GENERAL[0][whole], account[class] and account[class][0]
+        if not (root and root.expr == "[" .. called .. "]") then
+            return Fail("the yes did not make the Switch with its General row")
+        end
+        if not (cell and cell[whole] and cell[whole].resetValue == false and cell[called] and account.GENERAL[0][called]) then
+            return Fail("the class rows, or the Switch it calls, did not come")
+        end
+        if Header(whole).AddButton:IsShown() then
+            return Fail("the button stayed on a Switch now in the profile")
+        end
+        return Pass("asked over 3 settings with 1 left out, a no wrote nothing and a yes made both Switches")
     end,
 })

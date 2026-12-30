@@ -211,19 +211,22 @@ return function(DebindPrivate)
         check(build.kinds == K.OPTIONS, "the rebuild took " .. tostring(build.kinds));
     end);
 
-    -- A switch made, its root and the row picked are three writes of one press, built once and announced once.
-    test("a snapshot's switch row written on a layer is one write, the switch it makes and its root with it", function()
+    -- Two switches and a row of another class are four assignments of one press, built once and announced once.
+    test("the switches a snapshot brings whole are one write, and one row of a switch there is one", function()
         local MODES = Constants.SWITCH_MODES;
         Load({});
         local layerID = DebindPrivate.GetLayerID(0, false);
         local times, build = OneWrite(function()
-            local written, made, withRoot = DebindPrivate.ImportSwitchRow("$new", layerID, { mode = MODES.IGNORE },
-                { mode = MODES.MANUAL, resetValue = true });
-            check(written and made and withRoot, "it answered " .. tostring(written) .. ", " .. tostring(made) .. ", " .. tostring(withRoot));
+            DebindPrivate.ImportSwitches({
+                { name = "$new", owner = "account", class = "GENERAL", spec = 0, row = { mode = MODES.MANUAL, resetValue = true } },
+                { name = "$new", owner = "account", class = "MAGE", spec = 1, row = { mode = MODES.IGNORE } },
+                { name = "$new", owner = "account", class = Constants.PLAYER_CLASS, spec = 0, row = { mode = MODES.IGNORE } },
+                { name = "$other", owner = "account", class = "GENERAL", spec = 0, row = { mode = MODES.IGNORE } },
+            });
         end);
         check(times == 1, "announced " .. times .. " times");
         check(build.kinds == K.SWITCHES, "the rebuild took " .. tostring(build.kinds));
-        check(DebindPrivate.Switches["$new"].resetValue == true, "the root was not written");
+        check(DebindPrivate.Switches["$new"].resetValue == true and DebindPrivate.Switches["$other"] ~= nil, "a root was not written");
         check(DebindPrivate.GetSwitchAnswerAt("$new", DebindPrivate.GetSwitchLayerKey(layerID)) == MODES.IGNORE, "the row was not written");
 
         announced = 0;
@@ -235,16 +238,16 @@ return function(DebindPrivate)
     end);
 
     test("a snapshot's switch row for a layer with no key writes nothing and announces nothing", function()
-        Load({});
+        Load({}, { ["$a"] = { mode = Constants.SWITCH_MODES.MANUAL } });
         local guid = DebindPrivate.playerGUID;
         DebindPrivate.playerGUID = nil;
-        local ok, written = pcall(DebindPrivate.ImportSwitchRow, "$new", DebindPrivate.GetLayerID(0, true),
+        local ok, written = pcall(DebindPrivate.ImportSwitchRow, "$a", DebindPrivate.GetLayerID(0, true),
             { mode = Constants.SWITCH_MODES.IGNORE });
         DebindPrivate.playerGUID = guid;
         check(ok, tostring(written));
         check(written == false, "it answered that it wrote");
         check(announced == 0, "announced " .. announced .. " times");
-        check(DebindPrivate.Switches["$new"] == nil, "the switch was made");
+        check(DebindPrivate.Switches["$a"].mode == Constants.SWITCH_MODES.MANUAL, "the root was written");
     end);
 
     test("moving a key group onto an occupied key is one write", function()

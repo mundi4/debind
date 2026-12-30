@@ -2523,17 +2523,10 @@ L["STORAGE_SWITCH_ADD"] = "Add to..."
 -- After a layer's name in that list, which is grey: the layer already holds this row. **On the line and not in a
 -- tooltip** (owner, `importing-switches-row-by-row.md` 2-2): the reader is looking down the list for a place.
 L["STORAGE_SWITCH_SAME"] = "(same as now)"
--- After a layer's name in that list, for a Switch the reader lacks: making it writes the snapshot's own General
--- setting as well (`STORAGE_SWITCH_MADE_WITH_ROOT`), and this is where the reader learns so before pressing. %s is
--- that layer's name, passed so the two say it alike.
-L["STORAGE_SWITCH_WITH_ROOT"] = "(also sets %s)"
--- A Switch header's tooltip, for a Switch the reader lacks. Which layer it is made with is the list's to say, beside
--- the layer that does it (`STORAGE_SWITCH_WITH_ROOT`).
-L["STORAGE_SWITCH_NEW"] = "You have no Switch by this name. Adding any row makes it."
--- One line in chat after a row is added. %1$s is the Switch, the rest are layer names; in the last, %2$s is General.
+-- A Switch header's tooltip, for a Switch the reader lacks. %s is `STORAGE_SWITCH_ADD_WHOLE`, the header's button.
+L["STORAGE_SWITCH_NEW"] = "You have no Switch by this name. %s brings it in with every setting in this snapshot, each for the class, specialization or character it was set for."
+-- One line in chat after a row filled a layer that held nothing. %1$s is the Switch, %2$s the layer's name.
 L["STORAGE_SWITCH_SET"] = "Set %1$s on %2$s."
-L["STORAGE_SWITCH_MADE"] = "Made %1$s and set it on %2$s."
-L["STORAGE_SWITCH_MADE_WITH_ROOT"] = "Made %1$s and set it on %2$s and %3$s."
 -- The button on the header of a Switch the reader lacks, and why [Add to...] on its rows is off until it is pressed.
 L["STORAGE_SWITCH_ADD_WHOLE"] = "Add this Switch"
 L["STORAGE_SWITCH_ADD_NEEDS_SWITCH"] = "Add the Switch first. After that, one setting can be added to a layer you pick."

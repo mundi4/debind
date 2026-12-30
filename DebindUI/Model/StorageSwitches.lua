@@ -5,9 +5,10 @@ local Storage = DebindUI.Storage;
 local StorageDetail = DebindUI.StorageDetail;
 
 -- The Switches side of the Storage panel's right column (`importing-switches-row-by-row.md` 2-1): every switch row
--- of the pick, under a header per switch, each written by its [Add to...] on the layer of this character the reader
--- picks. The rows are the core's records (Core.GetStoreSwitchSources), and the write is the core's
--- (Core.ImportSwitchRowFromStore).
+-- of the pick, under a header per switch. A switch this profile lacks is brought whole by its header's button, after a
+-- question made of the core's plan (Core.GetStoreSwitchPlan, Core.ImportSwitchFromStore); one it has takes a row at a
+-- time, by the row's [Add to...] on the layer of this character the reader picks (Core.ImportSwitchRowFromStore). The
+-- rows are the core's records (Core.GetStoreSwitchSources).
 local StorageSwitches = {};
 DebindUI.StorageSwitches = StorageSwitches;
 
@@ -98,8 +99,8 @@ StorageSwitches.listSource = {
 	end,
 };
 
--- `isNew` is a switch this profile lacks, which any row's [Add to...] makes. Asked of the core at every draw: the
--- profile's fact draws again, and a snapshot's rows are not built again for it.
+-- `isNew` is a switch this profile lacks. Asked of the core at every draw: the profile's fact draws again, and a
+-- snapshot's rows are not built again for it.
 function StorageSwitches.HeaderView(model, elementData)
 	return {
 		kind = "header",
@@ -107,6 +108,17 @@ function StorageSwitches.HeaderView(model, elementData)
 		isNew = DebindUI.Core.ResolveSwitchDefinition(elementData.group) == nil,
 		collapsed = model.state.storage.collapsedSwitches:Has(elementData.group),
 	};
+end
+
+-- A row as it is drawn: the core's record, and `held` for one this profile holds alike at the address it came from.
+-- Asked at every draw, as `isNew` is. **No row of the live one is marked**: each is the profile's own, so all would be.
+local function RowView(switches, id)
+	local row = {};
+	for field, value in pairs(switches.byRow[id]) do
+		row[field] = value;
+	end
+	row.held = switches.source ~= Storage.LIVE and DebindUI.Core.HoldsStoreSwitchRow(row);
+	return row;
 end
 
 local EMPTY_BUILT = ItemList.Build(nil, {});
@@ -133,7 +145,7 @@ function StorageSwitches.View(model)
 			if (elementData.kind == "header") then
 				return StorageSwitches.HeaderView(model, elementData);
 			end
-			return switches.byRow[elementData.item];
+			return RowView(switches, elementData.item);
 		end,
 		menuRequest = model.state.storage.switchMenuRequest,
 		-- Asked when the menu opens, of the model as it stands then.
@@ -151,12 +163,46 @@ function StorageSwitches.IsCurrent(model, source, revision)
 end
 
 -- A press on [Add to...] names its row by an id, which names that row only in the pick and at the revision it was
--- made at. Asked by StorageDetail.CloseStale, the one place what stands over the pick is closed.
-function StorageSwitches.ForgetStaleMenu(model)
+-- made at; the question over a whole switch shows a plan of that pick at that revision. Asked by
+-- StorageDetail.CloseStale, the one place what stands over the pick is closed.
+--
+-- **A write to the profile does not close the question**: a snapshot's revision does not move by one, and the answer
+-- is where it is found (AddWhole).
+function StorageSwitches.CloseStale(model)
 	local node = model.state.storage;
 	local request = node.switchMenuRequest;
 	if (request ~= nil and not StorageSwitches.IsCurrent(model, request.source, request.revision)) then
 		node.switchMenuRequest = nil;
+	end
+	local popup = model.state.staticPopup;
+	local asked = popup.kind == "addStoreSwitch" and popup.switchPlan;
+	if (asked and not StorageSwitches.IsCurrent(model, asked.source, asked.plan.revision)) then
+		DebindUI.StaticPopup.Close(model);
+	end
+end
+
+-- Asks whether to bring the switch `name` of `source` whole, over the core's plan of it. A switch this profile has
+-- meanwhile and a stale `revision` ask nothing and say nothing: the column shows both already.
+local function AskWhole(model, source, revision, name)
+	local plan = DebindUI.Core.GetStoreSwitchPlan(source, revision, name);
+	if (plan ~= nil and plan.reason == nil) then
+		DebindUI.StaticPopup.Ask(model, "addStoreSwitch",
+			{ switchPlan = { source = source, name = name, plan = plan } });
+	end
+end
+
+-- The yes to that question, `asked` being what it showed. **Only the plan shown is written**: where the source or the
+-- profile has moved past it the core writes nothing, and the question is asked again with the plan there is now.
+function StorageSwitches.AddWhole(model, asked)
+	local Core = DebindUI.Core;
+	local plan = asked.plan;
+	local result = Core.ImportSwitchFromStore(asked.source, plan.revision, asked.name, plan.profileRevision);
+	if (result.reason == "STALE") then
+		AskWhole(model, asked.source, plan.revision, asked.name);
+	elseif (result.reason == nil) then
+		local ActionText = DebindUI.ActionText;
+		Core.DisplayMessage(string.format(Core.L["STORAGE_SWITCH_WHOLE_DONE"], ActionText.NameList(result.names),
+			ActionText.CountText("switchSettings", result.rows)));
 	end
 end
 
@@ -168,39 +214,24 @@ function StorageSwitches.ExpressionOf(row)
 	return nil;
 end
 
--- Whether a layer holding `mode, resetValue, expr` (Core.GetSwitchAnswerAt's answer) holds what `row` says. **Each
--- field is compared only under the answer that reads it**: resetValue under the manual one, expr under the expression
--- one. Choosing another answer leaves both behind on a layer's row (Core.SetSwitchAnswer), where they decide nothing;
--- compared anyway, a layer that does what the row says would be offered as a change.
+-- Whether a layer holding `mode, resetValue, expr` (Core.GetSwitchAnswerAt's answer, no mode for a layer with no row)
+-- holds what `row` says. The core compares the two, as it does for Core.HoldsStoreSwitchRow, so that this menu and that
+-- answer cannot part on one row.
 local function Holds(row, mode, resetValue, expr)
-	local modes = DebindUI.Core.Constants.SWITCH_MODES;
-	if (mode == nil or (row.mode or DebindUI.Core.SWITCH_DEFAULT_MODE) ~= mode) then
-		return false;
-	elseif (mode == modes.MANUAL) then
-		return row.resetValue == resetValue;
-	end
-	return mode ~= modes.EXPR or row.expr == expr;
-end
-
--- Whether the pick holds the General row of switch `name`, which making that switch writes.
-local function HoldsRoot(switches, name)
-	for _, row in ipairs(switches.byName[name].rows) do
-		if (row.scope == "general") then
-			return true;
-		end
-	end
-	return false;
+	return mode ~= nil and DebindUI.Core.SameSwitchAnswer(row, { mode = mode, resetValue = resetValue, expr = expr });
 end
 
 -- What [Add to...] offers on a row, asked as it opens: every layer a row can be written at (Switches.WritableLayers,
--- the Switches panel's order and names), as `{ layerID, tab, side, winner, same, alsoRoot, command }`, then the row's
--- macro conditional as `{ reason, command }`, grey with the reason on a row that has none.
+-- the Switches panel's order and names), as `{ layerID, tab, side, winner, same, holds, fills, reason, command }`,
+-- then the row's macro conditional as `{ reason, command }`, grey with the reason on a row that has none. What a press
+-- does to a layer is one of `same` (nothing to write), `holds` (it replaces that answer) and `fills` (no row there).
 --
 -- **`same` is judged layer by layer, by value** (owner, `importing-switches-row-by-row.md` 2-2), and never by whose
 -- cell the row came from: this character's own cell may have moved since the snapshot, and another's may hold what
 -- mine does now. For a switch this profile lacks no layer is the same and none is blue, since none decides it, and
--- `alsoRoot` marks every layer but the root where the pick holds the switch's General row, which making it writes too
--- (2-3). Each command carries the request's source and revision, and acts only while they are current.
+-- every layer carries the `reason` it cannot be had: the core writes no one row of such a switch
+-- (Core.ImportSwitchRowFromStore). Each command carries the request's source and revision, and acts only while they
+-- are current.
 function StorageSwitches.RowMenu(model, request)
 	local switches = model.storageSwitches(model);
 	local row = switches.byRow[request.key];
@@ -209,20 +240,27 @@ function StorageSwitches.RowMenu(model, request)
 	local exists = DebindUI.Core.ResolveSwitchDefinition(name) ~= nil;
 	local places = Switches.WritableLayers();
 	local winner = exists and Switches.WinningLayerID(name, places) or nil;
-	local withRoot = not exists and HoldsRoot(switches, name);
+	local reason = not exists and DebindUI.Core.L["STORAGE_SWITCH_ADD_NEEDS_SWITCH"] or nil;
 	local function Command(type, fields)
 		fields.type, fields.row, fields.source, fields.revision = type, request.key, request.source, request.revision;
 		return fields;
 	end
 	local layers = {};
 	for i, place in ipairs(places) do
+		local mode, resetValue, expr;
+		if (exists) then
+			mode, resetValue, expr = Switches.AnswerAt(name, place.layerID, place.key);
+		end
+		local same = Holds(row, mode, resetValue, expr);
 		layers[i] = {
 			layerID = place.layerID,
 			tab = place.tab,
 			side = place.side,
 			winner = place.layerID == winner,
-			same = exists and Holds(row, Switches.AnswerAt(name, place.layerID, place.key)),
-			alsoRoot = withRoot and not place.root,
+			same = same,
+			holds = mode ~= nil and not same and { mode = mode, resetValue = resetValue, expr = expr } or nil,
+			fills = exists and mode == nil,
+			reason = reason,
 			command = Command("AddStoreSwitchRow", { layer = place.layerID }),
 		};
 	end
@@ -242,18 +280,16 @@ local function WritablePlace(layerID)
 	return nil;
 end
 
--- The line in chat after a row is written: the switch, the layer, and General as well where the switch was made with
--- the pick's General row.
-local function SayWritten(name, place, result)
-	local Core, LayerNames = DebindUI.Core, DebindUI.LayerNames;
-	local L = Core.L;
-	local label = LayerNames.LayerLabel(place.tab, place.side);
-	if (result.withRoot) then
-		Core.DisplayMessage(string.format(L["STORAGE_SWITCH_MADE_WITH_ROOT"], name, LayerNames.LayerLabel(1, 1), label));
-	elseif (result.made) then
-		Core.DisplayMessage(string.format(L["STORAGE_SWITCH_MADE"], name, label));
+-- The line in chat after a row is written: the switch, the layer, and what the layer held where it held a row
+-- (`was`). Nothing undoes the write, so that is what the reader sets it back by.
+local function SayWritten(name, place, was)
+	local Core = DebindUI.Core;
+	local layer = DebindUI.LayerNames.LayerLabel(place.tab, place.side);
+	if (was == nil) then
+		Core.DisplayMessage(string.format(Core.L["STORAGE_SWITCH_SET"], name, layer));
 	else
-		Core.DisplayMessage(string.format(L["STORAGE_SWITCH_SET"], name, label));
+		Core.DisplayMessage(string.format(Core.L["STORAGE_SWITCH_SET_OVER"], name, layer,
+			DebindUI.ActionText.DescribeSwitchRow(was.mode, was.resetValue, was.expr)));
 	end
 end
 
@@ -304,6 +340,16 @@ StorageSwitches.handlers = {
 		end
 		node.switchFoldRevision = node.switchFoldRevision + 1;
 	end),
+	-- The button on the header of a switch this profile lacks. A name the pick no longer has asks nothing.
+	RequestStorageSwitchWhole = DebindUI.Store.Intent(function(model, command)
+		if (type(command.name) ~= "string") then
+			error("DebindUI: RequestStorageSwitchWhole with " .. tostring(command.name) .. ", which is no switch", 0);
+		end
+		local switches = model.storageSwitches(model);
+		if ((switches.byName or {})[command.name] ~= nil) then
+			AskWhole(model, switches.source, switches.revision, command.name);
+		end
+	end),
 	-- [Add to...] on a row, named by its id. A row the column no longer stands asks for no menu.
 	RequestStorageSwitchMenu = DebindUI.Store.Intent(function(model, command)
 		if (type(command.row) ~= "string") then
@@ -324,7 +370,8 @@ StorageSwitches.handlers = {
 	-- character layer's key is made of the GUID, which is set at ADDON_LOADED.
 	--
 	-- **Nil from the core says nothing, on purpose**, as a stale command does: it comes of a write in the same flush
-	-- that moved the revision, every layer offered having a key.
+	-- that moved the revision, every layer offered having a key. So does the reason it gives for a switch deleted since
+	-- the menu opened: the menu greys every layer of a switch this profile lacks.
 	AddStoreSwitchRow = DebindUI.Store.Intent(function(model, command)
 		if (type(command.row) ~= "string") then
 			error("DebindUI: AddStoreSwitchRow with " .. tostring(command.row) .. ", which is no row", 0);
@@ -342,8 +389,8 @@ StorageSwitches.handlers = {
 			return;
 		end
 		local result = DebindUI.Core.ImportSwitchRowFromStore(switches.source, switches.revision, command.row, command.layer);
-		if (result ~= nil) then
-			SayWritten(row.name, place, result);
+		if (result ~= nil and result.reason == nil) then
+			SayWritten(row.name, place, result.was);
 		end
 	end),
 };

@@ -59,7 +59,7 @@ Storage.declaration = {
 	collapsedSwitches = State.Set(),
 	switchFoldRevision = 0,
 	-- A press on a Switches tab row's [Add to...], { kind = "item", key = the row id, source, revision }, handled once
-	-- by that list as rowMenuRequest is by the Actions tab's, and withdrawn the same way (StorageSwitches.ForgetStaleMenu).
+	-- by that list as rowMenuRequest is by the Actions tab's, and withdrawn the same way (StorageSwitches.CloseStale).
 	switchMenuRequest = NONE,
 };
 
@@ -136,13 +136,27 @@ local NAME_MAX_CHARS, DESCRIPTION_MAX_CHARS = Storage.NAME_MAX_CHARS, Storage.DE
 -- A character's name or realm, and a class key the client has no name for: all three come out of a string
 -- somebody else wrote, and nothing at import looks at them. A name in the client is 12 letters and a realm 30.
 local IDENTITY_MAX_CHARS = 32;
-Storage.IDENTITY_MAX_CHARS = IDENTITY_MAX_CHARS;
 
 -- A character as a snapshot names it: its name, its realm and its key, made plain. The key comes back as text even
 -- where nothing is left of it, since a character no string named is called by its key (LayerNames.CharacterName).
 function Storage.PlainCharacter(name, realm, key)
 	local PlainText = DebindUI.Core.PlainText;
 	return PlainText(name, IDENTITY_MAX_CHARS), PlainText(realm, IDENTITY_MAX_CHARS), PlainText(key, IDENTITY_MAX_CHARS) or "";
+end
+
+-- A switch's name as a sentence or a box says it: somebody else's text where it comes out of a snapshot, cut at
+-- the core's limit for a name and its `$`, so that a name within the limit comes out whole.
+function Storage.PlainSwitchName(name)
+	local Core = DebindUI.Core;
+	return Core.PlainText(name, Core.Constants.MAX_SWITCH_NAME_LETTERS + 1) or "";
+end
+
+function Storage.PlainSwitchNames(names)
+	local out = {};
+	for i, name in ipairs(names) do
+		out[i] = Storage.PlainSwitchName(name);
+	end
+	return out;
 end
 
 -- What the tooltip names: the classes the entry holds, each by ClassName, and the characters, each field made
@@ -450,7 +464,12 @@ Storage.handlers = {
 	AskDeleteStoreEntry = DebindUI.Store.Intent(function(model, command)
 		local record = model.storageEntries(model).byId[IdOfCommand(command)];
 		if (record ~= nil) then
-			DebindUI.StaticPopup.Ask(model, "deleteEntry", { storeEntry = QuestionOf(record) });
+			local question = QuestionOf(record);
+			local awaited = DebindUI.Core.GetStoreAwaitedSwitches(record.id);
+			if (#awaited > 0) then
+				question.switches = Storage.PlainSwitchNames(awaited);
+			end
+			DebindUI.StaticPopup.Ask(model, "deleteEntry", { storeEntry = question });
 		end
 	end),
 };

@@ -453,16 +453,16 @@ local function ForgetStaleRowMenu(model)
 end
 
 -- Closes what stands over the pick and its ticks once they are not what it stood over: the add window, a share
--- code, the question over the ticked rows, a right click on a row and a press on a switch row's [Add to...]. **The one
--- place that is asked**, by everything that moves the pick or the ticks that count: SetTicked, Storage.SetSelected,
--- and the facts of the profile and the store, which change what is a member (the store's also follows the renumber of
--- RemoveRows).
+-- code, the question over the ticked rows, a right click on a row, a press on a switch row's [Add to...] and the
+-- question over a whole switch. **The one place that is asked**, by everything that moves the pick or the ticks that
+-- count: SetTicked, Storage.SetSelected, and the facts of the profile and the store, which change what is a member (the
+-- store's also follows the renumber of RemoveRows).
 function StorageDetail.CloseStale(model)
 	DebindUI.StorageAdd.CloseIfStale(model);
 	DebindUI.StorageCopy.CloseIfStale(model);
 	CloseStaleQuestion(model);
 	ForgetStaleRowMenu(model);
-	DebindUI.StorageSwitches.ForgetStaleMenu(model);
+	DebindUI.StorageSwitches.CloseStale(model);
 end
 
 -- The ticks after a remove took rows out of the pick: `renumbered` is the core's, `{ [row id] = new id or false }`.

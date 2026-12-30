@@ -912,6 +912,30 @@ return function(DebindPrivate, DebindStorage, ctx)
         check(#names == 0, "listed " .. table.concat(names, ",") .. " of a source with none");
     end);
 
+    test("the Switches a source holds that actions here wait for are listed, the defined and the unused left out", function()
+        local db = ResetProfile();
+        -- Waited for by this character's action, a pending one and another character's.
+        db.layers[GUID][CLASS][0][1].conditions = { ["$mine"] = true };
+        db.layers[GUID][CLASS][0][2].conditions = { ["$pending"] = false };
+        db.layers[ALT].MAGE[1][1].conditions = { ["$theirs"] = true };
+        db.layers.account.GENERAL[0][1].conditions = { ["$state1"] = true };
+        local entry = SnapshotOfAccount();
+        local held = {};
+        for _, name in ipairs({ "$theirs", "$mine", "$pending", "$state1", "$nobody" }) do
+            held[name] = { mode = Constants.SWITCH_MODES.MANUAL };
+        end
+        entry.payload.switches = { account = { GENERAL = { [0] = held }, MAGE = { [2] = { ["$mine"] = held["$mine"] } } } };
+        local names = UI.GetStoreAwaitedSwitches(entry.id);
+        check(table.concat(names, ",") == "$mine,$pending,$theirs", "listed " .. table.concat(names, ","));
+        check(#UI.GetStoreAwaitedSwitches(LIVE) == 0, "the live source holds a row only for what is defined");
+
+        entry.payload.fromAddon = DebindStorage.FROM_ADDON_CLIQUE;
+        entry.payload.switches = nil;
+        check(#UI.GetStoreAwaitedSwitches(entry.id) == 0, "a source with no Switches listed some");
+        entry.payload.v = 99999;
+        check(#UI.GetStoreAwaitedSwitches(entry.id) == 0, "a snapshot that cannot be read listed some");
+    end);
+
     test("a picked switch the source does not hold raises, and a stale revision is nil for the list and the code", function()
         SpareProfile();
         local entry = SnapshotOfAccount();

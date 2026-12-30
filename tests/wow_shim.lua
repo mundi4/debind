@@ -1184,6 +1184,7 @@ function M.install()
     _G.SecureGroupPetHeader_OnLoad = function() end
     _G.SecureGroupPetHeader_Update = function() end
 
+    _G.GetNumBossTokens = function() return 5; end
     _G.GetCVarBool = function(name)
         return M.world.cvars[name] and true or false;
     end
@@ -2678,7 +2679,9 @@ local ALLOWED_ABSENT = {
     FocusFrame = true, FocusFrameToT = true, PetFrame = true,
     Boss1TargetFrame = true, Boss2TargetFrame = true, Boss3TargetFrame = true,
     Boss4TargetFrame = true, Boss5TargetFrame = true,
-    CompactUnitFrame_SetUpFrame = true,
+    -- The boss frames 12.2.0 brought. A client without them is one of the two answers, and
+    -- `bosscovers_spec` stands the container up itself.
+    BossFrameContainer = true,
 
     -- **The pet battle UI, which a client may not load.** The stamp asks for it once a battle
     -- opens (`StampPetBattleButtons`); `actionbutton_spec` opens one without it and then stands it up.
