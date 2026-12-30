@@ -437,7 +437,7 @@ function DebindPrivate.CanonicalSpellID(spellID)
 end
 
 --- The rank an action is pinned at, nil for none. **Everything that asks whether an action is pinned
---- asks here**, since a client without ranks reads no pin (owner, 2026-12-31): there a pin came in on
+--- asks here**, since a client without ranks reads no pin: there a pin came in on
 --- a string made on camelot, or was made while 12.1.7 was taken for a client with ranks, and no menu
 --- shows it or takes it off. Followed there, it would hold the spell at a subtext the character's
 --- specialization may have no spell under. The stored field stays, so a pin goes back to camelot whole.
