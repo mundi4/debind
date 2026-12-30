@@ -674,6 +674,8 @@ local function FinishBindingUpdate()
     -- runs out of a lockdown, so this is the first chance after a fight (`Events.lua`).
     DebindPrivate.StateDriverPeriod.OutOfCombat();
 
+    DebindPrivate.BossFrameCovers.Settle(Rebuild.reachesBossFrames);
+
     -- **For what reads this build's results**: which rows run, which keys are handled, the switch
     -- values. It comes a frame after every edit, and not until the fight ends during one, so what
     -- shows the profile listens to the write instead (`OnProfileChanged`).

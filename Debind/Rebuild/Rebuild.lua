@@ -71,6 +71,7 @@ local function ResetContext()
     wipe(_switches);
     wipe(_unitsSeen);
     Rebuild.readsRole = false;
+    Rebuild.reachesBossFrames = false;
 end
 
 --- This rebuild's take on one switch, or `false` where nothing defines the name.
@@ -126,6 +127,9 @@ function addMacrotext(macrotext)
                     addSwitch(arg.name);
                 elseif (arg.type == Constants.MACROTEXT_ARG_UNIT) then
                     _unitsSeen[arg.name] = true;
+                    if (arg.name == "unitframe") then
+                        Rebuild.reachesBossFrames = true;
+                    end
                 end
             end
         else

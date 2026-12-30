@@ -117,6 +117,7 @@ read_globals = {
 	-- Frame / Secure handler
 	"CreateFrame",
 	"RegisterUnitWatch",
+	"UnregisterUnitWatch",
 	"RegisterAttributeDriver",
 	"UnregisterAttributeDriver",
 	"SecureHandlerSetFrameRef",
@@ -183,6 +184,8 @@ read_globals = {
 	"HealBot_Action_RegisterUnitEvents",
 	"HealBot_Emerg_Button",
 	"GetCVarBool",
+	"GetNumBossTokens",
+	"BossFrameContainer",
 	"GetTime",
 	"debugprofilestop",
 	"debugstack",
@@ -443,6 +446,7 @@ files["!!DebindBench/Kit"] = {
 		"FrameUtil",
 		"GetActionInfo",
 		"GetBuildInfo",
+		"GetCursorPosition",
 		"GetMacroIndexByName",
 		"HasExtraActionBar",
 		-- The client's shared help plate balloon and the text its (?) carries: what the plate cases assert we leave alone.

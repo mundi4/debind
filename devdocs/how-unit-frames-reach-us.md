@@ -27,7 +27,7 @@ found.
 | **Name** | `FrameRegistry.TakeNamedFrame` | a frame whose name matches `KNOWN_PACK_FRAMES` passes one of the calls a unit frame makes on its way into somebody's click casting |
 | **Header children** | `FrameRegistry.CollectHeaderChildren` | a `SecureGroupHeaderTemplate` header lays out, and its `child<i>` attributes are walked |
 | **oUF** | `FrameRegistry.CollectOUFFrames` | any addon declaring `X-oUF` in its TOC has an `objects` list, and its tail is taken on every `PLAYER_ENTERING_WORLD` |
-| **Blizzard's own** | `FrameRegistry.UpdateBlizzardFrames`, the `CompactUnitFrame_SetUpFrame` hook | the client's own unit frames and compact frames, behind the seven boxes |
+| **Blizzard's own** | `FrameRegistry.UpdateBlizzardFrames`, the `CompactUnitFrame_SetUpFrame` hook | the client's own unit frames and compact frames, behind the seven boxes. The covers in §6 come in here too, as boss frames |
 | **HealBot** | `FrameRegistry.AttachPackHooks` | a `hooksecurefunc` on `HealBot_Action_RegisterUnitEvents`, which is that addon's own function, installed at `PLAYER_LOGIN` if the global is there |
 
 The hooks that feed the name door are `SecureHandlerWrapScript`, `SecureHandlerSetFrameRef`,
@@ -92,10 +92,11 @@ and whether to attach to Clique's table and header (`InitDB`).
    something the row does not. `unknown` never closes the question, because a frame library
    commonly registers from its styling pass and writes the unit attribute after it.
 4. Refusals, each of which writes `false` and is remembered for the session: not protected,
-   forbidden, anchoring restricted, no `RegisterForClicks`.
-5. Combat: the call goes into `FrameQueue` with its arguments, and the first entry of a fight puts
-   one line in chat. The queue drains in arrival order at `PLAYER_REGEN_ENABLED`. It holds
-   registrations and nothing else.
+   forbidden, anchoring restricted, no `RegisterForClicks`. A frame of the boss container gets the
+   `false` on the restricted side as well, where a frame without a row is one to cover (§6).
+5. Combat: the call goes into `FrameQueue` with its arguments, and the first entry of a fight that
+   no cover goes on puts one line in chat. The queue drains in arrival order at
+   `PLAYER_REGEN_ENABLED`, after the covers have come off. It holds registrations and nothing else.
 6. The kind. Being told beats reading: a header child is `group` because its header said so
    (`_headerChildren`), then `KNOWN_PACK_FRAMES` rows that carry a kind, then the frame's `unit`
    attribute, and `player` alone gets a second question off the name. Failing everything, `unknown`.
@@ -136,7 +137,8 @@ Clique's `export_unregister`, the header protocol's `clickcast_unregister` (an e
 because a header calls it by name), and `DebindPublic:UnregisterFrame` (an empty function kept for
 the same reason).
 
-**`StandDown` is the one thing that takes a row back**, and it is ours to call. `hd` on a row says
+**`StandDown` is the one thing that takes a row back**, and it is ours to call. It leaves `false` on
+both sides, so that no cover goes on a frame we stepped off. `hd` on a row says
 the header door wrote it, which is what `hccframes` is the name-keyed shape of.
 
 ## 4. The table door, in detail
@@ -244,9 +246,34 @@ Read on 2026-09-08 from the copies installed on this board.
 Never handed to anybody. `UpdateBlizzardFrames` registers `PlayerFrame`, `PetFrame`, `TargetFrame`,
 `TargetFrameToT`, `FocusFrame`, `FocusFrameToT`, the party member frames and the boss frames; the
 `CompactUnitFrame_SetUpFrame` hook picks up compact party, raid and arena frames by name pattern.
-Neither asks about Clique, and both are behind the seven boxes only. A frame carrying
-`ignoreCUFNameRequirement` is skipped, which is the nameplate and two preview frames, because
-`GetName` raises on them.
+Neither asks about Clique, and both are behind the seven boxes only.
+
+**The boss frames of 12.2.0 have no name.** `BossFrameContainer` takes them from a pool, and what says
+that a frame is one is `GetParent`, asked under `pcall` (`BossFrameCovers.IsContainerFrame`). They
+carry `ignoreCUFNameRequirement` too, so they are asked about first. Everything else that carries it is
+skipped, which is the nameplate and the settings preview, because `GetName` raises on them.
+
+**One made during a fight gets a cover** (`BossFrameCovers.lua`). The pool usually makes its first frame
+when the first boss appears, which is after the lockdown, and by then nothing can be wrapped. So a
+button of ours for each boss the client can show is registered beforehand as a boss frame, and a snippet
+makes it a child of the new frame, sized over it, reading its unit off it.
+
+- **Only a frame with no row on the restricted side is covered.** One we registered has a table there,
+  one we refused or stepped off has `false`.
+- **What wakes the snippet is a unit watch per boss**, and it asks again every tick until each boss there
+  is has a frame shown for it. It covers every frame it finds, since the container hands its frames out
+  again whenever a boss comes and the new one need not be that boss's.
+- **After the fight the covers come off first**, and the frames they were on are registered out of
+  `FrameQueue` like any other.
+- **No cover is made and no watch runs** on a client without the container, with `useLegacyBossFrames`
+  on, with the boss box ticked, or while nothing bound could answer to a boss frame
+  (`Rebuild.reachesBossFrames`).
+- **The same watches let go of the hover slot** when the frame in it is no longer under the pointer.
+  Frames that trade bosses trade places, and a pointer that did not move gets no enter or leave our
+  bodies run on.
+
+Nothing of ours calls into the container, its pool or edit mode: that would taint what the client goes on
+using in the fight.
 
 ### EllesmereUI
 
@@ -374,7 +401,7 @@ Each of these is understood and none of them raises anything.
    does not know about the frames we hold.
 5. **A refusal is permanent.** `ccframes[button] = false` is written for an unprotected, forbidden,
    anchor restricted or unclickable frame and never revisited, so a frame that becomes eligible
-   later stays written off for the session.
+   later stays written off for the session. A refused boss frame gets no cover either.
 6. **`AttachClickCastFrames` itself has no combat guard.** Its own callers guard, but the three
    event paths do not; registering under lockdown queues the frame and puts one line in chat. That
    is the visible face of logging in during a fight.
@@ -399,6 +426,10 @@ Each of these is understood and none of them raises anything.
     that addon's frames, and raises nothing. Every layer is blind to it: none of that addon's source
     is in this repo for a static check to read, the headless spec stands the function up itself, and
     the in-game case skips on a board that does not have the addon.
+13. **A fight that is on when we load has no covers.** They are made by a rebuild, and none runs until
+    that fight ends, so a boss frame made in it waits in `FrameQueue` and puts the line in chat.
+14. **Two boss frames that trade places while every boss stays** leave the hover slot on the one that
+    moved away. What wakes the check is a boss coming or going, and no such trade has been seen.
 
 ## 8. What holds this true
 
@@ -412,10 +443,18 @@ The HealBot door is there too: the pair coming in together off one announcement,
 them to `group` over what their unit would read, the pack box shutting that door with the rest, and
 the test bars staying out.
 
+`tests/bosscovers_spec.lua` carries the boss frames: which of them are taken, when there are covers at all,
+which frame is covered and which is not, the way back after the fight, the chat line, and the hover slot.
+Its container is a stand-in that hands frames out the way the client's code reads.
+
 What only the game can answer: whether the holder machinery attaches to the real Clique proxy,
 whether the `export_register` hook actually fires, whether the frames Clique holds carry our wiring
-as well, and whether `hooksecurefunc` on HealBot's own function takes at all on a board that has it.
-Those are in the in-game kit (`!!DebindBench/Kit/`, `/debbench test`).
+as well, whether `hooksecurefunc` on HealBot's own function takes at all on a board that has it, and
+whether the sandbox lets the watch cover a frame, wake itself and empty the hover slot. Those are in the in-game kit (`!!DebindBench/Kit/`, `/debbench test`).
+
+The kit has no way to the client's own container, since making it create a frame would taint its pool. So
+no case sees a cover land on a real boss frame, nor under the lockdown, nor take a click: that has to come
+from the hardware.
 
 What neither can see: another addon changing the shape we read. Every third party detail in §6 is
 that addon's internal wiring, and none of it was promised to us.

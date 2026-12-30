@@ -267,6 +267,9 @@ function Events.PLAYER_REGEN_ENABLED()
     --- in one (`FrameRegistry.lua`). It keeps what it could not do.
     DebindPrivate.RetopPending();
 
+    --- Ahead of the queue, which registers the frames the covers were on.
+    DebindPrivate.BossFrameCovers.TakeOff();
+
     if (#DebindPrivate.FrameQueue > 0) then
         for i = 1, #DebindPrivate.FrameQueue do
             local entry = DebindPrivate.FrameQueue[i];
@@ -292,7 +295,7 @@ function Events.PLAYER_REGEN_ENABLED()
 
     local rebuilding = DebindPrivate.RebuildAfterCombat();
 
-    -- **Both of these are the rebuild's own when one is coming.**
+    -- **All of these are the rebuild's own when one is coming.**
     --
     -- A binding context that opened or closed during the fight could not reach the restricted side
     -- either. The rebuild carries the claimed keys over itself (`ApplyGiveBack`); handed over here
@@ -301,9 +304,12 @@ function Events.PLAYER_REGEN_ENABLED()
     -- The rebuild settles a foreign period held off during the fight after it has written its own
     -- (`FinishBindingUpdate`). Ahead of it, that period would be reverted to a 0 the rebuild is
     -- about to take off, and the first revert puts on a wrap that never comes off.
+    --
+    -- The rebuild settles the boss frame covers on what it built (`FinishBindingUpdate`).
     if (not rebuilding) then
         DebindPrivate.FlushContextKeys();
         DebindPrivate.StateDriverPeriod.OutOfCombat();
+        DebindPrivate.BossFrameCovers.OutOfCombat();
     end
 end
 
@@ -344,6 +350,8 @@ function Events.CVAR_UPDATE(_, name, value)
         -- **No rebuild.** What this answers is read at the press, so nothing baked moves with it
         -- (`ApplyOptions`).
         DebindPrivate.ApplyOptions("empowerTapControls");
+    elseif (name == "useLegacyBossFrames") then
+        DebindPrivate.BossFrameCovers.Settle();
     end
 end
 

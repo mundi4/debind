@@ -11,7 +11,7 @@ DebindPrivate.ccframes           = {};
 DebindPrivate.hccframes          = {};
 DebindPrivate.blizzardFrames     = {};
 --- Registrations that arrived under lockdown, in the order they arrived. Entries are
---- `{ button, type }`.
+--- `{ button, type, covered = <a cover goes on it> }`.
 DebindPrivate.FrameQueue         = {};
 DebindPrivate.RegisterClickQueue = {};
 
@@ -555,6 +555,9 @@ end
 --- one of them was put back on the frame where it was; the leave body we hold a second copy of goes
 --- on being run too, since stopping it is the one thing that would break the addon we stood down
 --- for.
+---
+--- **The restricted side keeps `false` as well, after `DeinitFrame` has taken the row**: a boss frame with
+--- no row there is one nobody has met, and a cover would go on it (`BossFrameCovers.lua`).
 local function StandDown(button)
 	local row = DebindPrivate.ccframes[button];
 	DebindPrivate.ccframes[button] = false;
@@ -570,6 +573,7 @@ local function StandDown(button)
 		SecureHandlerExecute(DebindPrivate.BindingDriver, [=[
 			local button = self:GetFrameRef("clickcast_button")
 			self:RunFor(button, self:GetAttribute("DeinitFrame"))
+			ccframes[button] = false
 		]=]);
 	end
 
@@ -955,6 +959,27 @@ DebindPrivate.RetopPending = RetopPending;
 hooksecurefunc("SecureHandlerWrapScript", OnForeignWrap);
 hooksecurefunc("SecureHandlerUnwrapScript", OnForeignUnwrap);
 
+--- Writes a frame off, for the session.
+local function Refuse(button)
+    DebindPrivate.ccframes[button] = false;
+    DebindPrivate.BossFrameCovers.Refused(button);
+end
+
+--- The line about frames a fight kept us off, once per fight. **Not for a frame a cover goes on**, whose
+--- bindings work.
+local function QueueFrame(button, type)
+    local queue = DebindPrivate.FrameQueue;
+    local covered = DebindPrivate.BossFrameCovers.WillCover(button);
+    local said = covered;
+    for i = 1, #queue do
+        said = said or not queue[i].covered;
+    end
+    tinsert(queue, { button, type, covered = covered });
+    if (not said) then
+        DebindPrivate.DisplayMessage(L["UNABLE_TO_REGISTER_UNIT_FRAME_IN_COMBAT"]);
+    end
+end
+
 function DebindPrivate.RegisterFrame(button, type)
     --- **The blacklist is asked here and nowhere else, because every door comes through here.**
     --- A frame the reader has ticked gets no row, so nothing wraps it and nothing reassembles it,
@@ -1016,30 +1041,27 @@ function DebindPrivate.RegisterFrame(button, type)
     end
 
     if (not button.IsProtected or not button:IsProtected()) then
-        DebindPrivate.ccframes[button] = false;
+        Refuse(button);
         return;
     end
 
     if (button.IsForbidden and button:IsForbidden()) then
-        DebindPrivate.ccframes[button] = false;
+        Refuse(button);
         return;
     end
 
     if (button.IsAnchoringRestricted and button:IsAnchoringRestricted()) then
-        DebindPrivate.ccframes[button] = false;
+        Refuse(button);
         return;
     end
 
     if (not button.RegisterForClicks) then
-        DebindPrivate.ccframes[button] = false;
+        Refuse(button);
         return;
     end
 
     if (InCombatLockdown()) then
-        tinsert(DebindPrivate.FrameQueue, { button, type });
-        if (#DebindPrivate.FrameQueue == 1) then
-            DebindPrivate.DisplayMessage(L["UNABLE_TO_REGISTER_UNIT_FRAME_IN_COMBAT"]);
-        end
+        QueueFrame(button, type);
         return;
     end
 
@@ -1568,9 +1590,13 @@ end
 --- walked through. `StandDown` hands out an empty profile and never takes a snapshot, but it does
 --- call `BindDerivedTables`, so `DebindPrivate.Options` stands and the `CompactUnitFrame_SetUpFrame`
 --- hook's gate on it passes. `TakesPackFrames` guards the same way.
-local function registerBlizzardFrame(frame, category)
+function DebindPrivate.TakesBlizzardFrames(category)
     local blacklist = DebindPrivate.optionsAtLogin.frameBlacklist;
-    if (blacklist == nil or blacklist.blizzard[category] ~= false) then
+    return blacklist == nil or blacklist.blizzard[category] ~= false;
+end
+
+local function registerBlizzardFrame(frame, category)
+    if (DebindPrivate.TakesBlizzardFrames(category)) then
         local options = BLIZZARD_UNITFRAME_OPTIONS[category];
         DebindPrivate.RegisterFrame(frame, options and options.type);
 
@@ -1581,6 +1607,15 @@ local function registerBlizzardFrame(frame, category)
         if (row and row.ownEdge ~= "up") then
             DebindPrivate.UpdateRegisteredClicks(frame);
         end
+    end
+end
+
+--- Lists a frame as Blizzard's of that kind and registers it. **Before a profile there is only the list**,
+--- which `UpdateBlizzardFrames` walks at login.
+function DebindPrivate.TakeBlizzardFrame(frame, category)
+    DebindPrivate.blizzardFrames[frame] = category;
+    if (DebindPrivate.Options) then
+        registerBlizzardFrame(frame, category);
     end
 end
 
@@ -1624,21 +1659,30 @@ end
 --- **Blizzard's compact frames, and they are ours whether or not Clique is installed**, for the
 --- reason `UpdateBlizzardFrames` gives.
 hooksecurefunc("CompactUnitFrame_SetUpFrame", function(frame)
+    local category = DebindPrivate.blizzardFrames[frame];
+
+    -- **Ahead of the flag, which these carry too**: they have no name, and what says they are boss
+    -- frames is whose children they are.
+    if (category == nil and DebindPrivate.BossFrameCovers.IsContainerFrame(frame)) then
+        DebindPrivate.TakeBlizzardFrame(frame, "boss");
+        return;
+    end
+
     -- **The flag is Blizzard's own exemption from the name requirement**, and the frames that
     -- carry it are the ones we must not call `GetName` on. `CompactUnitFrame.lua:26` reads
     -- `if not self.ignoreCUFNameRequirement and not self:GetName()`, and the templates that
-    -- set it are the nameplate unit frame, the raid-frame settings preview, and the compact
-    -- frame container. The nameplate is the one that showed up here, as
+    -- set it are the nameplate unit frame, the raid-frame settings preview, and the frames of a
+    -- compact container. The nameplate is the one that showed up here, as
     -- "calling 'GetName' on bad self".
     --
-    -- None of the three is a frame click-casting has any business on, so leaving the branch
-    -- is the whole of what is needed. Testing for a nameplate by name would be the wrong
-    -- shape twice over: the name is what cannot be read, and Blizzard already keeps the list.
+    -- With the boss container's taken above, none of the rest is a frame click-casting has any
+    -- business on, so leaving the branch is the whole of what is needed. Testing for a nameplate by
+    -- name would be the wrong shape twice over: the name is what cannot be read, and Blizzard already
+    -- keeps the list.
     if (frame.ignoreCUFNameRequirement) then
         return;
     end
 
-    local category = DebindPrivate.blizzardFrames[frame];
     if (category == nil) then
         local name = frame:GetName();
         if (name) then
@@ -1650,12 +1694,10 @@ hooksecurefunc("CompactUnitFrame_SetUpFrame", function(frame)
             end
         end
 
-        DebindPrivate.blizzardFrames[frame] = category or false;
-
         if (category) then
-            if (DebindPrivate.Options) then
-                registerBlizzardFrame(frame, category);
-            end
+            DebindPrivate.TakeBlizzardFrame(frame, category);
+        else
+            DebindPrivate.blizzardFrames[frame] = false;
         end
     end
 end);
