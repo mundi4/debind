@@ -538,6 +538,39 @@ return function(DebindPrivate, DebindStorage, ctx)
         end);
     end);
 
+    test("a snapshot whose read raises is still asked about, with no paragraph, and can be removed", function()
+        Load();
+        _G.DebindVars.layers.account.GENERAL[0][1].conditions = { ["$wait"] = true };
+        local entry = DebindStorage.CreateAccountEntry();
+        entry.payload.switches = { account = { GENERAL = { [0] = { ["$wait"] = { mode = Constants.SWITCH_MODES.MANUAL } } } } };
+        Start();
+        WithInputs(function()
+            local reported = shim.world.reportedErrors;
+            local before = #reported;
+            local real = DebindStorage.BringPayloadForward;
+            DebindStorage.BringPayloadForward = function(payload)
+                if (payload == entry.payload) then
+                    error("a step raised");
+                end
+                return real(payload);
+            end;
+            local ok, err = pcall(function()
+                Send({ type = "AskDeleteStoreEntry", id = entry.id });
+                check(Popup().kind == "deleteEntry" and Popup().storeEntry.switches == nil, "asked: " .. tostring(Popup().kind));
+                Send({ type = "AnswerPopup", id = Popup().id, answer = DebindUI.StaticPopup.ACCEPT });
+                check(DebindStorage.GetEntry(entry.id) == nil, "the entry stayed");
+            end);
+            DebindStorage.BringPayloadForward = real;
+            -- The raise is still reported: a step that raises is ours to fix.
+            local said = reported[before + 1];
+            for i = #reported, before + 1, -1 do
+                reported[i] = nil;
+            end
+            check(ok, err);
+            check(said ~= nil and said:find("a step raised", 1, true), "reported: " .. tostring(said));
+        end);
+    end);
+
     test("the delete question names the Switches a snapshot holds that the reader's actions wait for", function()
         Load();
         DebindUI.Core.CreateSwitch("$have");
@@ -1949,6 +1982,33 @@ return function(DebindPrivate, DebindStorage, ctx)
                 Send({ type = "CreateStoreShareCode" });
             end);
             check(CopyView().shown and not SwitchesView().shown and CarriedSwitches(handed) == "$used", "the code was not made at once");
+        end);
+    end);
+
+    -- The mode drops the commands of these windows, so one left up would show a tick the model never took and
+    -- buttons that do nothing.
+    test("entering key bind mode takes down the Switch question and the copy window", function()
+        LoadSpare();
+        Start();
+        WithInputs(function()
+            Send({ type = "PickStorageRow", item = Storage.LIVE });
+            Send({ type = "CreateStoreShareCode" });
+            check(SwitchesView().shown, "the question did not open");
+            Send({ type = "SelectPanel", panel = "overview" });
+            Send({ type = "ToggleBindMode" });
+            check(DebindUI.BindMode.IsOn(store.model), "the setup: the mode is not on");
+            check(not SwitchesView().shown, "the question stands in the mode");
+            Send({ type = "CancelBindMode" });
+
+            Send({ type = "SelectPanel", panel = "storage" });
+            Send({ type = "CreateStoreShareCode" });
+            Encoding(function()
+                Send({ type = "CreateStoreShareCodeWithSwitches" });
+            end);
+            check(CopyView().shown, "the copy window did not open");
+            Send({ type = "SelectPanel", panel = "overview" });
+            Send({ type = "ToggleBindMode" });
+            check(DebindUI.BindMode.IsOn(store.model) and not CopyView().shown, "the share code stands in the mode");
         end);
     end);
 

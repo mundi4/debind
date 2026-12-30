@@ -913,9 +913,17 @@ end
 
 --- The switches `source` holds that actions of this profile wait for (`CountActionsAwaitingSwitch`), by name,
 --- sorted. Empty for a source that cannot be read, which the question before a delete is still asked of.
+---
+--- **Under `pcall`, because the delete is how an entry that cannot be read leaves**, so nothing on its way may
+--- depend on reading it: a step can raise over stored bytes instead of answering a reason (`Vars` brings each
+--- entry forward under its own for the same reason). The raise is still reported, since the step is ours.
 function DebindStorage.PreviewAwaitedSwitches(source)
     local seen, names = {}, {};
-    local payload = ReadPayload(source);
+    local ok, payload = pcall(ReadPayload, source);
+    if (not ok) then
+        geterrorhandler()(payload);
+        return names;
+    end
     if (not payload) then
         return names;
     end

@@ -98,13 +98,15 @@ end
 -- No window stands over the mode and no question is asked in it, and the picks are let go: a press on a
 -- row gives it a key, and no longer picks it. The key window and the macro window opened over an action
 -- go with the picks (they stand over them, Overview.ChangeSelection); the catalog, which closes the macro
--- window it opened, and the question are closed here.
+-- window it opened, the question and the copy window with the question before a share code, which outlive
+-- their panel and whose commands the mode drops, are closed here.
 function BindMode.Enter(model)
 	if (BindMode.IsOn(model)) then
 		return;
 	end
 	DebindUI.Catalog.Close(model);
 	DebindUI.StaticPopup.Close(model);
+	DebindUI.StorageCopy.Close(model);
 	local overview = model.state.overview;
 	overview.menuRequest = nil;
 	DebindUI.Overview.ClearReveals(overview);
