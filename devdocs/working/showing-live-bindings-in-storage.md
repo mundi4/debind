@@ -98,8 +98,11 @@ Nothing draws them"이라고 적는다. 이 행이 그리게 되면 그 전제�
 
 스위치 탭은 페이로드의 `switches`를 줄마다 보인다(`importing-switches-row-by-row.md`). 이 행의 보기에는
 `BuildAccountPayload`가 쓰는 `BuildSwitchCells`로 `switches`를 만들어 둔다. 저장 모양(`switches[owner][class][spec][name]`)은
-페이로드와 같지만, 페이로드에는 액션이 부르는 스위치만 든다. "From This Account" 스냅샷과 같은 내용이 되려면 같은
-함수를 거쳐야 한다. 원본을 건드릴 걱정은 없다. 이 행의 `switches`는 `BuildSwitchCells`가 만든 사본이고, 창에 가는 것은
+페이로드와 같지만, ~~페이로드에는 액션이 부르는 스위치만 든다.~~ (2026-12-31에 바뀌었다, 소유자: 계정 전체의
+페이로드와 이 행은 스위치를 전부 들고, 공유 코드는 액션이 쓰는 것에 체크한 것을 더한다. 까닭: 게임 매크로로만 켜고
+끄는 스위치가 백업에서 말없이 빠졌다.) "From This Account" 스냅샷과 같은 내용이 되려면 같은 함수를 거쳐야 한다:
+페이로드가 싣는 필드만 베끼고, 직업을 기다리는 `"*"` 칸은 빼고, 그 결과가 가리키는 캐릭터의 신원만 든다. 원본을
+건드릴 걱정은 없다. 이 행의 `switches`는 `BuildSwitchCells`가 만든 사본이고, 창에 가는 것은
 `PreviewSwitchSources`가 줄마다 값만 옮긴 기록이다(2026-10-26 확인. 그전에는 `BuildSwitchImport`가 줄마다 `KeptRow`로 새 테이블을
 만들었고, 그 검사는 `SanitizePayload`로 옮겨 갔다).
 
