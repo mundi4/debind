@@ -718,7 +718,7 @@ return function(DebindPrivate, _, ctx)
     end
 
     test("a command that changes only the selection is drawn", function()
-        local item = {};
+        local item = { layerID = 1 };
         local store, views = StoreWithLists(function() return { { items = { item } } }; end, NoGroups);
         local before = #views;
         Send(store, { type = "Press", list = "layerList", item = item });
@@ -727,7 +727,7 @@ return function(DebindPrivate, _, ctx)
     end);
 
     test("a press that moves nothing is not drawn", function()
-        local item = {};
+        local item = { layerID = 1 };
         local store, views = StoreWithLists(function() return { { items = { item } } }; end, NoGroups);
         Send(store, { type = "Press", list = "layerList", item = item });
         local before = #views;
@@ -2635,6 +2635,85 @@ return function(DebindPrivate, _, ctx)
             DebindPrivate.DeleteActions({ a[3] });
             store:Flush();
             check(sel.anchorGroup == nil and sel.anchorList == nil, "the anchor stayed on a group that is gone");
+        end);
+    end);
+
+    ---------------------------------------------------------------------------
+    -- The layers the picks stand in, named above the layer list
+    ---------------------------------------------------------------------------
+
+    --- The window open on two keyless actions of the general layer, one of the class's and one of the
+    --- character's. LayersText() is what the last draw says above the layer list.
+    local function OpenPicksInThreeLayers()
+        Load({ Keyed(201), Keyed(202) });
+        local class = Write(2, Keyed(203));
+        local own = Write(7, Keyed(204));
+        local store, views = NewRecordedStore();
+        Send(store, { type = "ToggleWindow" });
+        local general = Copies(1);
+        return store, { general[1], general[2], class, own }, function()
+            return views[#views].overview.layerList.pickedLayersText;
+        end;
+    end
+
+    local function PickEach(store, actions)
+        for i, action in ipairs(actions) do
+            Send(store, KeyPress("item", action, i > 1 and { ctrl = true } or nil));
+        end
+    end
+
+    test("with nothing picked no layer is named", function()
+        local store, a, LayersText = OpenPicksInThreeLayers();
+        check(LayersText() == nil, "text: " .. tostring(LayersText()));
+        Send(store, KeyPress("item", a[1]));
+        check(LayersText() == "General", "one pick: " .. tostring(LayersText()));
+        Send(store, KeyPress("item", a[1], { ctrl = true }));
+        check(LayersText() == nil, "after the only pick was taken out: " .. tostring(LayersText()));
+    end);
+
+    test("picks in one layer are named by it alone", function()
+        local store, a, LayersText = OpenPicksInThreeLayers();
+        PickEach(store, { a[1], a[2] });
+        check(LayersText() == "General", "text: " .. tostring(LayersText()));
+        Send(store, KeyPress("item", a[3]));
+        check(LayersText() == "Druid", "text: " .. tostring(LayersText()));
+    end);
+
+    test("picks in several layers name the broadest and count the other layers", function()
+        local store, a, LayersText = OpenPicksInThreeLayers();
+        -- Picked narrowest first, so that the order picked is not what names the layer.
+        PickEach(store, { a[4], a[3] });
+        check(LayersText() == "Druid +1", "class and character: " .. tostring(LayersText()));
+        Send(store, KeyPress("item", a[2], { ctrl = true }));
+        Send(store, KeyPress("item", a[1], { ctrl = true }));
+        check(LayersText() == "General +2", "two general, one class, one character: " .. tostring(LayersText()));
+    end);
+
+    test("a pick a search hides, or one in a layer not on screen, is named and counted", function()
+        local store, a, LayersText = OpenPicksInThreeLayers();
+        PickEach(store, a);
+        Send(store, { type = "PickLayerTab", tab = 2 });
+        check(LayersText() == "General +2", "on the character tab: " .. tostring(LayersText()));
+        Send(store, { type = "OverviewSearch", text = "no action is called this" });
+        check(DebindUI.Overview.Picked(store.model).count == 0, "the search hides no pick");
+        check(LayersText() == "General +2", "under a search: " .. tostring(LayersText()));
+    end);
+
+    test("a pick moved to another layer is named by the layer it is in now", function()
+        local store, a, LayersText = OpenPicksInThreeLayers();
+        WithInputs(store, function()
+            PickEach(store, { a[3], a[4] });
+            -- Hidden first: a move then changes a layer no list draws the pick from.
+            Send(store, { type = "OverviewSearch", text = "no action is called this" });
+            DebindPrivate.MoveActions({ a[3] }, 7);
+            store:Flush();
+            check(LayersText() == DebindUI.LayerNames.LayerLabel(2, 2), "both in one layer: " .. tostring(LayersText()));
+            DebindPrivate.MoveActions({ a[4] }, 1);
+            store:Flush();
+            check(LayersText() == "General +1", "one moved to general: " .. tostring(LayersText()));
+            DebindPrivate.DeleteActions({ a[4] });
+            store:Flush();
+            check(LayersText() == DebindUI.LayerNames.LayerLabel(2, 2), "the general one deleted: " .. tostring(LayersText()));
         end);
     end);
 

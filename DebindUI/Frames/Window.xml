@@ -26,6 +26,20 @@
 									<Anchor point="TOPRIGHT" x="-31" y="-85"/>
 									<Anchor point="BOTTOMRIGHT" x="-31" y="10"/>
 								</Anchors>
+								<Layers>
+									<Layer level="ARTWORK">
+										<!--
+											Level with the portrait row: y puts its middle on the row's (the row's top is 40 under the
+											window's and it is 31 tall, the list's is 85 under). The right end is anchored to the row in OnLoad,
+											which puts the middle at the same height, so the two have to move together.
+										-->
+										<FontString parentKey="PickedLayers" inherits="GameFontNormal" justifyH="LEFT" maxLines="1">
+											<Anchors>
+												<Anchor point="LEFT" relativePoint="TOPLEFT" x="4" y="29.5"/>
+											</Anchors>
+										</FontString>
+									</Layer>
+								</Layers>
 								<Frames>
 									<!--
 										Lit while the cursor holds something the list takes (DebindUIWindowMixin:UpdateDropGlow). It stands

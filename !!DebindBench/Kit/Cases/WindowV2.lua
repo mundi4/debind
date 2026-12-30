@@ -493,6 +493,54 @@ RegisterTest("UI v2: the layer tabs and the side tabs pick the layer the list sh
     end,
 })
 
+--- The words are the specs' (`debindui_spec`); what only the game answers is where the line lands: its
+--- anchors name two frames, and whether a long one is cut short of the portraits is the client's layout.
+RegisterTest("UI v2: the layers of the picks are named above the layer list, clear of the portraits", {
+    description = "Two picks in two layers read General +1 above the layer list, level with the portrait row, and a line too long for the strip is cut before the first portrait",
+    run = function()
+        OpenV2()
+        local store = DebindUIWindow.store
+        AddTeardown(function()
+            Kit.CleanupActions()
+            Settled()
+        end)
+        local general = InsertAction({ type = Constants.SPELL, value = 585 })
+        local own = Kit.PlantIn(DebindPrivate.GetProfileLayer(DebindPrivate.GetLayerID(nil, true)),
+            { type = Constants.SPELL, value = 17 })
+        store:Dispatch({ type = "PickActions",
+            actions = { DebindPrivate.CopyOfAction(own), DebindPrivate.CopyOfAction(general) } })
+        Settled()
+
+        local overview = DebindUIWindow.Overview
+        local list, row = overview.LayerPanel.List, overview.PortraitRow
+        local line = list.PickedLayers
+        local want = DebindPrivate.L["GENERAL"] .. " " .. format(DebindPrivate.L["OVERVIEW_KEY_HEADER_MORE"], 1)
+        if line:GetText() ~= want then
+            return Fail(format("the line reads %q, not %q", tostring(line:GetText()), want))
+        end
+        if not (line:IsVisible() and line:GetBottom() and line:GetBottom() >= list:GetTop()) then
+            return Fail("the line is not on screen above the list")
+        end
+        if math.abs(line:GetLeft() - list:GetLeft() - 4) > 1 then
+            return Fail(format("the line starts %.1f right of the list's left edge, not 4", line:GetLeft() - list:GetLeft()))
+        end
+        local off = (line:GetTop() + line:GetBottom()) / 2 - (row:GetTop() + row:GetBottom()) / 2
+        if math.abs(off) > 1 then
+            return Fail(format("the line's middle is %.1f off the portrait row's", off))
+        end
+
+        -- Longer than any name and any language: the next draw of the list writes the model's line again.
+        line:SetText(string.rep("General ", 30))
+        -- The ring around a portrait reaches past its button.
+        local ring = row.AddPortrait.Frame:GetLeft()
+        if not (line:IsTruncated() and line:GetRight() <= ring) then
+            return Fail(format("a long line ends at %.1f, the first portrait begins at %.1f, truncated %s",
+                line:GetRight(), ring, tostring(line:IsTruncated())))
+        end
+        return Pass("General +1 above the list, level with the portraits, and a long line cut before them")
+    end,
+})
+
 --- **The binder is driven with lists of its own rather than through the profile**, so the case
 --- chooses each row's elementData and the name it is given again. The headless specs hold what the
 --- binder does to the provider; what only the game answers is what the real ScrollBox does with it:
