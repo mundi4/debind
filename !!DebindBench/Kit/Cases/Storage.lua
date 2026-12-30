@@ -31,12 +31,19 @@ local function PayloadActions(payload)
     return out
 end
 
+--- A tester who switched `DebindStorage` off has no store to ask. One that is on and does not load fails
+--- the case.
+local function Applies()
+    return DebindPrivate.UIDoor.StoreEnabled(), "DebindStorage is switched off"
+end
+
 --- **The client is the only thing that can read a `CL02:` code.** Headless has no deflate and no
 --- JSON, so `clique_spec.lua` stands the three calls in with known answers; this makes the code the
 --- way Clique 5.0.14's `GetExportString` does, with the client's own `C_EncodingUtil`, and asks
 --- whether what comes back out is the binding list that went in (`importing-clique-profiles.md` §1).
 RegisterTest("Clique CL02 code", {
     description = "A share code made the way Clique makes one comes in as a Clique payload",
+    applies = Applies,
     run = function()
         if not DebindPrivate.LoadStore() then
             return Fail("DebindStorage did not load")
@@ -85,6 +92,7 @@ RegisterTest("Clique CL02 code", {
 --- number or the guid coming back as another type puts every action somewhere else.
 RegisterTest("Storage: a DEB2 string keeps its cells", {
     description = "A string packed by the client comes back with its spec numbers, its guid cell and who it is, and a numbered cell nobody names at its number",
+    applies = Applies,
     run = function()
         if not DebindPrivate.LoadStore() then
             return Fail("DebindStorage did not load")
@@ -155,6 +163,7 @@ local KEY_VIEW_CORE_MS = 100
 --- back everything a pick writes.
 RegisterTest(format("Storage: the core builds a large snapshot's key view inside %d ms", KEY_VIEW_CORE_MS), {
     description = format("The core's headers and every key's rows of a snapshot of 3,228 actions take under %d ms", KEY_VIEW_CORE_MS),
+    applies = Applies,
     run = function()
         if not DebindPrivate.LoadStore() then
             return Fail("DebindStorage did not load")

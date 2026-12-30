@@ -344,12 +344,6 @@ local function MiddleButtonIsTheFrames()
         or C_ClickBindings.GetBindingType("MiddleButton", 0) == Enum.ClickBindingType.None
 end
 
---- The reader's answer to which edge click casting acts on, for the length of the case.
-local function CastOnMouseDown(value)
-    DebindPrivate.Options.unitframeUseMouseDown = value
-    DebindPrivate.ApplyOptions("unitframeUseMouseDown")
-end
-
 -- **A click we leave to the frame runs once.** What only the game answers is whether
 -- `hooksecurefunc` on the method table every button shares is called for a frame's own
 -- `RegisterForClicks`, and what the template's handler does with the edges it is handed.
@@ -362,8 +356,6 @@ RegisterTest("Click-cast: a click left to the frame runs once, on the edge the f
         if not MiddleButtonIsTheFrames() then
             return Fail("WoW's own click bindings hold the middle button, so the frame's action cannot be counted")
         end
-        AddTeardown(function() CastOnMouseDown(nil) end)
-
         local frame = MakeTestUnitFrame("player")
         frame:RegisterForClicks("AnyUp")
         DebindPrivate.RegisterFrame(frame, "group")
@@ -391,7 +383,7 @@ RegisterTest("Click-cast: a click left to the frame runs once, on the edge the f
         end
 
         for _, onMouseDown in ipairs({ false, true }) do
-            CastOnMouseDown(onMouseDown)
+            Kit.CastOnMouseDown(onMouseDown)
             local mode = onMouseDown and "casting on the press" or "casting on the release"
 
             frame:RegisterForClicks("AnyUp")
@@ -437,8 +429,7 @@ RegisterTest("Click-cast: casting on the press, a release with no press still ca
             units = { unitframe = { frameTypes = Constants.FRAMETYPE_ALL } },
         })
         ApplyBindings()
-        AddTeardown(function() CastOnMouseDown(nil) end)
-        CastOnMouseDown(true)
+        Kit.CastOnMouseDown(true)
 
         local frame, err = CreateTestUnitFrame("player", "group")
         if not frame then return Fail(err) end
