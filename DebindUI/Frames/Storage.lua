@@ -411,7 +411,6 @@ end
 function DebindUIStoragePanelMixin:OpenSwitchMenu(owner, menu)
 	local L = DebindUI.Core.L;
 	local LayerNames = DebindUI.LayerNames;
-	local store = self.store;
 	local nodes = {};
 	for i, layer in ipairs(menu.layers) do
 		local label = LayerNames.LayerLabel(layer.tab, layer.side);
@@ -422,13 +421,8 @@ function DebindUIStoragePanelMixin:OpenSwitchMenu(owner, menu)
 		end
 		if (layer.same) then
 			label = label .. " " .. GRAY_FONT_COLOR:WrapTextInColorCode(L["STORAGE_SWITCH_SAME"]);
-		elseif (layer.alsoRoot) then
-			label = label .. " " .. GRAY_FONT_COLOR:WrapTextInColorCode(format(L["STORAGE_SWITCH_WITH_ROOT"], LayerNames.LayerLabel(1, 1)));
 		end
-		local command = layer.command;
-		nodes[i] = { kind = "button", label = label, press = function()
-			store:Dispatch(command);
-		end };
+		nodes[i] = self:MenuItem(label, layer);
 		if (layer.same) then
 			nodes[i].enabled = function()
 				return false;

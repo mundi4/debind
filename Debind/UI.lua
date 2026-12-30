@@ -54,7 +54,7 @@ for _, name in ipairs({ "GetUnitFullName", "CharacterSpecLayers", "GetLayerID", 
     "NameAndIconForEntry", "EntryTakesUnit", "ResolveSwitchAnswer", "GetSwitchLayerKey", "GetSwitchValue",
     "ToggleSwitchByHand", "CountSwitchReferences", "CountSwitchOverrides", "RenameSwitch", "MergeSwitch",
     "CountActionsAwaitingSwitch", "CountMergeOpposites", "SwitchesCallingInExpression",
-    "DeleteSwitch", "GetSwitchAnswerAt", "SetSwitchAnswer", "SetSwitchExpression", "RemoveSwitchOverride",
+    "DeleteSwitch", "GetSwitchAnswerAt", "SameSwitchAnswer", "SetSwitchAnswer", "SetSwitchExpression", "RemoveSwitchOverride",
     "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
     "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
     "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen",
@@ -455,10 +455,31 @@ function UI.GetStoreSwitchSources(source)
     return DebindPrivate.Store.PreviewSwitchSources(source);
 end
 
---- Writes one switch row of a source on this character's layer `layerID` and answers `{ made, withRoot }`. Nil for
---- a stale `revision` and where nothing was written. The row is named by the id `GetStoreSwitchSources` gave it.
+--- Writes one switch row of a source on this character's layer `layerID` and answers `{ was }`, what the layer held
+--- before it (`{ mode, resetValue, expr }`, nil for a layer that had no row), or `{ reason = "SWITCH_MISSING" }` for a
+--- switch this profile lacks, which only `ImportSwitchFromStore` makes. Nil for a stale `revision` and for a layer that
+--- has no key. The row is named by the id `GetStoreSwitchSources` gave it.
 function UI.ImportSwitchRowFromStore(source, revision, rowId, layerID)
     return DebindPrivate.Store.PreviewImportSwitchRow(source, revision, rowId, layerID);
+end
+
+--- What bringing a switch this profile lacks whole out of a source would write (`DebindStorage/Preview.lua`,
+--- `PreviewSwitchPlan`, which says each field). `{ reason = "SWITCH_EXISTS" }` for one it has, nil for a stale
+--- `revision`.
+function UI.GetStoreSwitchPlan(source, revision, name)
+    return DebindPrivate.Store.PreviewSwitchPlan(source, revision, name);
+end
+
+--- Writes that plan, all of it or none, and answers it. `profileRevision` is the plan's: `{ reason = "STALE" }` where
+--- the profile or the source has moved since, and the plan is to be asked for and shown again.
+function UI.ImportSwitchFromStore(source, revision, name, profileRevision)
+    return DebindPrivate.Store.PreviewImportSwitch(source, revision, name, profileRevision);
+end
+
+--- Whether this profile holds what `row`, a row of `GetStoreSwitchSources`, says, at the address it came from,
+--- another class's or another character's too. Asked per row per draw: it reads the profile and no source.
+function UI.HoldsStoreSwitchRow(row)
+    return DebindPrivate.Store.PreviewHoldsSwitchRow(row);
 end
 
 --- Whether the client has `DebindStorage` switched on for this character, which is what the Storage tab is

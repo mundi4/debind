@@ -1740,5 +1740,114 @@ return function(DebindPrivate)
         check(DebindPrivate.CountActionsAwaitingSwitch("$not one") == 0, "a name no switch can have was counted");
     end);
 
+    ---------------------------------------------------------------------------
+    -- Rows written by address (`TakesSwitchRowAt`, `ImportSwitches`)
+    ---------------------------------------------------------------------------
+
+    -- A character this account has no entry for, so that nothing says its class.
+    local FRIEND = "Player-1234-0000CAFE";
+
+    test("an address takes a row only where a login on this client reads it", function()
+        InitWith(Profile());
+        local NAN = 0 / 0;
+        local takes = {
+            { "account", "GENERAL", 0 }, { "account", "DRUID", 0 }, { "account", "DRUID", 4 }, { "account", "MAGE", 3 },
+            { FRIEND, "DRUID", 0 }, { FRIEND, "MAGE", 3 },
+        };
+        local refuses = {
+            { "account", "GENERAL", 1 }, { "account", "GENERAL", nil }, { FRIEND, "GENERAL", 0 },
+            { "account", "*", 0 }, { FRIEND, "*", 0 }, { "account", "NOSUCHCLASS", 0 }, { "account", 5, 0 }, { "account", nil, 0 },
+            { "account", "DRUID", 5 }, { "account", "MAGE", 4 }, { "account", "DRUID", -1 }, { "account", "DRUID", 1.5 },
+            { "account", "DRUID", NAN }, { "account", "DRUID", math.huge }, { "account", "DRUID", "1" }, { "account", "DRUID", nil },
+            { nil, "DRUID", 0 }, { 5, "DRUID", 0 }, { "", "DRUID", 0 }, { "Account", "DRUID", 0 }, { "DRUID", "DRUID", 0 },
+            { "Player-1234", "DRUID", 0 }, { "Player-1234-", "DRUID", 0 }, { "Player--0000BEEF", "DRUID", 0 },
+            { "Creature-0-1234-0000BEEF", "DRUID", 0 }, { "x" .. FRIEND, "DRUID", 0 }, { FRIEND .. "|t", "DRUID", 0 },
+            { "Player-1234-0000BEEG", "DRUID", 0 },
+        };
+        local function Say(address)
+            return tostring(address[1]) .. ", " .. tostring(address[2]) .. ", " .. tostring(address[3]);
+        end
+        for _, address in ipairs(takes) do
+            check(DebindPrivate.TakesSwitchRowAt(address[1], address[2], address[3]) == true, "refused " .. Say(address));
+        end
+        for _, address in ipairs(refuses) do
+            check(DebindPrivate.TakesSwitchRowAt(address[1], address[2], address[3]) == false, "took " .. Say(address));
+        end
+    end);
+
+    test("a character whose class is known takes a row under that class alone, and one with no class known under any", function()
+        local me, unnamed = "Player-1-0000C0DE", "Player-1234-0000F00D";
+        local db = Profile();
+        db.characters[ALT].class = "MAGE";
+        db.characters[unnamed] = { name = "Unnamed" };
+        db = InitWith(db, me);
+        check(db.characters[me].class == nil, "the premise: my entry says my class already");
+        for _, case in ipairs({
+            { ALT, "MAGE", true }, { ALT, "DRUID", false },
+            { me, "DRUID", true }, { me, "MAGE", false },
+            { unnamed, "MAGE", true }, { unnamed, "DRUID", true },
+            { FRIEND, "MAGE", true }, { FRIEND, "DRUID", true },
+            { "account", "MAGE", true }, { "account", "DRUID", true },
+        }) do
+            local took = DebindPrivate.TakesSwitchRowAt(case[1], case[2], 0);
+            check(took == case[3], case[1] .. ", " .. case[2] .. ": " .. tostring(took));
+        end
+    end);
+
+    -- Every camelot class: its one specialization is the class, and nothing loads a cell past 0.
+    test("a class of one specialization takes a row at 0 and at no other", function()
+        InitWith(Profile());
+        local info = _G.C_SpecializationInfo;
+        local real = info.GetNumSpecializationsForClassID;
+        info.GetNumSpecializationsForClassID = function() return 1; end;
+        local zero, one = DebindPrivate.TakesSwitchRowAt("account", "MAGE", 0), DebindPrivate.TakesSwitchRowAt(FRIEND, "MAGE", 1);
+        info.GetNumSpecializationsForClassID = real;
+        check(zero == true and one == false, "at 0 " .. tostring(zero) .. ", at 1 " .. tostring(one));
+    end);
+
+    --- `$new` with a root and one row at `owner, class, spec`.
+    local function ImportAt(owner, class, spec)
+        DebindPrivate.ImportSwitches({
+            { name = "$new", owner = "account", class = "GENERAL", spec = 0, row = { mode = MODES.MANUAL, resetValue = true } },
+            { name = "$new", owner = owner, class = class, spec = spec, row = { mode = MODES.IGNORE } },
+        });
+    end
+
+    test("a row written for another character answers when that character logs in, and not before", function()
+        local db = InitWith(Profile());
+        ImportAt(FRIEND, Constants.PLAYER_CLASS, 0);
+        local mode, resetValue, _, key = DebindPrivate.ResolveSwitchAnswer("$new");
+        check(mode == MODES.MANUAL and resetValue == true and key == nil, "another character's row answers here: " .. tostring(key));
+        check(DebindPrivate.CountSwitchOverrides("$new") == 1, "the delete question does not count it");
+        DebindPrivate.CleanUpDB();
+
+        InitWith(db, FRIEND);
+        mode, _, _, key = DebindPrivate.ResolveSwitchAnswer("$new");
+        check(mode == MODES.IGNORE and key == CharKey(0), "the row does not answer for its character: " .. tostring(mode));
+    end);
+
+    -- `HealSwitchCells` keeps what the class cell holds, and brings the waiting rows of other switches in beside it.
+    test("a row written for a character whose own rows wait for its class outlives that login beside them", function()
+        local db = Profile();
+        db.switches[FRIEND] = { ["*"] = { [1] = { ["$state1"] = { mode = MODES.MANUAL, resetValue = true } } } };
+        db = InitWith(db);
+        ImportAt(FRIEND, Constants.PLAYER_CLASS, 1);
+        check(db.switches[FRIEND]["*"][1]["$new"] == nil and db.switches[FRIEND]["*"][1]["$state1"] ~= nil, "the waiting cell was touched");
+
+        db = InitWith(db, FRIEND);
+        local cell = db.switches[FRIEND][Constants.PLAYER_CLASS][1];
+        check(cell["$new"].mode == MODES.IGNORE and cell["$state1"].resetValue == true, "a row went at the login");
+        check(DebindPrivate.ResolveSwitchAnswer("$new") == MODES.IGNORE, "the row written does not answer");
+    end);
+
+    test("a delete and a rename reach a row written for another class", function()
+        local db = InitWith(Profile());
+        ImportAt("account", "MAGE", 3);
+        check(DebindPrivate.RenameSwitch("$new", "$newer"), "the rename was refused");
+        check(db.switches.account.MAGE[3]["$newer"] ~= nil and db.switches.account.MAGE[3]["$new"] == nil, "the row kept its name");
+        DebindPrivate.DeleteSwitch("$newer");
+        check(db.switches.account.MAGE == nil, "the row outlived the switch");
+    end);
+
     return T;
 end

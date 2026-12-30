@@ -155,8 +155,8 @@ return function(DebindPrivate, _, ctx)
             "GetPetActionCommandByActionID", "GetPetActionMacroText", "NameAndIconForEntry", "EntryTakesUnit",
             "ResolveSwitchAnswer", "GetSwitchLayerKey", "GetSwitchValue", "CountSwitchReferences", "CountSwitchOverrides",
             "RenameSwitch", "MergeSwitch", "CountActionsAwaitingSwitch", "CountMergeOpposites",
-            "SwitchesCallingInExpression", "DeleteSwitch", "GetSwitchAnswerAt", "SetSwitchAnswer", "SetSwitchExpression",
-            "RemoveSwitchOverride", "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
+            "SwitchesCallingInExpression", "DeleteSwitch", "GetSwitchAnswerAt", "SameSwitchAnswer", "SetSwitchAnswer",
+            "SetSwitchExpression", "RemoveSwitchOverride", "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
             "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
             "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen",
             "PinnedSpellOf" };
@@ -314,6 +314,21 @@ return function(DebindPrivate, _, ctx)
         Store.PreviewImportSwitchRow = realWrite;
         check(answer == "written" and got[1] == 3 and got[2] == 7 and got[3] == "row" and got[4] == 4,
             "ImportSwitchRowFromStore did not pass on what it was given");
+        for name, door in pairs({
+            GetStoreSwitchPlan = { "PreviewSwitchPlan", { 3, 7, "$a" } },
+            ImportSwitchFromStore = { "PreviewImportSwitch", { 3, 7, "$a", 9 } },
+            HoldsStoreSwitchRow = { "PreviewHoldsSwitchRow", { "row" } },
+        }) do
+            local storeName, given = door[1], door[2];
+            local realDoor = Store[storeName];
+            Store[storeName] = function(...) got = { ... }; return "answered"; end;
+            answer = UI[name](unpack(given));
+            Store[storeName] = realDoor;
+            check(answer == "answered" and #got == #given, name .. " did not reach " .. storeName);
+            for i = 1, #given do
+                check(got[i] == given[i], name .. " did not pass on what it was given");
+            end
+        end
     end);
 
     test("ToggleSwitchByHand reaches the core's, looked up when it is called", function()

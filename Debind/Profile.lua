@@ -1148,6 +1148,56 @@ local function OverrideCell(layerKey, create)
     return CellAt(ACCOUNT_OWNER, owner, spec, create);
 end
 
+--- A character's GUID as the client writes one (`Player-205-0A1B2C3D`), and nothing before or after it.
+--- An owner out of a share code is somebody else's text, and a character with no entry in `characters`
+--- is drawn by its key: markup let in around a GUID would be drawn as markup.
+local CHARACTER_GUID = "^Player%-%d+%-%x+$";
+
+--- The class file of the character `guid`, or nil where this account does not know it: no entry, as for
+--- somebody else's character, or an entry with no class in it. **This character's is the client's**: its
+--- entry is filled in only at PLAYER_LOGIN (`RefreshIdentity` in `Events.lua`).
+local function KnownClassOf(guid)
+    if (guid == DebindPrivate.playerGUID) then
+        return Constants.PLAYER_CLASS;
+    end
+    local identity = DebindPrivate.GetCharacterIdentity(guid);
+    return identity and identity.class;
+end
+
+--- Whether a row may be written at `switches[owner][class][spec]`, an address that may be somebody
+--- else's. **The one place that is judged**, and it takes only what a login on this client reads: the
+--- root, a class's cell at a layer that class has here, and the same under a character.
+---
+--- **A character is one class for good**, so where its class is known a row under another is refused. One
+--- this account does not know is taken at the class the row came with: it may be a friend's, and nothing
+--- here says otherwise.
+---
+--- **A class this client lacks is turned away here though the Storage tab shows its rows**
+--- (`IsSwitchCellAddress` in `DebindStorage/Import.lua`), and so is a specialization with no layer: no
+--- screen reaches such a row, and only deleting the switch would clear it. `UNKNOWN_CLASS` is no class
+--- a character can be, so nothing is ever added to the rows that wait.
+---
+--- **Not `OverrideCell`'s to answer**: a layer key names no class for a character, and every GUID is
+--- filed under this character's.
+function DebindPrivate.TakesSwitchRowAt(owner, class, spec)
+    if (owner == ACCOUNT_OWNER) then
+        if (class == "GENERAL") then
+            return spec == 0;
+        end
+    elseif (luatype(owner) ~= "string" or not strmatch(owner, CHARACTER_GUID)) then
+        return false;
+    else
+        local known = KnownClassOf(owner);
+        if (known ~= nil and known ~= class) then
+            return false;
+        end
+    end
+    local classID = DebindPrivate.PlayableClassID(class);
+    -- A fraction would be a key no layer reads, and NaN one that raises at the write.
+    return classID ~= nil and luatype(spec) == "number" and spec == floor(spec)
+        and spec >= 0 and spec <= SpecLayerCount(classID);
+end
+
 --- Every override cell there is, every owner and class and spec, handed to `fn(cell, owner, class,
 --- spec)`. The root (`account.GENERAL[0]`) is not among them.
 local function ForEachOverrideCell(fn)
@@ -1334,6 +1384,32 @@ function DebindPrivate.GetSwitchAnswerAt(name, layerKey)
         end
     end
     return row.mode or SWITCH_DEFAULTS.mode, row.resetValue, row.expr;
+end
+
+--- Whether two switch rows, `{ mode, resetValue, expr }` each, are the same answer.
+---
+--- **A field is compared only under the answer that reads it**: the starting value under the manual
+--- one, the expression under the expression one. A row keeps the expression it held under the answer it
+--- left (`WriteSwitchAnswer`), and that decides nothing.
+function DebindPrivate.SameSwitchAnswer(lhs, rhs)
+    local mode = lhs.mode or SWITCH_DEFAULTS.mode;
+    if (mode ~= (rhs.mode or SWITCH_DEFAULTS.mode)) then
+        return false;
+    elseif (mode == Constants.SWITCH_MODES.MANUAL) then
+        return lhs.resetValue == rhs.resetValue;
+    end
+    return mode ~= Constants.SWITCH_MODES.EXPR or lhs.expr == rhs.expr;
+end
+
+--- Whether the row of `name` at `switches[owner][class][spec]` says what `row` says. By address and not
+--- by layer key, so that another class's row and another character's can be asked about.
+function DebindPrivate.HoldsSwitchRow(name, owner, class, spec, row)
+    if (not DebindPrivate.Switches[name]) then
+        return false;
+    end
+    local cell = CellAt(owner, class, spec);
+    local mine = cell and cell[name];
+    return mine ~= nil and DebindPrivate.SameSwitchAnswer(mine, row);
 end
 
 --- Writes one of the four answers at one layer. `layerKey` nil writes the root.
@@ -1595,7 +1671,8 @@ end
 --- the moment it is made (`BINDING_ISSUE_UNDEFINED_SWITCH`), while the list shows the switch sitting there
 --- under `$burst`.
 ---
---- **Creating is a user's doing, and this is the only place it happens.** Nothing is planted at
+--- **Creating is a user's doing**, here by a name typed and in `ImportSwitches` by a press on a
+--- snapshot's switch, and nowhere else. Nothing is planted at
 --- load (`BindDerivedTables`), so a row on disk means somebody made it. The alternative, making
 --- one wherever a reference to the name turns up, is what section 9-3 of
 --- `redesigning-custom-states.md` rules out: a switch the user deleted would come back on
@@ -1607,7 +1684,8 @@ end
 --- it out along with the menu that handed those five names out (section 6-C). What is left is the name
 --- rule, which is not a limit but a shape: a name `ParseMacroText` cannot read is one the reader
 --- could never type where the Switches tab tells them to (`IsValidSwitchName`).
---- **The name goes to lower case here, and `RenameSwitch` is the only other door.** A switch name
+--- **The name goes to lower case here, and `RenameSwitch` is the only other door that folds one**
+--- (`ImportSwitches` takes no other: its rows are filed under the name as it came). A switch name
 --- is read inside `[...]` beside the client's own macro options, and those do not care about case
 --- -- `[Combat]` fires. Somebody who made `$ZZZ` and later types `[$zzz]` is typing the same name
 --- as far as they are concerned, so two switches that differ only in case are two the reader cannot
@@ -1617,7 +1695,7 @@ end
 --- names and this fold shipped together in 3.3, and before that the five slots were `$state1`..5.
 --- What a body typed as `[$ZZZ]` cannot do is quietly find `$zzz`: an unfolded name nothing defines
 --- is marked (`BINDING_ISSUE_UNDEFINED_SWITCH`).
-local function MakeSwitch(name)
+function DebindPrivate.CreateSwitch(name)
     if (not Constants.IsValidSwitchName(name)) then
         return false, "SWITCH_NAME_ERROR_INVALID";
     end
@@ -1627,15 +1705,8 @@ local function MakeSwitch(name)
     end
 
     DebindPrivate.Switches[name] = CopyTable(SWITCH_DEFAULTS);
+    DebindPrivate.ProfileWritten(Constants.REBUILD.SWITCHES);
     return true, name;
-end
-
-function DebindPrivate.CreateSwitch(name)
-    local made, nameOrWhy = MakeSwitch(name);
-    if (made) then
-        DebindPrivate.ProfileWritten(Constants.REBUILD.SWITCHES);
-    end
-    return made, nameOrWhy;
 end
 
 --- **The expression is written only with the expression answer**, the rule `SetSwitchAnswer` keeps:
@@ -1643,7 +1714,7 @@ end
 --- typed there.
 ---
 --- **Neither write can refuse here**, so what they answer is not read: the switch stands (`ImportSwitchRow`
---- made or found it), a key `GetSwitchLayerKey` names is a class or a GUID, a colon and the specialization,
+--- found it), a key `GetSwitchLayerKey` names is a class or a GUID, a colon and the specialization,
 --- which `OverrideCell` always reads and makes the cell of, and the expression goes on the row the answer
 --- has just written.
 local function WriteSwitchRow(name, layerKey, row)
@@ -1653,22 +1724,20 @@ local function WriteSwitchRow(name, layerKey, row)
     end
 end
 
---- Writes `row`, a switch row of a snapshot, on this character's layer `layerID`, and answers `true`,
---- whether the switch was made for it and whether `root` went in with it; `false` where nothing was
---- written. One row at a time, wherever the reader points it (`importing-switches-row-by-row.md` 2-1).
+--- Writes `row`, a switch row of a snapshot, on this character's layer `layerID`, and answers `true` and
+--- what the layer held before it: the mode, the starting value and the expression, all nil where it had
+--- no row. Nothing undoes the write, so that answer is what the reader can set it back by. `false` where
+--- nothing was written, with the reason where the reader can do something about it. One row at a time,
+--- wherever the reader points it (`importing-switches-row-by-row.md` 2-1).
 ---
 --- **A layer with no key is no place to write, and nil is the root's key**: a character layer
 --- answers nil while there is no `playerGUID`, and taken as is, the row would land on the account-wide
 --- definition.
 ---
---- **A switch I lack is made with `root`, the snapshot's own General row, when the row goes to any
---- other layer** (owner, 2026-10-14, 2-3 of the same). The actions naming it stand out of the bindings
---- until a switch of that name exists (`BINDING_ISSUE_UNDEFINED_SWITCH`), so making it is what brings
---- them back, and the sender's actions were written against the sender's root. Without one,
---- `SWITCH_DEFAULTS` stand. The root goes first: a row written before it would stand under a
---- definition holding the defaults. **A row that goes to General is the root itself**, and `root` is
---- not written under it: the row would replace the answer at once.
-function DebindPrivate.ImportSwitchRow(name, layerID, row, root)
+--- **A switch I lack is not made here.** Made from one row it would have a name, and a switch with a
+--- name can no longer be brought whole (`ImportSwitches`): the sender's other rows would be left with no
+--- way in but one at a time.
+function DebindPrivate.ImportSwitchRow(name, layerID, row)
     local layerKey;
     if (layerID ~= 1) then
         layerKey = DebindPrivate.GetSwitchLayerKey(layerID);
@@ -1676,20 +1745,56 @@ function DebindPrivate.ImportSwitchRow(name, layerID, row, root)
             return false;
         end
     end
-    local made, withRoot = false, false;
     if (DebindPrivate.Switches[name] == nil) then
-        if (not MakeSwitch(name)) then
-            return false;
-        end
-        made = true;
-        if (layerKey ~= nil and root ~= nil) then
-            WriteSwitchRow(name, nil, root);
-            withRoot = true;
-        end
+        return false, "SWITCH_MISSING";
     end
+    local mode, resetValue, expr = DebindPrivate.GetSwitchAnswerAt(name, layerKey);
     WriteSwitchRow(name, layerKey, row);
     DebindPrivate.ProfileWritten(Constants.REBUILD.SWITCHES);
-    return true, made, withRoot;
+    return true, mode, resetValue, expr;
+end
+
+--- Makes every switch `rows` names, out of those rows alone, each at the address it carries: a list of
+--- `{ name, owner, class, spec, row }`, holding a root row for every name. Which switches come, and what
+--- stands in for a root the source lacks, is the caller's to have decided (`PlanSwitch` in
+--- `DebindStorage/Preview.lua`).
+---
+--- **All of them or none.** Whatever can refuse or raise comes ahead of the first row: the rows are
+--- judged, then copied, then every cell is made, and what is left is assignments. A row that is refused
+--- here is the caller's defect and raises.
+---
+--- **A row goes in whole, the expression under any answer too**, which is where this parts from
+--- `WriteSwitchRow`: there is no row of mine under it whose words would be lost.
+function DebindPrivate.ImportSwitches(rows)
+    local rooted = {};
+    for _, entry in ipairs(rows) do
+        local name = entry.name;
+        if (not Constants.IsValidSwitchName(name) or name ~= strlower(name) or DebindPrivate.Switches[name] ~= nil) then
+            error("ImportSwitches: " .. tostring(name) .. " is no name a switch can be made under", 2);
+        end
+        if (not DebindPrivate.TakesSwitchRowAt(entry.owner, entry.class, entry.spec)) then
+            error("ImportSwitches: a row of " .. name .. " at an address that takes none", 2);
+        end
+        if (entry.owner == ACCOUNT_OWNER and entry.class == "GENERAL") then
+            rooted[name] = true;
+        end
+    end
+    local writes = {};
+    for i, entry in ipairs(rows) do
+        if (not rooted[entry.name]) then
+            error("ImportSwitches: " .. entry.name .. " comes with no root", 2);
+        end
+        local row = entry.row;
+        writes[i] = { name = entry.name,
+            row = { mode = row.mode or SWITCH_DEFAULTS.mode, resetValue = row.resetValue, expr = row.expr } };
+    end
+    for i, entry in ipairs(rows) do
+        writes[i].cell = CellAt(entry.owner, entry.class, entry.spec, true);
+    end
+    for _, write in ipairs(writes) do
+        write.cell[write.name] = write.row;
+    end
+    DebindPrivate.ProfileWritten(Constants.REBUILD.SWITCHES);
 end
 
 --- Every switch that exists, by name, in the order a list draws them.
@@ -2545,15 +2650,16 @@ end
 ---
 --- **The remembered value comes off this character, not off the definition.** The definition is
 --- account-wide and a name raises an expectation of scope that a number never did, so "remember"
---- used to mean "remember what the character who logged out last left" (§5 of
+--- used to mean "remember what the character who logged out last left" (section 5 of
 --- `redesigning-custom-states.md`). Keyed by name because that is what everything asking
 --- for a switch says, and because the five numbers stopped being the whole list.
 ---
 --- **Nothing is created.** A row is a switch somebody made; five empty ones were being planted on
---- every load, which put a row under a name the user never touched and would have filled §6-B's
+--- every load, which put a row under a name the user never touched and would have filled section 6-B's
 --- list with blanks for people who have never used the feature
---- (`redesigning-custom-states.md` §9-3). A definition is made by a reader naming one
---- (`CreateSwitch`), and `MigrateSwitches` cleared out the untouched ones once.
+--- (`redesigning-custom-states.md` section 9-3). A definition is made by a reader naming one
+--- (`CreateSwitch`) or bringing one in out of a snapshot (`ImportSwitches`), and `MigrateSwitches`
+--- cleared out the untouched ones once.
 function DebindPrivate.BindDerivedTables()
     local db = DebindPrivate.db.global;
 
