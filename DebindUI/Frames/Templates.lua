@@ -111,7 +111,7 @@ local function LateValue(action)
 			return "item", id;
 		end
 	elseif (action.type == Constants.SPELL) then
-		local id = action.pinnedSpell;
+		local id = DebindUI.Core.PinnedSpellOf(action);
 		if (type(id) == "number" and C_Spell.DoesSpellExist(id) and not C_Spell.IsSpellDataCached(id)) then
 			return "spell", id;
 		end

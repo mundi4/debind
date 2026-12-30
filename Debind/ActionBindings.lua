@@ -214,7 +214,7 @@ do
             entry, branch, fallback)
         local twin = castModifier ~= nil;
         binding.type, binding.value = action.type, action.value;
-        binding.pinnedSpell = action.pinnedSpell;
+        binding.pinnedSpell = DebindPrivate.PinnedSpellOf(action);
         binding.resolvedSpellID = action.resolvedSpellID;
         -- **A tail goes out as a BLOCK, and `tail` keeps which one it was.** Handing the key on is
         -- the judgment item's work, and the item reads `tail` (`UpdateBindingsMap`). A press that

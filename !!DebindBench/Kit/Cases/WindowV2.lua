@@ -1173,25 +1173,48 @@ RegisterTest("UI v2: closing the window while the (i)s are flying out takes the 
 
 --- Needs the game: the highlight is the template's own art on the tile's frames, and the case drives `OnEnter`
 --- by hand with no leave after it, which is what `FinalizeHide` has to put back.
+---
+--- **A tile that comes up under the real cursor is lit by the client, and rightly**, so each tile is held to
+--- `IsMouseMotionFocus`, the client's own answer to where the cursor is. It is asked of the box and the (i) as
+--- well, which lie over the tile and pass it the motion. The cursor is on one tile at most and both were entered
+--- by hand, so at least one of them is always asked to be at rest.
 RegisterTest("UI v2: a plate raised again does not keep the highlight of the tile the cursor was on", {
-    description = "OnEnter on a tile, then the Switches tab raises the other plate: the tile is back to its resting box, highlight hidden and background shown",
+    description = "OnEnter on both tiles, then the Switches tab raises the other plate: a tile is lit only where the real cursor is on it, and every other is back to its resting box, highlight hidden and background shown",
     run = function()
         OpenV2()
         PlateTeardown()
         PressHelpPlateButton(DebindUIWindow.Overview.HelpPlateButton)
-        local tile = ShownTiles()[1]
-        tile:GetScript("OnEnter")(tile)
-        if not tile.BoxHighlight:IsShown() then
-            return Fail("OnEnter did not light the tile, so there is nothing to put back")
+        local entered = {}
+        for i, tile in ipairs(ShownTiles()) do
+            tile:GetScript("OnEnter")(tile)
+            if not tile.BoxHighlight:IsShown() then
+                return Fail(format("OnEnter did not light tile %d, so there is nothing to put back", i))
+            end
+            entered[tile] = true
         end
         DebindUIWindow.PanelTabs.Tabs[2]:Click()
         Settled()
-        for i, shown in ipairs(ShownTiles()) do
-            if shown.BoxHighlight:IsShown() or not shown.Box.BG:IsShown() then
-                return Fail(format("tile %d of the new plate is not at rest", i))
+        local atRest, underCursor = 0, 0
+        for i, tile in ipairs(ShownTiles()) do
+            if not entered[tile] then
+                return Fail(format("tile %d of the new plate is not one of the last plate's, so nothing was asked of it", i))
+            end
+            local lit, plain = tile.BoxHighlight:IsShown(), tile.Box.BG:IsShown()
+            if tile:IsMouseMotionFocus() or tile.Box:IsMouseMotionFocus() or tile.Button:IsMouseMotionFocus() then
+                underCursor = underCursor + 1
+                if not lit or plain then
+                    return Fail(format("tile %d of the new plate is under the cursor and not lit", i))
+                end
+            elseif lit or not plain then
+                return Fail(format("tile %d of the new plate is not at rest, and the cursor is not on it", i))
+            else
+                atRest = atRest + 1
             end
         end
-        return Pass("both tiles of the next plate are at rest")
+        if atRest == 0 then
+            return Fail(format("no tile was asked to be at rest (%d under the cursor)", underCursor))
+        end
+        return Pass(format("%d at rest, %d under the cursor", atRest, underCursor))
     end,
 })
 

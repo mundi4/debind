@@ -16,7 +16,7 @@ M.world = {
     addOnStates = {},
     spells = {},
     spellbook = {},
-    --- The ids in `spellbook` that are a lower rank of another. Only the camelot world reads it.
+    --- The ids in `spellbook` that `IsSpellBookItemLowRank` answers true for, in either world.
     lowRanks = {},
     --- `[spellID] = line` for an id in `spellbook` that sits on a line other than the first.
     --- Only the camelot world has more than one line.
@@ -986,9 +986,11 @@ function M.install()
     --- A global rather than one of `C_SpecializationInfo`'s, the way the client has it.
     _G.GetSpecializationInfoForClassID = SpecOfClass;
 
-    --- The playable classes, as the client lists them. **The argument is a position in that list
-    --- and not a class id**, and the ids here have gaps in them for the same reason the client's
-    --- do, so anything reading the index as an id comes out wrong.
+    --- The playable classes, as the client lists them. **`GetClassInfo` is asked two ways**: by a
+    --- position up to `GetNumClasses()`, as Blizzard's class menu did through 12.1.5, and by an id out
+    --- of `GetAllClassIDs()`, as it does from 12.1.7. On retail the two are one number, since its ids
+    --- run 1 to 13 without a hole. Only four classes stand here, so the two part and the table
+    --- answers both; no position here is another class's id.
     local PLAYABLE_CLASSES = {
         { "Warrior", "WARRIOR", 1 },
         { "Paladin", "PALADIN", 2 },
@@ -996,9 +998,15 @@ function M.install()
         { "Druid", "DRUID", 11 },
     };
     local numClasses = #PLAYABLE_CLASSES;
+    local allClassIDs = {};
+    for index = 1, numClasses do
+        allClassIDs[index] = PLAYABLE_CLASSES[index][3];
+    end
+    for index = 1, numClasses do
+        PLAYABLE_CLASSES[allClassIDs[index]] = PLAYABLE_CLASSES[index];
+    end
     --- **Camelot answers by class id with holes, and counts only the classes that are there**: 9,
-    --- while index 6 and 10 are empty and Druid is at 11. The list of ids the client itself walks
-    --- is `GetAllClassIDs`, which only camelot has (probe, 69977).
+    --- while index 6 and 10 are empty and Druid is at 11 (probe, 69977).
     if (camelot) then
         PLAYABLE_CLASSES = {
             [1] = { "Warrior", "WARRIOR", 1 }, [2] = { "Paladin", "PALADIN", 2 },
@@ -1008,8 +1016,10 @@ function M.install()
             [11] = { "Druid", "DRUID", 11 },
         };
         numClasses = 9;
-        _G.C_SpecializationInfo.GetAllClassIDs = function() return { 1, 2, 3, 4, 5, 7, 8, 9, 11 }; end
+        allClassIDs = { 1, 2, 3, 4, 5, 7, 8, 9, 11 };
     end
+    --- On retail since 12.1.7, where 12.1.5 had it on no client but camelot.
+    _G.C_SpecializationInfo.GetAllClassIDs = function() return { unpack(allClassIDs) }; end
     _G.GetNumClasses = function() return numClasses; end
     _G.GetClassInfo = function(index)
         local class = PLAYABLE_CLASSES[index];
@@ -1116,6 +1126,14 @@ function M.install()
         GetNodeCost = function(_, nodeID) return (M.world.traits.costs or {})[nodeID]; end,
         GetSubTreeInfo = function(_, subTreeID)
             return (M.world.traits.subTrees or {})[subTreeID];
+        end,
+        --- On retail too since 12.1.7. **What it answers there is not measured**, and Blizzard's
+        --- retail talent frame never asks it, so the answer is one that shows on the spot in a
+        --- list built from it.
+        GetGroupDisplayInfoByTreeID = function()
+            return M.world.traits.groups
+                or (not camelot and { { groupID = 0, displayName = "UNMEASURED ON RETAIL", orderIndex = 0 } })
+                or {};
         end,
     };
     _G.C_SpecializationInfo.GetPvpTalentSlotInfo = function(slot)
@@ -1600,17 +1618,23 @@ function M.install()
             return flyout and flyout.icon;
         end,
     };
-    --- **Only camelot has spell ranks, and only it has this call.** A low rank is an id in
-    --- `M.world.lowRanks`.
+    --- **Both clients have these two calls since 12.1.7, and only camelot has spell ranks.** Through
+    --- 12.1.5 retail had neither, so a call being there once told the two apart and no longer does.
+    --- A low rank is an id in `M.world.lowRanks`.
     ---
+    --- What `GetClassSkillLineInfo` answers on retail is not measured, and nothing in Blizzard's retail
+    --- code asks it, so the line here is one that shows on the spot where somebody draws it.
+    _G.C_SpellBook.IsSpellBookItemLowRank = function(slot, bank)
+        local spellID = bank == Enum.SpellBookSpellBank.Player and AllSlots()[slot];
+        return spellID and M.world.lowRanks[spellID] or false;
+    end
+    _G.C_SpellBook.GetClassSkillLineInfo = function()
+        return { name = "UNMEASURED ON RETAIL", iconID = -1, itemIndexOffset = 0, numSpellBookItems = 0 };
+    end
     --- **Camelot's book has a line per talent tree and none for the class** (a druid on 69977:
-    --- General, Restoration, Balance). The class line comes from a call only that client has. The
+    --- General, Restoration, Balance). The class line comes from `GetClassSkillLineInfo` alone. The
     --- book's spells stay on the first line unless `bookLines` names another.
     if (camelot) then
-        _G.C_SpellBook.IsSpellBookItemLowRank = function(slot, bank)
-            local spellID = bank == Enum.SpellBookSpellBank.Player and AllSlots()[slot];
-            return spellID and M.world.lowRanks[spellID] or false;
-        end
         local LINES = { { "General", 136830 }, { "Restoration", 136041 }, { "Balance", 136096 } };
         _G.C_SpellBook.GetNumSpellBookSkillLines = function() return #LINES; end
         _G.C_SpellBook.GetSpellBookSkillLineInfo = function(index)

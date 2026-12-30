@@ -49,6 +49,85 @@ return function(DebindPrivate, DebindStorage, harness)
             "catalog " .. Ids(ids) .. ", client has " .. Ids(EXPECTED_CLASSES));
     end);
 
+    -- **The interface versions the TOC names reach back past 12.1.7**, whose clients have no
+    -- `GetAllClassIDs`: there the walk to the count is what answers, and on retail it is the same list.
+    if (not camelot) then
+        test("without GetAllClassIDs the class list is the same one", function()
+            local real = C_SpecializationInfo.GetAllClassIDs;
+            local function Listed()
+                local ids = {};
+                for i, class in ipairs(DebindPrivate.Client.PlayableClasses()) do
+                    ids[i] = class.id;
+                end
+                return Ids(ids);
+            end
+            local with = Listed();
+            C_SpecializationInfo.GetAllClassIDs = nil;
+            local ok, without = pcall(Listed);
+            C_SpecializationInfo.GetAllClassIDs = real;
+            check(ok and with == Ids(EXPECTED_CLASSES) and without == with,
+                "with it " .. with .. ", without it " .. tostring(without));
+        end);
+    end
+
+    -- **Which client this is cannot be read off a call being there.** Retail gained camelot's rank,
+    -- class line and talent group calls in 12.1.7, and what told the clients apart by one of them
+    -- took retail for a client with ranks. Every such call stands in both worlds here.
+    test("what the clients differ in is this client's own, whatever calls it has", function()
+        check(C_SpellBook.IsSpellBookItemLowRank and C_SpellBook.GetClassSkillLineInfo
+            and C_Traits.GetGroupDisplayInfoByTreeID, "bad premise: a call is missing");
+        local Client = DebindPrivate.Client;
+        check(Client.SPELLS_HAVE_RANKS == camelot, "SPELLS_HAVE_RANKS " .. tostring(Client.SPELLS_HAVE_RANKS));
+        check(Client.TALENTS_IN_NAMED_GROUPS == camelot,
+            "TALENTS_IN_NAMED_GROUPS " .. tostring(Client.TALENTS_IN_NAMED_GROUPS));
+    end);
+
+    -- Camelot's second line is a talent tree and its class line comes from a call of its own; retail's
+    -- is the book's second line, and what the call answers there nobody has measured.
+    test("the class's line of the book is the one this client keeps it in", function()
+        local real = C_SpellBook.GetSpellBookSkillLineInfo;
+        C_SpellBook.GetSpellBookSkillLineInfo = function(index)
+            return { name = "line " .. index };
+        end;
+        local ok, line = pcall(function() return DebindPrivate.Client.ClassSkillLine(); end);
+        C_SpellBook.GetSpellBookSkillLineInfo = real;
+        check(ok, tostring(line));
+        local expected = camelot and "Druid" or "line " .. Enum.SpellBookSkillLineIndex.Class;
+        check(line and line.name == expected, "class line " .. tostring(line and line.name));
+    end);
+
+    -- The condition menu's lists, through the door the menu asks (`Talents.GetSectionRows`).
+    test("the talent lists are cut the way this client's tree is", function()
+        local traits = shim.world.traits;
+        traits.configID, traits.treeIDs = 7, { 1 };
+        traits.trees = { [1] = { 1, 2 } };
+        traits.nodes = {
+            { isVisible = true, entryIDs = { 1 }, groupIDs = { 0, 21 } },
+            { isVisible = true, entryIDs = { 2 }, groupIDs = { 0, 22 } },
+        };
+        traits.entries = { { definitionID = 1 }, { definitionID = 2 } };
+        traits.definitions = { { spellID = 901 }, { spellID = 902 } };
+        traits.currencies = { { traitCurrencyID = 1 }, { traitCurrencyID = 2 } };
+        traits.costs = { { { ID = 1 } }, { { ID = 2 } } };
+        traits.groups = camelot and {
+            { groupID = 21, displayName = "Balance", orderIndex = 0 },
+            { groupID = 22, displayName = "Restoration", orderIndex = 1 },
+        } or nil;
+        shim.world.spells[901] = { name = "Thick Hide" };
+        shim.world.spells[902] = { name = "Starfire" };
+        local got = {};
+        for _, section in ipairs(DebindPrivate.Talents.GetSectionRows()) do
+            if (section.key ~= "pvp") then
+                got[#got + 1] = section.key .. "=" .. (section.rows[1] and section.rows[1].name or "");
+            end
+        end
+        for key in pairs(traits) do
+            traits[key] = nil;
+        end
+        local expected = camelot and "tree=Thick Hide tree=Starfire" or "class=Thick Hide spec=Starfire";
+        check(table.concat(got, " ") == expected, "lists: " .. table.concat(got, " "));
+    end);
+
     -- **What a payload says it was made on** (`Constants.GAME_TYPE`), from the file this world
     -- loaded the way the TOC has the client load one.
     test("the game type is this client's, and a payload made here carries it", function()
@@ -220,7 +299,10 @@ return function(DebindPrivate, DebindStorage, harness)
 
     -- The rank comes from the pin, not from `value`: the action stores the first rank and pins the
     -- second. A pin held as text is cast as that text, whoever's book it is.
-    test("a pinned rank casts that rank, an unpinned action the highest", function()
+    --
+    -- **Retail reads no pin.** It has one from a string made on camelot, or from the time it was taken
+    -- for a client with ranks, and there each of the three is the plain spell.
+    test("a pinned rank casts that rank where spells have ranks, and nothing else reads the pin", function()
         TwoRanks();
         local SPELL = DebindPrivate.Constants.SPELL;
         Bind({
@@ -228,15 +310,56 @@ return function(DebindPrivate, DebindStorage, harness)
             { type = SPELL, value = 5185, key = "F2", seq = 1 },
             { type = SPELL, value = 5185, key = "F3", seq = 1, pinnedSpell = "Healing Touch(Rank 3)" },
         });
-        check(CastOn("F1") == "Healing Touch(Rank 2)", "pinned casts " .. tostring(CastOn("F1")));
-        local highest = camelot and "Healing Touch" or "Healing Touch(Rank 1)";
-        check(CastOn("F2") == highest, "unpinned casts " .. tostring(CastOn("F2")));
-        check(CastOn("F3") == "Healing Touch(Rank 3)", "pinned by text casts " .. tostring(CastOn("F3")));
+        local plain = camelot and "Healing Touch" or "Healing Touch(Rank 1)";
+        check(CastOn("F1") == (camelot and "Healing Touch(Rank 2)" or plain), "pinned casts " .. tostring(CastOn("F1")));
+        check(CastOn("F2") == plain, "unpinned casts " .. tostring(CastOn("F2")));
+        check(CastOn("F3") == (camelot and "Healing Touch(Rank 3)" or plain),
+            "pinned by text casts " .. tostring(CastOn("F3")));
+        -- One button for one cast: the pin is in the button cache's key only where it is read.
+        local function ButtonOn(key)
+            return require("castmod").without(DebindPrivate.Constants, DebindPrivate.KeyMap[key])[1].clickbutton;
+        end
+        check((ButtonOn("F1") == ButtonOn("F2")) == not camelot and (ButtonOn("F3") == ButtonOn("F2")) == not camelot,
+            "buttons " .. tostring(ButtonOn("F1")) .. ", " .. tostring(ButtonOn("F2")) .. ", " .. tostring(ButtonOn("F3")));
+        check(DebindPrivate.GetProfileLayer(1).actions[1].pinnedSpell == 5186, "the stored pin was changed");
+    end);
+
+    test("a pinned spell made into a macro casts what its button casts", function()
+        TwoRanks();
+        local SPELL = DebindPrivate.Constants.SPELL;
+        for pin, ranked in pairs({ [5186] = "Healing Touch(Rank 2)", ["Healing Touch(Rank 3)"] = "Healing Touch(Rank 3)" }) do
+            local body = DebindPrivate.MacroTextEntryOf({ type = SPELL, value = 5185, pinnedSpell = pin }).value;
+            local expected = SLASH_CAST1 .. " " .. (camelot and ranked or "Healing Touch(Rank 1)");
+            check(body == expected, "body " .. tostring(body));
+        end
+    end);
+
+    -- **Two actions that differ in the pin alone run the same thing where no pin is read**, so the
+    -- clean-up offers one of them there, and only there.
+    test("a pin tells two actions apart only where it is read", function()
+        local SPELL = DebindPrivate.Constants.SPELL;
+        local plain, pinned = { type = SPELL, value = 5185, key = "F1" }, { type = SPELL, value = 5185, key = "F1", pinnedSpell = 5186 };
+        check(DebindPrivate.ActionsAreEqual(plain, pinned) == not camelot, "equal: " .. tostring(DebindPrivate.ActionsAreEqual(plain, pinned)));
+    end);
+
+    -- The menu that would show the pin is not there without ranks, so the question names nothing the
+    -- reader could find. The write takes it all the same: it was the old spell's.
+    test("replacing a pinned spell names the rank as lost only where it is read", function()
+        TwoRanks();
+        local C = DebindPrivate.Constants;
+        Bind({ { type = C.SPELL, value = 5185, key = "F1", seq = 1, pinnedSpell = 5186 } });
+        local stored = DebindPrivate.GetProfileLayer(1).actions[1];
+        for _, entry in ipairs({ { type = C.SPELL, value = 774 }, { type = C.ITEM, value = 5512 } }) do
+            local lost = table.concat(DebindPrivate.ReplaceLosses(stored, entry), ",");
+            check(lost == (camelot and "pinnedSpell" or ""), entry.type .. " loses " .. lost);
+        end
+        DebindPrivate.ReplaceActions({ { copy = DebindPrivate.CopyOfAction(stored), entry = { type = C.SPELL, value = 774 } } });
+        check(stored.value == 774 and stored.pinnedSpell == nil, "the old spell's pin stayed");
     end);
 
     -- **The name a row and a tooltip show is the name the button casts by**, so a held rank is on
     -- screen without a line of its own.
-    test("a pinned rank shows in the action's name", function()
+    test("a pinned rank shows in the action's name where it is read", function()
         TwoRanks();
         local SPELL = DebindPrivate.Constants.SPELL;
         local function Shown(action)
@@ -245,8 +368,12 @@ return function(DebindPrivate, DebindStorage, harness)
         local shown = Shown({ type = SPELL, value = 5185, pinnedSpell = 5186 });
         local text = Shown({ type = SPELL, value = 5185, pinnedSpell = "Healing Touch(Rank 3)" });
         local plain = Shown({ type = SPELL, value = 5185 });
-        check(shown:find("Healing Touch(Rank 2)", 1, true), "pinned shows " .. shown);
-        check(text:find("Healing Touch(Rank 3)", 1, true), "pinned by text shows " .. text);
+        if (camelot) then
+            check(shown:find("Healing Touch(Rank 2)", 1, true), "pinned shows " .. shown);
+            check(text:find("Healing Touch(Rank 3)", 1, true), "pinned by text shows " .. text);
+        else
+            check(shown == plain and text == plain, "pinned shows " .. shown .. " and " .. text .. ", unpinned " .. plain);
+        end
         check(not plain:find("Rank", 1, true), "unpinned shows " .. plain);
     end);
 
