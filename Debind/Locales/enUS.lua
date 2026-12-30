@@ -2519,7 +2519,7 @@ L["STORAGE_SWITCHES_EMPTY"] = "No Switches here."
 L["STORAGE_SWITCHES_FOREIGN"] = "Settings from another addon carry no Switches."
 -- A switch row's one verb (`importing-switches-row-by-row.md` 2-1): it opens this character's layers, and the one
 -- picked takes the row.
-L["STORAGE_SWITCH_ADD"] = "Add to..."
+L["STORAGE_SWITCH_ADD"] = "Add..."
 -- After a layer's name in that list, which is grey: the layer already holds this row. **On the line and not in a
 -- tooltip** (owner, `importing-switches-row-by-row.md` 2-2): the reader is looking down the list for a place.
 L["STORAGE_SWITCH_SAME"] = "(same as now)"
@@ -2527,7 +2527,7 @@ L["STORAGE_SWITCH_SAME"] = "(same as now)"
 L["STORAGE_SWITCH_NEW"] = "You have no Switch by this name. %s brings it in with every setting in this snapshot, each for the class, specialization or character it was set for."
 -- One line in chat after a row filled a layer that held nothing. %1$s is the Switch, %2$s the layer's name.
 L["STORAGE_SWITCH_SET"] = "Set %1$s on %2$s."
--- The button on the header of a Switch the reader lacks, and why [Add to...] on its rows is off until it is pressed.
+-- The button on the header of a Switch the reader lacks, and why [Add...] on its rows is off until it is pressed.
 L["STORAGE_SWITCH_ADD_WHOLE"] = "Add this Switch"
 L["STORAGE_SWITCH_ADD_NEEDS_SWITCH"] = "Add the Switch first. After that, one setting can be added to a layer you pick."
 -- The question that button asks, built of these lines; each of the later ones is there only when it has something to
@@ -2542,13 +2542,14 @@ L["STORAGE_SWITCH_WHOLE_SKIPPED"] = "%s |4is:are; left out, set for a class or s
 L["STORAGE_SWITCH_WHOLE_NO_ROOT"] = "This snapshot has no %1$s setting for %2$s, so it is made with the default: %3$s."
 -- Chat, after it. %1$s is the names that came, %2$s `COUNT_SWITCH_SETTINGS`.
 L["STORAGE_SWITCH_WHOLE_DONE"] = "Added %1$s, with %2$s."
--- After a layer's name in the [Add to...] list: what pressing it does to that layer. %s is what the layer holds now.
+-- After a layer's name in the [Add...] list: what pressing it does to that layer. %s is what the layer holds now.
 L["STORAGE_SWITCH_REPLACES"] = "(replaces: %s)"
 L["STORAGE_SWITCH_FILLS"] = "(not set yet)"
 -- Chat, after a row replaced what a layer held. %3$s is what it held: nothing undoes the write, so this is what the
 -- reader sets it back by.
 L["STORAGE_SWITCH_SET_OVER"] = "Set %1$s on %2$s. It was %3$s."
--- At the end of a row the reader's own profile holds alike, for the same class, specialization or character.
+-- In the tooltip of a row with the check: the reader's own profile holds it alike, for the same class,
+-- specialization or character.
 L["STORAGE_SWITCH_ROW_HELD"] = "Same as yours"
 -- The last item of that list, worded beside `STORAGE_VIEW_MACRO_TEXT` and for the same reason, and its window's title.
 L["STORAGE_VIEW_SWITCH_EXPR"] = "View macro conditional"

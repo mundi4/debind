@@ -453,7 +453,7 @@ local function ForgetStaleRowMenu(model)
 end
 
 -- Closes what stands over the pick and its ticks once they are not what it stood over: the add window, a share
--- code, the question over the ticked rows, a right click on a row, a press on a switch row's [Add to...] and the
+-- code, the question over the ticked rows, a right click on a row, a press on a switch row's [Add...] and the
 -- question over a whole switch. **The one place that is asked**, by everything that moves the pick or the ticks that
 -- count: SetTicked, Storage.SetSelected, and the facts of the profile and the store, which change what is a member (the
 -- store's also follows the renumber of RemoveRows).

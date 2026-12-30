@@ -7,7 +7,7 @@ local StorageDetail = DebindUI.StorageDetail;
 -- The Switches side of the Storage panel's right column (`importing-switches-row-by-row.md` 2-1): every switch row
 -- of the pick, under a header per switch. A switch this profile lacks is brought whole by its header's button, after a
 -- question made of the core's plan (Core.GetStoreSwitchPlan, Core.ImportSwitchFromStore); one it has takes a row at a
--- time, by the row's [Add to...] on the layer of this character the reader picks (Core.ImportSwitchRowFromStore). The
+-- time, by the row's [Add...] on the layer of this character the reader picks (Core.ImportSwitchRowFromStore). The
 -- rows are the core's records (Core.GetStoreSwitchSources).
 local StorageSwitches = {};
 DebindUI.StorageSwitches = StorageSwitches;
@@ -162,7 +162,7 @@ function StorageSwitches.IsCurrent(model, source, revision)
 	return Storage.Picked(model) == source and model.storageSwitches(model).revision == revision;
 end
 
--- A press on [Add to...] names its row by an id, which names that row only in the pick and at the revision it was
+-- A press on [Add...] names its row by an id, which names that row only in the pick and at the revision it was
 -- made at; the question over a whole switch shows a plan of that pick at that revision. Asked by
 -- StorageDetail.CloseStale, the one place what stands over the pick is closed.
 --
@@ -221,7 +221,7 @@ local function Holds(row, mode, resetValue, expr)
 	return mode ~= nil and DebindUI.Core.SameSwitchAnswer(row, { mode = mode, resetValue = resetValue, expr = expr });
 end
 
--- What [Add to...] offers on a row, asked as it opens: every layer a row can be written at (Switches.WritableLayers,
+-- What [Add...] offers on a row, asked as it opens: every layer a row can be written at (Switches.WritableLayers,
 -- the Switches panel's order and names), as `{ layerID, tab, side, winner, same, holds, fills, reason, command }`,
 -- then the row's macro conditional as `{ reason, command }`, grey with the reason on a row that has none. What a press
 -- does to a layer is one of `same` (nothing to write), `holds` (it replaces that answer) and `fills` (no row there).
@@ -350,7 +350,7 @@ StorageSwitches.handlers = {
 			AskWhole(model, switches.source, switches.revision, command.name);
 		end
 	end),
-	-- [Add to...] on a row, named by its id. A row the column no longer stands asks for no menu.
+	-- [Add...] on a row, named by its id. A row the column no longer stands asks for no menu.
 	RequestStorageSwitchMenu = DebindUI.Store.Intent(function(model, command)
 		if (type(command.row) ~= "string") then
 			error("DebindUI: RequestStorageSwitchMenu with " .. tostring(command.row) .. ", which is no row", 0);
@@ -361,7 +361,7 @@ StorageSwitches.handlers = {
 				revision = switches.revision };
 		end
 	end),
-	-- A layer of [Add to...]: the row written there by the core, which reads the row again and ends in ProfileWritten,
+	-- A layer of [Add...]: the row written there by the core, which reads the row again and ends in ProfileWritten,
 	-- so what the column and the menu say next is the profile fact's.
 	--
 	-- **A layer the menu never offers is its defect, and asked before the revision**: the layers it offers are the same

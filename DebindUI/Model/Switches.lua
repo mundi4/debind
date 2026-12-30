@@ -95,7 +95,7 @@ end
 
 -- Every layer a row of a switch can be written at, in the order the window's tabs stand: the root, `root` set, then
 -- the layers of OverridableLayers that have a key. What the Switches panel's layer list and the Storage panel's
--- [Add to...] list are both built from.
+-- [Add...] list are both built from.
 function Switches.WritableLayers()
 	local places = { { layerID = ROOT_LAYER_ID, root = true, tab = 1, side = 1 } };
 	for _, place in ipairs(Switches.OverridableLayers()) do

@@ -195,9 +195,11 @@
 	</Button>
 
 	<!--
-		One cell of the pick that sets a switch: where it came from, what it holds, the mark for one the profile holds
-		alike, and [Add to...]. Declared right to left, since each hangs off the one to its right and a relativeKey is
-		resolved when the frame is built; the name gives way.
+		One cell of the pick that sets a switch: where it came from, the icon of its answer, the check for one the
+		profile holds alike, and [Add...]. What it holds is in the row's tooltip: the values do not fit beside the name.
+		Declared right to left, since each hangs off the one to its right and a relativeKey is resolved when the frame is
+		built. The icon and the check stand in columns: the icon is centred in 20 between the name and the check, its
+		width its atlas's own, and the check keeps its place on a row without it.
 	-->
 	<Button name="DebindUIStorageSwitchRowTemplate" inherits="DebindUIShortRowTemplate" mixin="DebindUIStorageSwitchRowMixin" virtual="true">
 		<Frames>
@@ -210,20 +212,23 @@
 		</Frames>
 		<Layers>
 			<Layer level="ARTWORK">
-				<FontString parentKey="Held" inherits="GameFontDisableSmall" maxLines="1" justifyH="RIGHT">
+				<!-- The auction house's "you own this". -->
+				<Texture parentKey="Held" atlas="auctionhouse-icon-checkmark" hidden="true">
+					<Size x="16" y="16"/>
 					<Anchors>
-						<Anchor point="RIGHT" relativeKey="$parent.AddButton" relativePoint="LEFT" x="-8" y="0"/>
+						<Anchor point="RIGHT" relativeKey="$parent.AddButton" relativePoint="LEFT" x="-6" y="0"/>
 					</Anchors>
-				</FontString>
-				<FontString parentKey="Value" inherits="GameFontHighlightSmall" maxLines="1" justifyH="RIGHT">
+				</Texture>
+				<Texture parentKey="Mode">
+					<Size x="16" y="16"/>
 					<Anchors>
-						<Anchor point="RIGHT" relativeKey="$parent.AddButton" relativePoint="LEFT" x="-8" y="0"/>
+						<Anchor point="CENTER" relativeKey="$parent.Held" relativePoint="LEFT" x="-14" y="0"/>
 					</Anchors>
-				</FontString>
+				</Texture>
 				<FontString parentKey="Name" inherits="GameFontNormal" maxLines="1" justifyH="LEFT">
 					<Anchors>
 						<Anchor point="LEFT" x="8" y="0"/>
-						<Anchor point="RIGHT" relativeKey="$parent.Value" relativePoint="LEFT" x="-8" y="0"/>
+						<Anchor point="RIGHT" relativeKey="$parent.Held" relativePoint="LEFT" x="-30" y="0"/>
 					</Anchors>
 				</FontString>
 			</Layer>

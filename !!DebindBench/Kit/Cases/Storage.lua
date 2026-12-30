@@ -421,6 +421,16 @@ RegisterTest(format("Storage: the core builds a large snapshot's key view inside
     end,
 })
 
+--- The store runs what is sent to it on a later frame, as the window's cases wait for it.
+local function Settled()
+    if not Kit.WaitUntil(function()
+        local store = DebindUIWindow.store
+        return store.phase == nil and not store.undrawn and #store.queue == 0
+    end) then
+        error("DebindUI's store did not run what was sent to it", 0)
+    end
+end
+
 --- **The frames the specs stand in for**: the button of a Switch header is a child the XML makes and the client shows
 --- or hides, and the question is the client's own static popup, pressed by its own buttons. Headless holds what each
 --- is told; here they are pressed.
@@ -438,15 +448,6 @@ RegisterTest("Storage: a Switch I lack comes whole by its header's button", {
             end
         end
 
-        --- The store runs what is sent to it on a later frame, as the window's cases wait for it.
-        local function Settled()
-            if not Kit.WaitUntil(function()
-                local store = DebindUIWindow.store
-                return store.phase == nil and not store.undrawn and #store.queue == 0
-            end) then
-                error("DebindUI's store did not run what was sent to it", 0)
-            end
-        end
         if not (DebindUIWindow and DebindUIWindow:IsShown()) then
             SlashCmdList["DEBIND"]("")
         end
@@ -568,5 +569,162 @@ RegisterTest("Storage: a Switch I lack comes whole by its header's button", {
             return Fail("the button stayed on a Switch now in the profile")
         end
         return Pass("asked over 3 settings with 1 left out, a no wrote nothing and a yes made both Switches")
+    end,
+})
+
+--- **Only the client lays text out and knows an atlas**: whether a layer's name is cut beside the icon, the check and
+--- [Add...], whether each icon keeps its place, and whether the tooltip shows the longest expression whole.
+RegisterTest("Storage: a Switch row's layer name stands whole", {
+    description = "On a snapshot built with the longest usual layer names, no row's name is truncated, the check and the three answers' icons have their atlases and no icon is wider than its 20; the tooltip of a row and of a header show a 100 letter expression and a 31 letter Switch name whole",
+    applies = Applies,
+    run = function()
+        if not DebindPrivate.LoadStore() then
+            return Fail("DebindStorage did not load")
+        end
+        local Store = DebindPrivate.Store
+        --- 31 letters after the "$", the most a name has.
+        local name = "$debtest_abcdefghijklmnopqrstuvw"
+        if DebindPrivate.ResolveSwitchDefinition(name) then
+            return Fail(format("this profile already has %s", name))
+        end
+        for _, atlas in ipairs({ "auctionhouse-icon-checkmark", "newplayertutorial-icon-key", "UI-RefreshButton",
+            "common-icon-redx" }) do
+            if not C_Texture.GetAtlasInfo(atlas) then
+                return Fail(format("this client has no atlas %s", atlas))
+            end
+        end
+
+        local MODES = Constants.SWITCH_MODES
+        --- Exactly the most letters an expression has, with no space to break a line at.
+        local expr = "[nocombat" .. string.rep(",nostealth", 9) .. "]"
+        if #expr ~= Constants.MAX_SWITCH_EXPR_LETTERS then
+            return Fail(format("the expression built has %d letters", #expr))
+        end
+        local function Cell()
+            return { [name] = { mode = MODES.MANUAL, resetValue = true } }
+        end
+        local here, away = "Player-1-DEBTESTHERE", "Player-1-DEBTESTAWAY"
+        local payload = {
+            v = Store.PAYLOAD_VERSION, dbver = Constants.DB_VERSION,
+            layers = { account = { GENERAL = { [0] = {} } } },
+            switches = {
+                account = {
+                    GENERAL = { [0] = { [name] = { mode = MODES.EXPR, expr = expr } } },
+                    DRUID = { [1] = Cell() },
+                    DEATHKNIGHT = { [3] = Cell() },
+                    HUNTER = { [1] = Cell() },
+                    SHAMAN = { [2] = Cell() },
+                    DEMONHUNTER = { [2] = { [name] = { mode = MODES.IGNORE } } },
+                },
+                [here] = { DRUID = { [4] = Cell() } },
+                [away] = { SHAMAN = { [2] = Cell() } },
+            },
+            --- Twelve letters is the longest a character's name is.
+            characters = {
+                [here] = { name = "Wonderwallsx", class = "DRUID" },
+                [away] = { name = "Wonderwallsx", realm = "AzjolNerub", class = "SHAMAN" },
+            },
+        }
+        local ROWS = 8
+
+        if not (DebindUIWindow and DebindUIWindow:IsShown()) then
+            SlashCmdList["DEBIND"]("")
+        end
+        Settled()
+        local store = DebindUIWindow.store
+        local state = store.model.state
+        local panel, tab = state.window.panel, state.storage.previewTab
+        AddTeardown(function()
+            GameTooltip:Hide()
+            for _, stored in ipairs(Store.GetEntries()) do
+                if stored.payload == payload then
+                    Store.DeleteEntry(stored.id)
+                    break
+                end
+            end
+            store:Dispatch({ type = "PickStoragePreviewTab", tab = tab })
+            store:Dispatch({ type = "SelectPanel", panel = panel })
+            Settled()
+            DebindUIWindow.CloseButton:Click()
+        end)
+        local entry, reason = Store.StorePayload(payload)
+        if not entry then
+            return Fail(format("the snapshot was refused: %s", tostring(reason)))
+        end
+        store:Dispatch({ type = "SelectPanel", panel = "storage" })
+        store:Dispatch({ type = "PickStorageRow", item = entry.id })
+        store:Dispatch({ type = "PickStoragePreviewTab", tab = "switches" })
+        Settled()
+
+        local header, rows
+        if not Kit.WaitUntil(function()
+            header, rows = nil, {}
+            DebindUIWindow.Storage.switchList.scrollBox:ForEachFrame(function(frame, elementData)
+                if elementData.kind == "header" then
+                    header = frame
+                elseif elementData.kind == "item" then
+                    rows[#rows + 1] = frame
+                end
+            end)
+            return header and #rows == ROWS and rows[1].Name:GetWidth() > 0
+        end) then
+            return Fail(format("the Switches tab stands %d of %d rows", rows and #rows or 0, ROWS))
+        end
+
+        local cut, widest, room, icon = {}, 0, 0, 0
+        for _, row in ipairs(rows) do
+            icon = math.max(icon, row.Mode:GetWidth())
+            local width = row.Name:GetUnboundedStringWidth()
+            widest, room = math.max(widest, width), row.Name:GetWidth()
+            if row.Name:IsTruncated() then
+                cut[#cut + 1] = format("%s (%.0f)", row.label, width)
+            end
+        end
+        if #cut > 0 then
+            return Fail(format("cut in %.0f: %s", room, table.concat(cut, ", ")))
+        end
+        if icon > 20 then
+            return Fail(format("an answer's icon is %.1f wide, over its place of 20", icon))
+        end
+
+        --- The lines of the tooltip up now, or nil and the line that is cut.
+        local function TooltipLines()
+            local lines = {}
+            for i = 1, GameTooltip:NumLines() do
+                local line = _G["GameTooltipTextLeft" .. i]
+                if line:IsTruncated() then
+                    return nil, line:GetText()
+                end
+                lines[line:GetText()] = true
+            end
+            return lines
+        end
+        local general
+        for _, row in ipairs(rows) do
+            if row.expr == expr then
+                general = row
+            end
+        end
+        if not general then
+            return Fail("no row holds the expression")
+        end
+        general:ShowTooltip()
+        local lines, cutLine = TooltipLines()
+        if not lines then
+            return Fail(format("the row's tooltip cuts %q", cutLine))
+        end
+        if not lines[expr] then
+            return Fail("the row's tooltip does not hold the expression")
+        end
+        header:ShowTooltip()
+        lines, cutLine = TooltipLines()
+        if not lines then
+            return Fail(format("the header's tooltip cuts %q", cutLine))
+        end
+        if not lines[name] then
+            return Fail("the header's tooltip does not hold the name")
+        end
+        return Pass(format("the widest name is %.0f of %.0f; the 31 letter Switch name is %s on its header", widest, room,
+            header.ButtonText:IsTruncated() and "cut" or "whole"))
     end,
 })
