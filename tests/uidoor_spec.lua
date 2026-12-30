@@ -154,7 +154,8 @@ return function(DebindPrivate, _, ctx)
             "ReplaceActions", "CreateAction", "ClimbBaseSpell", "GetFlyoutNameAndIcon", "IsEmptyCallPetSlot",
             "GetPetActionCommandByActionID", "GetPetActionMacroText", "NameAndIconForEntry", "EntryTakesUnit",
             "ResolveSwitchAnswer", "GetSwitchLayerKey", "GetSwitchValue", "CountSwitchReferences", "CountSwitchOverrides",
-            "RenameSwitch", "MergeSwitch", "DeleteSwitch", "GetSwitchAnswerAt", "SetSwitchAnswer", "SetSwitchExpression",
+            "RenameSwitch", "MergeSwitch", "CountActionsAwaitingSwitch", "CountMergeOpposites",
+            "SwitchesCallingInExpression", "DeleteSwitch", "GetSwitchAnswerAt", "SetSwitchAnswer", "SetSwitchExpression",
             "RemoveSwitchOverride", "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
             "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
             "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen" };

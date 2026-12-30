@@ -145,6 +145,25 @@ return function(DebindPrivate, DebindStorage)
         check(table.concat(names, ",") == "$burst,$fresh", "names left: " .. table.concat(names, ","));
     end);
 
+    -- The row alone: the action keeps the name it calls, or it would call another.
+    test("a row under a name longer than a switch may be given is dropped, and the actions calling it keep the name", function()
+        local longest = "$" .. string.rep("a", 31);
+        local payload = Payload();
+        payload.switches.account.GENERAL[0][longest] = Row(MODES.MANUAL, true);
+        payload.switches.account.GENERAL[0][longest .. "a"] = Row(MODES.MANUAL, true);
+        payload.layers = { account = { GENERAL = { [0] = {
+            { type = Constants.SPELL, value = 1, key = "A", seq = 1, conditions = { [longest .. "a"] = true } },
+            { type = Constants.SETSWITCH_ON, value = longest .. "a", key = "B", seq = 1 },
+        } } } };
+        DebindStorage.SanitizePayload(payload);
+        local cell = payload.switches.account.GENERAL[0];
+        check(cell[longest] ~= nil, "a name as long as the limit was dropped");
+        check(cell[longest .. "a"] == nil, "a name one letter too long stood");
+        local list = payload.layers.account.GENERAL[0];
+        check(list[1].conditions[longest .. "a"] == true and list[2].type == Constants.SETSWITCH_ON and list[2].value == longest .. "a",
+            "an action lost the name it calls");
+    end);
+
     test("a mode nothing knows drops the row, and no mode is kept", function()
         check(SanitizedRow(OneRow({ mode = "sideways" }), "account", "GENERAL", 0, "$a") == nil, "a mode nothing knows stood");
         check(SanitizedRow(OneRow({ mode = 2 }), "account", "GENERAL", 0, "$a") == nil, "a numeric mode stood");

@@ -527,6 +527,29 @@ return function(DebindPrivate, _, ctx)
         check(AllNames() == "$a,$b" and Picked() == "$a", "something moved: " .. AllNames() .. ", " .. tostring(Picked()));
     end);
 
+    test("a rename and a merge refused over an expression's length are told with the switch and the limit, and the pick stays", function()
+        local L = DebindPrivate.L;
+        Load();
+        for _, name in ipairs({ "$a", "$c", "$longer" }) do
+            DebindPrivate.CreateSwitch(name);
+        end
+        DebindPrivate.SetSwitchExpression("$c", nil, "[$a]" .. string.rep("x", 96));
+        Start();
+        Send({ type = "PickSwitch", name = "$a" });
+        Send({ type = "AskRenameSwitch", name = "$a" });
+        local said = Said(function()
+            Answer(StaticPopup.ACCEPT, "longest");
+        end);
+        check(#said == 1 and said[1]:find(format(L["SWITCH_RENAME_ERROR_EXPR_TOO_LONG"], "$c", 100), 1, true),
+            "the rename said " .. table.concat(said, " | "));
+        said = Said(function()
+            Send({ type = "MergeSwitch", name = "$a", into = "$longer" });
+        end);
+        check(#said == 1 and said[1]:find(format(L["SWITCH_MERGE_ERROR_EXPR_TOO_LONG"], "$c", 100), 1, true),
+            "the merge said " .. table.concat(said, " | "));
+        check(AllNames() == "$a,$c,$longer" and Picked() == "$a", "something moved: " .. AllNames() .. ", " .. tostring(Picked()));
+    end);
+
     -- 54: the next name in name order was picked, which is another row than the one that came up in its place.
     test("deleting the picked switch picks the row that comes up in its place on screen, the two halves as one run", function()
         ThreeInTwoHalves();
