@@ -284,6 +284,17 @@ return function(DebindPrivate, _, ctx)
             "RemoveFromStore did not pass on what it was given");
     end);
 
+    test("the awaited Switches door reaches the store's, looked up when it is called", function()
+        Load();
+        local Store = DebindPrivate.Store;
+        local real = Store.PreviewAwaitedSwitches;
+        local got;
+        Store.PreviewAwaitedSwitches = function(...) got = { ... }; return "awaited"; end;
+        local answer = UI.GetStoreAwaitedSwitches(3);
+        Store.PreviewAwaitedSwitches = real;
+        check(answer == "awaited" and got[1] == 3, "GetStoreAwaitedSwitches did not pass on what it was given");
+    end);
+
     test("the key view's doors reach the store's, looked up when they are called, with what the window gave", function()
         Load();
         local Store = DebindPrivate.Store;

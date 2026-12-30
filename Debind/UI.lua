@@ -432,6 +432,12 @@ function UI.GetStoreUnusedSwitches(source, revision, ticked)
     return DebindPrivate.Store.PreviewUnusedSwitches(source, revision, ticked);
 end
 
+--- The names of the switches a source holds that actions of this profile use while the profile defines none of
+--- that name, sorted. Empty when there is none, and for a source that cannot be read.
+function UI.GetStoreAwaitedSwitches(source)
+    return DebindPrivate.Store.PreviewAwaitedSwitches(source);
+end
+
 --- The share code of the ticked actions, `{ code }` or `{ reason }`. `switches` is an array of names from
 --- `GetStoreUnusedSwitches` to carry besides, or nil for none; a name the source does not hold raises. Nil for a
 --- stale `revision`.

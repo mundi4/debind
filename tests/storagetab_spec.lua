@@ -538,6 +538,63 @@ return function(DebindPrivate, DebindStorage, ctx)
         end);
     end);
 
+    test("a snapshot whose read raises is still asked about, with no paragraph, and can be removed", function()
+        Load();
+        _G.DebindVars.layers.account.GENERAL[0][1].conditions = { ["$wait"] = true };
+        local entry = DebindStorage.CreateAccountEntry();
+        entry.payload.switches = { account = { GENERAL = { [0] = { ["$wait"] = { mode = Constants.SWITCH_MODES.MANUAL } } } } };
+        Start();
+        WithInputs(function()
+            local reported = shim.world.reportedErrors;
+            local before = #reported;
+            local real = DebindStorage.BringPayloadForward;
+            DebindStorage.BringPayloadForward = function(payload)
+                if (payload == entry.payload) then
+                    error("a step raised");
+                end
+                return real(payload);
+            end;
+            local ok, err = pcall(function()
+                Send({ type = "AskDeleteStoreEntry", id = entry.id });
+                check(Popup().kind == "deleteEntry" and Popup().storeEntry.switches == nil, "asked: " .. tostring(Popup().kind));
+                Send({ type = "AnswerPopup", id = Popup().id, answer = DebindUI.StaticPopup.ACCEPT });
+                check(DebindStorage.GetEntry(entry.id) == nil, "the entry stayed");
+            end);
+            DebindStorage.BringPayloadForward = real;
+            -- The raise is still reported: a step that raises is ours to fix.
+            local said = reported[before + 1];
+            for i = #reported, before + 1, -1 do
+                reported[i] = nil;
+            end
+            check(ok, err);
+            check(said ~= nil and said:find("a step raised", 1, true), "reported: " .. tostring(said));
+        end);
+    end);
+
+    test("the delete question names the Switches a snapshot holds that the reader's actions wait for", function()
+        Load();
+        DebindUI.Core.CreateSwitch("$have");
+        _G.DebindVars.layers.account.GENERAL[0][1].conditions = { ["$wait"] = true, ["$have"] = true };
+        local entry = DebindStorage.CreateAccountEntry();
+        entry.payload.switches = { account = { GENERAL = { [0] = {
+            ["$wait"] = { mode = Constants.SWITCH_MODES.MANUAL },
+            ["$have"] = { mode = Constants.SWITCH_MODES.MANUAL },
+            ["$unused"] = { mode = Constants.SWITCH_MODES.MANUAL },
+        } } } };
+        local other = DebindStorage.CreateAccountEntry();
+        other.payload.switches = nil;
+        Start();
+        WithInputs(function()
+            Send({ type = "AskDeleteStoreEntry", id = entry.id });
+            local names = Popup().storeEntry.switches;
+            check(names ~= nil and table.concat(names, ",") == "$wait", "named " .. tostring(names and table.concat(names, ",")));
+            Send({ type = "AnswerPopup", id = Popup().id, answer = DebindUI.StaticPopup.ACCEPT });
+            check(DebindStorage.GetEntry(entry.id) == nil, "the delete changed");
+            Send({ type = "AskDeleteStoreEntry", id = other.id });
+            check(Popup().kind == "deleteEntry" and Popup().storeEntry.switches == nil, "a snapshot with no Switches names some");
+        end);
+    end);
+
     test("asking to delete an entry the store lost asks nothing", function()
         Load();
         Start();
@@ -1295,7 +1352,8 @@ return function(DebindPrivate, DebindStorage, ctx)
             local real = DebindUI.Core.AddFromStore;
             local lines = Said(function()
                 DebindUI.Core.AddFromStore = function()
-                    return { placed = 1, skipped = 0, missingSwitches = { "$|cffff0000red|r", "$|Hitem:1|hlink|h" } };
+                    return { placed = 1, skipped = 0, missingSwitches = { "$|cffff0000red|r", "$|Hitem:1|hlink|h" },
+                        definedSwitches = {} };
                 end;
                 Send({ type = "AddStoreSelection" });
             end);
@@ -1315,6 +1373,57 @@ return function(DebindPrivate, DebindStorage, ctx)
             DebindUI.Core.AddFromStore = real;
             check(#lines == 2 and lines[1].text == L["IMPORT_NOTHING_PLACED"] and lines[1].g == 0
                 and lines[2].text == L["IMPORT_FAILED_TOO_NEW"], "the reasons");
+        end);
+    end);
+
+    test("after an add, the Switches the reader already has are said after the missing ones, and not from the live row", function()
+        LoadWide();
+        local entry = DebindStorage.CreateAccountEntry();
+        Start();
+        WithInputs(function()
+            local function AddFrom(source, missing, defined)
+                if (Storage.Picked(store.model) ~= source) then
+                    Send({ type = "PickStorageRow", item = source });
+                end
+                Send({ type = "OpenStorageAdd" });
+                local real = DebindUI.Core.AddFromStore;
+                DebindUI.Core.AddFromStore = function()
+                    return { placed = 1, skipped = 0, missingSwitches = missing, definedSwitches = defined };
+                end;
+                local ok, lines = pcall(Said, function()
+                    Send({ type = "AddStoreSelection" });
+                end);
+                DebindUI.Core.AddFromStore = real;
+                if (not ok) then
+                    error(lines, 0);
+                end
+                return lines;
+            end
+
+            local lines = AddFrom(entry.id, { "$gone" }, { "$mine", "$|cffred" });
+            check(#lines == 3, "lines " .. #lines);
+            check(lines[2].text == string.format(L["IMPORT_COMMITTED_MISSING_SWITCHES"], "$gone", L["STORAGE_TAB_SWITCHES"]),
+                "the second line: " .. lines[2].text);
+            check(lines[3].text == string.format(L["IMPORT_COMMITTED_OWN_SWITCHES"], "$mine, $||cffred"),
+                "the third line: " .. lines[3].text);
+
+            lines = AddFrom(entry.id, {}, { "$mine" });
+            check(#lines == 2 and lines[2].text == string.format(L["IMPORT_COMMITTED_OWN_SWITCHES"], "$mine"),
+                "with none missing, lines " .. #lines);
+
+            lines = AddFrom(Storage.LIVE, {}, { "$mine" });
+            check(#lines == 1, "the live row said its own names back: " .. #lines);
+
+            -- The cut is the core's limit for a name, whatever a character's name is cut at.
+            local limit = Constants.MAX_SWITCH_NAME_LETTERS;
+            Constants.MAX_SWITCH_NAME_LETTERS = 40;
+            local long = "$" .. string.rep("a", 40);
+            local ok, said = pcall(AddFrom, entry.id, { long }, { long });
+            Constants.MAX_SWITCH_NAME_LETTERS = limit;
+            check(ok, said);
+            check(said[2].text == string.format(L["IMPORT_COMMITTED_MISSING_SWITCHES"], long, L["STORAGE_TAB_SWITCHES"]),
+                "the missing name was cut: " .. said[2].text);
+            check(said[3].text == string.format(L["IMPORT_COMMITTED_OWN_SWITCHES"], long), "the own name was cut: " .. said[3].text);
         end);
     end);
 
@@ -1799,6 +1908,252 @@ return function(DebindPrivate, DebindStorage, ctx)
             Send({ type = "ToggleWindow" });
             check(not CopyView().shown, "the main window closed over the window");
         end);
+    end);
+
+    local function SwitchesView()
+        return Views.StorageCopySwitches.View(store.model);
+    end
+
+    --- The labels of the question's boxes, a ticked one marked.
+    local function Boxes()
+        local out = {};
+        for i, row in ipairs(SwitchesView().rows or {}) do
+            out[i] = row.label .. (row.on and "*" or "");
+        end
+        return table.concat(out, ",");
+    end
+
+    --- LoadWide with three Switches: General's action is conditioned on "$used", and no action uses the other two.
+    local function LoadSpare()
+        LoadWide();
+        for _, name in ipairs({ "$kept", "$other", "$used" }) do
+            DebindUI.Core.CreateSwitch(name);
+        end
+        _G.DebindVars.layers.account.GENERAL[0][1].conditions = { ["$used"] = true };
+    end
+
+    local function CarriedSwitches(payload)
+        local names = {};
+        DebindStorage.ForEachPayloadSwitchRow(payload, function(_, name)
+            names[#names + 1] = name;
+        end);
+        table.sort(names);
+        return table.concat(names, ",");
+    end
+
+    test("[Create share code] asks which Switches to send along where the code would leave some out", function()
+        LoadSpare();
+        Start();
+        WithInputs(function()
+            Send({ type = "PickStorageRow", item = Storage.LIVE });
+            local handed = Encoding(function()
+                Send({ type = "CreateStoreShareCode" });
+            end);
+            check(handed == nil and not CopyView().shown, "a code was made before the question");
+            check(SwitchesView().shown and Boxes() == "$kept,$other", "the boxes: " .. Boxes());
+            Send({ type = "SetStorageCopySwitch", index = 1, on = true });
+            check(Boxes() == "$kept*,$other", "after a tick: " .. Boxes());
+            Send({ type = "SetStorageCopySwitch", index = 1, on = false });
+            check(Boxes() == "$kept,$other", "after the tick went: " .. Boxes());
+            Send({ type = "SetStorageCopySwitch", index = 2, on = true });
+            handed = Encoding(function()
+                Send({ type = "CreateStoreShareCodeWithSwitches" });
+            end);
+            check(CarriedSwitches(handed) == "$other,$used", "carried " .. CarriedSwitches(handed));
+            local view = CopyView();
+            check(view.shown and view.text == "CODE" and view.title == L["EXPORT_COPY_TITLE"], "the copy window");
+            check(not SwitchesView().shown, "the question stayed");
+
+            Encoding(function()
+                Send({ type = "CreateStoreShareCode" });
+            end);
+            check(not CopyView().shown and Boxes() == "$kept,$other", "a second press: " .. Boxes());
+        end);
+    end);
+
+    test("with no Switch left out the share code is made at once", function()
+        LoadWide();
+        DebindUI.Core.CreateSwitch("$used");
+        _G.DebindVars.layers.account.GENERAL[0][1].conditions = { ["$used"] = true };
+        Start();
+        WithInputs(function()
+            Send({ type = "PickStorageRow", item = Storage.LIVE });
+            local handed = Encoding(function()
+                Send({ type = "CreateStoreShareCode" });
+            end);
+            check(CopyView().shown and not SwitchesView().shown and CarriedSwitches(handed) == "$used", "the code was not made at once");
+        end);
+    end);
+
+    -- The mode drops the commands of these windows, so one left up would show a tick the model never took and
+    -- buttons that do nothing.
+    test("entering key bind mode takes down the Switch question and the copy window", function()
+        LoadSpare();
+        Start();
+        WithInputs(function()
+            Send({ type = "PickStorageRow", item = Storage.LIVE });
+            Send({ type = "CreateStoreShareCode" });
+            check(SwitchesView().shown, "the question did not open");
+            Send({ type = "SelectPanel", panel = "overview" });
+            Send({ type = "ToggleBindMode" });
+            check(DebindUI.BindMode.IsOn(store.model), "the setup: the mode is not on");
+            check(not SwitchesView().shown, "the question stands in the mode");
+            Send({ type = "CancelBindMode" });
+
+            Send({ type = "SelectPanel", panel = "storage" });
+            Send({ type = "CreateStoreShareCode" });
+            Encoding(function()
+                Send({ type = "CreateStoreShareCodeWithSwitches" });
+            end);
+            check(CopyView().shown, "the copy window did not open");
+            Send({ type = "SelectPanel", panel = "overview" });
+            Send({ type = "ToggleBindMode" });
+            check(DebindUI.BindMode.IsOn(store.model) and not CopyView().shown, "the share code stands in the mode");
+        end);
+    end);
+
+    test("the Switch question goes as a share code does, and is one window with the copy window", function()
+        LoadSpare();
+        local entry = EntryWithMacro();
+        Start();
+        WithInputs(function()
+            local function Ask(item)
+                if (Storage.Picked(store.model) ~= item) then
+                    Send({ type = "PickStorageRow", item = item });
+                end
+                Send({ type = "CreateStoreShareCode" });
+                check(SwitchesView().shown, "the question did not open");
+            end
+            Ask(Storage.LIVE);
+            Send({ type = "ToggleStorageFold", bucket = HeaderFor("self", CLASS, 0).id });
+            Send({ type = "SelectPanel", panel = "overview" });
+            Send({ type = "SelectPanel", panel = "storage" });
+            check(SwitchesView().shown, "a fold or the tab closed the question");
+            Send({ type = "ToggleStorageTick", row = HeaderFor("account", nil, 0).rows[1].id });
+            check(not SwitchesView().shown, "a tick left the question up");
+
+            Ask(Storage.LIVE);
+            Send({ type = "PickStorageRow", item = entry.id });
+            check(not SwitchesView().shown, "another pick left the question up");
+
+            -- A Switch that goes moves the profile's revision: the list would name one the source no longer holds.
+            Ask(Storage.LIVE);
+            UI.DeleteSwitch("$other");
+            store:Flush();
+            check(not SwitchesView().shown, "a Switch deleted left the question up");
+            DebindUI.Core.CreateSwitch("$other");
+            store:Flush();
+
+            Ask(Storage.LIVE);
+            Send({ type = "CloseStorageCopy" });
+            check(not SwitchesView().shown, "[Cancel] left the question up");
+
+            Ask(Storage.LIVE);
+            Send({ type = "Escape" });
+            check(not SwitchesView().shown and store.model.state.window.open, "ESC");
+
+            Ask(Storage.LIVE);
+            Send({ type = "ToggleWindow" });
+            check(not SwitchesView().shown, "the main window closed over the question");
+            Send({ type = "ToggleWindow" });
+
+            -- A macro's text takes its place.
+            Ask(entry.id);
+            Send(MenuCommand(RowFor(HeaderFor("account", nil, 0), "/say hi").id, "viewMacro"));
+            check(CopyView().shown and not SwitchesView().shown, "both windows stand");
+
+            Ask(Storage.LIVE);
+            local lines = Said(function()
+                Encoding(function()
+                    Send({ type = "CreateStoreShareCodeWithSwitches" });
+                end, "LIBS_MISSING");
+            end);
+            check(#lines == 1 and lines[1].text == L["EXPORT_FAILED_LIBS_MISSING"], "no libraries: " .. #lines);
+            check(not CopyView().shown and not SwitchesView().shown, "a code that could not be made left the question up");
+        end);
+    end);
+
+    --- The question's window as StorageCopy.xml lays it out.
+    local function SwitchesFrame()
+        local function Region()
+            local region = { scripts = {} };
+            function region:SetText(text) self.text = text; end
+            function region:SetScript(name, fn) self.scripts[name] = fn; end
+            function region:SetHeight(height) self.height = height; end
+            function region:SetPoint() end
+            function region:SetVerticalScroll(offset) self.offset = offset; end
+            return region;
+        end
+        local frame = Mixin({ Title = Region(), Text = Region(), CancelButton = Region(), CreateButton = Region(),
+            List = Region(), shown = false }, DebindUIStorageCopySwitchesMixin);
+        frame.List.Content = Region();
+        function frame:Show() self.shown = true; end
+        function frame:Hide() self.shown = false; end
+        return frame;
+    end
+
+    --- A box of the question's list, as its template makes it.
+    local function SwitchBox()
+        local box = { scripts = {}, shown = true, checked = false, Text = {} };
+        function box.Text:SetText(text) self.text = text; end
+        function box.Text:GetStringWidth() return 40; end
+        local art = { SetAtlas = function() end, SetSize = function() end, ClearAllPoints = function() end,
+            SetPoint = function() end };
+        function box:GetCheckedTexture() return art; end
+        function box:GetNormalTexture() return art; end
+        function box:GetWidth() return 24; end
+        function box:SetPoint() end
+        function box:SetHitRectInsets() end
+        function box:SetScript(name, fn) self.scripts[name] = fn; end
+        function box:SetChecked(on) self.checked = on and true or false; end
+        function box:GetChecked() return self.checked; end
+        function box:SetShown(shown) self.shown = shown; end
+        function box:Click()
+            self.checked = not self.checked;
+            self.scripts.OnClick(self);
+        end
+        return box;
+    end
+
+    test("the Switch question draws a box a name, sends its ticks and its buttons, and drops the boxes it no longer needs", function()
+        LoadSpare();
+        Start();
+        local realCreateFrame = _G.CreateFrame;
+        local boxes = {};
+        _G.CreateFrame = function()
+            boxes[#boxes + 1] = SwitchBox();
+            return boxes[#boxes];
+        end;
+        local ok, err = pcall(WithInputs, function()
+            local frame = SwitchesFrame();
+            frame:OnLoad();
+            frame:Bind(store);
+            Send({ type = "PickStorageRow", item = Storage.LIVE });
+            Send({ type = "CreateStoreShareCode" });
+            check(frame.shown and #boxes == 2 and boxes[1].Text.text == "$kept" and boxes[2].Text.text == "$other"
+                and not boxes[1].checked and frame.Title.text == L["STORAGE_COPY_SWITCHES_TITLE"]
+                and frame.Text.text == L["STORAGE_COPY_SWITCHES_TEXT"] and frame.CreateButton.text == L["STORAGE_COPY"], "the window");
+            boxes[1]:Click();
+            store:Flush();
+            check(Boxes() == "$kept*,$other" and boxes[1].checked, "the tick: " .. Boxes());
+            local handed = Encoding(function()
+                frame.CreateButton.scripts.OnClick();
+                store:Flush();
+            end);
+            check(CarriedSwitches(handed) == "$kept,$used" and not frame.shown, "[Create share code]");
+
+            -- One Switch fewer: the second box goes, and the first is off again.
+            UI.DeleteSwitch("$other");
+            store:Flush();
+            Send({ type = "CreateStoreShareCode" });
+            check(frame.shown and #boxes == 2 and boxes[1].shown and not boxes[1].checked and not boxes[2].shown,
+                "the next opening");
+            frame.CancelButton.scripts.OnClick();
+            store:Flush();
+            check(not frame.shown, "[Cancel]");
+        end);
+        _G.CreateFrame = realCreateFrame;
+        check(ok, err);
     end);
 
     ---------------------------------------------------------------------------

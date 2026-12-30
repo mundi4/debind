@@ -235,6 +235,23 @@ return function(DebindPrivate, _, ctx)
         check(dialog.data.text_arg2 == L["STORAGE_TITLE"], "names " .. tostring(dialog.data.text_arg2));
     end);
 
+    test("removing a snapshot says in a paragraph of its own which awaited Switches it holds, and nothing where none", function()
+        Load({});
+        local function AskRemove(switches)
+            StaticPopups.Apply({ kind = "deleteEntry", id = {},
+                storeEntry = { id = 1, name = "Friend's", received = 0, switches = switches } });
+            return OnlyOne("GENERIC_CONFIRMATION").data;
+        end
+        local data = AskRemove({ "$burst", "$aoe" });
+        check(data.text == L["IMPORT_DELETE_CONFIRM"] .. "|n|n" .. L["IMPORT_DELETE_CONFIRM_SWITCHES"],
+            "the sentence: " .. tostring(data.text));
+        check(data.text_arg1 == DebindUI.StorageEntryLabel({ name = "Friend's", received = 0 }),
+            "the entry: " .. tostring(data.text_arg1));
+        check(data.text_arg2 == "$burst, $aoe", "the names: " .. tostring(data.text_arg2));
+        data = AskRemove(nil);
+        check(data.text == L["IMPORT_DELETE_CONFIRM"] and data.text_arg2 == nil, "with none: " .. tostring(data.text));
+    end);
+
     test("Unbind over a set that comes apart counts the actions in it, in its own words", function()
         local stored = Load({ Spell(1, "F1", 1), Spell(4, "F1", 2), Spell(2, "F2", 1) });
         local copies = CopiesOf(stored);

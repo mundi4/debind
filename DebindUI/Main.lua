@@ -7,6 +7,7 @@ DebindUIEditMacro:Bind(store);
 DebindUIEntryText:Bind(store);
 DebindUIStorageAdd:Bind(store);
 DebindUIStorageCopy:Bind(store);
+DebindUIStorageCopySwitches:Bind(store);
 DebindUIStoragePaste:Bind(store);
 DebindUICatalog:Bind(store);
 DebindUIHelp:Bind(store);
