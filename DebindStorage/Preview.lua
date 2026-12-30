@@ -19,8 +19,9 @@ local luatype       = type;
 --- It reads the same cache and names a row by the same id, so that a tick holds when the reader switches views.
 ---
 --- **What the window ticked comes back as a set of tables here and nowhere else** (`PreviewSelection`, which
---- `PreviewAddChoices`, `PreviewAdd`, `PreviewShareCode` and `PreviewRemove` stand on). A tick is a registered copy
---- or a row id, and the set the store's verbs take is built from them at the moment of the press and never leaves.
+--- `PreviewAddChoices`, `PreviewAdd`, `PreviewUnusedSwitches`, `PreviewShareCode` and `PreviewRemove` stand on). A
+--- tick is a registered copy or a row id, and the set the store's verbs take is built from them at the moment of the
+--- press and never leaves.
 --- `RemoveEntryActions` shifts the indices of an entry, so `PreviewRemove` answers where each id it shifted went:
 --- the shape of an id is this file's, and the window keeps ticks by id without reading one.
 ---
@@ -797,15 +798,37 @@ function DebindStorage.PreviewAddChoices(source, revision, ticked)
     return { clique = false, general = choices.general, class = choices.class, characters = characters, character = start };
 end
 
+--- The switches `actions` name that are not in `missing`, `UndefinedSwitchNames`' answer for the same actions: the
+--- ones this profile already defines, once each, sorted.
+local function DefinedSwitchNames(actions, missing)
+    local seen, names = {}, {};
+    for _, name in ipairs(missing) do
+        seen[name] = true;
+    end
+    for _, action in ipairs(actions) do
+        DebindPrivate.ForEachSwitchInAction(action, function(name)
+            if (not seen[name]) then
+                seen[name] = true;
+                names[#names + 1] = name;
+            end
+        end);
+    end
+    sort(names);
+    return names;
+end
+
 local CLIQUE_LAYERS, CLIQUE_SPECS = Constants.STORE_CLIQUE_LAYER_SET, Constants.STORE_CLIQUE_SPEC_SET;
 
 --- Adds the ticked actions to this character's profile, badged as pending. `answers` is the window's:
 --- `{ general, class, character }` (a `character` being an `index` of `PreviewAddChoices`' list, or nil for none)
 --- for a source that is not Clique's, `{ layer, specs }` for one that is. Nil for a stale `revision`.
 ---
---- Else `{ placed, skipped, missingSwitches }`, or `{ reason }`, which is `NOTHING_TO_PLACE`, the one reason
---- `CommitPayload` gives. `skipped` counts what the ticked had no place for, which an unticked action is not.
---- `missingSwitches` names the switches the placed actions use that this profile does not define.
+--- Else `{ placed, skipped, missingSwitches, definedSwitches }`, or `{ reason }`, which is `NOTHING_TO_PLACE`, the
+--- one reason `CommitPayload` gives. `skipped` counts what the ticked had no place for, which an unticked action is not.
+--- `missingSwitches` names the switches the placed actions use that this profile does not define, and
+--- `definedSwitches` the ones it does: those actions follow this profile's switch from here on, whatever the source
+--- set for that name. **Whether the two are set alike is not asked**: two switches worked by hand differ in little
+--- but their starting value, so two that mean different things would nearly always read as the same.
 ---
 --- **Both sources are placed through `CommitPayload`**, with the payload `PayloadOf` answered, so an entry's is
 --- read once. The live source's actions are the stored ones, which `GetEntryPayload` would rewrite in place
@@ -834,26 +857,60 @@ function DebindStorage.PreviewAdd(source, revision, ticked, answers)
     if (not placed) then
         return { reason = skipped };
     end
-    return { placed = placed, skipped = skipped, missingSwitches = DebindPrivate.UndefinedSwitchNames(actions) };
+    local missing = DebindPrivate.UndefinedSwitchNames(actions);
+    return { placed = placed, skipped = skipped, missingSwitches = missing,
+        definedSwitches = DefinedSwitchNames(actions, missing) };
+end
+
+--- The switches `source` holds that a share code of the ticked actions would leave out, by name, sorted: what the
+--- sender may pick to carry besides (`PreviewShareCode`'s `switches`). Empty where the code carries them all. Nil
+--- for a stale `revision`.
+---
+--- **What would travel is `FilterPayload`'s own answer**, for the live source too, whose view is a payload that
+--- holds the stored actions: a second reading of which switches an action takes along would one day list a switch
+--- that goes anyway, or miss one that does not.
+function DebindStorage.PreviewUnusedSwitches(source, revision, ticked)
+    local selection = DebindStorage.PreviewSelection(source, revision, ticked);
+    if (not selection) then
+        return nil;
+    end
+    local payload = PayloadOf(source);
+    local seen, names = {}, {};
+    DebindStorage.ForEachPayloadSwitchRow(DebindStorage.FilterPayload(payload, selection), function(_, name)
+        seen[name] = true;
+    end);
+    DebindStorage.ForEachPayloadSwitchRow(payload, function(_, name)
+        if (not seen[name]) then
+            seen[name] = true;
+            names[#names + 1] = name;
+        end
+    end);
+    sort(names);
+    return names;
 end
 
 --- The share code of the ticked actions, `{ code }`, or `{ reason }` for whatever the export turns down. Nil
---- for a stale `revision`.
+--- for a stale `revision`. `switches` is an array of the names to carry besides the ones those actions use, out of
+--- `PreviewUnusedSwitches`' list, or nil for none; what their expressions name goes along. A name the source does not
+--- hold raises (`BuildSwitchCells`).
 ---
 --- **The live source is read from the profile at the moment of the press**, as a "From This Account" snapshot
 --- is (`BuildAccountPayload`), and never through `GetEntryPayload`, which would rewrite the stored actions in
 --- place. An entry goes out through `ExportPayload` with the payload `PayloadOf` read, so it is read once and the
 --- refusal of another addon's data stays that function's.
-function DebindStorage.PreviewShareCode(source, revision, ticked)
+function DebindStorage.PreviewShareCode(source, revision, ticked, switches)
     local selection = DebindStorage.PreviewSelection(source, revision, ticked);
     if (not selection) then
         return nil;
     end
+    if (switches ~= nil and luatype(switches) ~= "table") then
+        error("PreviewShareCode: the switches are no array", 2);
+    end
     local code, reason;
     if (source == LIVE) then
-        code, reason = DebindStorage.EncodeExportPayload(DebindStorage.BuildAccountPayload(selection));
+        code, reason = DebindStorage.EncodeExportPayload(DebindStorage.BuildAccountPayload(selection, switches));
     else
-        code, reason = DebindStorage.ExportPayload(PayloadOf(source), selection);
+        code, reason = DebindStorage.ExportPayload(PayloadOf(source), selection, switches);
     end
     if (not code) then
         return { reason = reason };
