@@ -263,6 +263,8 @@ makes it a child of the new frame, sized over it, reading its unit off it.
 - **What wakes the snippet is a unit watch per boss**, and it asks again every tick until each boss there
   is has a frame shown for it. It covers every frame it finds, since the container hands its frames out
   again whenever a boss comes and the new one need not be that boss's.
+- **A login or a reload into a fight has them too**: its rebuild is built in `PLAYER_REGEN_DISABLED`,
+  ahead of the lockdown.
 - **After the fight the covers come off first**, and the frames they were on are registered out of
   `FrameQueue` like any other.
 - **No cover is made and no watch runs** on a client without the container, with `useLegacyBossFrames`
@@ -401,7 +403,8 @@ Each of these is understood and none of them raises anything.
    does not know about the frames we hold.
 5. **A refusal is permanent.** `ccframes[button] = false` is written for an unprotected, forbidden,
    anchor restricted or unclickable frame and never revisited, so a frame that becomes eligible
-   later stays written off for the session. A refused boss frame gets no cover either.
+   later stays written off for the session. A refused boss frame gets no cover either, but for one
+   refused in a fight: the mark cannot cross the lockdown, so it is covered until that fight ends.
 6. **`AttachClickCastFrames` itself has no combat guard.** Its own callers guard, but the three
    event paths do not; registering under lockdown queues the frame and puts one line in chat. That
    is the visible face of logging in during a fight.
@@ -426,9 +429,7 @@ Each of these is understood and none of them raises anything.
     that addon's frames, and raises nothing. Every layer is blind to it: none of that addon's source
     is in this repo for a static check to read, the headless spec stands the function up itself, and
     the in-game case skips on a board that does not have the addon.
-13. **A fight that is on when we load has no covers.** They are made by a rebuild, and none runs until
-    that fight ends, so a boss frame made in it waits in `FrameQueue` and puts the line in chat.
-14. **Two boss frames that trade places while every boss stays** leave the hover slot on the one that
+13. **Two boss frames that trade places while every boss stays** leave the hover slot on the one that
     moved away. What wakes the check is a boss coming or going, and no such trade has been seen.
 
 ## 8. What holds this true

@@ -614,15 +614,49 @@ return function(DebindPrivate)
         equal(#said, 1, "lines");
     end);
 
-    -- A reload or a reconnect in a fight: nothing could be made before the lockdown.
-    test("a fight nothing could be made for raises nothing, and its rebuild makes the covers", function()
+    -- Another click-casting addon may hook the same call ahead of us and hand us the frame first.
+    test("a boss frame another addon hands us first is known all the same", function()
+        StartFight();
+        Exist(1);
+        local made = frames.newFrame("Button", nil, container, "SecureUnitButtonTemplate");
+        made:SetAttribute("unit", "boss1");
+        DebindPrivate.RegisterFrame(made);
+        equal(#said, 0, "lines for a frame a cover goes on");
+        EndFight();
+
+        local refused = frames.newFrame("Button", nil, container, "SecureUnitButtonTemplate");
+        refused.IsAnchoringRestricted = function() return true; end;
+        Crossing(DebindPrivate.RegisterFrame, refused);
+        equal(DebindPrivate.ccframes[refused], false, "setup: refused");
+        equal(Row(refused), false, "the restricted side's row of one refused");
+    end);
+
+    --- Leaves a click-cast binding in the profile that no rebuild has seen.
+    local function BindUnbuilt()
         Bind({});
+        equal(Watches(), 0, "setup: watches");
+        _G.DebindVars.layers.account.GENERAL[0] = ClickCast();
+        DebindPrivate.InitDB();
+        DebindPrivate.LoadProfile();
+    end
+
+    -- The rebuild a login or a reload owes is built there, while nothing is locked yet.
+    test("a fight that starts on an owed rebuild has its covers", function()
+        BindUnbuilt();
+        DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING);
+        Crossing(frames.fireEvent, "PLAYER_REGEN_DISABLED");
+        equal(Watches(), 5, "watches as the lockdown starts");
+        StartFight();
+        Engage(1);
+        interp:unitWatchTick();
+        check(CoverOn(container.pool[1]), "nothing covers the frame");
+        Crossing(frames.drainTimers);
+    end);
+
+    test("a rebuild refused in a fight raises nothing there, and makes the covers after it", function()
+        BindUnbuilt();
         Engage(1);
         StartFight();
-        equal(Watches(), 0, "setup: watches");
-        DebindPrivate.InitDB();
-        _G.DebindVars.layers.account.GENERAL[0] = ClickCast();
-        DebindPrivate.LoadProfile();
         local mark = frames.mark();
         DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true);
         SetLegacy(false);

@@ -27,9 +27,7 @@ local _on                = false;
 local _reached           = false;
 local _settleOwed        = false;
 
---- The frames known to be the container's.
-local _containerFrames   = setmetatable({}, { __mode = "k" });
---- The ones refused under a lockdown, for the restricted side to hear of after it.
+--- The container's frames refused under a lockdown, for the restricted side to hear of after it.
 local _refusedInCombat   = {};
 
 --- What the kit stands up in the container's place (`StandIn`).
@@ -58,22 +56,22 @@ end
 
 --- Whether the frame is one of the container's. **Under `pcall`, the compare with the call**: the hook
 --- that asks hears every compact frame, nameplates among them, and those raise on nearly anything.
+---
+--- **Asked of the frame each time, not remembered from that hook.** Another addon may hand us the frame
+--- ahead of it, and what is asked below has to come out the same by either door.
 function BossFrameCovers.IsContainerFrame(frame)
     local container = Container();
     if (not container) then
         return false;
     end
-    if (not _containerFrames[frame]) then
-        local ok, isChild = pcall(IsChildOf, frame, container);
-        _containerFrames[frame] = ok and isChild or nil;
-    end
-    return _containerFrames[frame] or false;
+    local ok, isChild = pcall(IsChildOf, frame, container);
+    return ok and isChild;
 end
 
 --- Whether a frame that cannot be registered now is one a cover goes on, which the restricted side does
 --- a tick after the client made the frame.
 function BossFrameCovers.WillCover(frame)
-    return _on and _containerFrames[frame] or false;
+    return _on and BossFrameCovers.IsContainerFrame(frame);
 end
 
 --- Tells the restricted side that a frame of the container was refused, so that no cover goes on it.
@@ -81,8 +79,11 @@ end
 --- **`false` where a frame nobody has met has no row.** Without it the sweep could not tell the two
 --- apart, and would put our clicks on a frame we had decided to keep off. A frame the client will not let
 --- be handed over needs no mark: a snippet is never given one either (`GetChildList`).
+---
+--- **One refused in a fight has a cover for the rest of it**, since nothing we send crosses the lockdown.
+--- It is marked when the fight ends.
 function BossFrameCovers.Refused(frame)
-    if (not _containerFrames[frame] or not CanHandOver(frame)) then
+    if (not BossFrameCovers.IsContainerFrame(frame) or not CanHandOver(frame)) then
         return;
     end
     if (InCombatLockdown()) then
@@ -189,7 +190,8 @@ local BOSS_WATCH_SNIPPET = [=[
 ]=];
 
 --- **The unit is read off the frame under it, never written here**: the container moves its frames
---- between bosses in the middle of a fight.
+--- between bosses in the middle of a fight. The client follows it as well: over a cover with no unit of
+--- its own, `mouseover` was the boss of the frame under it (12.2.0, on a real boss).
 ---
 --- **`togglemenu`, and never a `menu-function`.** A function an addon wrote into the attribute taints the
 --- run that calls it, one of Blizzard's included, and on a boss the menu then dies with a Lua error on the

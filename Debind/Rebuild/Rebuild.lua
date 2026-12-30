@@ -16,8 +16,8 @@ local wipe, ipairs, pairs, sort = wipe, ipairs, pairs, sort;
 
     **Every table here is wiped and refilled, never replaced**, and that is what lets the other files
     of the rebuild hold them as locals from load. A new table put in place of one would leave each of
-    those files writing to the old one, and nothing would say so. `readsRole` is the one value among
-    them, so it is read off `Rebuild` every time.
+    those files writing to the old one, and nothing would say so. `readsRole` and `reachesBossFrames` are
+    the values among them, so they are read off `Rebuild` every time.
 ]]
 local Rebuild = {};
 DebindPrivate.Rebuild = Rebuild;
@@ -36,6 +36,10 @@ local _unitsSeen         = {};
 --- Does any action ask about the hovered unit's role? It is what turns the three role headers
 --- on, and they are the only thing that fills `UnitRoles`.
 Rebuild.readsRole = false;
+
+--- Could a boss frame under the pointer answer to anything this rebuild sends out? The boss frame covers
+--- stand only while one could (`BossFrameCovers.lua`).
+Rebuild.reachesBossFrames = false;
 
 local _sortedA           = {};
 
