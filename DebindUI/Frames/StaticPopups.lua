@@ -89,12 +89,10 @@ CONFIRMS.unbindAccept = CONFIRMS.unbind;
 
 -- What a prompt kind asks for. `prefix` is drawn beside the box and is not part of what is typed: the
 -- write adds it, and a sign that is furniture cannot be deleted, doubled or left off.
--- The core sets no length on a name; 31 is v1's, a screen choice that stands until it is judged by using
--- the box.
 local NEW_SWITCH = {
 	text = L["SWITCH_CREATE_PROMPT"],
 	prefix = "$",
-	maxLetters = 31,
+	maxLetters = Core.Constants.MAX_SWITCH_NAME_LETTERS,
 };
 
 -- The box opens on the name the switch has, to be read or typed over, so the reader who renames by editing
@@ -102,7 +100,7 @@ local NEW_SWITCH = {
 local RENAME_SWITCH = {
 	text = L["SWITCH_RENAME_PROMPT"],
 	prefix = "$",
-	maxLetters = 31,
+	maxLetters = Core.Constants.MAX_SWITCH_NAME_LETTERS,
 	initialText = function(view)
 		return strsub(view.switch.name, 2);
 	end,

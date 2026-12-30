@@ -84,7 +84,8 @@ local KEYS_TO_SAVE       = {
     -- **The rank a spell is held at rather than the highest one known**, on a client whose spells
     -- come in ranks (`Client.SPELLS_HAVE_RANKS`): that rank's id, or the cast text a Clique binding
     -- held (`Healing Touch(Rank 1)`). Apart from `value`, which says which spell and is never moved
-    -- by pinning or unpinning (`keeping-a-pinned-rank-apart-from-the-spell.md`).
+    -- by pinning or unpinning (`keeping-a-pinned-rank-apart-from-the-spell.md`). Kept on a client
+    -- without ranks and read there by nothing (`PinnedSpellOf`).
     pinnedSpell = "number|string",
     -- **What a spell stored by name resolved to when it arrived**, beside a `value` that stays the
     -- name. A name stands for several ids, so the id is one guess and the name is what was meant;
@@ -202,7 +203,12 @@ function DebindPrivate.ActionSignature(action)
     local parts = {};
     for i = 1, #IDENTITY_FIELDS do
         local name = IDENTITY_FIELDS[i];
-        local piece = Canonical(action[name]);
+        local value = action[name];
+        -- Two actions apart by a pin nobody reads run the same thing (`PinnedSpellOf`).
+        if (name == "pinnedSpell") then
+            value = DebindPrivate.PinnedSpellOf(action);
+        end
+        local piece = Canonical(value);
         if (piece ~= nil) then
             parts[#parts + 1] = name .. "=" .. piece;
         end
@@ -1798,6 +1804,18 @@ local function ForEachSwitchWorkedByAction(action, fn)
 end
 DebindPrivate.ForEachSwitchWorkedByAction = ForEachSwitchWorkedByAction;
 
+--- Every switch the conditions in `text`, a macro body or a switch's expression, name. `fn` may be
+--- handed one name more than once.
+local function ForEachSwitchReadIn(text, fn)
+    local _, args = DebindPrivate.ParseMacroText(text);
+    for i = 1, (args and #args or 0) do
+        local arg = args[i];
+        if (arg.type == Constants.MACROTEXT_ARG_SWITCH) then
+            fn(arg.name);
+        end
+    end
+end
+
 --- Every switch name this action holds, in the four places one can be named.
 ---
 --- A condition key, an on/off/toggle target, and a macro body twice over: the conditions in it, and
@@ -1820,13 +1838,7 @@ local function ForEachSwitchInAction(action, fn)
     end
     ForEachSwitchWorkedByAction(action, fn);
     if (action.type == Constants.MACROTEXT and luatype(action.value) == "string") then
-        local _, args = DebindPrivate.ParseMacroText(action.value);
-        for i = 1, (args and #args or 0) do
-            local arg = args[i];
-            if (arg.type == Constants.MACROTEXT_ARG_SWITCH) then
-                fn(arg.name);
-            end
-        end
+        ForEachSwitchReadIn(action.value, fn);
     end
 end
 DebindPrivate.ForEachSwitchInAction = ForEachSwitchInAction;
@@ -1934,6 +1946,22 @@ function DebindPrivate.CountSwitchReferences(name)
     end
 
     return account, character, live, pendingHere, pendingElsewhere;
+end
+
+--- How many actions, pending ones and every character's included, already use the name typed for a
+--- switch to be made or renamed: naming it is what brings them back
+--- (`BINDING_ISSUE_UNDEFINED_SWITCH`). The name is folded as `CreateSwitch` folds it. 0 where that
+--- write would refuse the name, which is a refusal to tell and nothing to ask about.
+function DebindPrivate.CountActionsAwaitingSwitch(typed)
+    if (not Constants.IsValidSwitchName(typed)) then
+        return 0;
+    end
+    local name = strlower(typed);
+    if (DebindPrivate.Switches[name]) then
+        return 0;
+    end
+    local account, _, _, pendingHere, pendingElsewhere = DebindPrivate.CountSwitchReferences(name);
+    return account + pendingHere + pendingElsewhere;
 end
 
 --- The layer the account-wide row is drawn as, which is `LAYER_INFOS`' first.
@@ -2118,25 +2146,23 @@ function DebindPrivate.CollectSwitchUsage()
         if (luatype(expr) ~= "string") then
             return;
         end
-        local _, args = DebindPrivate.ParseMacroText(expr);
         -- **One expression is one place, the same rule the actions go by.** A name that appears in
         -- two clauses of it (`[$burst,combat][$burst,stealth]`) is one arg apiece out of the
         -- parser, and one row to go and edit.
         wipe(named);
-        for i = 1, (args and #args or 0) do
-            local arg = args[i];
-            if (arg.type == Constants.MACROTEXT_ARG_SWITCH and arg.name ~= owner
-                    and not named[arg.name]) then
-                named[arg.name] = true;
-
-                local entry = entryFor(arg.name);
-                if (layerID) then
-                    entry.exprs[#entry.exprs + 1] = { name = owner, layerID = layerID };
-                end
-                local bucket = bucketFor(entry, kind, key);
-                bucket.exprs = bucket.exprs + 1;
+        ForEachSwitchReadIn(expr, function(name)
+            if (name == owner or named[name]) then
+                return;
             end
-        end
+            named[name] = true;
+
+            local entry = entryFor(name);
+            if (layerID) then
+                entry.exprs[#entry.exprs + 1] = { name = owner, layerID = layerID };
+            end
+            local bucket = bucketFor(entry, kind, key);
+            bucket.exprs = bucket.exprs + 1;
+        end);
     end
 
     for owner, definition in pairs(DebindPrivate.Switches) do
@@ -2165,28 +2191,43 @@ function DebindPrivate.CollectSwitchUsage()
 end
 
 --- The three places in one action a switch name is rewritten: a condition key, an on/off/toggle
---- target, and a macro body (both its conditions and its `/click DebindSwitch` lines). A merge
---- (`MergeSwitch`) passes `merging`: where one place already names `newName`, the old term goes and
---- the one already there decides. Returns whether anything was written.
-local function RenameSwitchInAction(action, oldName, newName, merging)
-    local wrote = false;
-    local conditions = action.conditions;
-    if (conditions and conditions[oldName] ~= nil) then
-        if (not (merging and conditions[newName] ~= nil)) then
-            conditions[newName] = conditions[oldName];
+--- target, and a macro body (both its conditions and its `/click DebindSwitch` lines). **Worked out
+--- here and written by `RenameSwitchInAction`**, so that what a merge is asked about beforehand
+--- (`CountMergeOpposites`) is what it then does.
+---
+--- Answers whether the condition key moves, the value the action comes out with, and whether a term is
+--- left on `oldName`: a place that already asks the opposite of `newName` keeps both, for the reason
+--- `renameGroup` (`MacroText.lua`) gives. One that asks the same of both comes out with one term.
+local function PlanSwitchRename(action, oldName, newName)
+    local conditions = action.conditions or {};
+    local held, already = conditions[oldName], conditions[newName];
+    local movesKey = held ~= nil and (already == nil or already == held);
+    local leavesTerm = held ~= nil and not movesKey;
+
+    local value = action.value;
+    if (Constants.SETSWITCH_MODES[action.type] and value == oldName) then
+        value = newName;
+    elseif (action.type == Constants.MACROTEXT and luatype(value) == "string") then
+        value = DebindPrivate.RenameSwitchInMacroText(value, oldName, newName);
+        -- Read with the grammar that marks the action, not taken from the rewrite.
+        if (strfind(value, oldName, 1, true)) then
+            ForEachSwitchReadIn(value, function(name)
+                leavesTerm = leavesTerm or name == oldName;
+            end);
         end
-        conditions[oldName] = nil;
-        wrote = true;
     end
-    if (Constants.SETSWITCH_MODES[action.type] and action.value == oldName) then
-        action.value = newName;
-        wrote = true;
+    return movesKey, value, leavesTerm;
+end
+
+--- Returns whether anything was written.
+local function RenameSwitchInAction(action, oldName, newName)
+    local movesKey, value = PlanSwitchRename(action, oldName, newName);
+    local wrote = movesKey or value ~= action.value;
+    if (movesKey) then
+        action.conditions[newName] = action.conditions[oldName];
+        action.conditions[oldName] = nil;
     end
-    if (action.type == Constants.MACROTEXT and luatype(action.value) == "string") then
-        local renamed = DebindPrivate.RenameSwitchInMacroText(action.value, oldName, newName, merging);
-        wrote = wrote or renamed ~= action.value;
-        action.value = renamed;
-    end
+    action.value = value;
     return wrote;
 end
 
@@ -2205,8 +2246,14 @@ local function JoinKinds(kinds, more)
     return bor(kinds, more);
 end
 
---- `RenameSwitchInAction` over every action that can name a switch: every stored layer, and every
---- character's pending actions, waiting or merged into this session's layers.
+--- Every action that can name a switch: every stored layer, and every character's pending actions,
+--- waiting or merged into this session's layers.
+local function ForEachActionOfAccount(fn)
+    ForEachStoredAction(DebindPrivate.db.global, fn, DebindPrivate.db.charLayers);
+    ForEachPendingAction(DebindPrivate.db.global, fn);
+end
+
+--- `RenameSwitchInAction` over every action that can name a switch.
 ---
 --- Answers `ActionsWritten` for what it rewrote in a loaded layer: that is a write of actions of its
 --- own (the sanitize removes through `FindLayerID` and so reaches loaded layers only), and the only
@@ -2214,7 +2261,7 @@ end
 --- condition key, a value and names inside macro text, merges included, so an action already
 --- sanitized (`SanitizeUnloadedLayers`, or that character's login) stays sanitized, and one not yet
 --- sanitized waits for whichever of those comes first.
-local function RenameSwitchEverywhere(db, oldName, newName, merging)
+local function RenameSwitchEverywhere(oldName, newName)
     local loaded = {};
     for _, layer in DebindPrivate.EnumerateAllProfileLayers() do
         for _, action in layer:Enumerate() do
@@ -2223,23 +2270,75 @@ local function RenameSwitchEverywhere(db, oldName, newName, merging)
     end
 
     local written = {};
-    local function rename(action)
-        if (RenameSwitchInAction(action, oldName, newName, merging) and loaded[action]) then
+    ForEachActionOfAccount(function(action)
+        if (RenameSwitchInAction(action, oldName, newName) and loaded[action]) then
             written[#written + 1] = action;
         end
-    end
-    ForEachStoredAction(db, rename, DebindPrivate.db.charLayers);
-    ForEachPendingAction(db, rename);
+    end);
     return DebindPrivate.ActionsWritten(written);
+end
+
+--- Every row a switch answers by, handed to `fn(name, row)`: the root's, and those of every override
+--- cell, the waiting ones (`UNKNOWN_CLASS`) included.
+local function ForEachSwitchRow(fn)
+    for name, definition in pairs(DebindPrivate.Switches) do
+        fn(name, definition);
+    end
+    ForEachOverrideCell(function(cell)
+        for name, row in pairs(cell) do
+            fn(name, row);
+        end
+    end);
+end
+
+--- What naming `oldName` `newName` makes of every row's expression, as a list of `{ row, expr }` with
+--- nothing written yet; or nil and the switch whose expression would come out longer than its box
+--- holds. **The write goes by this list** (`WriteExpressionRenames`), so the rows judged and the rows
+--- written are one walk's.
+---
+--- `leaving` is a switch about to be deleted with its rows, which are neither judged nor written.
+---
+--- **An expression past the limit already is refused only when it would grow**: a profile can hold one
+--- (the dbver 7 step lengthened some), and refused whatever the new name, its switches could not be
+--- renamed at all. The lowest name of several, as `GetUndefinedSwitchCondition` answers.
+local function PlanExpressionRenames(oldName, newName, leaving)
+    local plan, tooLong = {}, nil;
+    ForEachSwitchRow(function(name, row)
+        if (name == leaving or luatype(row.expr) ~= "string") then
+            return;
+        end
+        local expr = DebindPrivate.RenameSwitchInMacroText(row.expr, oldName, newName);
+        if (expr == row.expr) then
+            return;
+        end
+        plan[#plan + 1] = { row = row, expr = expr };
+        local letters = Constants.CountSwitchExpressionLetters(expr);
+        if (letters > Constants.MAX_SWITCH_EXPR_LETTERS
+                and letters > Constants.CountSwitchExpressionLetters(row.expr)
+                and (tooLong == nil or name < tooLong)) then
+            tooLong = name;
+        end
+    end);
+    if (tooLong ~= nil) then
+        return nil, tooLong;
+    end
+    return plan;
+end
+
+local function WriteExpressionRenames(plan)
+    for _, write in ipairs(plan) do
+        write.row.expr = write.expr;
+    end
 end
 
 --- Renames a switch, **and rewrites every reference to it**. Answers `true` and the name the switch
 --- is filed under now (the case is folded, as `CreateSwitch` does), or `false` and a locale key saying
---- why it refused.
+--- why it refused, with nothing written. `SWITCH_RENAME_ERROR_EXPR_TOO_LONG` comes with the switch whose
+--- expression it is (`PlanExpressionRenames`).
 ---
 --- **The rename is the five rewrites.** The definition moving is the easy part; a name is written
 --- down in five other kinds of place, and one missed leaves a condition that never matches or a
---- macro clause that quietly stopped being a clause (`redesigning-custom-states.md` §3):
+--- macro clause that quietly stopped being a clause (`redesigning-custom-states.md` section 3):
 ---
 ---   * a condition key, `action.conditions["$burst"]`
 ---   * an on/off/toggle action's target, `action.value`
@@ -2250,6 +2349,9 @@ end
 ---   * **another switch's expression**, which is the one that gets forgotten. An expression is a
 ---     macro body too, and one switch computed from another is a shape this addon supports. There
 ---     is one per row that answers with an expression now, not one per switch
+---
+--- **One term stays on the old name**: one whose place already asks the opposite of the new name,
+--- which an action can do while nothing defines that name (`PlanSwitchRename`).
 ---
 --- And a sixth that is not a reference but is keyed by the name all the same: the value each
 --- character remembers. Left behind, a switch that remembers would come up off after a rename with
@@ -2268,41 +2370,38 @@ function DebindPrivate.RenameSwitch(oldName, newName)
     if (not definition) then
         return false, "SWITCH_RENAME_ERROR_GONE";
     end
-    -- **Shape first, then case, then whether it moved.** Asked in the other order, changing only
-    -- the case of a name reads as a move to a free name and the six rewrites below all run for
-    -- nothing. `CreateSwitch` says why the case is folded at all.
-    if (not Constants.IsValidSwitchName(newName)) then
-        return false, "SWITCH_NAME_ERROR_INVALID";
+    -- **Case first, then whether it moved, then shape.** Changing only the case of a name is no move
+    -- to a free name (`CreateSwitch` says why the case is folded at all), and the name a switch has
+    -- already is not a new one: a stored name may be past the limit new ones are held to.
+    if (luatype(newName) == "string") then
+        newName = strlower(newName);
     end
-    newName = strlower(newName);
     if (newName == oldName) then
         return true, newName;
+    end
+    if (not Constants.IsValidSwitchName(newName)) then
+        return false, "SWITCH_NAME_ERROR_INVALID";
     end
     if (DebindPrivate.Switches[newName]) then
         return false, "SWITCH_NAME_ERROR_TAKEN";
     end
 
-    local actionsKind = RenameSwitchEverywhere(DebindPrivate.db.global, oldName, newName);
-
     -- **Every row, not only the root's.** A layer override carries an expression of its own,
     -- and one left behind is the quietest failure this function has: the switch computed from
     -- the old name bakes to `known:0` **on that one tab**, so it works everywhere the reader is
     -- likely to look and is false in the one place they set it up for.
-    local function RenameInRow(row)
-        if (luatype(row.expr) == "string") then
-            row.expr = DebindPrivate.RenameSwitchInMacroText(row.expr, oldName, newName);
-        end
+    local expressions, tooLong = PlanExpressionRenames(oldName, newName);
+    if (not expressions) then
+        return false, "SWITCH_RENAME_ERROR_EXPR_TOO_LONG", tooLong;
     end
-    for _, other in pairs(DebindPrivate.Switches) do
-        RenameInRow(other);
-    end
+
+    local actionsKind = RenameSwitchEverywhere(oldName, newName);
+    WriteExpressionRenames(expressions);
+
     -- **Every cell, the waiting ones included** (`UNKNOWN_CLASS`). The rows are filed by the
     -- switch's name, so a cell left out keeps a row under the old name, and the character it
     -- belongs to brings it back as a switch nothing defines once its class is known.
     ForEachOverrideCell(function(cell)
-        for _, row in pairs(cell) do
-            RenameInRow(row);
-        end
         if (cell[oldName] ~= nil) then
             cell[newName] = cell[oldName];
             cell[oldName] = nil;
@@ -2346,8 +2445,20 @@ end
 --- Merges `loser` into `winner` and deletes `loser` (`resolving-switches-on-accept.md` 6-6, 6-7).
 ---
 --- **Everything that called `loser` calls `winner`**, in the places `RenameSwitch` rewrites. Where
---- one place already names both -- one condition table, one bracket of a macro body -- the loser's
---- term goes and the winner's decides.
+--- one place already names both -- one condition table, one bracket of a macro body -- and asks the
+--- same of them, one term is left. Where it asks opposite things, the loser's term stays and the action
+--- stands marked (`PlanSwitchRename`): with the term gone it would fire where the reader said it must
+--- not (`CountMergeOpposites` answers how many beforehand).
+---
+--- Answers `true`, or `false` and why, with nothing written:
+---
+---   * `SWITCH_RENAME_ERROR_GONE`: one of the two is not there. The same name given twice has no
+---     other switch to go into and is answered the same
+---   * `SWITCH_MERGE_USES_THIS`: the winner's own expression calls the loser. Merged, it would call
+---     itself, which reads as on (`EmitMacroTextArg`), or a name nothing defines
+---     (`SwitchesCallingInExpression` answers these beforehand)
+---   * `SWITCH_MERGE_ERROR_EXPR_TOO_LONG`, with the switch whose expression it is
+---     (`PlanExpressionRenames`)
 ---
 --- **The winner's rows stand as they are.** A layer only the loser had a row on is not filled from
 --- it: whoever kept `winner` wants what it does now kept, and filling would change it on that layer
@@ -2356,31 +2467,50 @@ end
 --- Pending actions are rewritten too, every character's, for the reason `RenameSwitch` gives.
 function DebindPrivate.MergeSwitch(loser, winner)
     if (loser == winner or not DebindPrivate.Switches[loser] or not DebindPrivate.Switches[winner]) then
-        return false;
+        return false, "SWITCH_RENAME_ERROR_GONE";
+    end
+    if (DebindPrivate.SwitchesCallingInExpression(loser)[winner]) then
+        return false, "SWITCH_MERGE_USES_THIS";
+    end
+    local expressions, tooLong = PlanExpressionRenames(loser, winner, loser);
+    if (not expressions) then
+        return false, "SWITCH_MERGE_ERROR_EXPR_TOO_LONG", tooLong;
     end
 
-    local actionsKind = RenameSwitchEverywhere(DebindPrivate.db.global, loser, winner, true);
+    local actionsKind = RenameSwitchEverywhere(loser, winner);
+    WriteExpressionRenames(expressions);
+    RemoveSwitch(loser);
+    DebindPrivate.ProfileWritten(JoinKinds(Constants.REBUILD.SWITCHES, actionsKind));
+    return true;
+end
 
-    -- **Not the winner's own rows.** One whose expression names the loser would come out
-    -- naming itself; left as it is, it names a switch that is gone and is marked, as after a
-    -- delete.
-    local function MergeInRow(name, row)
-        if (name ~= winner and luatype(row.expr) == "string") then
-            row.expr = DebindPrivate.RenameSwitchInMacroText(row.expr, loser, winner, true);
-        end
-    end
-    for name, other in pairs(DebindPrivate.Switches) do
-        MergeInRow(name, other);
-    end
-    ForEachOverrideCell(function(cell)
-        for name, row in pairs(cell) do
-            MergeInRow(name, row);
+--- The other switches whose expression calls `name`, in any row, as a set of names: those `name`
+--- cannot be merged into (`MergeSwitch`).
+function DebindPrivate.SwitchesCallingInExpression(name)
+    local calling = {};
+    ForEachSwitchRow(function(owner, row)
+        if (owner ~= name and luatype(row.expr) == "string") then
+            ForEachSwitchReadIn(row.expr, function(named)
+                if (named == name) then
+                    calling[owner] = true;
+                end
+            end);
         end
     end);
+    return calling;
+end
 
-    local deleted = RemoveSwitch(loser);
-    DebindPrivate.ProfileWritten(JoinKinds(Constants.REBUILD.SWITCHES, actionsKind));
-    return deleted;
+--- How many actions, pending ones and every character's included, merging `loser` into `winner` would
+--- leave marked because one place in them asks opposite things of the two.
+function DebindPrivate.CountMergeOpposites(loser, winner)
+    local count = 0;
+    ForEachActionOfAccount(function(action)
+        local _, _, leavesTerm = PlanSwitchRename(action, loser, winner);
+        if (leavesTerm) then
+            count = count + 1;
+        end
+    end);
+    return count;
 end
 
 --- Deletes a switch. **References to it are left where they are.**
@@ -2897,6 +3027,13 @@ local function DropSetting(container, field, lost)
     end
 end
 
+--- `DropSetting` for the pinned rank, which goes either way and is named only where it is read
+--- (`PinnedSpellOf`): elsewhere no menu shows it, so the question would name a setting the reader
+--- cannot find.
+local function DropPin(action, lost)
+    DropSetting(action, "pinnedSpell", DebindPrivate.PinnedSpellOf(action) ~= nil and lost or nil);
+end
+
 --- Drops what only some types read from an action of any other type. Left, such a field rides every
 --- export, so it goes when the type changes rather than at the next logout. `lost` is `DropSetting`'s:
 --- the load passes none.
@@ -2937,7 +3074,7 @@ local function DropFieldsTheTypeCannotHold(action, lost)
         DropSetting(action, "battleRezOutOfCombat", lost);
     end
     if (action.type ~= Constants.SPELL) then
-        DropSetting(action, "pinnedSpell", lost);
+        DropPin(action, lost);
     end
     if (action.type ~= Constants.SPELL or luatype(action.value) ~= "string"
             or luatype(action.resolvedSpellID) ~= "number") then
@@ -4173,7 +4310,7 @@ local function WriteEntry(action, actionType, value, props, lost)
     action.icon = nil;
     -- **The pin was the old spell's.** Carried across, it would hold the new one at another spell's
     -- rank.
-    DropSetting(action, "pinnedSpell", lost);
+    DropPin(action, lost);
     -- Kept, it would stand in for the new value wherever that resolves to nothing.
     action.resolvedSpellID = nil;
 

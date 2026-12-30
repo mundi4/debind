@@ -247,9 +247,10 @@ local function Convert(action)
             if (type(stored) == "string") then
                 stored = DebindPrivate.ResolveBaseSpell(stored, action.resolvedSpellID) or stored;
             end
-            if (action.pinnedSpell ~= nil) then
+            local pinnedSpell = DebindPrivate.PinnedSpellOf(action);
+            if (pinnedSpell ~= nil) then
                 -- The pinned rank, the way the button spells it.
-                spellOrItemName = DebindPrivate.PinnedCastName(action.pinnedSpell);
+                spellOrItemName = DebindPrivate.PinnedCastName(pinnedSpell);
             elseif (type(stored) == "string") then
                 spellOrItemName = stored;
             else
@@ -525,7 +526,7 @@ end
 
 
 do
-    local _renameFrom, _renameTo, _renameMerges;
+    local _renameFrom, _renameTo;
 
     --- The switch one condition token names, and its `no` prefix.
     local function switchToken(token)
@@ -540,9 +541,11 @@ do
 
     --- One condition group, with every token naming `_renameFrom` renamed. nil leaves it alone.
     ---
-    --- **Merging, a group that already names `_renameTo` loses the `_renameFrom` token** instead of
-    --- getting a second one: the merged-away switch's term goes and the surviving one decides
-    --- (`resolving-switches-on-accept.md` 6-6).
+    --- **In a group that already names `_renameTo`, a token asking the same value goes** instead of
+    --- standing there twice, **and one asking the opposite value stays under the old name.** The group
+    --- can never be true with both, and taking the token out would make it true more often than what the
+    --- reader wrote. Nothing defines the old name once the rename or the merge is done, so the action is
+    --- marked (`BINDING_ISSUE_UNDEFINED_SWITCH`) and the reader finds it.
     local function renameGroup(body)
         if (not strfind(body, "$", 1, true)) then
             return nil;
@@ -550,27 +553,29 @@ do
 
         local touched = false;
         local tokens = { strsplit(",", body) };
-        local holdsTo = false;
-        if (_renameMerges) then
-            for i = 1, #tokens do
-                if (switchToken(tokens[i]) == _renameTo) then
-                    holdsTo = true;
-                end
+        -- The prefixes `_renameTo` stands with in this group.
+        local held = {};
+        for i = 1, #tokens do
+            local name, prefix = switchToken(tokens[i]);
+            if (name == _renameTo) then
+                held[prefix] = true;
             end
         end
         local kept = {};
         for i = 1, #tokens do
             local token = tokens[i];
             local name, prefix = switchToken(token);
-            if (name == _renameFrom) then
-                touched = true;
-                if (not holdsTo) then
-                    -- The spacing around the token is the user's and is kept. Only the name moves.
-                    kept[#kept + 1] = (strmatch(token, "^%s*") or "") .. prefix .. _renameTo
-                        .. (strmatch(token, "%s*$") or "");
-                end
-            else
+            if (name ~= _renameFrom) then
                 kept[#kept + 1] = token;
+            elseif (held[prefix]) then
+                touched = true;
+            elseif (next(held) ~= nil) then
+                kept[#kept + 1] = token;
+            else
+                touched = true;
+                -- The spacing around the token is the user's and is kept. Only the name moves.
+                kept[#kept + 1] = (strmatch(token, "^%s*") or "") .. prefix .. _renameTo
+                    .. (strmatch(token, "%s*$") or "");
             end
         end
 
@@ -648,8 +653,8 @@ do
     end
 
     --- The same macro text with every `[$from]`, `[no$from]` and `/click DebindSwitch <from>`
-    --- renamed to `to`. `merging` drops the `from` term from a group that already names `to`
-    --- (`renameGroup`).
+    --- renamed to `to`. A group that names both already is `renameGroup`'s to settle, and what comes
+    --- back may still name `from`.
     ---
     --- **Whole tokens, never substrings.** A plain `gsub` on the name would also rewrite `$burstx`
     --- and `[@$burst]`, and what is being edited here is text the user typed by hand. Anything
@@ -664,13 +669,13 @@ do
     --- Renaming a switch has to rewrite five kinds of reference and this is the one that cannot be
     --- done by moving a key: a condition, an on/off/toggle target and another switch's expression
     --- each hold the name whole, while a macro body holds it inside a sentence
-    --- (`redesigning-custom-states.md` §3).
-    function DebindPrivate.RenameSwitchInMacroText(str, from, to, merging)
+    --- (`redesigning-custom-states.md` section 3).
+    function DebindPrivate.RenameSwitchInMacroText(str, from, to)
         if (not str) then
             return str;
         end
         if (strfind(str, from, 1, true)) then
-            _renameFrom, _renameTo, _renameMerges = from, to, merging;
+            _renameFrom, _renameTo = from, to;
             str = (str:gsub("%[([^%[%]]*)%]", renameGroup));
         end
         -- **Asked separately, because the number shorthand carries no `$` to find.**

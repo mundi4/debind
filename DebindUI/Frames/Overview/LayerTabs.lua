@@ -10,9 +10,8 @@ DebindUI.LayerTabs = LayerTabs;
 -- local is nil and the first label asked for raises.
 local LayerNames = DebindUI.LayerNames;
 
--- Camelot's spell book has one line per talent tree and no class line among them, so its class
--- line is GetClassSkillLineInfo's, which only that client has. Either answer may be missing (a skill
--- line may return nothing, a specialization's icon is nilable), and SetNormalTexture takes no nil.
+-- Either answer may be missing (a skill line may return nothing, a specialization's icon is nilable), and
+-- SetNormalTexture takes no nil.
 local function SideIcon(side)
 	local icon;
 	if (side <= 2) then
@@ -20,8 +19,7 @@ local function SideIcon(side)
 		if (side == 1) then
 			line = C_SpellBook.GetSpellBookSkillLineInfo(Enum.SpellBookSkillLineIndex.General);
 		else
-			line = C_SpellBook.GetClassSkillLineInfo and C_SpellBook.GetClassSkillLineInfo()
-				or C_SpellBook.GetSpellBookSkillLineInfo(Enum.SpellBookSkillLineIndex.Class);
+			line = DebindUI.Core.Client.ClassSkillLine();
 		end
 		icon = line and line.iconID;
 	else

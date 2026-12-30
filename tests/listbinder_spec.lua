@@ -634,12 +634,24 @@ return function(DebindPrivate, _, ctx)
         end);
     end);
 
-    -- A held rank's subtext is what Blizzard's spell book reads only inside the load's callback.
-    test("a row showing a held rank whose spell the cache lacks asks for that spell", function()
+    --- Runs `fn` as on a client whose spells have ranks, where a pinned rank is read
+    --- (`PinnedSpellOf`). The world here is retail's.
+    local function WithRanks(fn)
+        DebindPrivate.Client.SPELLS_HAVE_RANKS = true;
+        local ok, err = pcall(fn);
+        DebindPrivate.Client.SPELLS_HAVE_RANKS = false;
+        check(ok, err);
+    end
+
+    -- A held rank's subtext is what Blizzard's spell book reads only inside the load's callback. Where no
+    -- pin is read the row shows no subtext of the pinned spell's, so there is nothing to wait for.
+    test("a row showing a held rank whose spell the cache lacks asks for that spell, where ranks are read", function()
         WithLoads(function(world)
             world.spell[8936] = "uncached";
             local frame, Loaded = LoadingRow();
             Show(frame, { type = SPELL, value = 8936, pinnedSpell = 8936 });
+            check(#world.asked == 0, "asked for a pin without ranks");
+            WithRanks(function() Show(frame, { type = SPELL, value = 8936, pinnedSpell = 8936 }); end);
             check(#world.asked == 1 and world.asked[1].kind == "spell" and world.asked[1].id == 8936,
                 "asked for " .. tostring(world.asked[1] and world.asked[1].kind));
             world.spell[8936] = "cached";
@@ -715,9 +727,11 @@ return function(DebindPrivate, _, ctx)
             Show(frame, { type = ITEM, value = -1 });
             Show(frame, { type = ITEM, value = 6948 });
             Show(frame, { type = ITEM, value = "Hearthstone" });
-            Show(frame, { type = SPELL, value = 99999999, pinnedSpell = 99999999 });
-            Show(frame, { type = SPELL, value = 8936, pinnedSpell = 8936 });
-            Show(frame, { type = SPELL, value = 8936, pinnedSpell = "Healing Touch(Rank 1)" });
+            WithRanks(function()
+                Show(frame, { type = SPELL, value = 99999999, pinnedSpell = 99999999 });
+                Show(frame, { type = SPELL, value = 8936, pinnedSpell = 8936 });
+                Show(frame, { type = SPELL, value = 8936, pinnedSpell = "Healing Touch(Rank 1)" });
+            end);
             Show(frame, { type = SPELL, value = 99999998 });
             check(#world.asked == 0, "asked for " .. tostring(world.asked[1] and world.asked[1].id));
         end);

@@ -1549,14 +1549,15 @@ return function(DebindPrivate, _, ctx)
     -- **Which edges arrive is the frame's state and not ours.** `RegisterForClicks` is set on the
     -- frame, so the last addon to call it decides for every wrapper on it, and a frame we put on
     -- the release can be moved to the press behind our back. `FrameRegistry` therefore asks for
-    -- both, and the wrapper has to answer for both. Three rules come out of that, one test each:
+    -- both, and the wrapper has to answer for both. Three rules come out of that:
     --
-    --   * the release is the edge we act on, which is the one every unit frame Blizzard ships is
-    --     registered for (`SecureUnitButton_OnLoad`);
-    --   * a click we are not taking is left alone on both edges, so the frame's own action runs
-    --     exactly where it would have;
+    --   * the release is the edge we act on unless the reader says otherwise, which is the one every
+    --     unit frame Blizzard ships is registered for (`SecureUnitButton_OnLoad`);
     --   * a click we *are* taking is swallowed on the press as well, or the frame acts on the
-    --     press and we act on the release and one click casts twice.
+    --     press and we act on the release and one click casts twice;
+    --   * a click we are not taking is the frame's, on the one edge the frame asked for. Where that is
+    --     not known, as on `unitFrame` here, or the frame picks an edge itself, it is left alone on
+    --     both.
     --
     -- These run the shipped wrapper body (`interp:clickFrame`), not `EVAL_SNIPPET` with the
     -- prologue replaced -- the prologue is the whole of what is being asked about here.
@@ -1600,8 +1601,8 @@ return function(DebindPrivate, _, ctx)
             "the release did not fire after its press was swallowed");
     end);
 
-    -- **Both edges of a click we decline are left alone**, so the frame keeps whichever one it
-    -- acts on. Answering the press with `debindnull` here would eat clicks we have no binding for.
+    -- **On a frame nobody was heard to ask an edge for**, swallowing one could swallow the one it acts
+    -- on, so both edges of a click we decline go through.
     test("a click we decline is left alone on both edges", function()
         ClickCastBind();
         shim.world.units = { party1 = { id = "enemy", reaction = "harm" } };
@@ -1725,6 +1726,230 @@ return function(DebindPrivate, _, ctx)
 
         check(interp:clickFrame(unitFrame, "RightButton", true) == "debind1",
             "the setting that moved in combat never reached the wrapper");
+    end);
+
+    ---------------------------------------------------------------------------
+    -- A click whose press never arrived, and one the frame keeps
+    ---------------------------------------------------------------------------
+
+    --- A frame with a row of its own, so that no press an earlier case left behind is on it.
+    --- `category` puts it among Blizzard's unit frames; `asked` is what its own addon registered it for.
+    local function ClickedFrame(category, asked)
+        local frame = frames.newFrame("Button", nil, nil, "SecureUnitButtonTemplate");
+        frame:SetAttribute("unit", "party1");
+        if (asked) then
+            frame:RegisterForClicks(asked);
+        end
+        DebindPrivate.blizzardFrames[frame] = category;
+        local mark = frames.mark();
+        DebindPrivate.RegisterFrame(frame, "group");
+        interp:replay(frames.since(mark));
+        return frame;
+    end
+
+    local function PointedAt(reaction)
+        shim.world.units = { party1 = { id = reaction, reaction = reaction } };
+    end
+
+    --- One edge and what it has to come out as.
+    local function Edge(frame, button, down, want, msg)
+        local got = interp:clickFrame(frame, button, down);
+        if (got ~= want) then
+            error(msg .. ": " .. tostring(got) .. ", not " .. tostring(want), 2);
+        end
+    end
+
+    -- **Blizzard hands a compact frame another unit in a fight and registers it for the release
+    -- again** (`CompactUnitFrame_SetUnit`), and nothing of ours can put the press back before the
+    -- fight ends. A reader who casts on the press then sends releases alone.
+    test("casting on the press, a release with no press before it is judged", function()
+        ClickCastBind();
+        SetClickEdge(true, nil);
+        for _, category in ipairs({ false, "raid" }) do
+            PointedAt("help");
+            local frame = ClickedFrame(category or nil);
+            for i = 1, 3 do
+                Edge(frame, "RightButton", false, "debind1", "release " .. i);
+            end
+            PointedAt("harm");
+            Edge(frame, "RightButton", false, nil, "nothing matched");
+            Edge(frame, "MiddleButton", false, nil, "nothing bound");
+        end
+    end);
+
+    -- The one click this costs. Keeping the unit with the note would save it, and would cast a second
+    -- time where a frame changes units between the press and the release.
+    test("a press released off the frame costs one click once presses stop, and none before", function()
+        ClickCastBind();
+        SetClickEdge(true, nil);
+        local frame = ClickedFrame();
+        Edge(frame, "RightButton", true, "debind1", "the press released elsewhere");
+        Edge(frame, "RightButton", true, "debind1", "the next press");
+        Edge(frame, "RightButton", false, "debindnull", "its release");
+
+        Edge(frame, "RightButton", true, "debind1", "the last press, released elsewhere");
+        Edge(frame, "RightButton", false, "debindnull", "the first release alone");
+        Edge(frame, "RightButton", false, "debind1", "the second release alone");
+
+        Edge(frame, "RightButton", true, "debind1", "a press released elsewhere again");
+        SetClickEdge(false, nil);
+        Edge(frame, "RightButton", false, "debind1", "the first release after the reader moved to it");
+    end);
+
+    test("each button keeps its own press", function()
+        ClickCastBind();
+        SetClickEdge(true, nil);
+        local frame = ClickedFrame();
+        Edge(frame, "LeftButton", true, "debind1", "the left press");
+        Edge(frame, "RightButton", false, "debind1", "a right release with no press");
+        Edge(frame, "LeftButton", false, "debindnull", "the left release");
+    end);
+
+    -- **The press settles whose click it is**, so what moves before the release does not hand the rest
+    -- of it to the other side, nor cast it again at whoever the frame holds by then.
+    test("a click taken on the press stays ours when conditions change before the release", function()
+        ClickCastBind();
+        SetClickEdge(true, nil);
+        for _, category in ipairs({ false, "raid" }) do
+            PointedAt("help");
+            shim.world.units.party2 = { id = "other", reaction = "help" };
+            local frame = ClickedFrame(category or nil);
+            Edge(frame, "RightButton", true, "debind1", "the press");
+            frame:SetAttribute("unit", "party2");
+            Edge(frame, "RightButton", false, "debindnull", "the release, on another unit");
+
+            frame:SetAttribute("unit", "party1");
+            Edge(frame, "RightButton", true, "debind1", "the next press");
+            PointedAt("harm");
+            Edge(frame, "RightButton", false, "debindnull", "the release, with nothing matching");
+        end
+    end);
+
+    test("a press a block or a command took keeps its release too", function()
+        for _, tail in ipairs({
+            { type = Constants.BLOCK },
+            { type = Constants.COMMAND, value = "TOGGLEWORLDMAP" },
+        }) do
+            Bind({ action({ type = tail.type, value = tail.value, key = "BUTTON2",
+                conditions = { units = { unitframe = { reaction = Constants.REACTION_HELP } } } }) });
+            SetClickEdge(true, nil);
+            PointedAt("help");
+            local frame = ClickedFrame();
+            Edge(frame, "RightButton", true, "debindnull", tail.type .. ", the press");
+            PointedAt("harm");
+            Edge(frame, "RightButton", false, "debindnull", tail.type .. ", the release");
+        end
+    end);
+
+    -- On a frame that acts on the release alone, spending this one would leave the click with neither
+    -- action: its press was spent, and nothing of ours was cast.
+    test("a click left to the frame on the press stays the frame's when conditions change", function()
+        ClickCastBind();
+        SetClickEdge(true, nil);
+        for _, category in ipairs({ false, "raid" }) do
+            PointedAt("harm");
+            local frame = ClickedFrame(category or nil);
+            Edge(frame, "RightButton", true, category and "debindnull" or nil, "the press");
+            PointedAt("help");
+            Edge(frame, "RightButton", false, nil, "the release");
+            Edge(frame, "RightButton", true, "debind1", "the next press");
+        end
+    end);
+
+    -- A modifier let go between the edges puts them on two different keys.
+    test("a press with nothing bound to it counts as seen", function()
+        ClickCastBind();
+        SetClickEdge(true, nil);
+        local frame = ClickedFrame();
+        shim.withModifiers({ SHIFT = true }, function()
+            Edge(frame, "RightButton", true, nil, "the press, with nothing bound to it");
+        end);
+        Edge(frame, "RightButton", false, nil, "the release, with a binding on it");
+    end);
+
+    --- The three ways a click is left to the frame, bound on the buttons `LEFT_TO_FRAME` names. The
+    --- unit pointed at is an enemy.
+    local LEFT_TO_FRAME = {
+        { "RightButton", "nothing matched" },
+        { "LeftButton", "a giveback won" },
+        { "MiddleButton", "nothing bound" },
+        { "Button6", "a button we take no binding on" },
+    };
+    local function BindLeftToFrame()
+        Bind({
+            action({ value = 585, key = "BUTTON2",
+                conditions = { units = { unitframe = { reaction = Constants.REACTION_HELP } } } }),
+            action({ type = Constants.GIVEBACK, key = "BUTTON1" }),
+        });
+        PointedAt("harm");
+    end
+
+    -- **`SecureUnitButton_OnClick` acts on every edge it is handed**, and we are the ones who had both
+    -- delivered, so a click the frame keeps would target twice and open its menu twice.
+    test("a click left to a frame that acts on the release reaches it on the release alone", function()
+        for _, onMouseDown in ipairs({ false, true }) do
+            BindLeftToFrame();
+            SetClickEdge(onMouseDown, nil);
+            for label, frame in pairs({
+                ["Blizzard's"] = ClickedFrame("raid"),
+                ["another addon's"] = ClickedFrame(nil, "AnyUp"),
+            }) do
+                for _, case in ipairs(LEFT_TO_FRAME) do
+                    local where = label .. ", " .. case[2] .. ", onMouseDown " .. tostring(onMouseDown);
+                    Edge(frame, case[1], true, "debindnull", where .. ", the press");
+                    Edge(frame, case[1], false, nil, where .. ", the release");
+                end
+            end
+        end
+    end);
+
+    -- **The release is spent only where we saw its press go through.** One that comes alone, a
+    -- `/click` or another button clicking this one, is the whole of that click.
+    test("a click left to a frame that acts on the press reaches it on the press alone", function()
+        for _, onMouseDown in ipairs({ false, true }) do
+            BindLeftToFrame();
+            SetClickEdge(onMouseDown, nil);
+            local frame = ClickedFrame(nil, "AnyDown");
+            for _, case in ipairs(LEFT_TO_FRAME) do
+                local where = case[2] .. ", onMouseDown " .. tostring(onMouseDown);
+                Edge(frame, case[1], true, nil, where .. ", the press");
+                Edge(frame, case[1], false, "debindnull", where .. ", its release");
+                Edge(frame, case[1], false, nil, where .. ", a release alone");
+            end
+        end
+    end);
+
+    test("a frame that acts on the press runs one side of a click when conditions change", function()
+        ClickCastBind();
+        SetClickEdge(false, nil);
+        local frame = ClickedFrame(nil, "AnyDown");
+        PointedAt("harm");
+        Edge(frame, "RightButton", true, nil, "the press the frame acted on");
+        PointedAt("help");
+        Edge(frame, "RightButton", false, "debindnull", "its release, with a binding matching");
+
+        Edge(frame, "RightButton", true, "debindnull", "the press we held for the release");
+        PointedAt("harm");
+        Edge(frame, "RightButton", false, nil, "its release, with nothing matching");
+    end);
+
+    -- The mark crosses to the restricted side again when the frame's own addon asks for another edge.
+    test("a click left to the frame follows a later ask of its addon", function()
+        BindLeftToFrame();
+        local frame = ClickedFrame(nil, "AnyUp");
+        Edge(frame, "RightButton", true, "debindnull", "asked for the release, the press");
+
+        local mark = frames.mark();
+        frame:RegisterForClicks("AnyDown");
+        interp:replay(frames.since(mark));
+        Edge(frame, "RightButton", true, nil, "asked for the press, the press");
+        Edge(frame, "RightButton", false, "debindnull", "asked for the press, the release");
+
+        mark = frames.mark();
+        frame:RegisterForClicks("AnyUp", "AnyDown");
+        interp:replay(frames.since(mark));
+        Edge(frame, "RightButton", true, nil, "asked for both, the press");
+        Edge(frame, "RightButton", false, nil, "asked for both, the release");
     end);
 
     ---------------------------------------------------------------------------

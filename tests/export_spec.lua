@@ -867,17 +867,45 @@ return function(DebindPrivate, DebindStorage, harness)
         check(payload.characters[GUID].name == "Tester", "이 캐릭터의 신원이 없다");
     end);
 
-    test("계정에서 만든 것은 어느 칸의 오버라이드든 참조된 스위치만 싣는다", function()
+    -- **It is the account's backup.** A switch worked only from a game macro is named by no action, and left
+    -- out it was lost with nothing said.
+    test("the account's snapshot carries every switch, used or not, with every row it has", function()
         AccountProfile();
+        DebindPrivate.db.global.switches[ALT].PRIEST[1]["$state2"] = SWITCHED;
         local switches = DebindStorage.CreateAccountEntry().payload.switches;
-        check(switches.account.PRIEST[2]["$state1"], "다른 직업의 오버라이드가 없다");
-        check(switches[ALT].PRIEST[1]["$state1"], "다른 캐릭터의 오버라이드가 없다");
-        check(switches.account.PRIEST[2]["$state2"] == nil, "아무도 안 부르는 스위치가 실렸다");
-        check(switches.account.GENERAL[0]["$state2"] == nil, "아무도 안 부르는 정의가 실렸다");
+        for _, name in ipairs({ "$state1", "$state2" }) do
+            check(switches.account.GENERAL[0][name], name .. "'s definition is missing");
+            check(switches.account.PRIEST[2][name], name .. "'s row on another class is missing");
+            check(switches[ALT].PRIEST[1][name], name .. "'s row on another character is missing");
+        end
+    end);
+
+    test("a character with nothing but a row of an unused switch is named in the account's snapshot", function()
+        AccountProfile();
+        local db = DebindPrivate.db.global;
+        db.layers[ALT] = nil;
+        db.switches[ALT] = { PRIEST = { [1] = { ["$state2"] = SWITCHED } } };
+        local payload = DebindStorage.CreateAccountEntry().payload;
+        check(payload.switches[ALT] and payload.switches[ALT].PRIEST[1]["$state2"], "the row is missing");
+        check(payload.characters[ALT] and payload.characters[ALT].name == "Alt", "whose row it is is missing");
+    end);
+
+    -- Only a hand makes one. No login has read another character's row, and raising on it would take down the
+    -- snapshot and the live row for the whole account.
+    test("a switch row that is no table is passed over", function()
+        AccountProfile();
+        DebindPrivate.db.global.switches[ALT].PRIEST[1]["$state2"] = 5;
+        for name, Build in pairs({ snapshot = DebindStorage.BuildAccountPayload, view = DebindStorage.BuildLiveView }) do
+            local ok, payload = pcall(Build);
+            check(ok, "the " .. name .. " raised: " .. tostring(payload));
+            check(payload.switches[ALT].PRIEST[1]["$state1"], "the " .. name .. " lost the row beside it");
+            check(payload.switches[ALT].PRIEST[1]["$state2"] == nil, "the " .. name .. " carries it");
+        end
     end);
 
     test("계정에서 만든 것은 직업을 기다리는 칸을 안 싣는다", function()
         AccountProfile();
+        DebindPrivate.db.global.switches["Player-1-WAITING"]["*"][0]["$state2"] = SWITCHED;
         local switches = DebindStorage.CreateAccountEntry().payload.switches;
         check(switches["Player-1-WAITING"] == nil, "직업 모르는 칸이 실렸다");
     end);
@@ -1329,17 +1357,13 @@ return function(DebindPrivate, DebindStorage, harness)
         CheckDefines(DebindStorage.CreateEntry().payload, "$state3", "the snapshot");
     end);
 
-    test("a switch another character's body clicks goes into the account's snapshot", function()
+    test("a switch another character's body clicks goes with that action alone", function()
         AccountProfile();
-        DebindPrivate.db.global.layers[ALT].PRIEST[1][1] = Clicks("/click DebindSwitch $state2-off", "A");
-        local payload = DebindStorage.CreateAccountEntry().payload;
-        CheckDefines(payload, "$state1 $state2", "the snapshot");
+        local clicks = Clicks("/click DebindSwitch $state2-off", "A");
+        DebindPrivate.db.global.layers[ALT].PRIEST[1][1] = clicks;
+        local payload = DebindStorage.BuildAccountPayload({ [clicks] = true });
+        CheckDefines(payload, "$state2", "the payload");
         check(payload.switches.account.PRIEST[2]["$state2"], "its override row stayed home");
-    end);
-
-    test("a clicked switch is in the live view", function()
-        StatefulProfile({ Clicks("/click DebindSwitch $state3-toggle", "F") });
-        CheckDefines(DebindStorage.BuildLiveView(), "$state3", "the view");
     end);
 
     local function TwoClicks()
@@ -1362,6 +1386,57 @@ return function(DebindPrivate, DebindStorage, harness)
         local payload = DebindStorage.CreateEntry().payload;
         local code = DebindStorage.ExportPayload(payload, { [OneOn(payload, "G")] = true });
         CheckDefines(DebindStorage.DecodeExportString(code), "$state3", "the code");
+    end);
+
+    ---------------------------------------------------------------------------
+    -- Switches carried besides the ones the ticked actions use
+    ---------------------------------------------------------------------------
+
+    --- One action using `$state3`, ticked, in a profile that also holds `$state1`, `$state4` (whose expression
+    --- names `$state5`) and `$state5`. Each case is run for the profile and for a snapshot of it.
+    local function EachSource(fn)
+        ResetStore();
+        StatefulProfile({ { type = Constants.SETSWITCH_TOGGLE, value = "$state3", key = "G" } });
+        fn("the profile", function(names)
+            return DebindStorage.BuildAccountPayload({ [LayerActions(1)[1]] = true }, names);
+        end);
+        local payload = DebindStorage.CreateAccountEntry().payload;
+        fn("the snapshot", function(names)
+            return DebindStorage.FilterPayload(payload, { [OneOn(payload, "G")] = true }, names);
+        end, payload);
+    end
+
+    test("a ticked payload carries the used switches alone until others are picked", function()
+        EachSource(function(where, Build)
+            CheckDefines(Build(), "$state3", where);
+            CheckDefines(Build({}), "$state3", where .. " with none picked");
+            CheckDefines(Build({ "$state1" }), "$state1 $state3", where .. " with one picked");
+        end);
+    end);
+
+    test("a picked switch brings what its expression names", function()
+        EachSource(function(where, Build)
+            CheckDefines(Build({ "$state4" }), "$state3 $state4 $state5", where);
+        end);
+    end);
+
+    test("a picked name the source does not hold raises", function()
+        EachSource(function(where, Build)
+            local ok, err = pcall(Build, { "$state1", "$nowhere" });
+            check(not ok and tostring(err):find("$nowhere", 1, true), where .. " answered " .. tostring(err));
+        end);
+    end);
+
+    -- The profile's switch of that name may be another one, or gone since the snapshot was made.
+    test("a picked switch of a snapshot is the snapshot's and never the profile's", function()
+        EachSource(function(_, Build, payload)
+            if (payload) then
+                Definitions(payload)["$state1"].resetValue = false;
+                Definitions(payload)["$theirs"] = { mode = Constants.SWITCH_MODES.MANUAL };
+                check(Definitions(Build({ "$state1" }))["$state1"].resetValue == false, "the profile's went out");
+                CheckDefines(Build({ "$theirs" }), "$state3 $theirs", "one the profile lacks");
+            end
+        end);
     end);
 
     test("a number in the click line is its $state switch", function()

@@ -112,6 +112,62 @@ RegisterTest("Game type: this client's own file loads", {
     end,
 })
 
+-- **The same file says what this client's data is like** (`Client.SPELLS_HAVE_RANKS`). Wrong on retail,
+-- two spells of one name are offered as ranks and every cast name loses the subtext that tells them
+-- apart, and nothing raises. Both are asked, the fact and the cast name that hangs on it, and held to the
+-- client's interface number: both clients have the rank calls since 12.1.7, so those tell nothing. The
+-- names are made up: no client is asked.
+RegisterTest("Spell ranks: on for camelot and off for retail", {
+    description = "SPELLS_HAVE_RANKS and TALENTS_IN_NAMED_GROUPS are true on camelot and false on retail, and an unpinned cast name keeps its subtext on retail alone",
+    run = function()
+        local camelot = select(4, GetBuildInfo()) < 100000
+        local Client = DebindPrivate.Client
+        if Client.SPELLS_HAVE_RANKS ~= camelot or Client.TALENTS_IN_NAMED_GROUPS ~= camelot then
+            return Fail(format("camelot %s, ranks %s, talents in named groups %s", tostring(camelot),
+                tostring(Client.SPELLS_HAVE_RANKS), tostring(Client.TALENTS_IN_NAMED_GROUPS)))
+        end
+        local name = DebindPrivate.ComposeSpellCastName("Name", "Subtext")
+        if name ~= (camelot and "Name" or "Name(Subtext)") then
+            return Fail(format("camelot %s, cast name %q", tostring(camelot), tostring(name)))
+        end
+        return Pass(name)
+    end,
+})
+
+-- **What `GetAllClassIDs` answers is the client's to say.** The class list is read off it where it is
+-- there (`Client.PlayableClasses`), and on retail it has to be the list the older walk to
+-- `GetNumClasses()` gives: a class only one of them has is in one patch's condition menu and not in the
+-- other's. Camelot's ids have holes, which is why the older walk is not asked there.
+RegisterTest("Classes: the client's list of ids is every class retail counts", {
+    description = "On retail the ids of GetAllClassIDs are the ids found by walking 1..GetNumClasses()",
+    applies = function()
+        if select(4, GetBuildInfo()) < 100000 then
+            return false, "camelot's class ids have holes"
+        end
+        if not C_SpecializationInfo.GetAllClassIDs then
+            return false, "this client has no GetAllClassIDs"
+        end
+        return true
+    end,
+    run = function()
+        local counted = {}
+        for index = 1, GetNumClasses() do
+            counted[index] = select(3, GetClassInfo(index)) or 0
+        end
+        local listed = {}
+        for i, class in ipairs(DebindPrivate.Client.PlayableClasses()) do
+            listed[i] = class.id
+        end
+        table.sort(counted)
+        table.sort(listed)
+        counted, listed = table.concat(counted, ","), table.concat(listed, ",")
+        if counted ~= listed then
+            return Fail(format("counted %s, listed %s", counted, listed))
+        end
+        return Pass(listed)
+    end,
+})
+
 -- **A fourth file the client picks** (`ClassSpells_Camelot.lua`). Loaded on retail it would fold
 -- the spec lines into one class group and add unlearned rows beside the book's own `FutureSpell`
 -- ones; missing on camelot, the unlearned rows are gone and nothing says so.

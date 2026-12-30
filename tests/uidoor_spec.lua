@@ -154,10 +154,12 @@ return function(DebindPrivate, _, ctx)
             "ReplaceActions", "CreateAction", "ClimbBaseSpell", "GetFlyoutNameAndIcon", "IsEmptyCallPetSlot",
             "GetPetActionCommandByActionID", "GetPetActionMacroText", "NameAndIconForEntry", "EntryTakesUnit",
             "ResolveSwitchAnswer", "GetSwitchLayerKey", "GetSwitchValue", "CountSwitchReferences", "CountSwitchOverrides",
-            "RenameSwitch", "MergeSwitch", "DeleteSwitch", "GetSwitchAnswerAt", "SetSwitchAnswer", "SetSwitchExpression",
+            "RenameSwitch", "MergeSwitch", "CountActionsAwaitingSwitch", "CountMergeOpposites",
+            "SwitchesCallingInExpression", "DeleteSwitch", "GetSwitchAnswerAt", "SetSwitchAnswer", "SetSwitchExpression",
             "RemoveSwitchOverride", "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
             "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
-            "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen" };
+            "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen",
+            "PinnedSpellOf" };
         for _, name in ipairs(names) do
             local real, asked = DebindPrivate[name], false;
             DebindPrivate[name] = function() asked = true; end;
@@ -181,6 +183,11 @@ return function(DebindPrivate, _, ctx)
         pcall(UI.Client.SpellRanks, 1);
         DebindPrivate.Client.SpellRanks = realRanks;
         check(askedRanks, "Client.SpellRanks did not reach the replacement");
+        local realLine, askedLine = DebindPrivate.Client.ClassSkillLine, false;
+        DebindPrivate.Client.ClassSkillLine = function() askedLine = true; end;
+        pcall(UI.Client.ClassSkillLine);
+        DebindPrivate.Client.ClassSkillLine = realLine;
+        check(askedLine, "Client.ClassSkillLine did not reach the replacement");
         check(UI.Client.SPELLS_HAVE_RANKS == DebindPrivate.Client.SPELLS_HAVE_RANKS, "the door's SPELLS_HAVE_RANKS is not the core's");
         check(type(UI.SWITCH_DEFAULT_MODE) == "string" and UI.SWITCH_DEFAULT_MODE == DebindPrivate.SWITCH_DEFAULTS.mode,
             "the door's SWITCH_DEFAULT_MODE is not the core's default mode");
@@ -259,16 +266,20 @@ return function(DebindPrivate, _, ctx)
     test("the share code and remove doors reach the store's, looked up when they are called, with what the window gave", function()
         Load();
         local Store = DebindPrivate.Store;
-        local realCode, realRemove = Store.PreviewShareCode, Store.PreviewRemove;
-        local gotCode, gotRemove;
+        local realCode, realRemove, realUnused = Store.PreviewShareCode, Store.PreviewRemove, Store.PreviewUnusedSwitches;
+        local gotCode, gotRemove, gotUnused;
+        Store.PreviewUnusedSwitches = function(...) gotUnused = { ... }; return "unused"; end;
         Store.PreviewShareCode = function(...) gotCode = { ... }; return "code"; end;
         Store.PreviewRemove = function(...) gotRemove = { ... }; return "removed"; end;
-        local ticked = {};
-        local codeAnswer = UI.ShareCodeFromStore("live", 7, ticked);
+        local ticked, switches = {}, {};
+        local codeAnswer = UI.ShareCodeFromStore("live", 7, ticked, switches);
+        local unusedAnswer = UI.GetStoreUnusedSwitches("live", 9, ticked);
         local removeAnswer = UI.RemoveFromStore(3, 8, ticked);
-        Store.PreviewShareCode, Store.PreviewRemove = realCode, realRemove;
-        check(codeAnswer == "code" and gotCode[1] == "live" and gotCode[2] == 7 and gotCode[3] == ticked,
+        Store.PreviewShareCode, Store.PreviewRemove, Store.PreviewUnusedSwitches = realCode, realRemove, realUnused;
+        check(codeAnswer == "code" and gotCode[1] == "live" and gotCode[2] == 7 and gotCode[3] == ticked and gotCode[4] == switches,
             "ShareCodeFromStore did not pass on what it was given");
+        check(unusedAnswer == "unused" and gotUnused[1] == "live" and gotUnused[2] == 9 and gotUnused[3] == ticked,
+            "GetStoreUnusedSwitches did not pass on what it was given");
         check(removeAnswer == "removed" and gotRemove[1] == 3 and gotRemove[2] == 8 and gotRemove[3] == ticked,
             "RemoveFromStore did not pass on what it was given");
     end);

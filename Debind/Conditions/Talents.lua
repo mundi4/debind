@@ -360,7 +360,7 @@ function Talents.GetSectionRows()
     api.GetTreeCurrencyInfo = C_Traits.GetTreeCurrencyInfo;
     api.GetNodeCost = C_Traits.GetNodeCost;
     api.GetSubTreeInfo = C_Traits.GetSubTreeInfo;
-    -- Camelot only; nil on retail, which is what keeps the class and specialization split there.
+    -- Nil on retail before 12.1.7, and asked only where `Client.TALENTS_IN_NAMED_GROUPS`.
     api.GetGroupDisplayInfoByTreeID = C_Traits.GetGroupDisplayInfoByTreeID;
     -- MayReturnNothing, so it is wrapped rather than called into a list.
     api.GetHeroTalentSpecs = function()
