@@ -6,11 +6,26 @@ local HideTooltipOf = DebindUI.HideTooltipOf;
 -- The Switches tab of the Storage panel's right column (Model/StorageSwitches.lua)
 ---------------------------------------------------------------------------
 
--- A switch: its name over its rows, folded by a press on the bar.
+-- A switch: its name over its rows, folded by a press on the bar. One this profile lacks has a button that brings it
+-- whole.
 DebindUIStorageSwitchHeaderMixin = {};
 
+-- The button is fitted again after its label, as a row's is. A press on it is the bar's press with an action
+-- (ListBinder.Press), and the cursor on it keeps the bar's tooltip up.
 function DebindUIStorageSwitchHeaderMixin:OnLoad()
 	DebindUI.DimListHeader(self, HIGHLIGHT_FONT_COLOR);
+	local button = self.AddButton;
+	button:SetText(DebindUI.Core.L["STORAGE_SWITCH_ADD_WHOLE"]);
+	DynamicResizeButton_Resize(button);
+	button:SetScript("OnClick", function()
+		DebindUI.ListBinder.Press(self, "LeftButton", "add");
+	end);
+	button:SetScript("OnEnter", function()
+		self:ShowTooltip();
+	end);
+	button:SetScript("OnLeave", function()
+		HideTooltipOf(self);
+	end);
 end
 
 function DebindUIStorageSwitchHeaderMixin:OnClick(button)
@@ -25,7 +40,8 @@ function DebindUIStorageSwitchHeaderMixin:ShowTooltip()
 	end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
 	GameTooltip_SetTitle(GameTooltip, self.label);
-	GameTooltip_AddNormalLine(GameTooltip, DebindUI.Core.L["STORAGE_SWITCH_NEW"], true);
+	local L = DebindUI.Core.L;
+	GameTooltip_AddNormalLine(GameTooltip, format(L["STORAGE_SWITCH_NEW"], L["STORAGE_SWITCH_ADD_WHOLE"]), true);
 	GameTooltip:Show();
 end
 
@@ -48,7 +64,12 @@ function DebindUIStorageSwitchHeaderMixin:Apply(row)
 		self.collapsed = row.collapsed;
 		self.CollapseButton:UpdateCollapsedState(row.collapsed);
 	end
-	self.isNew = row.isNew;
+	if (row.isNew ~= self.isNew) then
+		self.isNew = row.isNew;
+		self.AddButton:SetShown(row.isNew);
+		-- The template ends the title at the fold button, which a long name would run under this one to reach.
+		self.ButtonText:SetPoint("RIGHT", row.isNew and self.AddButton or self.CollapseButton, "LEFT", -4, 1);
+	end
 	if (GameTooltip:IsOwned(self)) then
 		self:ShowTooltip();
 	end
@@ -58,7 +79,8 @@ end
 -- no cap would let an expression push the name off the row.
 local VALUE_TEXT_WIDTH = 180;
 
--- One cell of the pick that sets a switch: where it came from, what it holds, and [Add to...].
+-- One cell of the pick that sets a switch: where it came from, what it holds, a mark where the profile holds it alike,
+-- and [Add to...].
 DebindUIStorageSwitchRowMixin = {};
 
 -- UIPanelDynamicResizeButtonTemplate fits the button to its label in its own OnLoad, which runs before this one sets
@@ -105,6 +127,13 @@ function DebindUIStorageSwitchRowMixin:Apply(row)
 		self.value = value;
 		self.Value:SetText(value);
 		self.Value:SetWidth(math.min(self.Value:GetUnboundedStringWidth(), VALUE_TEXT_WIDTH));
+	end
+	-- The value ends at the mark where there is one, else at the button: an empty mark between the two would leave the
+	-- space around it.
+	if (row.held ~= self.held) then
+		self.held = row.held;
+		self.Held:SetText(row.held and DebindUI.Core.L["STORAGE_SWITCH_ROW_HELD"] or "");
+		self.Value:SetPoint("RIGHT", row.held and self.Held or self.AddButton, "LEFT", -8, 0);
 	end
 	if (GameTooltip:IsOwned(self)) then
 		self:ShowTooltip();

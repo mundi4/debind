@@ -44,6 +44,9 @@ StaticPopup.declaration = {
 	-- counted when it was asked. The answer deletes those ids at that revision, and not what is ticked by then. Only
 	-- the kinds that declare `needsStoreRows` have them.
 	storeRows = NONE,
+	-- What an addStoreSwitch question shows and its yes writes: { source, name, plan }, the plan as the core gave it
+	-- (Core.GetStoreSwitchPlan). Only the kinds that declare `needsSwitchPlan` have it.
+	switchPlan = NONE,
 };
 
 -- A raise from the core leaves the copies written.
@@ -101,11 +104,13 @@ end
 
 -- Every question there is, by kind: `answers` is what each answer does, by the name the popup's button
 -- sends, as `write(copies, typed, model, question)`; a cancel is no answer and writes nothing (ClosePopup).
--- `question` is { key, targets, entry, lost, switch, storeEntry, storeRows }, what the node held when the answer came.
+-- `question` is { key, targets, entry, lost, switch, storeEntry, storeRows, switchPlan }, what the node held when the
+-- answer came.
 -- `takesText` marks the ones that ask for a name in a box, `needsKey` the ones about a key, `needsActions` the ones
 -- over the selection's actions (a question without it has no copies), `needsTargets` the ones whose sentence counts
 -- `targets`, `needsSwitch` the ones about a switch, `needsSwitchLayer` those that name one of its layers as well,
--- `needsStoreEntry` the ones about an entry of the store, `needsStoreRows` the ones about rows of one.
+-- `needsStoreEntry` the ones about an entry of the store, `needsStoreRows` the ones about rows of one,
+-- `needsSwitchPlan` the one over a switch brought whole.
 -- `panel` names the panel a question belongs to: it is withdrawn when the window moves to another
 -- (Window.SelectPanel). A write that moves the set picks it again through `model`.
 StaticPopup.Kinds = {
@@ -281,6 +286,17 @@ StaticPopup.Kinds = {
 			end,
 		},
 	},
+	-- The button on a switch the profile lacks, in the Storage panel. The question also goes when its pick or revision
+	-- moves (StorageSwitches.CloseStale).
+	addStoreSwitch = {
+		needsSwitchPlan = true,
+		panel = "storage",
+		answers = {
+			accept = function(_, _, model, question)
+				DebindUI.StorageSwitches.AddWhole(model, question.switchPlan);
+			end,
+		},
+	},
 	-- Delete, or merge into another switch: the second answer opens the list of the others.
 	deleteSwitch = {
 		needsSwitch = true,
@@ -308,6 +324,7 @@ function StaticPopup.Close(model)
 	node.switch = nil;
 	node.storeEntry = nil;
 	node.storeRows = nil;
+	node.switchPlan = nil;
 end
 
 -- The window moves to `panel`: a question whose kind names another panel is withdrawn.
@@ -405,6 +422,10 @@ function StaticPopup.Ask(model, kind, subject)
 		or type(rows.revision) ~= "number" or type(rows.count) ~= "number")) then
 		error("DebindUI: the question " .. kind .. " names no rows", 0);
 	end
+	local asked = subject.switchPlan;
+	if (definition.needsSwitchPlan and (type(asked) ~= "table" or type(asked.name) ~= "string" or type(asked.plan) ~= "table")) then
+		error("DebindUI: the question " .. kind .. " names no plan", 0);
+	end
 	local node = model.state.staticPopup;
 	node.kind = kind;
 	node.id = {};
@@ -416,6 +437,7 @@ function StaticPopup.Ask(model, kind, subject)
 	node.switch = definition.needsSwitch and SnapshotSwitch(subject.switch) or nil;
 	node.storeEntry = definition.needsStoreEntry and SnapshotStoreEntry(subject.storeEntry) or nil;
 	node.storeRows = definition.needsStoreRows and SnapshotStoreRows(rows) or nil;
+	node.switchPlan = definition.needsSwitchPlan and asked or nil;
 end
 
 StaticPopup.handlers = {
@@ -440,7 +462,7 @@ StaticPopup.handlers = {
 			error("DebindUI: the answer to " .. kind .. " carries no text", 0);
 		end
 		local question = { key = node.key, targets = node.targets, entry = node.entry, lost = node.lost, switch = node.switch,
-			storeEntry = node.storeEntry, storeRows = node.storeRows };
+			storeEntry = node.storeEntry, storeRows = node.storeRows, switchPlan = node.switchPlan };
 		StaticPopup.Close(model);
 		write(copies, command.typed, model, question);
 	end),

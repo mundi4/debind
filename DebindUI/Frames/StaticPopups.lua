@@ -84,6 +84,38 @@ local CONFIRMS = {
 		return { text = L["STORAGE_DELETE_SELECTED_CONFIRM"], text_arg1 = ActionText.CountText("actions", view.storeRows.count),
 			acceptText = YES, cancelText = NO, showAlert = true };
 	end,
+	-- The plan the core gave, a line under the question for each part of it that has something in it. Finished here and
+	-- passed through "%s", since it is more than the two values the client formats.
+	addStoreSwitch = function(_, view)
+		local name, plan = view.switchPlan.name, view.switchPlan.plan;
+		local function Count(n)
+			return ActionText.CountText("switchSettings", n);
+		end
+		local lines = {};
+		local function Line(key, ...)
+			lines[#lines + 1] = format(L[key], ...);
+		end
+		if (#plan.names > 1) then
+			Line("STORAGE_SWITCH_WHOLE_WITH", ActionText.NameList({ unpack(plan.names, 2) }));
+		end
+		if (#plan.mine > 0) then
+			Line("STORAGE_SWITCH_WHOLE_MINE", ActionText.NameList(plan.mine));
+		end
+		if (#plan.absent > 0) then
+			Line("STORAGE_SWITCH_WHOLE_ABSENT", ActionText.NameList(plan.absent));
+		end
+		if (plan.skipped > 0) then
+			Line("STORAGE_SWITCH_WHOLE_SKIPPED", Count(plan.skipped));
+		end
+		for _, coming in ipairs(plan.defaults) do
+			Line("STORAGE_SWITCH_WHOLE_NO_ROOT", DebindUI.LayerNames.SideLabel(1), coming, ActionText.DescribeSwitchRow());
+		end
+		local text = format(L["STORAGE_SWITCH_WHOLE_CONFIRM"], name, Count(plan.rows));
+		if (#lines > 0) then
+			text = text .. "|n|n" .. table.concat(lines, "|n");
+		end
+		return { text = "%s", text_arg1 = text, acceptText = ADD, cancelText = CANCEL };
+	end,
 	unbind = function(targets)
 		return { text = L["UNBIND_SCATTERS_CONFIRM"], text_arg1 = CountOf(targets),
 			acceptText = L["UNBIND_SCATTERS_CONFIRM_YES"], cancelText = CANCEL };

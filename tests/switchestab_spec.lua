@@ -134,7 +134,7 @@ return function(DebindPrivate, _, ctx)
                 check(panels[definition.panel], kind .. " belongs to " .. tostring(definition.panel) .. ", which is no panel");
             end
         end
-        check(named == 6, named .. " kinds name a panel");
+        check(named == 7, named .. " kinds name a panel");
     end);
 
     test("moving to another panel takes down the windows over the picks and the menu asked for", function()

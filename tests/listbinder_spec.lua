@@ -2310,6 +2310,12 @@ return function(DebindPrivate, _, ctx)
         end
         header.onPress(header:GetElementData(), { button = "LeftButton" });
         check(Sent(dispatched) == "ToggleStorageSwitchFold" and dispatched[1].name == "$fresh", "the press sent " .. Sent(dispatched));
+        for i = #dispatched, 1, -1 do
+            dispatched[i] = nil;
+        end
+        header.onPress(header:GetElementData(), { button = "LeftButton", action = "add" });
+        check(Sent(dispatched) == "RequestStorageSwitchWhole" and dispatched[1].name == "$fresh",
+            "the header's button sent " .. Sent(dispatched));
         check(row.applied[#row.applied].scope == "general", "the row is not the snapshot's root");
 
         store:Dispatch({ type = "PickStorageRow", item = foreign.id });
@@ -2401,8 +2407,8 @@ return function(DebindPrivate, _, ctx)
         check(menu:TextOf(items[1]) == same and not items[1]:IsEnabled(),
             "General, which holds the row: " .. tostring(menu:TextOf(items[1])) .. ", not " .. same);
         local second = DebindUI.Switches.WritableLayers()[2];
-        check(items[2]:IsEnabled() and menu:TextOf(items[2]) == LayerNames.LayerLabel(second.tab, second.side),
-            "the next layer: " .. tostring(menu:TextOf(items[2])));
+        local filled = LayerNames.LayerLabel(second.tab, second.side) .. " " .. GRAY_FONT_COLOR:WrapTextInColorCode(L["STORAGE_SWITCH_FILLS"]);
+        check(items[2]:IsEnabled() and menu:TextOf(items[2]) == filled, "the next layer: " .. tostring(menu:TextOf(items[2])));
         local last = items[#items];
         check(menu:TextOf(last) == L["STORAGE_VIEW_SWITCH_EXPR"] and not last:IsEnabled(), "the last item: " .. tostring(menu:TextOf(last)));
         menu:Hover(last);
@@ -2412,7 +2418,9 @@ return function(DebindPrivate, _, ctx)
         store:Flush();
         local _, other = Open(rows["$burst"]);
         local first = other:Rows()[1];
-        check(other:TextOf(first) == BLUE_FONT_COLOR:WrapTextInColorCode(general) and first:IsEnabled(),
+        local replaces = BLUE_FONT_COLOR:WrapTextInColorCode(general) .. " " .. GRAY_FONT_COLOR:WrapTextInColorCode(
+            format(L["STORAGE_SWITCH_REPLACES"], DebindUI.ActionText.DescribeSwitchRow(MODES.IGNORE)));
+        check(other:TextOf(first) == replaces and first:IsEnabled(),
             "General, which decides and does not hold the row: " .. tostring(other:TextOf(first)));
         for i = #dispatched, 1, -1 do
             dispatched[i] = nil;
@@ -2431,12 +2439,12 @@ return function(DebindPrivate, _, ctx)
         panel.scripts.OnHide();
     end);
 
-    test("a switch row's [Add to...] hands on the row's press, and a header of a switch I lack says in its tooltip that a row makes it", function()
+    test("a switch row's [Add to...] hands on the row's press, and a header of a switch I lack alone has the button that brings it whole, its tooltip naming that button", function()
         local frame = Mixin(shim.frames.newFrame("Button"), DebindUIStorageSwitchRowMixin);
         local function Text()
             return { SetText = function() end, SetWidth = function() end, GetUnboundedStringWidth = function() return 0; end };
         end
-        frame.Name, frame.Value, frame.AddButton = Text(), Text(), VerbButton();
+        frame.Name, frame.Value, frame.Held, frame.AddButton = Text(), Text(), Text(), VerbButton();
         frame:OnLoad();
         local pressed;
         frame.onPress = function(elementData, modifiers) pressed = { elementData, modifiers }; end;
@@ -2451,14 +2459,34 @@ return function(DebindPrivate, _, ctx)
         local texture = { SetDesaturated = function() end, SetAlpha = function() end };
         function header:GetNormalTexture() return texture; end
         function header:GetHighlightTexture() return texture; end
+        header.AddButton = VerbButton();
+        function header.AddButton:SetShown(shown) self.shown = shown; end
+        -- The client's template ends the title at the fold button (ListHeaderVisualTemplate).
+        header.ButtonText = { SetPoint = function(self, _, relativeTo) self.endsAt = relativeTo; end };
         header:OnLoad();
+        check(header.AddButton.text == DebindPrivate.L["STORAGE_SWITCH_ADD_WHOLE"], "the button: " .. tostring(header.AddButton.text));
+        local bar;
+        header.onPress = function(_, modifiers) bar = modifiers; end;
+        function header:GetElementData() return "element"; end
+        header.AddButton.scripts.OnClick(header.AddButton, "LeftButton");
+        check(bar and bar.action == "add", "the button's press was not handed on");
         header:Apply({ kind = "header", name = "$burst", isNew = false, collapsed = false });
+        check(header.AddButton.shown == false and header.ButtonText.endsAt == header.CollapseButton, "a switch I have has the button");
         header:OnEnter();
         check(not GameTooltip:IsOwned(header), "a switch I have put a tooltip up");
         header:Apply({ kind = "header", name = "$fresh", isNew = true, collapsed = false });
+        check(header.AddButton.shown == true and header.ButtonText.endsAt == header.AddButton,
+            "a switch I lack has no button, or its name runs under it");
         header:OnEnter();
-        check(GameTooltip:IsOwned(header) and Texts(GameTooltip.lines):find(DebindPrivate.L["STORAGE_SWITCH_NEW"], 1, true),
+        local says = format(DebindPrivate.L["STORAGE_SWITCH_NEW"], DebindPrivate.L["STORAGE_SWITCH_ADD_WHOLE"]);
+        check(GameTooltip:IsOwned(header) and Texts(GameTooltip.lines):find(says, 1, true),
             "the tooltip of a switch I lack:\n" .. Texts(GameTooltip.lines));
+        header:OnLeave();
+        header.AddButton.scripts.OnEnter(header.AddButton);
+        check(GameTooltip:IsOwned(header), "the button took the header's tooltip away");
+        header.AddButton.scripts.OnLeave(header.AddButton);
+        check(not GameTooltip:IsOwned(header), "the tooltip stayed up after the button");
+        header:OnEnter();
         header:Apply({ kind = "header", name = "$fresh", isNew = false, collapsed = false });
         check(not GameTooltip:IsOwned(header), "the switch made under the cursor kept its tooltip up");
         header:OnLeave();
@@ -2804,6 +2832,9 @@ return function(DebindPrivate, _, ctx)
         local texture = { SetDesaturated = function() end, SetAlpha = function() end };
         function frame:GetNormalTexture() return texture; end
         function frame:GetHighlightTexture() return texture; end
+        frame.AddButton = VerbButton();
+        function frame.AddButton:SetShown() end
+        frame.ButtonText = { SetPoint = function() end };
         frame:OnLoad();
         local pressed;
         frame.onPress = function(_, modifiers) pressed = modifiers; end;
@@ -2826,10 +2857,11 @@ return function(DebindPrivate, _, ctx)
             function text:SetText(value) self.text = value; writes[#writes + 1] = { key, value }; end
             function text:SetWidth(width) self.width = width; end
             function text:GetUnboundedStringWidth() return 7 * #self.text; end
+            function text:SetPoint(_, relativeTo) self.endsAt = relativeTo; end
             return text;
         end
         local frame = Mixin(shim.frames.newFrame("Button"), DebindUIStorageSwitchRowMixin);
-        frame.Name, frame.Value, frame.AddButton = Text("Name"), Text("Value"), VerbButton();
+        frame.Name, frame.Value, frame.Held, frame.AddButton = Text("Name"), Text("Value"), Text("Held"), VerbButton();
         frame:OnLoad();
         local button = frame.AddButton;
         check(button.text == DebindPrivate.L["STORAGE_SWITCH_ADD"] and button.width >= button:GetTextWidth() + button.padding,
@@ -2850,6 +2882,11 @@ return function(DebindPrivate, _, ctx)
         local count = #writes;
         frame:Apply(Row());
         check(#writes == count, "the same row wrote again");
+        frame:Apply(Row({ held = true }));
+        check(frame.Held.text == DebindPrivate.L["STORAGE_SWITCH_ROW_HELD"] and frame.Value.endsAt == frame.Held,
+            "a row I hold alike: " .. tostring(frame.Held.text));
+        frame:Apply(Row({ held = false }));
+        check(frame.Held.text == "" and frame.Value.endsAt == frame.AddButton, "the mark stayed: " .. tostring(frame.Held.text));
         local long = "[combat]" .. string.rep(",nostealth", 20);
         frame:Apply(Row({ mode = MODES.EXPR, expr = long }));
         check(frame.Value.width == 180, "a long value is " .. tostring(frame.Value.width) .. " wide");
