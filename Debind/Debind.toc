@@ -13,6 +13,7 @@
 ## AddonCompartmentFuncOnEnter: Debind_CompartmentOnEnter
 ## AddonCompartmentFuncOnLeave: Debind_CompartmentOnLeave
 ## Notes: Set a keybind once for every character, then override it on one class, one specialization, or one character.|n|nSlash Command: |cffffff00/deb|r
+## Notes-zhCN: 为所有角色统一绑定按键，也可为特定职业、专精或角色单独设置。|n|n命令：|cffffff00/deb|r
 ## Notes-koKR: 단축키를 한 번만 지정해 모든 캐릭터에서 쓰고, 특정 직업·전문화·캐릭터에서만 다르게 덮어씁니다.|n|n명령어: |cffffff00/deb|r
 ## X-Curse-Project-ID: 970278
 ## X-Wago-ID: aNDMO86o
@@ -27,6 +28,7 @@ locales.xml
 # condition alone this file loaded there (2026-09-25). Retail is `standard` and camelot is not, as
 # Blizzard's `standard, camelot` lines show, and both clients know the word.
 Locales\Camelot\enUS.lua [AllowLoadGameType camelot] [ExcludeLoadGameType standard]
+Locales\Camelot\zhCN.lua [AllowLoadGameType camelot] [ExcludeLoadGameType standard]
 
 # One of the two, the same shape (`SpecSpells.lua`). Retail is `standard`, which both clients know.
 SpecSpells_Mainline.lua [AllowLoadGameType standard]

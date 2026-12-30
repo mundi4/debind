@@ -6,5 +6,6 @@
     <Script file="Locales/Help/enUS.lua"/>
     <Script file="Locales/koKR.lua"/>
     <Script file="Locales/ruRU.lua"/>
+    <Script file="Locales/zhCN.lua"/>
     
 </Ui>

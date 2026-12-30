@@ -10,6 +10,7 @@
 ## SavedVariables: DebounceVars
 ## SavedVariablesPerCharacter: DebounceVarsPerChar
 ## Notes: Part of Debind. It holds the settings saved by Debind 3.0 and earlier, which were kept in a different file.|n|nLeaving it enabled costs nothing. It contains no code and does nothing on its own - Debind opens it |cff40ff40once per character|r, moves that character's settings across, and does not open it again. Once it finds that the account has nothing to move, it is never opened again.|n|n|cffff2020Do not delete it.|r Characters you have not logged in on since updating still have their settings in here.
+## Notes-zhCN: Debind 的旧设置迁移模块，保留 Debind 3.0 及更早版本的设置。|n|n建议保持启用。模块不含运行代码，Debind 仅为|cff40ff40每个角色加载一次|r以迁移设置。确认账号无待迁移设置后便不再加载。|n|n|cffff2020请勿删除。|r更新后尚未登录的角色仍需从这里读取旧设置。
 ## Notes-koKR: Debind의 일부입니다. Debind 3.0과 그 이전이 저장한 설정을 들고 있습니다. 그때는 설정이 다른 파일에 저장됐습니다.|n|n켜 둔다고 드는 값은 없습니다. 코드가 없어서 혼자서는 아무것도 하지 않습니다 - Debind가 |cff40ff40캐릭터마다 한 번씩|r 열어서 그 캐릭터의 설정을 옮기고, 그 뒤로는 다시 열지 않습니다. 계정에 옮길 설정이 없다는 것이 확인되면 다시는 열리지 않습니다.|n|n|cffff2020지우지 마십시오.|r 업데이트 후 아직 접속하지 않은 캐릭터의 설정이 여기 남아 있습니다.
 
 # No code. The two SavedVariables lines above are the whole addon. Why it exists: Debind/Legacy.lua
