@@ -279,8 +279,8 @@ end
 ---
 --- **The expression drops the row under any answer** (owner), though under the manual one it decides
 --- nothing. An expression our box stored fits the letters, so a row dropped for its length comes from
---- a hand-edited string, or from our own code lengthening one (renaming or merging a switch, the
---- dbver 7 step).
+--- a hand-edited string, or from our own code lengthening one (the dbver 7 step, and a rename or a
+--- merge up to v4.2, which refuse since).
 local function KeptSwitchRow(row)
     if (row.mode ~= nil and not SWITCH_MODE_VALUES[row.mode]) then
         return nil;

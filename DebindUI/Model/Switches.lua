@@ -557,14 +557,24 @@ local function PickAfterLeaving(model, name, standIn)
 	end
 end
 
+-- Tells the reader why the core refused. `exprOwner` comes with a refusal over the length of an expression and
+-- is the switch whose expression it is.
+local function SayRefusal(why, exprOwner)
+	local Core = DebindUI.Core;
+	local text = Core.L[why];
+	if (exprOwner ~= nil) then
+		text = string.format(text, exprOwner, Core.Constants.MAX_SWITCH_EXPR_LETTERS);
+	end
+	Core.DisplayMessage(text);
+end
+
 -- Renames `name` to `typed` (with its `$`). A name the core refuses is told to the reader and writes
 -- nothing. The pick follows the switch in this call, on the name the core filed it under, and the layer
 -- stays: it is a place, not a name.
 function Switches.Rename(model, name, typed)
-	local Core = DebindUI.Core;
-	local renamed, nameOrWhy = Core.RenameSwitch(name, typed);
+	local renamed, nameOrWhy, exprOwner = DebindUI.Core.RenameSwitch(name, typed);
 	if (not renamed) then
-		Core.DisplayMessage(Core.L[nameOrWhy]);
+		SayRefusal(nameOrWhy, exprOwner);
 		return;
 	end
 	local node = model.state.switches;
@@ -582,10 +592,14 @@ function Switches.Delete(model, name)
 end
 
 -- The pick that was on the merged switch goes to the switch it was merged into: what it did is done by that
--- one now.
+-- one now. An expression too long is told, as a rename tells it. The other refusals are about a list that has
+-- gone stale under the reader (a switch gone, or one whose expression came to use `name`) and say nothing.
 function Switches.Merge(model, name, into)
-	if (DebindUI.Core.MergeSwitch(name, into)) then
+	local merged, why, exprOwner = DebindUI.Core.MergeSwitch(name, into);
+	if (merged) then
 		PickAfterLeaving(model, name, into);
+	elseif (exprOwner ~= nil) then
+		SayRefusal(why, exprOwner);
 	end
 end
 
