@@ -373,10 +373,9 @@ return function(DebindPrivate, DebindStorage)
         check(answer == nil and reason == "GONE", "answered " .. tostring(answer) .. ", " .. tostring(reason));
     end);
 
-    test("the live source hands over the account's rows of the switches its actions use, named from the profile", function()
+    test("the live source hands over the account's rows of every switch, used by an action or not, named from the profile", function()
         ResetProfile();
         local db = DebindPrivate.db.global;
-        db.layers.account.GENERAL[0] = { { type = Constants.SPELL, value = 1, key = "A", seq = 1, conditions = { ["$burst"] = true } } };
         db.switches[GUID] = { [CLASS] = { [0] = { ["$burst"] = Row(MODES.IGNORE) } } };
         DebindPrivate.InitDB();
         local items = UI.GetStoreSwitchSources(Constants.STORE_LIVE_SOURCE).items;

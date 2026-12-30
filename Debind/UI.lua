@@ -414,15 +414,24 @@ function UI.GetStoreAddChoices(source, revision, ticked)
 end
 
 --- Adds the ticked actions to this character's profile, badged as pending, and answers `{ placed, skipped,
---- missingSwitches }` or `{ reason }`. Nil for a stale `revision`. The profile's own tables placed stay in the
---- core: the switch names the window says are the answer's.
+--- missingSwitches, definedSwitches }` or `{ reason }`: the names those actions use that this profile lacks, and the
+--- ones it already has. Nil for a stale `revision`. The profile's own tables placed stay in the core: the switch
+--- names the window says are the answer's.
 function UI.AddFromStore(source, revision, ticked, answers)
     return DebindPrivate.Store.PreviewAdd(source, revision, ticked, answers);
 end
 
---- The share code of the ticked actions, `{ code }` or `{ reason }`. Nil for a stale `revision`.
-function UI.ShareCodeFromStore(source, revision, ticked)
-    return DebindPrivate.Store.PreviewShareCode(source, revision, ticked);
+--- The names of the switches a source holds that a share code of the ticked actions would leave out, sorted: what
+--- `ShareCodeFromStore` may be asked to carry besides. Empty when there is none. Nil for a stale `revision`.
+function UI.GetStoreUnusedSwitches(source, revision, ticked)
+    return DebindPrivate.Store.PreviewUnusedSwitches(source, revision, ticked);
+end
+
+--- The share code of the ticked actions, `{ code }` or `{ reason }`. `switches` is an array of names from
+--- `GetStoreUnusedSwitches` to carry besides, or nil for none; a name the source does not hold raises. Nil for a
+--- stale `revision`.
+function UI.ShareCodeFromStore(source, revision, ticked, switches)
+    return DebindPrivate.Store.PreviewShareCode(source, revision, ticked, switches);
 end
 
 --- Takes the ticked or named rows out of an entry and answers `{ removed, renumbered }`, the second saying

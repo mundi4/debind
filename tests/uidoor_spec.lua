@@ -259,16 +259,20 @@ return function(DebindPrivate, _, ctx)
     test("the share code and remove doors reach the store's, looked up when they are called, with what the window gave", function()
         Load();
         local Store = DebindPrivate.Store;
-        local realCode, realRemove = Store.PreviewShareCode, Store.PreviewRemove;
-        local gotCode, gotRemove;
+        local realCode, realRemove, realUnused = Store.PreviewShareCode, Store.PreviewRemove, Store.PreviewUnusedSwitches;
+        local gotCode, gotRemove, gotUnused;
+        Store.PreviewUnusedSwitches = function(...) gotUnused = { ... }; return "unused"; end;
         Store.PreviewShareCode = function(...) gotCode = { ... }; return "code"; end;
         Store.PreviewRemove = function(...) gotRemove = { ... }; return "removed"; end;
-        local ticked = {};
-        local codeAnswer = UI.ShareCodeFromStore("live", 7, ticked);
+        local ticked, switches = {}, {};
+        local codeAnswer = UI.ShareCodeFromStore("live", 7, ticked, switches);
+        local unusedAnswer = UI.GetStoreUnusedSwitches("live", 9, ticked);
         local removeAnswer = UI.RemoveFromStore(3, 8, ticked);
-        Store.PreviewShareCode, Store.PreviewRemove = realCode, realRemove;
-        check(codeAnswer == "code" and gotCode[1] == "live" and gotCode[2] == 7 and gotCode[3] == ticked,
+        Store.PreviewShareCode, Store.PreviewRemove, Store.PreviewUnusedSwitches = realCode, realRemove, realUnused;
+        check(codeAnswer == "code" and gotCode[1] == "live" and gotCode[2] == 7 and gotCode[3] == ticked and gotCode[4] == switches,
             "ShareCodeFromStore did not pass on what it was given");
+        check(unusedAnswer == "unused" and gotUnused[1] == "live" and gotUnused[2] == 9 and gotUnused[3] == ticked,
+            "GetStoreUnusedSwitches did not pass on what it was given");
         check(removeAnswer == "removed" and gotRemove[1] == 3 and gotRemove[2] == 8 and gotRemove[3] == ticked,
             "RemoveFromStore did not pass on what it was given");
     end);
