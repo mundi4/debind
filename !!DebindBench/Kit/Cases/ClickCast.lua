@@ -302,3 +302,183 @@ RegisterTest("Click-cast: another addon narrowing the frame is put back", {
         return Pass(seen)
     end,
 })
+
+--- Puts something countable on the middle button of `frame`: `ran.frame` goes up each time the frame's
+--- own action runs, and `ran.ours` each time the wrapper hands the click to us.
+---
+--- **Both ends are swapped for a counter, and what stands between is the shipped one**: our body in the
+--- restricted environment, then `handler`, the client's function the frame's template names, under the
+--- button name the body answered with. That is what the client's wrapper does with the two
+--- (`Wrapped_Click`), and it cannot be sent through it from here (`Kit.RunClickWrapper`).
+local function CountMiddleClicks(frame, handler)
+    local ran = { frame = 0, ours = 0 }
+    frame:SetAttribute("*type3", "attribute")
+    frame:SetAttribute("*attribute-name3", "debindtest_ran")
+    frame:SetAttribute("*attribute-value3", true)
+    hooksecurefunc(frame, "SetAttribute", function(_, name)
+        if name == "debindtest_ran" then
+            ran.frame = ran.frame + 1
+        end
+    end)
+
+    local ours = CreateFrame("Button")
+    ours:RegisterForClicks("AnyUp", "AnyDown")
+    ours:SetScript("OnClick", function() ran.ours = ran.ours + 1 end)
+    frame:SetAttribute("*clickbutton-debind1", ours)
+
+    --- Sends the edges, `true` for a press, and answers what each side ran for them.
+    return function(...)
+        ran.frame, ran.ours = 0, 0
+        for i = 1, select("#", ...) do
+            local down = select(i, ...)
+            handler(frame, Kit.RunClickWrapper(frame, "MiddleButton", down) or "MiddleButton", down)
+        end
+        return ran.frame, ran.ours
+    end
+end
+
+--- WoW's own click bindings come before the frame's action on a unit button
+--- (`SecureUnitButton_OnClick`), and then there would be nothing to count.
+local function MiddleButtonIsTheFrames()
+    return not C_ClickBindings
+        or C_ClickBindings.GetBindingType("MiddleButton", 0) == Enum.ClickBindingType.None
+end
+
+--- The reader's answer to which edge click casting acts on, for the length of the case.
+local function CastOnMouseDown(value)
+    DebindPrivate.Options.unitframeUseMouseDown = value
+    DebindPrivate.ApplyOptions("unitframeUseMouseDown")
+end
+
+-- **A click we leave to the frame runs once.** What only the game answers is whether
+-- `hooksecurefunc` on the method table every button shares is called for a frame's own
+-- `RegisterForClicks`, and what the template's handler does with the edges it is handed.
+RegisterTest("Click-cast: a click left to the frame runs once, on the edge the frame asked for", {
+    description = "A unit button that asked for the release acts on the release alone, one that later asks for the press acts on the press alone, and a button that picks its own edge is left to it",
+    run = function()
+        if InCombatLockdown() then
+            return Fail("registering a frame is blocked in combat")
+        end
+        if not MiddleButtonIsTheFrames() then
+            return Fail("WoW's own click bindings hold the middle button, so the frame's action cannot be counted")
+        end
+        AddTeardown(function() CastOnMouseDown(nil) end)
+
+        local frame = MakeTestUnitFrame("player")
+        frame:RegisterForClicks("AnyUp")
+        DebindPrivate.RegisterFrame(frame, "group")
+        if type(DebindPrivate.ccframes[frame]) ~= "table" then
+            return Fail("RegisterFrame did not take the unit button")
+        end
+        local Send = CountMiddleClicks(frame, SecureUnitButton_OnClick)
+
+        local gated = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+        gated:SetAttribute("unit", "player")
+        gated:RegisterForClicks("AnyUp")
+        AddTeardown(function() Kit.StandDownTestFrame(gated) end)
+        DebindPrivate.RegisterFrame(gated, "group")
+        if type(DebindPrivate.ccframes[gated]) ~= "table" then
+            return Fail("RegisterFrame did not take the action button")
+        end
+        local SendGated = CountMiddleClicks(gated, SecureActionButton_OnClick)
+
+        --- One way of sending the edges, and how often the frame's own action has to run for it.
+        local function Expect(send, want, label, ...)
+            local ran = send(...)
+            if ran ~= want then
+                return Fail(format("%s: the frame's action ran %d times, not %d", label, ran, want))
+            end
+        end
+
+        for _, onMouseDown in ipairs({ false, true }) do
+            CastOnMouseDown(onMouseDown)
+            local mode = onMouseDown and "casting on the press" or "casting on the release"
+
+            frame:RegisterForClicks("AnyUp")
+            local edge = Kit.ReadOwnEdge(frame)
+            if edge ~= "up" then
+                return Fail(format("the frame asked for the release and its row says %s", tostring(edge)))
+            end
+            local failed = Expect(Send, 0, mode .. ", asked for the release, a press", true)
+                or Expect(Send, 1, mode .. ", asked for the release, a whole click", true, false)
+            if failed then return failed end
+
+            frame:RegisterForClicks("AnyDown")
+            edge = Kit.ReadOwnEdge(frame)
+            if edge ~= "down" then
+                return Fail(format("the frame asked for the press and its row says %s", tostring(edge)))
+            end
+            failed = Expect(Send, 1, mode .. ", asked for the press, a whole click", true, false)
+                or Expect(Send, 1, mode .. ", asked for the press, a release alone", false)
+                or Expect(SendGated, 1, mode .. ", an action button, a whole click", true, false)
+            if failed then return failed end
+        end
+
+        local edge = Kit.ReadOwnEdge(gated)
+        if edge ~= "none" then
+            return Fail(format("the action button picks its own edge and its row says %s", tostring(edge)))
+        end
+
+        return Pass("each click ran the frame's action once")
+    end,
+})
+
+-- **Blizzard registers a compact frame for the release again in combat**, and from there on a reader
+-- who casts on the press sends releases alone. The client side of it needs a fight; what is measured
+-- here is what the wrapper's body does with those releases in the real restricted environment.
+RegisterTest("Click-cast: casting on the press, a release with no press still casts", {
+    description = "With the press chosen, releases that come alone are each taken by our binding, and a whole click is taken once",
+    run = function()
+        if InCombatLockdown() then
+            return Fail("registering a frame is blocked in combat")
+        end
+        InsertAction({
+            type = Constants.SPELL, value = 585, key = "BUTTON3",
+            units = { unitframe = { frameTypes = Constants.FRAMETYPE_ALL } },
+        })
+        ApplyBindings()
+        AddTeardown(function() CastOnMouseDown(nil) end)
+        CastOnMouseDown(true)
+
+        local frame, err = CreateTestUnitFrame("player", "group")
+        if not frame then return Fail(err) end
+        local Send = CountMiddleClicks(frame, SecureUnitButton_OnClick)
+
+        for _, case in ipairs({
+            { "a whole click", 1, true, false },
+            { "a release alone", 1, false },
+            { "the next release alone", 1, false },
+            { "a whole click after them", 1, true, false },
+        }) do
+            local theirs, ours = Send(select(3, unpack(case)))
+            if ours ~= case[2] or theirs ~= 0 then
+                return Fail(format("%s: ours ran %d times, not %d, and the frame's action %d times",
+                    case[1], ours, case[2], theirs))
+            end
+        end
+        return Pass("each click cast once")
+    end,
+})
+
+-- **Blizzard's own are marked by the door they come through**, and some of them are set up before any
+-- of our files is read, so no hook could have heard what they asked for.
+RegisterTest("Click-cast: Blizzard's unit frames act on the release alone", {
+    description = "The restricted row of every Blizzard unit frame we took says its own action runs on the release",
+    run = function()
+        if InCombatLockdown() then
+            return Fail("the restricted side cannot be asked in combat")
+        end
+        local seen = 0
+        for frame, category in pairs(DebindPrivate.blizzardFrames) do
+            if category and type(DebindPrivate.ccframes[frame]) == "table" then
+                local edge = Kit.ReadOwnEdge(frame)
+                if edge ~= "up" then
+                    return Fail(format("a %s frame's row says %s", category, tostring(edge)))
+                end
+                seen = seen + 1
+            end
+        end
+        -- Every one of them can be turned off (`Options.frameBlacklist.blizzard`), which is no fault.
+        return Pass(format("%d frames", seen))
+    end,
+})

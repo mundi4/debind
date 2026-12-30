@@ -538,16 +538,15 @@ return function(DebindPrivate)
             .. tostring(DebindPrivate.ccframes[taken]));
     end);
 
-    --- **이름 문이 이름을 모를 때 프레임 자신에게 묻는다.**
+    --- **The name door asks the frame itself where it does not know the name.**
     ---
-    --- `Any Other Addon`이 켜져 있으면 모르는 애드온의 개체창도 우리 것인데, 그 프레임에 닿는
-    --- 길이 이름 문뿐이고 그 문은 `KNOWN_PACK_FRAMES`에 든 이름만 통과시킨다. 그래서 약속과
-    --- 실제가 갈렸다: 모르는 애드온이라 상자가 덮는다면서, 모르는 이름이라 안 받았다.
+    --- With `Any Other Addon` on, the unit frames of an addon we do not know are ours too, and the
+    --- name door is the only way to them. Letting through only the names in `KNOWN_PACK_FRAMES`
+    --- refused, for an unknown name, the very frames the box covers for being an unknown addon's.
     ---
-    --- **`SecureUnitButtonTemplate`이 `OnClick`에 거는 것은 전역 함수 자신이고**
-    --- (`SecureTemplates.xml`의 `<OnClick function="SecureUnitButton_OnClick"/>`), 시전 버튼
-    --- 템플릿은 인라인 본문이라 프레임마다 다른 클로저가 걸린다. 그래서 이 비교는 시전 버튼을
-    --- 구조적으로 못 통과시킨다.
+    --- **`SecureUnitButtonTemplate` hangs a global function on `OnClick`** (`SecureTemplates.xml`:
+    --- `<OnClick function="SecureUnitButton_OnClick"/>`) and the cast button template hangs another
+    --- one, so the comparison cannot let a cast button through.
     test("이름을 모르는 애드온의 개체창은 프레임 자신이 답한다", function()
         local unitButton = ForeignFrame("SomeUIWeHaveNeverSeen1", "party1");
         SecureHandlerWrapScript(unitButton, "OnEnter", unitButton, "-- theirs");
@@ -922,6 +921,176 @@ return function(DebindPrivate)
 
         check(ClicksOn(frame) == "AnyDown", "clicks: " .. ClicksOn(frame));
         check(frame.__mouseWheel == false, "the wheel was turned back on");
+    end);
+
+    ---------------------------------------------------------------------------
+    -- The edge a frame's own action runs on
+    ---------------------------------------------------------------------------
+
+    --- What the row says of it. The click wrapper reads the same answer on the restricted side
+    --- (`eval_spec`).
+    local function OwnEdge(frame)
+        local row = DebindPrivate.ccframes[frame];
+        check(type(row) == "table", "the frame was not taken: " .. tostring(row));
+        return row.ownEdge;
+    end
+
+    -- **`SecureUnitButton_OnClick` has no gate**, so on a frame carrying it the edges we add would run
+    -- the frame's action twice. Which one to leave it is the one its owner asked for.
+    test("a unit button is marked with the edge it asked for", function()
+        for _, case in ipairs({
+            { { "AnyUp" }, "up" },
+            { { "AnyDown" }, "down" },
+            { { "LeftButtonUp", "RightButtonUp" }, "up" },
+            { { "LeftButtonDown", "RightButtonDown" }, "down" },
+            { { "AnyUp", "AnyDown" }, nil },
+            { { "LeftButtonDown", "RightButtonUp" }, nil },
+            { {}, nil },
+        }) do
+            local frame = UnitFrame();
+            frame:RegisterForClicks(unpack(case[1]));
+            DebindPrivate.RegisterFrame(frame, "group");
+            check(OwnEdge(frame) == case[2],
+                "[" .. table.concat(case[1], " ") .. "]: " .. tostring(OwnEdge(frame)));
+        end
+
+        local unheard = UnitFrame();
+        DebindPrivate.RegisterFrame(unheard, "group");
+        check(OwnEdge(unheard) == nil, "one nobody was heard to ask for: " .. tostring(OwnEdge(unheard)));
+    end);
+
+    test("the mark follows a later ask, and never our own", function()
+        local frame = UnitFrame();
+        DebindPrivate.RegisterFrame(frame, "group");
+        frame:RegisterForClicks("AnyDown");
+        check(OwnEdge(frame) == "down", "after the press was asked for: " .. tostring(OwnEdge(frame)));
+
+        DebindPrivate.UpdateRegisteredClicks(frame);
+        check(OwnEdge(frame) == "down", "after we asked for both: " .. tostring(OwnEdge(frame)));
+
+        frame:RegisterForClicks("AnyUp");
+        check(OwnEdge(frame) == "up", "after the release was asked for: " .. tostring(OwnEdge(frame)));
+
+        frame:RegisterForClicks("AnyUp", "AnyDown");
+        check(OwnEdge(frame) == nil, "after both were asked for: " .. tostring(OwnEdge(frame)));
+    end);
+
+    -- `SecureActionButton_OnClick` picks one edge itself, by a setting that need not be the edge
+    -- asked for. Swallowing one for it could swallow the one it acts on.
+    test("a frame whose handler picks the edge itself is not marked", function()
+        local marked = UnitFrame();
+        marked:RegisterForClicks("AnyUp");
+        DebindPrivate.RegisterFrame(marked, "group");
+        check(OwnEdge(marked) == "up", "setup: a unit button was not marked");
+
+        local frame = frames.newFrame("Button", nil, nil, "SecureActionButtonTemplate");
+        frame:RegisterForClicks("AnyUp");
+        DebindPrivate.RegisterFrame(frame, "group");
+        check(OwnEdge(frame) == nil, "marked: " .. tostring(OwnEdge(frame)));
+    end);
+
+    -- A wrapper stands in front of the frame's own handler, and `GetScript` answers the wrapper.
+    test("the handler is found under another addon's wrapper", function()
+        local frame = UnitFrame();
+        frame:RegisterForClicks("AnyUp");
+        SecureHandlerWrapScript(frame, "OnClick", ForeignHeader(), "-- theirs");
+        check(frame:GetScript("OnClick") ~= SecureUnitButton_OnClick, "setup: the wrapper is not in front");
+        DebindPrivate.RegisterFrame(frame, "group");
+        check(OwnEdge(frame) == "up", "with their wrapper on: " .. tostring(OwnEdge(frame)));
+
+        SecureHandlerWrapScript(frame, "OnClick", ForeignHeader(), "-- theirs, later");
+        frame:RegisterForClicks("AnyDown");
+        check(OwnEdge(frame) == "down", "after they wrapped over us: " .. tostring(OwnEdge(frame)));
+    end);
+
+    -- **An addon can put another handler on its frame later**, which takes our wrapper off with it, and
+    -- we are back on top only when an engine wraps that script. The new handler may pick its own edge.
+    test("a handler replaced later is asked again when we go back on top", function()
+        for _, unwrapped in ipairs({ false, true }) do
+            local frame = UnitFrame();
+            frame:RegisterForClicks("AnyUp");
+            SecureHandlerWrapScript(frame, "OnClick", ForeignHeader(), "-- theirs");
+            DebindPrivate.RegisterFrame(frame, "group");
+            check(OwnEdge(frame) == "up", "setup: a unit button was not marked");
+
+            local chain = frames.wrapperChain(frame, "OnClick");
+            if (unwrapped) then
+                frame.__scripts.OnClick = function() end;
+                SecureHandlerUnwrapScript(frame, "OnClick");
+                frames.drainTimers();
+            else
+                for i = #chain, 1, -1 do chain[i] = nil; end
+                frame.__scripts.OnClick = function() end;
+                SecureHandlerWrapScript(frame, "OnClick", ForeignHeader(), "-- theirs, on the new one");
+            end
+            check(OwnEdge(frame) == nil, "still marked, unwrapped " .. tostring(unwrapped) .. ": "
+                .. tostring(OwnEdge(frame)));
+        end
+    end);
+
+    -- **Blizzard's are known by the door and not by the handler**: 12.1 answers the arena frames'
+    -- `OnClick` with a secret, and some of them were set up before anything of ours could hear them.
+    test("Blizzard's unit frames are marked as acting on the release", function()
+        local frame = UnitFrame();
+        DebindPrivate.blizzardFrames[frame] = "raid";
+        DebindPrivate.RegisterFrame(frame, "group");
+        check(OwnEdge(frame) == "up", "one nobody was heard to ask for: " .. tostring(OwnEdge(frame)));
+        frame:RegisterForClicks("AnyDown");
+        check(OwnEdge(frame) == "up", "after somebody asked for the press: " .. tostring(OwnEdge(frame)));
+
+        local arena = UnitFrame();
+        DebindPrivate.blizzardFrames[arena] = "arena";
+        local prior = _G.issecretvalue;
+        _G.issecretvalue = function(value) return value == SecureUnitButton_OnClick; end;
+        local ok, err = pcall(DebindPrivate.RegisterFrame, arena, "arena");
+        _G.issecretvalue = prior;
+        check(ok, err);
+        check(OwnEdge(arena) == "up", "one with a secret handler: " .. tostring(OwnEdge(arena)));
+
+        local unsorted = UnitFrame();
+        DebindPrivate.blizzardFrames[unsorted] = false;
+        DebindPrivate.RegisterFrame(unsorted, "group");
+        check(OwnEdge(unsorted) == nil, "one Blizzard's door did not take: " .. tostring(OwnEdge(unsorted)));
+    end);
+
+    -- An addon can hand one of Blizzard's frames over before our own door has listed it
+    -- (`ClickCastFrames` is adopted first at login), and the row it gets then stands.
+    test("a Blizzard frame another door took first is marked when its own door comes", function()
+        local priorOptions = DebindPrivate.optionsAtLogin;
+        DebindPrivate.optionsAtLogin = { frameBlacklist = { blizzard = {}, addons = {} } };
+        for _, inCombat in ipairs({ false, true }) do
+            local frame = UnitFrame();
+            DebindPrivate.RegisterFrame(frame, "group");
+            check(OwnEdge(frame) == nil, "setup: marked before its door came");
+
+            DebindPrivate.blizzardFrames[frame] = "raid";
+            shim.world.inCombat = inCombat;
+            local queued = #DebindPrivate.RegisterClickQueue;
+            DebindPrivate.UpdateBlizzardFrames();
+            shim.world.inCombat = false;
+            for i = queued + 1, #DebindPrivate.RegisterClickQueue do
+                DebindPrivate.UpdateRegisteredClicks(DebindPrivate.RegisterClickQueue[i]);
+                DebindPrivate.RegisterClickQueue[i] = nil;
+            end
+            DebindPrivate.blizzardFrames[frame] = nil;
+            check(OwnEdge(frame) == "up", "in combat " .. tostring(inCombat) .. ": " .. tostring(OwnEdge(frame)));
+        end
+        DebindPrivate.optionsAtLogin = priorOptions;
+    end);
+
+    -- 12.1 can hand a hook a value nothing may be read from.
+    test("an edge asked for with a secret is not known", function()
+        local frame = UnitFrame();
+        frame:RegisterForClicks("AnyUp");
+        DebindPrivate.RegisterFrame(frame, "group");
+        check(OwnEdge(frame) == "up", "setup: a unit button was not marked");
+
+        local prior = _G.issecretvalue;
+        _G.issecretvalue = function(value) return value == "AnyDown"; end;
+        local ok, err = pcall(frame.RegisterForClicks, frame, "AnyDown");
+        _G.issecretvalue = prior;
+        check(ok, err);
+        check(OwnEdge(frame) == nil, "read off a secret: " .. tostring(OwnEdge(frame)));
     end);
 
     ---------------------------------------------------------------------------
