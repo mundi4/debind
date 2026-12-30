@@ -575,7 +575,7 @@ RegisterTest("Storage: a Switch I lack comes whole by its header's button", {
 --- **Only the client lays text out and knows an atlas**: whether a layer's name is cut beside the icon, the check and
 --- [Add...], whether each icon keeps its place, and whether the tooltip shows the longest expression whole.
 RegisterTest("Storage: a Switch row's layer name stands whole", {
-    description = "On a snapshot built with the longest usual layer names, no row's name is truncated, the check and the three answers' icons have their atlases and no icon is wider than its 20; the tooltip of a row and of a header show a 100 letter expression and a 31 letter Switch name whole",
+    description = "On a snapshot built with the longest usual layer names, no row's name is truncated, the check and the two marked answers' icons have their atlases, a row set manually shows no icon and no icon is wider than its 20; the tooltip of a row and of a header show a 100 letter expression and a 31 letter Switch name whole",
     applies = Applies,
     run = function()
         if not DebindPrivate.LoadStore() then
@@ -587,8 +587,7 @@ RegisterTest("Storage: a Switch row's layer name stands whole", {
         if DebindPrivate.ResolveSwitchDefinition(name) then
             return Fail(format("this profile already has %s", name))
         end
-        for _, atlas in ipairs({ "auctionhouse-icon-checkmark", "newplayertutorial-icon-key", "UI-RefreshButton",
-            "common-icon-redx" }) do
+        for _, atlas in ipairs({ "auctionhouse-icon-checkmark", "UI-RefreshButton", "common-icon-redx" }) do
             if not C_Texture.GetAtlasInfo(atlas) then
                 return Fail(format("this client has no atlas %s", atlas))
             end
@@ -673,7 +672,14 @@ RegisterTest("Storage: a Switch row's layer name stands whole", {
 
         local cut, widest, room, icon = {}, 0, 0, 0
         for _, row in ipairs(rows) do
-            icon = math.max(icon, row.Mode:GetWidth())
+            local marked = row.mode == MODES.EXPR or row.mode == MODES.IGNORE
+            if row.Mode:IsShown() ~= marked then
+                return Fail(format("the row of %s, mode %s, %s an icon", row.label, tostring(row.mode),
+                    marked and "lacks" or "has"))
+            end
+            if marked then
+                icon = math.max(icon, row.Mode:GetWidth())
+            end
             local width = row.Name:GetUnboundedStringWidth()
             widest, room = math.max(widest, width), row.Name:GetWidth()
             if row.Name:IsTruncated() then

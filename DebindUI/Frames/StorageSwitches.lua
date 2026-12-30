@@ -75,15 +75,15 @@ function DebindUIStorageSwitchHeaderMixin:Apply(row)
 	end
 end
 
--- The answer as a row shows it; the tooltip says it in words. Drawn at one height, each in its own proportions.
+-- The answers a row marks; the tooltip says every answer in words. Drawn at one height, each in its own proportions.
+-- Set manually has no mark (owner, 2026-12-31): most rows are that, so the others are the ones to pick out.
 local MODE_ATLASES = {
-	[DebindUI.Core.Constants.SWITCH_MODES.MANUAL] = "newplayertutorial-icon-key",
 	[DebindUI.Core.Constants.SWITCH_MODES.EXPR] = "UI-RefreshButton",
 	[DebindUI.Core.Constants.SWITCH_MODES.IGNORE] = "common-icon-redx",
 };
 local MODE_ICON_HEIGHT = 16;
 
--- One cell of the pick that sets a switch: where it came from, its answer's icon, a check where the profile holds it
+-- One cell of the pick that sets a switch: where it came from, a mark for an answer other than set manually, a check where the profile holds it
 -- alike, and [Add...]. What it holds is in the tooltip.
 DebindUIStorageSwitchRowMixin = {};
 
@@ -139,13 +139,15 @@ function DebindUIStorageSwitchRowMixin:Apply(row)
 	end
 	self.mode, self.resetValue, self.expr = row.mode, row.resetValue, row.expr;
 	-- A row that says no mode is the core's default, as ActionText.SwitchRowParts reads it.
-	local atlas = MODE_ATLASES[row.mode or DebindUI.Core.SWITCH_DEFAULT_MODE]
-		or MODE_ATLASES[DebindUI.Core.SWITCH_DEFAULT_MODE];
+	local atlas = MODE_ATLASES[row.mode or DebindUI.Core.SWITCH_DEFAULT_MODE];
 	if (atlas ~= self.atlas) then
 		self.atlas = atlas;
-		local info = C_Texture.GetAtlasInfo(atlas);
-		self.Mode:SetAtlas(atlas);
-		self.Mode:SetSize(MODE_ICON_HEIGHT * info.width / info.height, MODE_ICON_HEIGHT);
+		self.Mode:SetShown(atlas ~= nil);
+		if (atlas) then
+			local info = C_Texture.GetAtlasInfo(atlas);
+			self.Mode:SetAtlas(atlas);
+			self.Mode:SetSize(MODE_ICON_HEIGHT * info.width / info.height, MODE_ICON_HEIGHT);
+		end
 	end
 	if (row.held ~= self.held) then
 		self.held = row.held;

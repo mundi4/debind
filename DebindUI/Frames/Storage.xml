@@ -195,11 +195,11 @@
 	</Button>
 
 	<!--
-		One cell of the pick that sets a switch: where it came from, the icon of its answer, the check for one the
-		profile holds alike, and [Add...]. What it holds is in the row's tooltip: the values do not fit beside the name.
+		One cell of the pick that sets a switch: where it came from, the icon of an answer other than set manually,
+		the check for one the profile holds alike, and [Add...]. What it holds is in the row's tooltip: the values do not fit beside the name.
 		Declared right to left, since each hangs off the one to its right and a relativeKey is resolved when the frame is
 		built. The icon and the check stand in columns: the icon is centred in 20 between the name and the check, its
-		width its atlas's own, and the check keeps its place on a row without it.
+		width its atlas's own, and both keep their places on a row without them.
 	-->
 	<Button name="DebindUIStorageSwitchRowTemplate" inherits="DebindUIShortRowTemplate" mixin="DebindUIStorageSwitchRowMixin" virtual="true">
 		<Frames>
@@ -219,7 +219,7 @@
 						<Anchor point="RIGHT" relativeKey="$parent.AddButton" relativePoint="LEFT" x="-6" y="0"/>
 					</Anchors>
 				</Texture>
-				<Texture parentKey="Mode">
+				<Texture parentKey="Mode" hidden="true">
 					<Size x="16" y="16"/>
 					<Anchors>
 						<Anchor point="CENTER" relativeKey="$parent.Held" relativePoint="LEFT" x="-14" y="0"/>
