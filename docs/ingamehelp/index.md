@@ -9,6 +9,8 @@
 - clicking-a-unit-frame
 - custom-target
 - switches
+- switch-on-or-off
+- missing-switch
 - custom-macro
 
 ---

@@ -331,6 +331,20 @@
 					<Anchor point="TOPLEFT" relativeKey="$parent.Detail" relativePoint="TOPLEFT"/>
 					<Anchor point="BOTTOMRIGHT" x="-31" y="10"/>
 				</Anchors>
+				<Frames>
+					<!--
+						The page on a switch the reader lacks. Over the column's right end, on the line of the tabs, since
+						this face has no band; the column's child, so that it goes out of sight with this face.
+					-->
+					<Button parentKey="HelpLink" inherits="DebindUIHelpLinkTemplate">
+						<KeyValues>
+							<KeyValue key="iconSize" value="24" type="number"/>
+						</KeyValues>
+						<Anchors>
+							<Anchor point="BOTTOMRIGHT" relativePoint="TOPRIGHT" x="-4" y="2"/>
+						</Anchors>
+					</Button>
+				</Frames>
 			</Frame>
 			<!--
 				The two tabs over the right column, as the Switches panel stands its two (Switches.xml says why the shape

@@ -207,6 +207,22 @@ If one key should do nothing when none of its actions runs, while your other key
 A click on a unit frame where no action runs goes to the frame.
 ]==]
 
+L["HELP_MISSING_SWITCH_TITLE"] = "What if I don't have the Switch an action uses?"
+L["HELP_MISSING_SWITCH_BODY"] = [==[
+An action marked |cnBLUE_FONT_COLOR:Needs checking|r with |cnHIGHLIGHT_FONT_COLOR:There is no Switch named $aoe|r uses a Switch you do not have. A Switch is an on/off value that you turn with a key, and an action can be set to run only while it is on, or only while it is off; |cnGREEN_FONT_COLOR:|Hdebind:help:switches|h[What are Switches for?]|h|r shows what one is good for. Until you have a Switch by that name, the action does nothing, and its key runs the next action on it.
+
+This happens because an action you add from a snapshot does not bring its Switch along, and a share code you paste is a snapshot too. It also happens when you delete a Switch that actions still use. There are two ways to get it.
+
+1. |cnHIGHLIGHT_FONT_COLOR:Add it from the snapshot.|r Right-click the action and pick |cnBLUE_FONT_COLOR:Find $aoe in Storage|r. That opens the |cnBLUE_FONT_COLOR:Switches|r side of the snapshot that has it. Press |cnBLUE_FONT_COLOR:Add this Switch|r there, and it comes with everything the sender set for it.
+2. |cnHIGHLIGHT_FONT_COLOR:Make it yourself.|r If the chat says no snapshot holds it, press |cnBLUE_FONT_COLOR:New Switch|r on the |cnBLUE_FONT_COLOR:Switches|r tab and give it the same name; the $ in front is added for you. If the action came from somebody else, ask them how theirs was set up.
+
+Either way the mark goes away. The action then runs only while the Switch is the way it asks for, on or off, which you see under |cnBLUE_FONT_COLOR:Switches|r in its right-click menu. A Switch you made is off. One from a snapshot goes by the setting that is used for the character you are on. If that is |cnBLUE_FONT_COLOR:Set manually|r, the Switch is on when |cnBLUE_FONT_COLOR:Starts as|r is |cnBLUE_FONT_COLOR:On|r, and off if not. If it is |cnBLUE_FONT_COLOR:Set automatically|r, the Switch is on while its macro conditional is true. If it is |cnBLUE_FONT_COLOR:Ignored|r, the action runs either way. More is in |cnGREEN_FONT_COLOR:|Hdebind:help:switch-on-or-off|h[Why is my Switch on or off?]|h|r.
+
+|cnHIGHLIGHT_FONT_COLOR:The key that turns the Switch does not come with it.|r That key is an action of its own, such as |cnBLUE_FONT_COLOR:Toggle $aoe|r, so add it from the snapshot too if it is there, or make one as |cnGREEN_FONT_COLOR:|Hdebind:help:switches|h[What are Switches for?]|h|r shows. A Switch that is |cnBLUE_FONT_COLOR:Set automatically|r or |cnBLUE_FONT_COLOR:Ignored|r needs no key.
+
+|cnHIGHLIGHT_FONT_COLOR:If you already have a Switch by that name, the action uses yours.|r Nothing is marked, and what the sender set for theirs is not used. Check that the two mean the same thing: your |cnHIGHLIGHT_FONT_COLOR:$aoe|r may be for something else. If it is, right-click the action and pick another Switch under |cnBLUE_FONT_COLOR:Switches|r. If you would rather have one of the sender's settings on your Switch, open the snapshot in |cnBLUE_FONT_COLOR:Storage|r, and on its |cnBLUE_FONT_COLOR:Switches|r side press |cnBLUE_FONT_COLOR:Add...|r beside that setting.
+]==]
+
 L["HELP_ORDERING_TITLE"] = "When a key holds more than one action"
 L["HELP_ORDERING_BODY"] = [==[
 Press a key that holds more than one action and Debind runs the first one whose conditions are met. If none of them runs, the press does nothing, unless |cnBLUE_FONT_COLOR:When no action runs|r under |cnBLUE_FONT_COLOR:Keys Given Back|r in Debind's settings is set to |cnBLUE_FONT_COLOR:Key is given back|r; with the Self Cast Key or the Focus Cast Key held, see the end of this page. More is in |cnGREEN_FONT_COLOR:|Hdebind:help:keys-given-back|h[When is a key given back?]|h|r.
@@ -258,19 +274,44 @@ Both actions go on the same key. Which one is reached first is in |cnGREEN_FONT_
 Conditions and a few actions on one key cover most of what a macro would, and the one above is an example. Writing one for what they leave out is in |cnGREEN_FONT_COLOR:|Hdebind:help:custom-macro|h[Writing a Custom Macro]|h|r.
 ]==]
 
+L["HELP_SWITCH_ON_OR_OFF_TITLE"] = "Why is my Switch on or off?"
+L["HELP_SWITCH_ON_OR_OFF_BODY"] = [==[
+That depends on |cnBLUE_FONT_COLOR:How it works here|r, which you find on the |cnBLUE_FONT_COLOR:Switches|r tab when you click the Switch.
+
+- |cnBLUE_FONT_COLOR:Set manually|r. It stays the way you last turned it, with a key or with the button on its row. When you log in, |cnBLUE_FONT_COLOR:Starts as|r decides.
+- |cnBLUE_FONT_COLOR:Set automatically|r. It is on while the |cnBLUE_FONT_COLOR:Macro conditional|r you write is true, and off while it is not. No key and no button turns it.
+- |cnBLUE_FONT_COLOR:Ignored|r. It does not matter here whether it is on or off: actions run as if they did not ask for it.
+
+|cnBLUE_FONT_COLOR:Starts as|r goes with |cnBLUE_FONT_COLOR:Set manually|r and has three choices. |cnBLUE_FONT_COLOR:As you left it|r keeps the Switch the way you last turned it yourself, separately for each character. |cnBLUE_FONT_COLOR:On|r and |cnBLUE_FONT_COLOR:Off|r turn it that way when you log in or reload the interface, and when a change of specialization brings a different setting into use (a Switch can have several, see below). Picked in the setting in use now, they also turn it at that moment. After that you can turn it as usual.
+
+|cnHIGHLIGHT_FONT_COLOR:One character can be different from the rest.|r Say you want a Switch kept as you left it everywhere, but off at every login on your raiding character. Log in to that character, open |cnBLUE_FONT_COLOR:Set it for|r, pick the character under |cnBLUE_FONT_COLOR:Set it for another|r, and set |cnBLUE_FONT_COLOR:Starts as|r to |cnBLUE_FONT_COLOR:Off|r. Your other characters keep the setting they had.
+
+A Switch can have several of these settings, and the narrowest one that covers you is used: this character in this specialization, then this character, then the class in this specialization, then the class, then the whole account. It is the blue one in |cnBLUE_FONT_COLOR:Set it for|r. The others do nothing while you play this character in this specialization.
+
+|cnHIGHLIGHT_FONT_COLOR:Set automatically can say "either of these".|r The conditions you pick in an action's menu must all be true at once. A Switch with the macro conditional |cnHIGHLIGHT_FONT_COLOR:[pet:Felhunter][pet:Voidwalker]|r is on while either pet is out, and an action that runs while that Switch is on runs with either. The macro conditional can ask for another Switch too, as in |cnHIGHLIGHT_FONT_COLOR:[$aoe,combat]|r.
+
+|cnHIGHLIGHT_FONT_COLOR:Ignored is for a character that does without the Switch.|r Say an Account action uses your trinket only while |cnHIGHLIGHT_FONT_COLOR:$burst|r is on. On your healer you never want to turn |cnHIGHLIGHT_FONT_COLOR:$burst|r on, and the trinket should simply work. Make a setting for that character as above and pick |cnBLUE_FONT_COLOR:Ignored|r in it, and it does. Leaving |cnHIGHLIGHT_FONT_COLOR:$burst|r off would do the opposite: the trinket would never be used.
+]==]
+
 L["HELP_SWITCHES_TITLE"] = "What are Switches for?"
 L["HELP_SWITCHES_BODY"] = [==[
-A Switch is a value of your own, either on or off. Put it on an action as a condition and that action runs only while the Switch is on, leaving the key to the next action while it is off, or to nothing at all. Make one with |cnBLUE_FONT_COLOR:New Switch|r on the |cnBLUE_FONT_COLOR:Switches|r tab, or with |cnBLUE_FONT_COLOR:Switches|r in an action's right-click menu, which makes it and puts it on that action in one step.
+Some things the game cannot tell Debind, such as whether you want to hit one enemy or all of them. A Switch is how you say it yourself: it is on or off, you turn it with a key, and an action can be set to run only while it is on, or only while it is off.
 
-A Switch is read as a condition in two places: |cnBLUE_FONT_COLOR:Switches|r in an action's right-click menu, where you pick on or off, and a Custom Macro, where you write |cnHIGHLIGHT_FONT_COLOR:[$fishing]|r for on and |cnHIGHLIGHT_FONT_COLOR:[no$fishing]|r for off.
+Say 1, 2 and 3 are your attacks for a single enemy, and you want all three to be your area attacks when a group comes.
 
-To change one with a key, add a |cnBLUE_FONT_COLOR:Switch|r action to that key from the |cnBLUE_FONT_COLOR:Special|r tab of |cnBLUE_FONT_COLOR:Add an action|r, then pick in its menu which Switch it changes and whether the press turns that Switch on, turns it off, or toggles it. A key does this in combat as well. The button on the Switch's own row, labelled |cnBLUE_FONT_COLOR:Turn on|r or |cnBLUE_FONT_COLOR:Turn off|r by what a click will do, flips it, but not in combat.
+1. Put the area attacks on 1, 2 and 3 as well, so that each key holds two actions.
+2. Select the three area attacks (hold Ctrl to click more than one), right-click one of them, and under |cnBLUE_FONT_COLOR:Conditions|r open |cnBLUE_FONT_COLOR:Switches|r and pick |cnBLUE_FONT_COLOR:New Switch...|r. Type aoe as its name; the $ in front is added for you. All three now run only while |cnHIGHLIGHT_FONT_COLOR:$aoe|r is on.
+3. In the |cnBLUE_FONT_COLOR:Special|r tab of |cnBLUE_FONT_COLOR:Add an action|r, add a |cnBLUE_FONT_COLOR:Switch|r action and give it a key of its own, F for example. Its right-click menu has a |cnBLUE_FONT_COLOR:Switch|r row at the top: pick |cnHIGHLIGHT_FONT_COLOR:$aoe|r there, and leave it on |cnBLUE_FONT_COLOR:Toggles it|r.
 
-|cnBLUE_FONT_COLOR:Starts as|r on the |cnBLUE_FONT_COLOR:Switches|r tab sets the value a Switch has after you log in and after you change specialization: |cnBLUE_FONT_COLOR:On|r, |cnBLUE_FONT_COLOR:Off|r, or |cnBLUE_FONT_COLOR:As you left it|r. |cnBLUE_FONT_COLOR:Set it for|r above it picks what that answer covers: the whole account, one class, one specialization or one character. The narrowest one that fits the character you are on is the one being read, and that one is blue in the list. Set it for one character and only that character starts with the Switch off, while the same action on the same key is untouched everywhere else.
+A new Switch is off, so 1, 2 and 3 are still your single-enemy attacks. Press F, in combat or out of it, and all three are your area attacks until you press F again.
 
-Everything you pick in the condition menu has to be true at once, and some things have no row there at all. |cnBLUE_FONT_COLOR:Set automatically|r answers both: it takes a macro conditional, and the Switch is on exactly while that is true. |cnHIGHLIGHT_FONT_COLOR:[pet:Felhunter][pet:Voidwalker]|r is on while either of those two is out. One set this way cannot be flipped by hand or by a key.
+The single-enemy attacks have no condition, and still do not get in the way: a press runs only the first action whose conditions are met, and actions with a condition come before those without, as |cnGREEN_FONT_COLOR:|Hdebind:help:ordering|h[When a key holds more than one action]|h|r explains.
 
-Actions you add from a snapshot may use Switches you do not have. They do nothing until you add those Switches: pick that snapshot in the |cnBLUE_FONT_COLOR:Storage|r tab and press |cnBLUE_FONT_COLOR:Add this Switch|r on its |cnBLUE_FONT_COLOR:Switches|r tab. An action that uses a Switch you already have follows yours, not the one in the snapshot.
+The |cnBLUE_FONT_COLOR:Switches|r tab lists every Switch, and shows whether each one you turn yourself is on or off. |cnBLUE_FONT_COLOR:Turn on|r and |cnBLUE_FONT_COLOR:Turn off|r there do what the key does, but not in combat.
+
+Any number of actions can use the same Switch, each while it is on or while it is off. In a Custom Macro, write |cnHIGHLIGHT_FONT_COLOR:[$aoe]|r for on and |cnHIGHLIGHT_FONT_COLOR:[no$aoe]|r for off; more is in |cnGREEN_FONT_COLOR:|Hdebind:help:custom-macro|h[Writing a Custom Macro]|h|r.
+
+Whether a Switch is on or off when you log in, and how to have one turn on and off without a key, is in |cnGREEN_FONT_COLOR:|Hdebind:help:switch-on-or-off|h[Why is my Switch on or off?]|h|r. If somebody sent you an action that uses a Switch you do not have, see |cnGREEN_FONT_COLOR:|Hdebind:help:missing-switch|h[What if I don't have the Switch an action uses?]|h|r.
 ]==]
 
 L["HELP_TARGETING_TITLE"] = "Which unit is an action used on?"

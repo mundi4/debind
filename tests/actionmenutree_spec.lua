@@ -210,6 +210,34 @@ return function(DebindPrivate, _, ctx)
         check(ok and got == "", "with no Storage tab: " .. tostring(got));
     end);
 
+    test("the page on a missing switch follows those items, once, alone without the Storage tab, and over no action that lacks none", function()
+        local first = Load({
+            { type = Constants.MACROTEXT, value = "/cast [$typo] Foo", key = "F1", seq = 1, conditions = { ["$other"] = true } },
+            Spell(585, "F2", 1),
+        });
+        --- The rows that find a switch or lead to a page, in the order they stand.
+        local function Ways(copies)
+            local out = {};
+            for _, node in ipairs(Build(copies, ROW)) do
+                if (node.help) then
+                    check(node.kind == "button" and node.label == DebindUI.Help.TitleOf(node.help), "the row reads " .. tostring(node.label));
+                end
+                out[#out + 1] = node.findSwitch or node.help;
+            end
+            return table.concat(out, ",");
+        end
+        check(Ways({ CopyOf(first[1]) }) == "$other,$typo,missing-switch", "the ways: " .. Ways({ CopyOf(first[1]) }));
+        check(Ways(CopiesOf(first)) == "$other,$typo,missing-switch", "over two picks: " .. Ways(CopiesOf(first)));
+        check(Ways({ CopyOf(first[2]) }) == "", "over an action that names no switch: " .. Ways({ CopyOf(first[2]) }));
+
+        local shim = require("wow_shim");
+        local kept = shim.world.addOnStates;
+        shim.world.addOnStates = { DebindStorage = Enum.AddOnEnableState.None };
+        local ok, got = pcall(function() return Ways({ CopyOf(first[1]) }); end);
+        shim.world.addOnStates = kept;
+        check(ok and got == "missing-switch", "with no Storage tab: " .. tostring(got));
+    end);
+
     ---------------------------------------------------------------------------
     -- Accept and Reject
     ---------------------------------------------------------------------------

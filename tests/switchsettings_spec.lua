@@ -434,6 +434,19 @@ return function(DebindPrivate, _, ctx)
         box:GetScript("OnLeave")(box);
     end);
 
+    test("the (i) beside How it works here opens the page on what decides the value, and closes it", function()
+        Start({ "$a" });
+        Send({ type = "PickSwitch", name = "$a" });
+        local link = LiveSettings().HelpLink;
+        check(link.page == "switch-on-or-off", "it leads to " .. tostring(link.page));
+        link.press(link.page);
+        store:Flush();
+        check(store.model.state.help.topic == "switch-on-or-off", "the press opened " .. tostring(store.model.state.help.topic));
+        link.press(link.page);
+        store:Flush();
+        check(store.model.state.help.topic == nil, "the second press left " .. tostring(store.model.state.help.topic));
+    end);
+
     -- The box and a received string go by one rule (`IsValidSwitchExpression`), or a string made from what the box
     -- stored would lose those rows on the way back in; and the box counts letters as the rule does, "||" as one.
     test("the box holds as many letters as an expression may have, and a commit IsValidSwitchExpression refuses writes nothing", function()

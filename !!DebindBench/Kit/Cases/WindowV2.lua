@@ -1742,6 +1742,46 @@ local function Send(command)
     Settled()
 end
 
+--- Needs the game: the caption's width as the client measures it, and the (i) that hangs off its end.
+RegisterTest("UI v2: the (i) of the Switches panel stands just past How it works here and opens its page", {
+    description = "With a Switch picked, the (i) is shown on the caption's line just past its end, clear of the dropdown under it; pressing it shows the switch-on-or-off page and pressing it again closes it",
+    run = function()
+        local name = KIT_SWITCHES[1]
+        OpenSwitches()
+        AddTeardown(CloseHelp)
+        DebindPrivate.CreateSwitch(name)
+        Send({ type = "PickSwitch", name = name })
+        Send({ type = "PickDetailTab", tab = "settings" })
+        local settings = DebindUIWindow.Switches.Settings
+        local button, label = settings.HelpLink, settings.ModeLabel
+        if not button:IsVisible() then
+            return Fail("the (i) is not shown")
+        end
+        local gap = button:GetLeft() - (label:GetLeft() + label:GetStringWidth())
+        if gap < 0 or gap > 12 then
+            return Fail(format("the (i) is %.1f past the caption's end", gap))
+        end
+        local off = (button:GetTop() + button:GetBottom()) / 2 - (label:GetTop() + label:GetBottom()) / 2
+        if math.abs(off) > 4 then
+            return Fail(format("the (i) is %.1f off the caption's line", off))
+        end
+        button:Click()
+        if not Kit.WaitUntil(function() return DebindUIHelp and DebindUIHelp:IsShown() end) then
+            return Fail("the press did not show the help window")
+        end
+        HelpSettled()
+        if DebindUIHelp.topic ~= "switch-on-or-off" then
+            return Fail("the press showed " .. tostring(DebindUIHelp.topic))
+        end
+        button:Click()
+        HelpSettled()
+        if DebindUIHelp:IsShown() then
+            return Fail("the second press did not close the page")
+        end
+        return Pass("just past the caption; opened its page and closed it again")
+    end,
+})
+
 local function Popup(which)
     local _, dialog = StaticPopup_Visible(which)
     return dialog

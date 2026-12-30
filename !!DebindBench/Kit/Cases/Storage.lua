@@ -201,6 +201,70 @@ local function OpenStorageTab()
     return Send, Drawn
 end
 
+--- Needs the game: the strip's tabs at the widths the client gives them, and the real buttons.
+RegisterTest("Storage: the (i) over a snapshot's Switches stands clear of the tabs and opens its page", {
+    description = "The (i) is shown on the Switches side alone, right of the two tabs and inside the window; pressing it shows the missing-switch page and pressing it again closes it",
+    run = function()
+        if not DebindPrivate.LoadStore() then
+            return Fail("DebindStorage did not load")
+        end
+        local entry = SnapshotHolding({ ["$debkithelp"] = { mode = Constants.SWITCH_MODES.MANUAL } })
+        if not entry then
+            return Fail("the snapshot was refused")
+        end
+        local Send, Drawn = OpenStorageTab()
+        if not Send then
+            return Fail("the Storage tab did not open")
+        end
+        local function HelpDrawn()
+            local store = DebindUIHelp.store
+            return Kit.WaitUntil(function()
+                return store.phase == nil and not store.undrawn and #store.queue == 0
+            end)
+        end
+        AddTeardown(function()
+            if DebindUIHelp then
+                DebindUIHelp.store:Dispatch({ type = "CloseHelp" })
+                HelpDrawn()
+            end
+        end)
+
+        local panel = DebindUIWindow.Storage
+        local button = panel.SwitchDetail.HelpLink
+        Send({ type = "PickStorageRow", item = entry.id })
+        Send({ type = "PickStoragePreviewTab", tab = "actions" })
+        if button:IsVisible() then
+            return Fail("the (i) is shown over the actions")
+        end
+        Send({ type = "PickStoragePreviewTab", tab = "switches" })
+        if not button:IsVisible() then
+            return Fail("the (i) is not shown over the Switches")
+        end
+        for _, tab in ipairs(panel.PreviewTabs.tabs) do
+            if tab:GetRight() > button:GetLeft() then
+                return Fail(format("a tab ends %.1f past the (i)'s left edge", tab:GetRight() - button:GetLeft()))
+            end
+        end
+        if button:GetRight() > DebindUIWindow:GetRight() then
+            return Fail("the (i) stands outside the window")
+        end
+        button:Click()
+        if not Kit.WaitUntil(function() return DebindUIHelp and DebindUIHelp:IsShown() end) then
+            return Fail("the press did not show the help window")
+        end
+        if DebindUIHelp.topic ~= "missing-switch" then
+            return Fail("the press showed " .. tostring(DebindUIHelp.topic))
+        end
+        button:Click()
+        Drawn()
+        HelpDrawn()
+        if DebindUIHelp:IsShown() then
+            return Fail("the second press did not close the page")
+        end
+        return Pass("on the Switches side alone, clear of the tabs; opened its page and closed it again")
+    end,
+})
+
 RegisterTest("Storage: a share code asks which Switches to send along", {
     description = "The question stands only where a Switch would be left out, and the code holds the ticked one alone",
     run = function()

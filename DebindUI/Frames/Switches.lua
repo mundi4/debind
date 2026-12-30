@@ -216,6 +216,9 @@ function DebindUISwitchSettingsMixin:Init(dispatch)
 	self.ModeLabel:SetText(L["SWITCH_MODE_LABEL"]);
 	self.StartLabel:SetText(L["SWITCH_START_VALUE"]);
 	self.ExprLabel:SetText(L["SWITCH_EXPR_LABEL"]);
+	self.HelpLink:SetPage("switch-on-or-off", function(page)
+		dispatch({ type = "ToggleHelp", name = page });
+	end);
 	self.RenameButton:SetText(L["SWITCH_RENAME"]);
 	self.RenameButton:SetScript("OnClick", function()
 		dispatch({ type = "AskRenameSwitch", name = self.switchName });

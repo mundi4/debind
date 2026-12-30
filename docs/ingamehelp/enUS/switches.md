@@ -1,56 +1,47 @@
 <!--
-**Why this page exists.** The tab shows what each switch is right now and lets it be turned over, and
-nothing on it says what a switch is for. A reader who has not already put one on an action has no way
-in.
+**Why this page exists.** The Switches tab, the condition menu's *Switches* and the *Switch* action all open it, and none of
+them says why anybody would want one. It is for somebody who has never made a Switch, and what only somebody who has one
+running asks (what it starts as, one character set differently, the automatic kind, *Ignored*) is on
+`switch-on-or-off.md`. A Switch that came with somebody else's action is `missing-switch.md`.
 
-**The order is make, use, work, and only then what it starts as.** The last two answer a reader who
-already has one running, so they cannot stand in front of the two that get them there.
+**It opens on what sends a reader there** (owner): the conditions having nothing for what they want. The first paragraph
+says what a Switch is and what it does to an action in one go, since each half alone was read as a second way to do what
+the condition menu already does.
 
-**The automatic kind is one paragraph at the end** (`SWITCH_MODE_MACRO_CONDITIONAL`). It is the
-one shape of switch a key cannot press, and a reader who never sets it never meets it.
+**The example is several keys turned at once.** With one key, a reader who has a key free asks why not put the other
+action there, and is right. How many enemies are in front of you is nothing the game's conditions answer, and no spell is
+named, so the example belongs to no class.
 
-**It opens on what sends a reader there** (2026-09-20, owner): the condition menu holding nothing for
-what they want. Nothing on screen says that is what this is for, and without it the paragraph reads
-as a second way to do what the menu already does.
+**"the $ in front is added for you" and "A new Switch is off"** are there because a reader without them stopped at both.
 
-**In combat is named on the key rather than on the switch**, because that is where the difference is:
-the tab refuses during a fight (`SWITCH_TOGGLE_IN_COMBAT`) and a key does not.
+**In combat is named on the key**, because that is where the difference is: the tab refuses during a fight
+(`SWITCH_TOGGLE_IN_COMBAT`) and a key does not.
 
-**The third choice is "toggles"**, the way the reader meets it: as an action it is *Toggle*
-(`TYPE_SETSWITCH_TOGGLE`), and in its menu *Toggles it* (`SWITCH_ACTION_TOGGLE`).
+**The labels it names**: `SWITCHES`, `SWITCH_CREATE`, `SWITCH_CREATE_BUTTON`, `SPELL_PICKER_TITLE`,
+`SPELL_PICKER_TAB_SPECIAL`, `TYPE_SETSWITCH`, `SWITCH_ACTION_*`, `SWITCH_TURN_ON`, `SWITCH_TURN_OFF`.
 
-**The row's button carries both labels** (`SWITCH_TURN_ON`, `SWITCH_TURN_OFF`), named by what the
-next click does, and one click flips the Switch either way.
+**Switch is a capitalised name** (owner: it is not a common noun).
 
-**Switch is a capitalised name here, and lower case everywhere else on screen** (2026-09-22, owner:
-it is not a common noun). This page was brought over first; the strings that still write it lower
-case are listed in `.zzz/ingame-help.md`.
-
-**Overrides are named by their values, not by an axis.** Class, specialization and character are what
-the dropdown offers, and "layer" is the code's word for the shape they make.
-
-**No worked macro** (2026-09-22, owner). The trinket line that stood here was `/use` under a switch
-and nothing else, which is a condition asked on a key pressed to use that trinket; it only means
-something beside a second line, and a second line costs a spell name that ties this page to one
-class. The syntax is already shown where switches go into a macro, and the paragraph above carries
-the case in words. Somebody who writes macros does not need the line, and somebody who does not
-would not be got there by it.
-
-**The last paragraph is for actions that came from a snapshot.** Its wording about them follows the
-lines an add says in chat (`IMPORT_COMMITTED_MISSING_SWITCHES`, `IMPORT_COMMITTED_OWN_SWITCHES`), and it
-names `STORAGE_TITLE`, `STORAGE_SWITCH_ADD_WHOLE` and `STORAGE_TAB_SWITCHES`.
+**No worked macro** (owner). A line under one Switch and nothing else is a condition asked on a key pressed to use that
+one thing, and a second line costs a spell name that ties the page to one class. The syntax and a link are enough.
 -->
 
 # What are Switches for?
 
-A Switch is a value of your own, either on or off. Put it on an action as a condition and that action runs only while the Switch is on, leaving the key to the next action while it is off, or to nothing at all. Make one with *New Switch* on the *Switches* tab, or with *Switches* in an action's right-click menu, which makes it and puts it on that action in one step.
+Some things the game cannot tell Debind, such as whether you want to hit one enemy or all of them. A Switch is how you say it yourself: it is on or off, you turn it with a key, and an action can be set to run only while it is on, or only while it is off.
 
-A Switch is read as a condition in two places: *Switches* in an action's right-click menu, where you pick on or off, and a Custom Macro, where you write **[$fishing]** for on and **[no$fishing]** for off.
+Say 1, 2 and 3 are your attacks for a single enemy, and you want all three to be your area attacks when a group comes.
 
-To change one with a key, add a *Switch* action to that key from the *Special* tab of *Add an action*, then pick in its menu which Switch it changes and whether the press turns that Switch on, turns it off, or toggles it. A key does this in combat as well. The button on the Switch's own row, labelled *Turn on* or *Turn off* by what a click will do, flips it, but not in combat.
+1. Put the area attacks on 1, 2 and 3 as well, so that each key holds two actions.
+2. Select the three area attacks (hold Ctrl to click more than one), right-click one of them, and under *Conditions* open *Switches* and pick *New Switch...*. Type aoe as its name; the $ in front is added for you. All three now run only while **$aoe** is on.
+3. In the *Special* tab of *Add an action*, add a *Switch* action and give it a key of its own, F for example. Its right-click menu has a *Switch* row at the top: pick **$aoe** there, and leave it on *Toggles it*.
 
-*Starts as* on the *Switches* tab sets the value a Switch has after you log in and after you change specialization: *On*, *Off*, or *As you left it*. *Set it for* above it picks what that answer covers: the whole account, one class, one specialization or one character. The narrowest one that fits the character you are on is the one being read, and that one is blue in the list. Set it for one character and only that character starts with the Switch off, while the same action on the same key is untouched everywhere else.
+A new Switch is off, so 1, 2 and 3 are still your single-enemy attacks. Press F, in combat or out of it, and all three are your area attacks until you press F again.
 
-Everything you pick in the condition menu has to be true at once, and some things have no row there at all. *Set automatically* answers both: it takes a macro conditional, and the Switch is on exactly while that is true. **[pet:Felhunter][pet:Voidwalker]** is on while either of those two is out. One set this way cannot be flipped by hand or by a key.
+The single-enemy attacks have no condition, and still do not get in the way: a press runs only the first action whose conditions are met, and actions with a condition come before those without, as [](ordering.md) explains.
 
-Actions you add from a snapshot may use Switches you do not have. They do nothing until you add those Switches: pick that snapshot in the *Storage* tab and press *Add this Switch* on its *Switches* tab. An action that uses a Switch you already have follows yours, not the one in the snapshot.
+The *Switches* tab lists every Switch, and shows whether each one you turn yourself is on or off. *Turn on* and *Turn off* there do what the key does, but not in combat.
+
+Any number of actions can use the same Switch, each while it is on or while it is off. In a Custom Macro, write **[$aoe]** for on and **[no$aoe]** for off; more is in [](custom-macro.md).
+
+Whether a Switch is on or off when you log in, and how to have one turn on and off without a key, is in [](switch-on-or-off.md). If somebody sent you an action that uses a Switch you do not have, see [](missing-switch.md).

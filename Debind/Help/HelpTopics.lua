@@ -15,6 +15,8 @@ DebindPrivate.HELP_SECTIONS = {
             { name = "clicking-a-unit-frame", title = "HELP_CLICKING_A_UNIT_FRAME_TITLE", body = "HELP_CLICKING_A_UNIT_FRAME_BODY" },
             { name = "custom-target", title = "HELP_CUSTOM_TARGET_TITLE", body = "HELP_CUSTOM_TARGET_BODY" },
             { name = "switches", title = "HELP_SWITCHES_TITLE", body = "HELP_SWITCHES_BODY" },
+            { name = "switch-on-or-off", title = "HELP_SWITCH_ON_OR_OFF_TITLE", body = "HELP_SWITCH_ON_OR_OFF_BODY" },
+            { name = "missing-switch", title = "HELP_MISSING_SWITCH_TITLE", body = "HELP_MISSING_SWITCH_BODY" },
             { name = "custom-macro", title = "HELP_CUSTOM_MACRO_TITLE", body = "HELP_CUSTOM_MACRO_BODY" },
         },
     },
