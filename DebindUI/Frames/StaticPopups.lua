@@ -143,6 +143,10 @@ local CONFIRMS = {
 		end
 		return { text = "%s", text_arg1 = text, acceptText = ADD, cancelText = CANCEL };
 	end,
+	-- The client's own question, the one its options window asks.
+	resetSettings = function()
+		return YesNo(CONFIRM_RESET_SETTINGS);
+	end,
 	unbind = function(targets)
 		return { text = L["UNBIND_SCATTERS_CONFIRM"], text_arg1 = CountOf(targets),
 			acceptText = L["UNBIND_SCATTERS_CONFIRM_YES"], cancelText = CANCEL };

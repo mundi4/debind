@@ -10,6 +10,12 @@ Window.declaration = {
 	open = false,
 	-- The panel the window shows, a key of Window.PANELS. It outlives the window being closed.
 	panel = "overview",
+	-- Whether the settings screen is up. It stands over `panel`, which stays the panel to go back to. It is no
+	-- panel of its own (Window.PANELS): the tabs hold what the reader made, and this is how the addon runs.
+	settings = false,
+	-- Whether the balloon that points at the gear stands: from the window opening until the reader closes it
+	-- once for the account (`tipsSeen.settingsGear`).
+	settingsTip = false,
 	-- The panels whose tab is dark, { [key] = true }, read from the client when the window first opens and not
 	-- again: what the session was started with is what the tabs stand on.
 	disabledPanels = NONE,
@@ -65,11 +71,17 @@ local function IsPanel(key)
 	return PanelOf(key) ~= nil;
 end
 
+-- What the window shows: "settings", or the panel, a key of Window.PANELS.
+function Window.Shown(model)
+	local node = model.state.window;
+	return node.settings and "settings" or node.panel;
+end
+
 -- The panel whose plate stands, a key of Window.PANELS, or nil. Worked out and not kept: the plate stands
 -- while the window is up on a panel that has one and the reader has asked for it.
 function Window.HelpPlate(model)
 	local node = model.state.window;
-	if (not (node.open and node.helpPlateWanted)) then
+	if (not (node.open and node.helpPlateWanted) or node.settings) then
 		return nil;
 	end
 	local panel = PanelOf(node.panel);
@@ -89,6 +101,9 @@ end
 -- opening either.
 local function Close(model)
 	model.state.window.open = false;
+	model.state.window.settings = false;
+	-- Going down with the window is not being closed: the balloon has not been read, and stands again.
+	model.state.window.settingsTip = false;
 	model.state.window.helpPlateWanted = false;
 	model.state.window.clearCursor = nil;
 	model.state.overview.menuRequest = nil;
@@ -109,28 +124,10 @@ end
 -- What stands over the overview's picks or points at its rows goes with it: the windows over the selection
 -- would be on a panel nobody sees. The question a static popup asks is not the panel's, and stays, unless
 -- its kind names the panel it belongs to: a switch question left over the overview would answer into a
--- list nobody is looking at. The bind mode lets no panel be picked (BindMode.Allows), so it is never on
--- here. A function and not only the handler's body: a command that takes the window to a panel on its way
--- (Switches' GoToAction) goes by the same rules.
-function Window.SelectPanel(model, panel)
-	if (not IsPanel(panel)) then
-		error("DebindUI: SelectPanel with " .. tostring(panel) .. ", which is no panel", 0);
-	end
-	local node = model.state.window;
-	if (node.panel == panel) then
-		return;
-	end
-	if (not Window.PanelEnabled(model, panel)) then
-		return;
-	end
-	-- The store is a load-on-demand addon, loaded when its panel is first asked for. A panel is not shown
-	-- without the store: one that cannot be loaded leaves the window where it was.
-	if (panel == "storage" and not DebindUI.Core.LoadStore()) then
-		return;
-	end
-	node.panel = panel;
-	-- helpPlateWanted is left alone: it crosses to the next panel with a plate (its declaration says why).
-	DebindUI.StaticPopup.CloseForPanel(model, panel);
+-- list nobody is looking at. The bind mode lets the window show nothing else (BindMode.Allows), so it is never
+-- on here.
+local function LeaveShown(model)
+	DebindUI.StaticPopup.CloseForPanel(model, Window.Shown(model));
 	DebindUI.Switches.CloseMergeRequest(model);
 	model.state.overview.menuRequest = nil;
 	DebindUI.Overview.ClearReveals(model.state.overview);
@@ -143,11 +140,44 @@ function Window.SelectPanel(model, panel)
 	DebindUI.Storage.ForgetRequests(model);
 end
 
+-- A function and not only the handler's body: a command that takes the window to a panel on its way (Switches'
+-- GoToAction) goes by the same rules.
+function Window.SelectPanel(model, panel)
+	if (not IsPanel(panel)) then
+		error("DebindUI: SelectPanel with " .. tostring(panel) .. ", which is no panel", 0);
+	end
+	local node = model.state.window;
+	if (Window.Shown(model) == panel) then
+		return;
+	end
+	if (not Window.PanelEnabled(model, panel)) then
+		return;
+	end
+	-- The store is a load-on-demand addon, loaded when its panel is first asked for. A panel is not shown
+	-- without the store: one that cannot be loaded leaves the window where it was.
+	if (panel == "storage" and not DebindUI.Core.LoadStore()) then
+		return;
+	end
+	node.panel = panel;
+	node.settings = false;
+	-- helpPlateWanted is left alone: it crosses to the next panel with a plate (its declaration says why).
+	LeaveShown(model);
+end
+
+local function SetSettings(model, up)
+	if (model.state.window.settings ~= up) then
+		model.state.window.settings = up;
+		LeaveShown(model);
+	end
+end
+
 local function Open(model)
 	model.state.window.open = true;
 	if (model.state.window.disabledPanels == nil) then
 		model.state.window.disabledPanels = ReadDisabledPanels();
 	end
+	local seen = DebindUI.GetUIVars().tipsSeen;
+	model.state.window.settingsTip = not (seen and seen.settingsGear);
 	DebindUI.Overview.LoadSort(model);
 	DebindUI.StorageDetail.LoadView(model);
 end
@@ -166,6 +196,28 @@ Window.handlers = {
 			Open(model);
 		end
 		Window.SelectPanel(model, "overview");
+	end),
+	-- `/deb settings`. Opening the window over it leaves the panel the reader was on to go back to.
+	ShowSettings = DebindUI.Store.Intent(function(model)
+		if (not model.state.window.open) then
+			Open(model);
+		end
+		SetSettings(model, true);
+	end),
+	-- The gear, and the screen's own [Back]. One that arrives for a closed window is dropped, and the screen is
+	-- not owed to its next opening.
+	ToggleSettings = DebindUI.Store.Intent(function(model)
+		if (model.state.window.open) then
+			SetSettings(model, not model.state.window.settings);
+		end
+	end),
+	-- The reader closed the balloon at the gear. Kept with the window's own variables and for the account: it
+	-- belongs to the person reading, so another character is not told the same thing again.
+	CloseSettingsTip = DebindUI.Store.Intent(function(model)
+		model.state.window.settingsTip = false;
+		local vars = DebindUI.GetUIVars();
+		vars.tipsSeen = vars.tipsSeen or {};
+		vars.tipsSeen.settingsGear = true;
 	end),
 	CloseWindow = DebindUI.Store.Intent(Close),
 	-- The (?) of a panel that has a plate. A closed window has no (?) to press, so a command that arrives for
@@ -188,7 +240,9 @@ Window.handlers = {
 	-- takes ESC before this (hideOnEscape). The key assign window reads the keyboard itself and takes ESC before
 	-- it gets here; it is in the order all the same, so that an ESC that does reach this does not take the main
 	-- window down with it. The catalog is last of them, after the macro window as in v1. The bind mode stands
-	-- with none of them, and ESC with nothing else to close ends it without writing what it held. The help
+	-- with none of them, and ESC with nothing else to close ends it without writing what it held. The settings
+	-- screen is after all of them, since showing it closes what stood over the panel, and ESC there goes back to
+	-- the panel. The help
 	-- plate is before all of them, as in v1: its canvas covers the window, so while it stands nothing under it
 	-- can be pressed and it is what the reader is looking at. A window opened beside the main one after the
 	-- plate went up (the catalog stands outside the canvas, and its rows open the macro window) still comes after
@@ -220,6 +274,8 @@ Window.handlers = {
 			DebindUI.Catalog.Close(model);
 		elseif (DebindUI.BindMode.IsOn(model)) then
 			DebindUI.BindMode.Cancel(model);
+		elseif (model.state.window.settings) then
+			SetSettings(model, false);
 		else
 			Close(model);
 		end

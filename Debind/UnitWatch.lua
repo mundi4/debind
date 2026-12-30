@@ -400,13 +400,8 @@ end
         header:SetAttribute("alias", alias);
         header:SetAttribute("showParty", true);
         header:SetAttribute("showRaid", true);
-        if (strsub(alias, 1, 6) ~= "custom"
-                and DebindPrivate.Options.excludePlayer
-                and DebindPrivate.Options.excludePlayer[alias]) then
-            header:SetAttribute("showPlayer", false);
-        else
-            header:SetAttribute("showPlayer", true);
-        end
+        header:SetAttribute("showPlayer",
+            strsub(alias, 1, 6) == "custom" or not DebindPrivate.GetOption("excludePlayer", alias));
         header:SetAttribute("showSolo", true);
         header:SetAttribute("groupingOrder", "1,2,3,4,5,6,7,8");
         header:SetAttribute("sortMethod", "NAME");
@@ -515,11 +510,6 @@ do
     --- down: in a party `GetPartyAssignment("MAINTANK", "party1")` still answers true. Calling them
     --- raid-only would mark a binding that fires `dead`, and `BuildKeyMap` leaves it off the key --
     --- the key dies rather than going yellow.
-    --- The aliases a reader may keep themselves out of. `damager` is not one: it answers the role
-    --- map rather than a `@unit`, so leaving yourself out of it would leave your own role unknown
-    --- to every binding that reads that map.
-    DebindPrivate.EXCLUDE_PLAYER_UNITS = { "tank", "healer", "maintank", "mainassist" };
-
     DebindPrivate.UNITS_ABSENT_WHEN_SOLO = {};
     for alias, props in pairs(UNITWATCH_HEADER_PROPS) do
         for i = 2, #props - 1 do

@@ -31,7 +31,7 @@ whether the spell can be used on that unit, is not ours: we can neither know it 
 | Word | Meaning |
 |---|---|
 | **Target** | The action's target menu. `Off` means none picked. Everything else (`Player`, `Pet`, `Target`, `Focus`, `Mouseover`, `Tank`, `Healer`, `Main Tank`, `Main Assist`, `Custom Target 1`/`2`, `Unit Frame`, `Always Ask`) is a picked unit |
-| **Cast keys** | The Self Cast Key and the Focus Cast Key: the game's two modifier keys. Each can be turned off in Debind's settings tab |
+| **Cast keys** | The Self Cast Key and the Focus Cast Key: the game's two modifier keys. Each can be turned off in Debind's settings screen |
 | **Cast Options** | A submenu of the action menu with four rows: `Self Cast Key`, `Focus Cast Key`, `Hover Cast`, `Normal Cast` |
 | **Usual target** | A cast that goes out without naming a unit. The same as pressing an action bar button, and the `[]` of a macro. Where it lands is the game's decision. The window's value for it is `Cast on the usual target` |
 | **Pointed unit** | The unit the action's Hover Cast mode looks at. With `Unit Frames`, the unit of the unit frame under the mouse; with `Mouseover`, whatever is under the mouse, on a frame or in the world. Over a unit frame the two are the same unit |
@@ -142,8 +142,8 @@ as the same thing: both are that unit.
 press; then it is the Focus Cast Key's press (2026-10-07, owner). This is how the game does not ask the Self Cast Key on a
 button with `checkselfcast` off, and it holds when the game's settings give both keys the same modifier.
 
-**A cast key turned off in the settings tab is the same as not held.** Its press is a plain press (a pointing press if pointing),
-and the action row's value means nothing. Hover Cast has nothing to turn off: the settings tab holds only the mode (default
+**A cast key turned off in the settings screen is the same as not held.** Its press is a plain press (a pointing press if pointing),
+and the action row's value means nothing. Hover Cast has nothing to turn off: the settings screen holds only the mode (default
 `Unit Frames`), and each action holds one of the three values. The default `Cast on the usual target` means that to someone who
 never thought about Hover Cast, the key is that action wherever the mouse is.
 
@@ -272,7 +272,7 @@ A mouse button pressed over a unit frame. Its path differs from the other presse
 
 ## 6. Problems and answers
 
-Each row is one headless test. Unless stated: no Target picked, no conditions, a keyboard key, settings tab mode `Unit Frames`,
+Each row is one headless test. Unless stated: no Target picked, no conditions, a keyboard key, settings screen mode `Unit Frames`,
 both cast keys on in the account, fallback off. **"Default" is an action with Hover Cast set to `Cast on the unit you point
 at`**, because the table measures pointing presses; a new action's own default is `Cast on the usual target`. "Next" means this
 action sits the press out and the next action's turn comes; with this action alone on the key, it is §4's "end". A row's test
@@ -284,22 +284,22 @@ fallback moved from `[]` to you; rows from 90 on are new.
 |---|---|---|---|
 | 1 | Default | Pointing at a unit frame | This action, on that frame's unit |
 | 2 | Default | Pointing at a world unit | This action, usual target. In `Unit Frames` mode a world unit is not pointed at |
-| 3 | Default, settings tab `Mouseover` | Pointing at a world unit | This action, on that unit |
-| 4 | Default, action mode `Mouseover`, settings tab `Unit Frames` | Pointing at a world unit | This action, on that unit |
+| 3 | Default, settings screen `Mouseover` | Pointing at a world unit | This action, on that unit |
+| 4 | Default, action mode `Mouseover`, settings screen `Unit Frames` | Pointing at a world unit | This action, on that unit |
 | 5 | Hover Cast `Cast on the usual target` | Pointing at a unit frame | This action, usual target |
 | 6 | `Unit Frame` [does not exist] | Pointing at a unit frame | Next |
 | 7 | `Unit Frame` [does not exist] | Nothing pointed at | This action, usual target |
-| 8 | `Mouseover` [does not exist], settings tab `Mouseover` | Pointing at a world unit | Next |
+| 8 | `Mouseover` [does not exist], settings screen `Mouseover` | Pointing at a world unit | Next |
 | 9 | `Unit Frame` [does not exist] | Self Cast Key held, pointing at a unit frame | Next. **Conditions apply to held presses too.** To leave only the pointing press out while keeping the held ones, use Hover Cast `Skip this action` (#52) |
 | 10 | Normal Cast unticked | Nothing pointed at | Next |
 | 11 | Normal Cast unticked | Pointing at a unit frame | This action, on that frame's unit |
 | 12 | `Unit Frame` [exists] | Nothing pointed at | Next |
 | 13 | `Unit Frame` [exists] | Pointing at a unit frame | This action, on that frame's unit |
 | 14 | Hover Cast `Skip this action` | Pointing at a unit frame | Next |
-| 15 | `Unit Frame` [does not exist], settings tab `Mouseover` | Pointing at a world unit | This action, on that unit |
+| 15 | `Unit Frame` [does not exist], settings screen `Mouseover` | Pointing at a world unit | This action, on that unit |
 | 16 | Target `Focus` | Pointing at a unit frame | This action, on your focus |
 | 17 | Target `Focus` | Self Cast Key held | This action, on your focus (rule 3) |
-| 18 | Target `Mouseover`, settings tab `Unit Frames`, default action X in front | Pointing at a world unit | X, usual target. To X a world unit is not pointed at, so its plain answer runs. This action gets no turn |
+| 18 | Target `Mouseover`, settings screen `Unit Frames`, default action X in front | Pointing at a world unit | X, usual target. To X a world unit is not pointed at, so its plain answer runs. This action gets no turn |
 | 19 | 18 with this action's mode `Mouseover` | Pointing at a world unit | X, usual target. Screen order puts X first |
 | 20 | Target `Unit Frame` | Nothing pointed at | This action. No unit, so nothing happens and the press is swallowed |
 | 21 | Default | Self Cast Key held | This action, on you |
@@ -307,7 +307,7 @@ fallback moved from `[]` to you; rows from 90 on are new.
 | 23 | Default | Both held | This action, on you |
 | 24 | Self Cast Key row `Skip this action` | Self Cast Key held | Next |
 | 25 | Self Cast Key row `Cast on the usual target` | Self Cast Key held | This action, usual target |
-| 26 | Default, Focus Cast Key off in the settings tab | Focus Cast Key held | As if not held. The plain press's answer |
+| 26 | Default, Focus Cast Key off in the settings screen | Focus Cast Key held | As if not held. The plain press's answer |
 | 27 | A (default), B (Hover Cast `Cast on the usual target`), order A, B | Pointing at a unit frame | A, on that frame's unit |
 | 28 | 27 in order B, A | Pointing at a unit frame | B, usual target. Screen order puts B first and B stands on the pointing press too |
 | 29 | 27 in order B, A | Nothing pointed at | B, usual target |
@@ -327,12 +327,12 @@ fallback moved from `[]` to you; rows from 90 on are new.
 | 43 | 41's action disabled | Any press | Next. With this action alone on the key, the game's binding runs. A dimmed reason line, no issue |
 | 44 | Bare left click, default | Unit frame click, even with the Self Cast Key held | This action, on that frame's unit. No issue |
 | 45 | 44 | Click outside frames | The key is not taken. Even with Normal Cast ticked the click goes to the world |
-| 46 | Bare right click, mode `Mouseover` or settings tab `Mouseover` | Unit frame click | Same as 44. The key is not taken |
+| 46 | Bare right click, mode `Mouseover` or settings screen `Mouseover` | Unit frame click | Same as 44. The key is not taken |
 | 47 | Bare left click, Hover Cast `Skip this action` | Unit frame click | Same as 44. This key does not read the value |
 | 48 | Bare left click, `Unit Frame` [does not exist] | Unit frame click | Next. The click goes to the frame's own handling. **Issue**, on the key and on that unit row |
 | 49 | Bare left click, `Mouseover` [does not exist] | Unit frame click | Same as 48. Over a frame, `Mouseover` is that unit too |
 | 50 | Hover Cast `Skip this action` | Nothing pointed at | This action, usual target |
-| 51 | Hover Cast `Skip this action`, settings tab `Mouseover` | Pointing at a world unit | Next |
+| 51 | Hover Cast `Skip this action`, settings screen `Mouseover` | Pointing at a world unit | Next |
 | 52 | Hover Cast `Skip this action` | Self Cast Key held, pointing at a unit frame | This action, on you. Sitting out while pointing does not reach held presses |
 | 53 | Hover Cast `Cast on the usual target`, Normal Cast unticked | Pointing at a unit frame | This action, usual target |
 | 54 | 53 | Nothing pointed at | Next |
@@ -394,7 +394,7 @@ Cast Options
 
 - **Self Cast Key, Focus Cast Key.** The defaults are on you and on your focus. `Skip this action` sits that press out.
   `Cast on the usual target` ignores the key, goes to the usual target and keeps its turn; it exists because the game's placing
-  cannot be picked under Target. Locked on an action with a picked Target. With the key off in the settings tab the value means
+  cannot be picked under Target. Locked on an action with a picked Target. With the key off in the settings screen the value means
   nothing. There is no "follow the setting" value: with the account off the action value is meaningless, with it on the action
   value is everything (owner).
 - **Hover Cast.** The default is `Cast on the usual target`: to a user who never thought about Hover Cast, the key is that

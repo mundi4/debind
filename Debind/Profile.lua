@@ -2560,79 +2560,6 @@ function DebindPrivate.DeleteSwitch(name)
     return true;
 end
 
---- The two tables under `frameBlacklist`, planted so nothing reading one has to ask whether it is
---- there. **Its own function because `InitDB` needs the shape before `BindDerivedTables` runs**:
---- the login snapshot is taken in front of the Clique attach and reads these.
----
---- **One cell for the blacklist, with a table under it per kind of name.** The Blizzard side is
---- keyed by frame type and the addon side by folder name, and nothing stops an addon folder from
---- being called `raid`: flattened into one table those two collide and a row goes wrong with
---- nothing said. `other` sits beside them rather than inside `addons` for the same reason - a name
---- reserved in there is a name an addon may have.
-local function EnsureOptionsShape(options)
-    local blacklist = options.frameBlacklist or {};
-    blacklist.blizzard = blacklist.blizzard or {};
-    blacklist.addons = blacklist.addons or {};
-    options.frameBlacklist = blacklist;
-end
-
---- The options whose answer this build reads once at login and never re-reads, so a change to one
---- means nothing until the client is reloaded. **Naming one here is the whole of declaring that.**
---- `InitDB` takes the snapshot off this list, so an option joining it needs no code of its own.
----
---- **`tools/check-reload-options.js` reads it too**, and goes red if a name here also turns up in a branch of
---- `ApplyOptions`. Both at once is a box that says it needs a reload and half applies without one,
---- which is what `blizzframes` was doing: ticking one needed the reload and unticking took effect
---- on the spot, under one tooltip that promised the same thing for both.
-local RELOAD_REQUIRED_OPTIONS = {
-    "frameBlacklist",
-};
-
---- What those options held at login, and **what every gate that reads one reads.** The stored table
---- moves the moment a box is ticked and a frame already wired stays wired, so a gate on the live
---- value would leave half the screen on one answer and half on the other.
----
---- Empty until `InitDB` fills it, which is what the doors firing during the load see
---- (`ClickCastTable.lua` attaches at file scope) - and the reader could not have ticked a box in
---- that window anyway.
-DebindPrivate.optionsAtLogin = {};
-
---- **Also taken again after the pre-rename import** (`Legacy.lua`), which swaps `options` out at
---- PLAYER_LOGIN. Without that the session runs on the snapshot of an empty table and every gate
---- reading it answers "ours" for frames the reader had taken out.
-function DebindPrivate.TakeOptionsSnapshot(options)
-    local snapshot = {};
-    for _, name in ipairs(RELOAD_REQUIRED_OPTIONS) do
-        local value = options[name];
-        if (type(value) == "table") then
-            value = CopyTable(value);
-        end
-        snapshot[name] = value;
-    end
-    DebindPrivate.optionsAtLogin = snapshot;
-end
-
---- Every option back to its default. **The one list of the options there are**: an account backup
---- has to carry each of them, and `tools/check-export-fields.js` holds `OPTION_FIELDS` to this body.
---- An option added has to be named here.
-function DebindPrivate.ResetOptions()
-    local options = DebindPrivate.Options;
-    options.selfCast = nil;
-    options.focusCast = nil;
-    options.hoverCastMode = nil;
-    options.switchMessages = nil;
-    options.excludePlayer = nil;
-    options.unitframeUseMouseDown = nil;
-    options.giveBackOnReplacedBar = nil;
-    options.giveBackInPetBattle = nil;
-    options.giveBackInBindingContext = nil;
-    options.giveBackWhenNoActionRuns = nil;
-    options.stateDriverPeriod = nil;
-    wipe(options.frameBlacklist.blizzard);
-    wipe(options.frameBlacklist.addons);
-    options.frameBlacklist.other = nil;
-    DebindPrivate.ProfileWritten(Constants.REBUILD.OPTIONS);
-end
 --- Fills in defaults for `options` / `switches` and **hands those tables to `DebindPrivate`**.
 ---
 --- It is a separate function because what gets handed over is a **reference**. The pre-rename
@@ -2665,7 +2592,7 @@ function DebindPrivate.BindDerivedTables()
     local db = DebindPrivate.db.global;
 
     db.options = db.options or {};
-    EnsureOptionsShape(db.options);
+    DebindPrivate.EnsureOptionsShape(db.options);
     DebindPrivate.Options = db.options;
 
     db.switches = db.switches or {};
@@ -2907,11 +2834,8 @@ function DebindPrivate.InitDB()
     --- header already holds into `RegisterFrame`, and that gate reads the snapshot: with it still
     --- empty every pack answered "ours" and a box the reader had ticked was wired for the session
     --- (code review, 2026-09-08).
-    ---
-    --- **Shaped here rather than waiting for `BindDerivedTables`**, which runs below for the same
-    --- reason: the snapshot is read as a shape and not asked whether it has one.
     db.options = db.options or {};
-    EnsureOptionsShape(db.options);
+    DebindPrivate.EnsureOptionsShape(db.options);
     DebindPrivate.TakeOptionsSnapshot(db.options);
 
     if (DebindPrivate.CliqueDetected) then
@@ -2935,16 +2859,14 @@ end
 --- Whether a known pack's frames are ours to take. Read off the login snapshot, and answered true
 --- before `InitDB` has taken one. Only `false` is ever stored; a pack absent from the table is ours.
 function DebindPrivate.TakesPackFrames(addon)
-    local blacklist = DebindPrivate.optionsAtLogin.frameBlacklist;
-    return blacklist == nil or blacklist.addons[addon] ~= false;
+    return DebindPrivate.OptionAtLogin("addonFrames", addon);
 end
 
 --- Whether the frames of an addon we know no name for are ours to take. **One cell beside the two
 --- tables and not a row inside `addons`**, because a name reserved there is a name some addon's
 --- folder may have.
 function DebindPrivate.TakesOtherAddonFrames()
-    local blacklist = DebindPrivate.optionsAtLogin.frameBlacklist;
-    return blacklist == nil or blacklist.other ~= false;
+    return DebindPrivate.OptionAtLogin("otherAddonFrames");
 end
 
 --- Says out loud that the addon stood down. Once at login (`Events.lua`), and again every time

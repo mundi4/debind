@@ -12,6 +12,7 @@ local EditMacro = DebindUI.EditMacro;
 local Catalog = DebindUI.Catalog;
 local BindMode = DebindUI.BindMode;
 local Help = DebindUI.Help;
+local Settings = DebindUI.Settings;
 local CleanUp = DebindUI.CleanUp;
 local Switches = DebindUI.Switches;
 local Storage = DebindUI.Storage;
@@ -37,9 +38,10 @@ DebindUI.Views = {
 		-- draw of its own would count on the window's having run first (Store:Subscribe).
 		View = function(model)
 			return { shown = model.state.window.open, catalogMode = model.state.catalog.mode, bindMode = BindMode.IsOn(model),
-				helpOpen = Help.IsOpen(model), helpTopic = model.state.help.topic, panel = model.state.window.panel,
+				helpOpen = Help.IsOpen(model), helpTopic = model.state.help.topic, panel = Window.Shown(model),
 				disabledPanels = model.state.window.disabledPanels or {}, helpPlate = Window.HelpPlate(model),
-				clearCursor = model.state.window.clearCursor, dropAllowed = DebindUI.Allows(model, { type = "DropAction" }) };
+				clearCursor = model.state.window.clearCursor, dropAllowed = DebindUI.Allows(model, { type = "DropAction" }),
+				settingsTip = model.state.window.settingsTip, settingsAllowed = DebindUI.Allows(model, { type = "ToggleSettings" }) };
 		end,
 	},
 	-- Drawn by the window (Frames/Window.lua) on a subscription of its own: the portrait is lit by the profile,
@@ -60,6 +62,11 @@ DebindUI.Views = {
 	Help = {
 		nodes = { "help", "helpPlace" },
 		View = Help.View,
+	},
+	-- Drawn by Frames/Settings.lua. Every value is the core's, whose writes move the profile.
+	Settings = {
+		nodes = { "inputs" },
+		View = Settings.View,
 	},
 	-- Drawn by Frames/StaticPopups.lua, which owns no frame to show and hide it with.
 	StaticPopup = {
@@ -231,7 +238,7 @@ function DebindUI.NewModel()
 	end
 	return {
 		state = State.New({
-			inputs = State.Fixed({ profile = 0, spec = 0, nameAndIcon = 0, build = 0, suspended = 0, switchValues = 0, store = 0 }),
+			inputs = State.Fixed({ profile = 0, spec = 0, nameAndIcon = 0, build = 0, suspended = 0, switchValues = 0, store = 0, gameSettings = 0 }),
 			switches = State.Fixed(Switches.declaration),
 			storage = State.Fixed(Storage.declaration),
 			entryText = State.Fixed(EntryText.declaration),
@@ -277,7 +284,7 @@ end
 
 function DebindUI.NewStore()
 	local all = {};
-	for _, set in ipairs({ handlers, Window.handlers, StaticPopup.handlers, KeyAssign.handlers, EditMacro.handlers, Catalog.handlers, BindMode.handlers, Help.handlers, CleanUp.handlers, Overview.handlers, Switches.handlers, Storage.handlers, StorageDetail.handlers, StorageSwitches.handlers, EntryText.handlers, StorageAdd.handlers, StorageCopy.handlers, StoragePaste.handlers }) do
+	for _, set in ipairs({ handlers, Window.handlers, StaticPopup.handlers, KeyAssign.handlers, EditMacro.handlers, Catalog.handlers, BindMode.handlers, Help.handlers, CleanUp.handlers, Settings.handlers, Overview.handlers, Switches.handlers, Storage.handlers, StorageDetail.handlers, StorageSwitches.handlers, EntryText.handlers, StorageAdd.handlers, StorageCopy.handlers, StoragePaste.handlers }) do
 		for name, handler in pairs(set) do
 			if (all[name]) then
 				error("DebindUI: two handlers for " .. name, 0);

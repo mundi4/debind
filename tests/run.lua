@@ -284,6 +284,7 @@ local specs = {
     { name = "editmacro", path = root .. "/editmacro_spec.lua" },
     { name = "help", path = root .. "/help_spec.lua" },
     { name = "helpframe", path = root .. "/helpframe_spec.lua" },
+    { name = "settings", path = root .. "/settings_spec.lua" },
     { name = "catalog", path = root .. "/catalog_spec.lua" },
     { name = "catalogsources", path = root .. "/catalogsources_spec.lua" },
     { name = "catalogframe", path = root .. "/catalogframe_spec.lua" },

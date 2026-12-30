@@ -509,8 +509,7 @@ do
     --- Does a switch a person toggles print a line? Absent means on, so a profile written before
     --- the option reads as on.
     function DebindPrivate.SwitchMessagesEnabled()
-        local options = DebindPrivate.Options;
-        return not (options and options.switchMessages == false);
+        return DebindPrivate.GetOption("switchMessages");
     end
 
     --- The three places Debind hands a key it holds back to the game (`giving-keys-back.md` §7).
@@ -521,21 +520,18 @@ do
     --- while a replaced bar is usually mid-fight and a key that does something else there is the
     --- loss itself.
     function DebindPrivate.GiveBackOnReplacedBar()
-        local options = DebindPrivate.Options;
-        return (options and options.giveBackOnReplacedBar) and true or false;
+        return DebindPrivate.GetOption("giveBackOnReplacedBar");
     end
 
     function DebindPrivate.GiveBackInPetBattle()
-        local options = DebindPrivate.Options;
-        return not (options and options.giveBackInPetBattle == false);
+        return DebindPrivate.GetOption("giveBackInPetBattle");
     end
 
     --- The house editor and whatever else opens a binding context. **This one was running before it
     --- was an option**, which is why absent reads as on: the keys a context claims were never ours
     --- to hold (`BindingContexts.lua`).
     function DebindPrivate.GiveBackInBindingContext()
-        local options = DebindPrivate.Options;
-        return not (options and options.giveBackInBindingContext == false);
+        return DebindPrivate.GetOption("giveBackInBindingContext");
     end
 
     --- A press where none of a key's actions runs: given back, or held doing nothing
@@ -544,8 +540,7 @@ do
     --- such a press doing nothing, so a profile from them keeps doing so. Given back runs whatever
     --- else is bound to the key, with the beat rather than the press deciding when.
     function DebindPrivate.GiveBackWhenNoActionRuns()
-        local options = DebindPrivate.Options;
-        return options ~= nil and options.giveBackWhenNoActionRuns == true;
+        return DebindPrivate.GetOption("giveBackWhenNoActionRuns");
     end
 
 
@@ -564,28 +559,24 @@ do
         return CastingValue(action, name) == "usual";
     end
 
-    --- The settings tab's Hover Cast mode, which an action follows unless it names one of its own.
+    --- The settings screen's Hover Cast mode, which an action follows unless it names one of its own.
     --- Absent reads as Unit Frames, because that is where the condition it replaces stood
-    --- (`which-action-a-key-runs.md` §8).
+    --- (`which-action-a-key-runs.md`, section 8).
     function DebindPrivate.AccountHoverCastMode()
-        local options = DebindPrivate.Options;
-        if (options and options.hoverCastMode == "mouseover") then
-            return "mouseover";
-        end
-        return "unitframe";
+        return DebindPrivate.GetOption("hoverCastMode");
     end
 
     --- The unit this action counts as pointed at. **`hover` is a name storage uses and this is where
     --- it stops**: everything below reads `unitframe` or `mouseover`
-    --- (`deciding-what-a-press-runs.md` §0).
+    --- (`deciding-what-a-press-runs.md`, section 0).
     ---
     --- **A skipped action has a mode too**: it names the unit whose presence takes the action off the
     --- press (`skipsPointedUnit`).
     ---
-    --- **Asked of no action it answers the account's mode**, which is what the settings tab shows.
+    --- **Asked of no action it answers the account's mode**, which is what the settings screen shows.
     ---
-    --- **The bare left and right click answer Unit Frames whatever the action or the tab says**
-    --- (`deciding-what-a-press-runs.md` §5). The key is never held there, so a Mouseover twin
+    --- **The bare left and right click answer Unit Frames whatever the action or the screen says**
+    --- (`deciding-what-a-press-runs.md`, section 5). The key is never held there, so a Mouseover twin
     --- would have to take the world click to stand at all.
     function DebindPrivate.HoverCastMode(action)
         if (action and DebindPrivate.IsBareWorldClick(action.key)) then
@@ -614,17 +605,15 @@ do
         return DebindPrivate.AccountFocusCastEnabled() and CastingValue(action, "focusCastKey") ~= "skip";
     end
 
-    --- The settings tab's two boxes alone, which the emitter wires the presses up from. **A name of
+    --- The settings screen's two boxes alone, which the emitter wires the presses up from. **A name of
     --- their own rather than the action's answer asked of nil**: the UI door refuses a nil action
     --- (`UI.lua`), and the window asks about the box too.
     function DebindPrivate.AccountSelfCastEnabled()
-        local options = DebindPrivate.Options;
-        return not (options and options.selfCast == false);
+        return DebindPrivate.GetOption("selfCast");
     end
 
     function DebindPrivate.AccountFocusCastEnabled()
-        local options = DebindPrivate.Options;
-        return not (options and options.focusCast == false);
+        return DebindPrivate.GetOption("focusCast");
     end
 
     --- What Hover Cast answers for this action: the pointed unit (`"cast"`), the usual target

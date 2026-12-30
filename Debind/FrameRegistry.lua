@@ -221,6 +221,41 @@ function DebindPrivate.PackAddonForFrameName(name)
     end
 end
 
+--- The packs on the list this client has a folder for, as `{ addon, title }` in the order of the folder
+--- names: what the settings screen offers a box for.
+---
+--- **Sorted here rather than in `KNOWN_PACK_FRAMES`**, whose order is which pattern wins where two cover
+--- one name. **By the folder name and not by the title**: a title carries colour escapes and the client's
+--- language, so the same addon would land somewhere else on a different client.
+---
+--- **Installed, not loaded.** A reader who turns a pack off in the addon list still has a stored `false`
+--- for it, and asking whether it is loaded took the box away while the value stayed, so the pack turned
+--- back on came with a decision they could no longer see.
+---
+--- Under `pcall`, and the name is tested rather than trusted: the documentation says every return here is
+--- non-nilable, and an addon the client has never heard of is the case that says otherwise.
+function DebindPrivate.InstalledKnownPacks()
+    local packs, seen = {}, {};
+    for i = 1, #KNOWN_PACK_FRAMES do
+        local addon = KNOWN_PACK_FRAMES[i][2];
+        if (not seen[addon]) then
+            seen[addon] = true;
+            local ok, folder, title = pcall(C_AddOns.GetAddOnInfo, addon);
+            if (ok and type(folder) == "string" and folder ~= "") then
+                packs[#packs + 1] = {
+                    addon = addon,
+                    title = type(title) == "string" and title ~= "" and title or addon,
+                    folder = folder,
+                };
+            end
+        end
+    end
+    sort(packs, function(a, b)
+        return a.folder < b.folder;
+    end);
+    return packs;
+end
+
 --@debug@
 --- **A row the test kit adds and takes back.** The pack switch is a gate every registration
 --- passes, and a case about it that needed one of these packs installed could only ever run on a
@@ -1583,16 +1618,11 @@ function DebindPrivate.AttachPackHooks()
 end
 
 --- **Ticking a box does not take the frame back.** A ticked box is a set we do not register from
---- next login rather than one we hand back now (`RELOAD_REQUIRED_OPTIONS`), and reading the login
---- snapshot rather than the stored table is what makes that
---- true in both directions - unticking used to register on the spot under the same tooltip.
---- **The snapshot may have no shape at all**, which is why the table is asked for rather than
---- walked through. `StandDown` hands out an empty profile and never takes a snapshot, but it does
---- call `BindDerivedTables`, so `DebindPrivate.Options` stands and the `CompactUnitFrame_SetUpFrame`
---- hook's gate on it passes. `TakesPackFrames` guards the same way.
+--- next login rather than one we hand back now, and reading the login snapshot (`OptionAtLogin`) rather
+--- than the stored table is what makes that true in both directions - unticking used to register on the
+--- spot under the same tooltip.
 function DebindPrivate.TakesBlizzardFrames(category)
-    local blacklist = DebindPrivate.optionsAtLogin.frameBlacklist;
-    return blacklist == nil or blacklist.blizzard[category] ~= false;
+    return DebindPrivate.OptionAtLogin("blizzardFrames", category);
 end
 
 local function registerBlizzardFrame(frame, category)

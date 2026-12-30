@@ -183,6 +183,18 @@ function DebindUIWindowMixin:OnLoad()
 		end
 	end);
 
+	local settingsButton = self.SettingsButton;
+	-- Hooked: the template's own script puts the pressed icon back.
+	settingsButton:HookScript("OnMouseUp", function(button, _, upInside)
+		if (upInside and button:IsEnabled()) then
+			self.store:Dispatch({ type = "ToggleSettings" });
+		end
+	end);
+	settingsButton.Tip.OkayButton:SetScript("OnClick", function()
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON);
+		self.store:Dispatch({ type = "CloseSettingsTip" });
+	end);
+
 	-- The plate is the model's (Window.HelpPlate): the (?) only asks for it. The Switches panel wires its own.
 	DebindUI.HelpPlate.WireButton(overview.HelpPlateButton, function()
 		return self.store;
@@ -304,7 +316,9 @@ function DebindUIWindowMixin:Bind(store)
 	self.store = store;
 	self.Switches:Bind(store);
 	self.Storage:Bind(store);
-	self.panelFrames = { overview = self.Overview, switches = self.Switches, storage = self.Storage };
+	self.Settings:Bind(store);
+	-- By what the window shows (Window.Shown).
+	self.panelFrames = { overview = self.Overview, switches = self.Switches, storage = self.Storage, settings = self.Settings };
 	for _, panel in ipairs(DebindUI.Window.PANELS) do
 		if (self.panelFrames[panel.key] == nil) then
 			error("DebindUI: the panel " .. panel.key .. " has no frame", 0);
@@ -365,8 +379,16 @@ function DebindUIWindowMixin:Apply(view)
 			end
 		end
 	end
+	self.SettingsButton:SetEnabled(view.settingsAllowed);
+	self.SettingsButton.Icon:SetDesaturated(not view.settingsAllowed);
+	self.SettingsButton.Tip:SetShown(view.settingsTip);
 	if (view.panel ~= self.panel) then
 		self.panel = view.panel;
+		-- No tab stands for the settings screen, and it wears a background of its own (Settings.xml).
+		local onPanel = view.panel ~= "settings";
+		self.PanelTabs:SetShown(onPanel);
+		self.Bg:SetShown(onPanel);
+		self.TopTileStreaks:SetShown(onPanel);
 		for key, frame in pairs(self.panelFrames) do
 			frame:SetShown(key == view.panel);
 		end

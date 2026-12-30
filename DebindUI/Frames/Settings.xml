@@ -1,0 +1,219 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
+
+	<Script file="Settings.lua"/>
+
+	<!--
+		The rows are the client's settings window's (Blizzard_SettingControls.xml) written out again: its templates
+		are filled from a setting registered with the client, and registering one of ours would leave our taint on
+		the options window. What stands in them (the checkbox, the dropdown, the slider) is inherited from it.
+	-->
+	<Frame name="DebindUISettingsHeaderTemplate" mixin="DebindUISettingsHeaderMixin" virtual="true">
+		<Size y="45"/>
+		<Layers>
+			<Layer level="OVERLAY">
+				<FontString parentKey="Text" inherits="GameFontHighlightLarge" justifyH="LEFT" justifyV="TOP">
+					<Anchors>
+						<Anchor point="TOPLEFT" x="7" y="-16"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<!-- Shown only where the section has a tooltip. -->
+			<Frame parentKey="Tooltip" mixin="DefaultTooltipMixin" hidden="true">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.Text"/>
+					<Anchor point="BOTTOMRIGHT" relativeKey="$parent.Text"/>
+				</Anchors>
+				<Scripts>
+					<OnLoad method="OnLoad"/>
+				</Scripts>
+			</Frame>
+		</Frames>
+	</Frame>
+
+	<Frame name="DebindUISettingsGroupTemplate" mixin="DebindUISettingsGroupMixin" virtual="true">
+		<Size y="26"/>
+		<Layers>
+			<Layer level="OVERLAY">
+				<FontString parentKey="Text" inherits="GameFontHighlight" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" x="37"/>
+						<Anchor point="RIGHT" x="-40"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+	</Frame>
+
+	<!-- A label that does not fit on one line goes on to a second, and the row has the height for two: it is never cut. -->
+	<Frame name="DebindUISettingsRowTemplate" virtual="true">
+		<Size y="26"/>
+		<Layers>
+			<Layer level="OVERLAY">
+				<FontString parentKey="Text" inherits="GameFontNormal" justifyH="LEFT" wordwrap="true" maxLines="2">
+					<Anchors>
+						<Anchor point="LEFT" x="37"/>
+						<Anchor point="RIGHT" relativePoint="CENTER" x="-85"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<Frame parentKey="Tooltip" mixin="DefaultTooltipMixin">
+				<Anchors>
+					<Anchor point="TOPLEFT"/>
+					<Anchor point="BOTTOMRIGHT" relativePoint="BOTTOM" x="-80"/>
+				</Anchors>
+				<Layers>
+					<Layer level="BACKGROUND">
+						<Texture parentKey="HoverBackground" inherits="HoverBackgroundTemplate"/>
+					</Layer>
+				</Layers>
+				<Scripts>
+					<OnLoad method="OnLoad"/>
+				</Scripts>
+			</Frame>
+		</Frames>
+	</Frame>
+
+	<Frame name="DebindUISettingsCheckTemplate" inherits="DebindUISettingsRowTemplate" mixin="DebindUISettingsCheckMixin" virtual="true">
+		<Frames>
+			<CheckButton parentKey="Checkbox" inherits="SettingsCheckboxTemplate">
+				<Anchors>
+					<Anchor point="LEFT" relativePoint="CENTER" x="-80"/>
+				</Anchors>
+			</CheckButton>
+		</Frames>
+	</Frame>
+
+	<Frame name="DebindUISettingsChoiceTemplate" inherits="DebindUISettingsRowTemplate" mixin="DebindUISettingsChoiceMixin" virtual="true">
+		<Frames>
+			<!-- 3 wider than the dropdown in it (DROPDOWN_WIDTH), as the template has them. -->
+			<Frame parentKey="Control" inherits="SettingsDropdownWithButtonsTemplate">
+				<Size x="303" y="38"/>
+				<Anchors>
+					<Anchor point="LEFT" relativePoint="CENTER" x="-48" y="3"/>
+				</Anchors>
+			</Frame>
+		</Frames>
+	</Frame>
+
+	<Frame name="DebindUISettingsSliderTemplate" inherits="DebindUISettingsRowTemplate" mixin="DebindUISettingsSliderMixin" virtual="true">
+		<Frames>
+			<Frame parentKey="Control" inherits="MinimalSliderWithSteppersTemplate">
+				<Anchors>
+					<Anchor point="LEFT" relativePoint="CENTER" x="-80" y="3"/>
+				</Anchors>
+			</Frame>
+		</Frames>
+	</Frame>
+
+	<!--
+		A row that is one link: nothing stands in the right column, so the text and the hover both run the whole
+		width. The hover frame is the button: the lit row is what is pressed, and not a second shape on it, which
+		would read as one more setting to change.
+	-->
+	<Frame name="DebindUISettingsLinkTemplate" mixin="DebindUISettingsLinkMixin" virtual="true">
+		<Size y="26"/>
+		<Layers>
+			<Layer level="OVERLAY">
+				<FontString parentKey="Text" inherits="GameFontNormal" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" x="37"/>
+						<Anchor point="RIGHT" x="-40"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<Frame parentKey="Tooltip" mixin="DefaultTooltipMixin" enableMouse="true">
+				<Anchors>
+					<Anchor point="TOPLEFT"/>
+					<Anchor point="BOTTOMRIGHT"/>
+				</Anchors>
+				<Layers>
+					<Layer level="BACKGROUND">
+						<Texture parentKey="HoverBackground" inherits="HoverBackgroundTemplate"/>
+					</Layer>
+				</Layers>
+				<Scripts>
+					<OnLoad method="OnLoad"/>
+				</Scripts>
+			</Frame>
+		</Frames>
+	</Frame>
+
+	<!--
+		Declared after the window, which it is a child of. It stands over whichever panel was up and under no tab:
+		the title bar's gear is its door (Window.xml).
+	-->
+	<Frame name="DebindUISettingsPanel" parent="DebindUIWindow" parentKey="Settings" hidden="true" useParentLevel="true" setAllPoints="true" mixin="DebindUISettingsPanelMixin">
+		<Frames>
+			<!--
+				The client's settings window wears this, where PortraitFrameTemplate gives the window rock and
+				streaks. Those are regions of the window itself and draw over a frame at the bottom level, where this one
+				goes (OnLoad), so the window hides them while the screen is up (DebindUIWindowMixin:Apply).
+			-->
+			<Frame parentKey="Background" inherits="FlatPanelBackgroundTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" x="2" y="-20"/>
+					<Anchor point="BOTTOMRIGHT" x="-2" y="3"/>
+				</Anchors>
+			</Frame>
+			<Button parentKey="BackButton" inherits="UIPanelButtonTemplate">
+				<Size x="90" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMLEFT" relativePoint="TOPLEFT" x="4" y="-85"/>
+				</Anchors>
+			</Button>
+			<Button parentKey="DefaultsButton" inherits="UIPanelButtonTemplate">
+				<Size x="120" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMRIGHT" relativePoint="TOPRIGHT" x="-31" y="-85"/>
+				</Anchors>
+			</Button>
+			<Button parentKey="ReloadButton" inherits="UIPanelButtonTemplate">
+				<Size x="120" y="22"/>
+				<Anchors>
+					<Anchor point="RIGHT" relativeKey="$parent.DefaultsButton" relativePoint="LEFT" x="-5" y="0"/>
+				</Anchors>
+			</Button>
+			<Frame parentKey="Inset" inherits="TooltipBackdropTemplate">
+				<KeyValues>
+					<KeyValue key="backdropBorderColor" value="DARKGRAY_COLOR" type="global"/>
+					<KeyValue key="backdropColor" value="BLACK_FONT_COLOR" type="global"/>
+					<KeyValue key="backdropColorAlpha" value="0.5" type="number"/>
+				</KeyValues>
+				<Anchors>
+					<Anchor point="TOPLEFT" x="4" y="-85"/>
+					<Anchor point="BOTTOMRIGHT" x="-31" y="8"/>
+				</Anchors>
+				<Frames>
+					<ScrollFrame parentKey="ScrollFrame" inherits="ScrollFrameTemplate">
+						<!-- The bar stands outside the inset, where the lists' bars stand (DebindUIListColumnTemplate). -->
+						<KeyValues>
+							<KeyValue key="scrollBarX" value="10" type="number"/>
+							<KeyValue key="scrollBarTopY" value="0" type="number"/>
+							<KeyValue key="scrollBarBottomY" value="0" type="number"/>
+						</KeyValues>
+						<Anchors>
+							<Anchor point="TOPLEFT" x="5" y="-5"/>
+							<Anchor point="BOTTOMRIGHT" x="-5" y="5"/>
+						</Anchors>
+						<ScrollChild>
+							<!-- As wide as the scroll frame: 867, less 4 and 31 for the inset and 5 on each side in it. Its height is the rows' (BuildRows). -->
+							<Frame parentKey="Content">
+								<Size x="822" y="1"/>
+							</Frame>
+						</ScrollChild>
+					</ScrollFrame>
+				</Frames>
+			</Frame>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnEvent method="OnEvent"/>
+		</Scripts>
+	</Frame>
+</Ui>

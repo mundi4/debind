@@ -1074,7 +1074,17 @@ return function(DebindPrivate, _, ctx)
         function switchesFrame:Bind(store) self.boundTo = store; end
         local storageFrame = Panel();
         function storageFrame:Bind(store) self.boundTo = store; end
-        for _, panel in ipairs({ overviewFrame, switchesFrame, storageFrame }) do
+        local settingsFrame = Panel();
+        function settingsFrame:Bind(store) self.boundTo = store; end
+        local settingsButton = newFrame("DropdownButton");
+        function settingsButton:SetEnabled(enabled) self.enabled = enabled; end
+        function settingsButton:IsEnabled() return self.enabled ~= false; end
+        settingsButton.Icon = newFrame("Texture");
+        function settingsButton.Icon:SetDesaturated(grey) self.grey = grey; end
+        settingsButton.Tip = Panel();
+        settingsButton.Tip.OkayButton = newFrame("Button");
+        local bg, streaks = newFrame("Texture"), newFrame("Texture");
+        for _, panel in ipairs({ overviewFrame, switchesFrame, storageFrame, settingsFrame, settingsButton.Tip, bg, streaks }) do
             function panel:SetShown(shown) self.shown = shown; end
         end
         --- The window's own tab strip, one tab for each panel it lists. OnLoad makes the strip with CreateFrame,
@@ -1083,13 +1093,20 @@ return function(DebindPrivate, _, ctx)
             if (template == "PanelTabButtonTemplate") then
                 return TabButton(id);
             end
-            return Panel();
+            local strip = Panel();
+            function strip:SetShown(shown) self.shown = shown; end
+            return strip;
         end;
         local frame = Mixin({
             Overview = overviewFrame,
             Switches = switchesFrame,
             Storage = storageFrame,
-            PanelTabs = { Tabs = { TabButton(1), TabButton(2), TabButton(3) }, numTabs = 3 },
+            Settings = settingsFrame,
+            SettingsButton = settingsButton,
+            Bg = bg,
+            TopTileStreaks = streaks,
+            PanelTabs = { Tabs = { TabButton(1), TabButton(2), TabButton(3) }, numTabs = 3,
+                SetShown = function(self, shown) self.shown = shown; end },
             disabledPanels = {},
             CloseButton = newFrame("Button"),
             store = { Dispatch = function(_, command) dispatched[#dispatched + 1] = command; end },
@@ -1726,6 +1743,45 @@ return function(DebindPrivate, _, ctx)
         store:Flush();
         check(frame.Switches.PortraitRow.HelpPortrait.pressed == true, "the help portrait of the Switches panel is not lit for its page");
         check(frame.Overview.PortraitRow.HelpPortrait.pressed == false, "the overview's help portrait is lit for the Switches page");
+    end);
+
+    -- The gear is on the window and not on a panel, and no tab stands for what it opens.
+    test("the gear asks for the settings screen, which stands alone on a background of its own", function()
+        EmptyProfile();
+        local frame, dispatched = WindowFrame();
+        frame:OnLoad();
+        local gear = frame.SettingsButton;
+        gear:GetScript("OnMouseUp")(gear, "LeftButton", false);
+        check(#dispatched == 0, "a press let go outside the gear was taken");
+        gear:SetEnabled(false);
+        gear:GetScript("OnMouseUp")(gear, "LeftButton", true);
+        check(#dispatched == 0, "a dark gear was taken");
+        gear:SetEnabled(true);
+        gear:GetScript("OnMouseUp")(gear, "LeftButton", true);
+        check(Sent(dispatched) == "ToggleSettings", "the gear sent " .. Sent(dispatched));
+        gear.Tip.OkayButton:GetScript("OnClick")(gear.Tip.OkayButton);
+        check(Sent(dispatched) == "ToggleSettings, CloseSettingsTip", "the balloon's button sent " .. Sent(dispatched));
+
+        local store = DebindUI.NewStore();
+        frame:Bind(store);
+        check(frame.Settings.boundTo == store, "the settings screen was not bound");
+        local function Send(command)
+            store:Dispatch(command);
+            store:Flush();
+        end
+        Send({ type = "ToggleWindow" });
+        Send({ type = "ToggleSettings" });
+        check(frame.Settings.shown == true and frame.Overview.shown == false, "the screen does not stand alone");
+        check(frame.PanelTabs.shown == false, "the tabs stayed");
+        check(frame.Bg.shown == false and frame.TopTileStreaks.shown == false, "the window's background stayed over the screen's");
+        Send({ type = "ToggleSettings" });
+        check(frame.Settings.shown == false and frame.Overview.shown == true, "the panel did not come back");
+        check(frame.PanelTabs.shown == true and frame.PanelTabs.selectedTab == 1, "its tab did not come back");
+        check(frame.Bg.shown == true and frame.TopTileStreaks.shown == true, "the window's background did not come back");
+        Send({ type = "ToggleBindMode" });
+        check(gear.enabled == false and gear.Icon.grey == true, "the bind mode left the gear lit");
+        Send({ type = "CancelBindMode" });
+        check(gear.enabled == true and gear.Icon.grey == false, "the gear stayed dark");
     end);
 
     local SettingsFrames = dofile(ctx.root .. "/switchsettings_frame.lua")(shim);

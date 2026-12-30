@@ -33,6 +33,7 @@ Model/KeyAssign.lua
 Model/EditMacro.lua
 Model/Help.lua
 Model/CleanUp.lua
+Model/Settings.lua
 Model/Overview/Narrowing.lua
 Model/Overview/State.lua
 Model/Switches.lua

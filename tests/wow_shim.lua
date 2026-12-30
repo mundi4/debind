@@ -1735,6 +1735,19 @@ function M.install()
     _G.AUTO_DISMOUNT_FLYING_TEXT = "Auto Dismount in Flight";
     _G.ENABLE_MOUSEOVER_CAST = "Mouseover Cast";
 
+    --- What the settings screen says in the client's words (`DebindUI/Frames/Settings.lua`).
+    _G.ALT_KEY = "ALT key";
+    _G.CTRL_KEY = "CTRL key";
+    _G.SHIFT_KEY = "SHIFT key";
+    _G.NONE_KEY = "None";
+    _G.BACK = "Back";
+    _G.RELOADUI = "Reload UI";
+    _G.SETTINGS_DEFAULTS = "Defaults";
+    _G.CONFIRM_RESET_SETTINGS = "Do you want to reset all settings to their defaults? This will immediately apply all settings.";
+    _G.MISCELLANEOUS = "Miscellaneous";
+    _G.REQUIRES_RELOAD = "Requires Reload";
+    _G.HELP_TIP_BUTTON_GOT_IT = "Got It";
+
     --- **A colour per class, so a spec reading a line back can tell two of them apart.** The codes
     --- are this file's own rather than the client's; what a case asks is which class a name was
     --- painted with, and any two distinct codes answer that.
@@ -1839,7 +1852,8 @@ function M.install()
         "FloatingGarrisonShipyardFollowerTooltip"
     };
     -- Blizzard_SharedXML/Mainline/SoundKitConstants.lua, the entries the addon plays.
-    _G.SOUNDKIT = { IG_SPELLBOOK_OPEN = 829, IG_ABILITY_PAGE_TURN = 836 };
+    _G.SOUNDKIT = { IG_SPELLBOOK_OPEN = 829, IG_ABILITY_PAGE_TURN = 836, IG_MAINMENU_OPTION_CHECKBOX_ON = 856,
+        IG_MAINMENU_OPTION_CHECKBOX_OFF = 857 };
     _G.PlaySound = function(soundKitID) M.world.sounds[#M.world.sounds + 1] = soundKitID; end;
     -- Blizzard_SharedXML/PixelUtil.lua: it snaps the offsets to the device pixel before the SetPoint. There
     -- is no pixel grid here, so they pass through as given.

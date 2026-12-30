@@ -23,8 +23,8 @@ end
 
 -- What gets through while the mode is on: its own commands, closing, the layer and side tabs (the row to point
 -- at may be on another layer) and the sort. Every other intent is dropped, so one added later is held back
--- until it is named here. The window's panel is one of those: the keys the mode holds are written only by
--- [Done], and a tab pressed by mistake would drop them.
+-- until it is named here. The window's panel and the settings screen are among those: the keys the mode holds
+-- are written only by [Done], and a tab or the gear pressed by mistake would drop them.
 local ALLOWED_WHILE_ON = {
 	ToggleBindMode = true, FinishBindMode = true, CancelBindMode = true, StageBindKey = true,
 	ToggleWindow = true, CloseWindow = true, Escape = true,
@@ -34,6 +34,8 @@ local ALLOWED_WHILE_ON = {
 	ShowHelp = true, ToggleHelp = true, HelpBack = true, CloseHelp = true, ScrollHelp = true, ShowChangelog = true,
 	-- The help plate reads and binds nothing either. ESC takes it down before it ends the mode (Window's Escape).
 	ToggleHelpPlate = true,
+	-- The balloon at the gear stands over the mode as over everything else, and closing it only remembers that.
+	CloseSettingsTip = true,
 };
 
 function BindMode.Allows(model, command)

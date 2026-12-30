@@ -867,7 +867,7 @@ Overview.handlers = {
 			error("DebindUI: DropAction on a tab and a side tab both", 0);
 		end
 		local node = model.state.window;
-		if (not (node.open and node.panel == "overview")) then
+		if (not (node.open and DebindUI.Window.Shown(model) == "overview")) then
 			return;
 		end
 		local overview = model.state.overview;

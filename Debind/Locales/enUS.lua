@@ -199,7 +199,7 @@ L["CONDITION_BARTAKEOVER_DESC"] = "What has taken over your main action bar, if 
 -- **The client's own word**, and not "Normal" or "Default": a reader in a form stops at the first,
 -- and the second reads as a default value. Assigned here only.
 L["CONDITION_BARTAKEOVER_NONE"] = NONE
--- **Also the Keys Given Back value** (the settings tab), so the reader meets one name with one
+-- **Also the Keys Given Back value** (the settings screen), so the reader meets one name with one
 -- meaning: neither one takes a pet battle in.
 L["CONDITION_BARTAKEOVER_REPLACED"] = "Replaced Action Bar"
 -- %s is `CONDITION_BONUSBAR`, the menu beside this one.
@@ -1236,6 +1236,9 @@ L["GIVE_BACK_PET_BATTLES_DESC"] = "During a pet battle: the keys bound to Action
 -- own value does.
 -- **The client's own joiner**, so every language gets it. Assigned here only.
 L["GIVE_BACK_BOTH"] = COVENANT_RENOWN_TOAST_REWARD_COMBINER
+-- **One sentence and not the two above again**: the dropdown's tooltip lists every value, so both of
+-- theirs already stand over this one.
+L["GIVE_BACK_BOTH_DESC"] = "In both of those situations, each with its own keys."
 -- **Not the client's `NEVER`**, which koKR renders as "do not show".
 L["GIVE_BACK_ACTION_BUTTON_KEYS_NEVER"] = "Never"
 L["GIVE_BACK_ACTION_BUTTON_KEYS_NEVER_DESC"] = "Debind keeps these keys, and the actions on them run as usual."
@@ -1457,7 +1460,7 @@ L["CASTING_DESC"] = "Which presses this action stands on, and where it goes on e
 -- **The two keys are named by the client's own labels** (`AUTO_SELF_CAST_KEY_TEXT`,
 -- `FOCUS_CAST_KEY_TEXT`, the dropdowns in its settings), passed in as `%s` by `CastKeyRow`,
 -- so the sentences here name the key the same way the row above them does. The same holds for the
--- two `_USUAL_DESC` lines below and for the settings tab's `SELF_CAST_KEY_DESC` group.
+-- two `_USUAL_DESC` lines below and for the settings screen's `SELF_CAST_KEY_DESC` group.
 L["CASTING_SELF_CAST_KEY_DESC"] = "What this action does while the %s is held."
 L["CASTING_FOCUS_CAST_KEY_DESC"] = "What this action does while the %s is held."
 L["CASTING_SELF_CAST"] = "Cast on yourself"
@@ -1722,7 +1725,7 @@ L["TYPE_RAIDBUFF_DESC"] = "Casts your class's raid-wide buff, such as Power Word
 -- game's own handling stays off for a Debind key either way (`Debind.lua`).
 L["SELF_CAST_KEY_DESC"] = "Holding the %s sends an action with no target of its own to you. An action with a target picked keeps going there.|n|nUnticked, Debind ignores that key, and the action goes where it would with no key held."
 L["FOCUS_CAST_KEY_DESC"] = "Holding the %s sends an action with no target of its own to your focus. An action with a target picked keeps going there.|n|nUnticked, Debind ignores that key, and the action goes where it would with no key held."
--- Under the two above on the settings tab, with the key the game has now. **None gets no sentence of
+-- Under the two above on the settings screen, with the key the game has now. **None gets no sentence of
 -- its own** (2026-09-14, owner): the value and the line under it already say where to set one.
 -- "Current" in the client's own `CURRENT_PET` shape.
 L["CURRENT_SELF_CAST_KEY"] = "Current %1$s: %2$s"
@@ -1809,7 +1812,7 @@ L["UNIT_TANK"] = "Tank"
 L["UNIT_TARGET"] = "Target"
 -- **`nil` is one of the three and not a missing answer.** The game only asks this question of
 -- keybinds (`ACTION_BUTTON_USE_KEY_DOWN`), so the entry names the game rather than the key
--- setting, and the settings tab shows in brackets which of the other two that setting comes to.
+-- setting, and the settings screen shows in brackets which of the other two that setting comes to.
 -- **A noun, like every other row label in the settings list** (2026-09-13, owner). The row sits under
 -- the unit frame section, so "click" needs no subject.
 L["UNITFRAME_CLICK_EDGE"] = "Click Timing"

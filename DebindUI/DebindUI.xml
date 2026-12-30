@@ -19,9 +19,11 @@
 	<Include file="Frames\Catalog.xml"/>
 	<Include file="Frames\Help.xml"/>
 	<Include file="Frames\HelpPlate.xml"/>
+	<Include file="Frames\SettingsTip.xml"/>
 	<Include file="Frames\Window.xml"/>
 	<Include file="Frames\Switches.xml"/>
 	<Include file="Frames\Storage.xml"/>
+	<Include file="Frames\Settings.xml"/>
 	<Include file="Frames\EntryText.xml"/>
 	<Include file="Frames\StorageAdd.xml"/>
 	<Include file="Frames\StorageCopy.xml"/>

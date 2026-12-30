@@ -334,8 +334,8 @@ payload = {
 
 - 캐릭터 하나에서 만든 항목은 싣지 않는다. 남에게 건네는 쪽이고, 받는 사람은 자기 옵션을 쓴다.
 - 고른 액션만 내보내도(`FilterPayload`) 따라간다. 같은 계정의 설정이다.
-- 실리는 이름과 타입은 `Export.lua`의 `OPTION_FIELDS`이고, 들어올 때 모르는 이름과 틀린 타입을 걷는다.
-  `tools/check-export-fields.js`가 그 목록을 설정 탭의 기본값이 되돌리는 옵션과 맞춰 본다.
+- 실리는 이름과 값은 `Options.lua`의 `OPTIONS`에서 나오고(`CopyKnownOptions`), 들어올 때 모르는 이름과 그
+  옵션이 받지 않는 값을 걷는다. `tools/check-options.js`가 이 표를 거치지 않고 저장된 옵션을 읽는 코드를 잡는다.
 - 읽는 코드는 아직 없다. 쓰는 것은 6-3의 전체 교체다.
 
 **다른 애드온의 데이터는 우리 문자열로 내보내지 않는다** (소유자, `ExportPayload`의 `FOREIGN_PAYLOAD`).

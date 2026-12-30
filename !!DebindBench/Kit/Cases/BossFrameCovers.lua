@@ -28,7 +28,7 @@ local function Applies()
         return false, "this client has no boss frame container"
     end
     if not DebindPrivate.TakesBlizzardFrames("boss") then
-        return false, "Blizzard's boss frames are off in the settings tab"
+        return false, "Blizzard's boss frames are off in the settings screen"
     end
     return true
 end

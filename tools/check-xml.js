@@ -141,6 +141,9 @@ const skipped = [];
         // Blizzard's (`Blizzard_HelpPlate.lua`). The balloon of our help plate wears it whole, the way their
         // `HelpPlateTooltip` does; `DebindUI/Frames/HelpPlate.lua` says why the frame is ours.
         HelpPlateTooltipMixin: true,
+        // Blizzard's (`Blizzard_SettingControls.lua`). What a row of the client's settings window shows its
+        // tooltip with; the rows of our settings screen wear it (`DebindUI/Frames/Settings.xml`).
+        DefaultTooltipMixin: true,
     };
 
     const methodsByMixin = {};

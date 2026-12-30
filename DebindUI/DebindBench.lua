@@ -7,7 +7,7 @@ local _, DebindUI = ...;
 --- them, and the functions in them reach `Core` through their own upvalues, so this keeps `Core` from
 --- being handed over as a field and keeps nothing else out of reach.
 ---
---- **After `Overview` and `ItemList` in the TOC**, which this file reads as it loads. The bench loads
+--- **After `Overview`, `ItemList` and `Settings` in the TOC**, which this file reads as it loads. The bench loads
 --- ahead of every addon and DebindUI is loaded on demand, so its global is up by now.
 ---
 --- **Only in a working tree.** Any addon can put a global up by this name, and a released DebindUI
@@ -15,6 +15,6 @@ local _, DebindUI = ...;
 --@debug@
 local bench = _G.DebindBench;
 if (type(bench) == "table") then
-	bench.AttachDebindUI({ Overview = DebindUI.Overview, ItemList = DebindUI.ItemList });
+	bench.AttachDebindUI({ Overview = DebindUI.Overview, ItemList = DebindUI.ItemList, Settings = DebindUI.Settings });
 end
 --@end-debug@

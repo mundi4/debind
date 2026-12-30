@@ -142,9 +142,8 @@ DebindStorage.CASTING_TYPES = CASTING_TYPES;
 ---
 --- An override row has the same three fields, so this list copies both.
 ---
---- **Nothing checks this table.** `tools/check-export-fields.js` compares the options and never looks
---- here, so a definition field added without a line here simply does not go out - no error on
---- either side and no check to catch it.
+--- **Nothing checks this table.** A definition field added without a line here simply does not go out - no
+--- error on either side and no check to catch it.
 ---
 --- **These names are the wire's, and 3.2 wrote the older ones.** A v1 payload carries a numeric
 --- `mode` and `initialValue`, so the step that raises v1 renames them (`BringPayloadForward`).
@@ -166,35 +165,6 @@ local IDENTITY_FIELDS    = {
     level = true,
     faction = true,
 };
-
---- The settings tab's options, by name and the type each is stored as. **Only an entry made from
---- the whole account carries them** (`BuildAccountPayload`): most of these change what an action
---- does, so a backup without them is not the setup it was taken from, while a reader adding someone
---- else's actions keeps their own.
----
---- **Not part of the account backup**: `DebindUIVars2`, the window's own saved variable (window
---- positions, filters, `tipsSeen`, `userSpells`), and the remembered switch values and `CustomTargets`,
---- which are one character's state rather than a setting (`reshaping-stored-layers.md` 1-1).
----
---- **What sits inside the two tables is not filtered**: `excludePlayer` is read by unit name and
---- `frameBlacklist` by frame type or addon folder, so a name nothing knows is never asked for.
----
---- `tools/check-export-fields.js` holds this list against what the settings tab's Defaults resets.
-local OPTION_FIELDS      = {
-    selfCast = "boolean",
-    focusCast = "boolean",
-    hoverCastMode = "string",
-    switchMessages = "boolean",
-    excludePlayer = "table",
-    unitframeUseMouseDown = "boolean",
-    giveBackOnReplacedBar = "boolean",
-    giveBackInPetBattle = "boolean",
-    giveBackInBindingContext = "boolean",
-    giveBackWhenNoActionRuns = "boolean",
-    stateDriverPeriod = "number",
-    frameBlacklist = "table",
-};
-DebindStorage.OPTION_FIELDS = OPTION_FIELDS;
 
 --- The owner key of the account's cells, beside one per character: the profile's, since a payload
 --- cell is addressed the way the profile stores it.
@@ -561,21 +531,13 @@ local function DropBadMeta(payload)
     end
 end
 
---- Drops an option this version does not have, or one of the wrong type, in place - for the reason
+--- Drops an option this version does not have, or a value the option does not take - for the reason
 --- `DropBadMeta` gives. An `options` that is not a table goes whole.
 local function DropBadOptions(payload)
-    local options = payload.options;
-    if (options == nil) then
-        return;
-    end
-    if (luatype(options) ~= "table") then
+    if (luatype(payload.options) == "table") then
+        payload.options = DebindPrivate.CopyKnownOptions(payload.options);
+    else
         payload.options = nil;
-        return;
-    end
-    for name, value in pairs(options) do
-        if (OPTION_FIELDS[name] ~= luatype(value)) then
-            options[name] = nil;
-        end
     end
 end
 
@@ -719,7 +681,14 @@ function DebindStorage.BuildAccountPayload(selection, names)
     end
     payload.switches = BuildSwitchCells(exported, names, RowsByName(ForEachAccountSwitchRow));
     payload.characters = BuildCharacters(payload, DebindPrivate.GetCharacterIdentity);
-    payload.options = CopyFields(DebindPrivate.Options or {}, OPTION_FIELDS);
+    -- **Only an entry made from the whole account carries them**: most options change what an action does,
+    -- so a backup without them is not the setup it was taken from, while a reader adding someone else's
+    -- actions keeps their own.
+    --
+    -- **Not part of it**: `DebindUIVars2`, the window's own saved variable (window positions, filters,
+    -- `tipsSeen`, `userSpells`), and the remembered switch values and `CustomTargets`, which are one
+    -- character's state rather than a setting (`reshaping-stored-layers.md` 1-1).
+    payload.options = DebindPrivate.CopyKnownOptions(DebindPrivate.Options);
     return payload;
 end
 
