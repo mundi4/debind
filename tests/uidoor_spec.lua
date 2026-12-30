@@ -154,11 +154,12 @@ return function(DebindPrivate, _, ctx)
             "ReplaceActions", "CreateAction", "ClimbBaseSpell", "GetFlyoutNameAndIcon", "IsEmptyCallPetSlot",
             "GetPetActionCommandByActionID", "GetPetActionMacroText", "NameAndIconForEntry", "EntryTakesUnit",
             "ResolveSwitchAnswer", "GetSwitchLayerKey", "GetSwitchValue", "CountSwitchReferences", "CountSwitchOverrides",
-            "RenameSwitch", "MergeSwitch", "DeleteSwitch", "GetSwitchAnswerAt", "SetSwitchAnswer", "SetSwitchExpression",
-            "RemoveSwitchOverride", "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
+            "RenameSwitch", "MergeSwitch", "CountActionsAwaitingSwitch", "CountMergeOpposites",
+            "SwitchesCallingInExpression", "DeleteSwitch", "GetSwitchAnswerAt", "SameSwitchAnswer", "SetSwitchAnswer",
+            "SetSwitchExpression", "RemoveSwitchOverride", "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
             "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
             "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen",
-            "PinnedSpellOf" };
+            "PinnedSpellOf", "UndefinedSwitchNames" };
         for _, name in ipairs(names) do
             local real, asked = DebindPrivate[name], false;
             DebindPrivate[name] = function() asked = true; end;
@@ -265,18 +266,33 @@ return function(DebindPrivate, _, ctx)
     test("the share code and remove doors reach the store's, looked up when they are called, with what the window gave", function()
         Load();
         local Store = DebindPrivate.Store;
-        local realCode, realRemove = Store.PreviewShareCode, Store.PreviewRemove;
-        local gotCode, gotRemove;
+        local realCode, realRemove, realUnused = Store.PreviewShareCode, Store.PreviewRemove, Store.PreviewUnusedSwitches;
+        local gotCode, gotRemove, gotUnused;
+        Store.PreviewUnusedSwitches = function(...) gotUnused = { ... }; return "unused"; end;
         Store.PreviewShareCode = function(...) gotCode = { ... }; return "code"; end;
         Store.PreviewRemove = function(...) gotRemove = { ... }; return "removed"; end;
-        local ticked = {};
-        local codeAnswer = UI.ShareCodeFromStore("live", 7, ticked);
+        local ticked, switches = {}, {};
+        local codeAnswer = UI.ShareCodeFromStore("live", 7, ticked, switches);
+        local unusedAnswer = UI.GetStoreUnusedSwitches("live", 9, ticked);
         local removeAnswer = UI.RemoveFromStore(3, 8, ticked);
-        Store.PreviewShareCode, Store.PreviewRemove = realCode, realRemove;
-        check(codeAnswer == "code" and gotCode[1] == "live" and gotCode[2] == 7 and gotCode[3] == ticked,
+        Store.PreviewShareCode, Store.PreviewRemove, Store.PreviewUnusedSwitches = realCode, realRemove, realUnused;
+        check(codeAnswer == "code" and gotCode[1] == "live" and gotCode[2] == 7 and gotCode[3] == ticked and gotCode[4] == switches,
             "ShareCodeFromStore did not pass on what it was given");
+        check(unusedAnswer == "unused" and gotUnused[1] == "live" and gotUnused[2] == 9 and gotUnused[3] == ticked,
+            "GetStoreUnusedSwitches did not pass on what it was given");
         check(removeAnswer == "removed" and gotRemove[1] == 3 and gotRemove[2] == 8 and gotRemove[3] == ticked,
             "RemoveFromStore did not pass on what it was given");
+    end);
+
+    test("the awaited Switches door reaches the store's, looked up when it is called", function()
+        Load();
+        local Store = DebindPrivate.Store;
+        local real = Store.PreviewAwaitedSwitches;
+        local got;
+        Store.PreviewAwaitedSwitches = function(...) got = { ... }; return "awaited"; end;
+        local answer = UI.GetStoreAwaitedSwitches(3);
+        Store.PreviewAwaitedSwitches = real;
+        check(answer == "awaited" and got[1] == 3, "GetStoreAwaitedSwitches did not pass on what it was given");
     end);
 
     test("the key view's doors reach the store's, looked up when they are called, with what the window gave", function()
@@ -303,12 +319,32 @@ return function(DebindPrivate, _, ctx)
         local answer, reason = UI.GetStoreSwitchSources(3);
         Store.PreviewSwitchSources = real;
         check(answer == "rows" and reason == "reason" and got[1] == 3, "GetStoreSwitchSources did not pass on what it was given");
+        local realFind = Store.PreviewSwitchSnapshot;
+        Store.PreviewSwitchSnapshot = function(...) got = { ... }; return 9; end;
+        answer = UI.FindStoreSwitchSnapshot("$burst");
+        Store.PreviewSwitchSnapshot = realFind;
+        check(answer == 9 and got[1] == "$burst", "FindStoreSwitchSnapshot did not pass on what it was given");
         local realWrite = Store.PreviewImportSwitchRow;
         Store.PreviewImportSwitchRow = function(...) got = { ... }; return "written"; end;
         answer = UI.ImportSwitchRowFromStore(3, 7, "row", 4);
         Store.PreviewImportSwitchRow = realWrite;
         check(answer == "written" and got[1] == 3 and got[2] == 7 and got[3] == "row" and got[4] == 4,
             "ImportSwitchRowFromStore did not pass on what it was given");
+        for name, door in pairs({
+            GetStoreSwitchPlan = { "PreviewSwitchPlan", { 3, 7, "$a" } },
+            ImportSwitchFromStore = { "PreviewImportSwitch", { 3, 7, "$a", 9 } },
+            HoldsStoreSwitchRow = { "PreviewHoldsSwitchRow", { "row" } },
+        }) do
+            local storeName, given = door[1], door[2];
+            local realDoor = Store[storeName];
+            Store[storeName] = function(...) got = { ... }; return "answered"; end;
+            answer = UI[name](unpack(given));
+            Store[storeName] = realDoor;
+            check(answer == "answered" and #got == #given, name .. " did not reach " .. storeName);
+            for i = 1, #given do
+                check(got[i] == given[i], name .. " did not pass on what it was given");
+            end
+        end
     end);
 
     test("ToggleSwitchByHand reaches the core's, looked up when it is called", function()

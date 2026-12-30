@@ -67,7 +67,8 @@ DebindUI.Views = {
 		View = function(model)
 			local node = model.state.staticPopup;
 			return { kind = node.kind, id = node.id, copies = node.copies, targets = node.targets, key = node.key,
-				entry = node.entry, lost = node.lost, switch = node.switch, storeEntry = node.storeEntry, storeRows = node.storeRows };
+				entry = node.entry, lost = node.lost, switch = node.switch, storeEntry = node.storeEntry, storeRows = node.storeRows,
+				switchPlan = node.switchPlan };
 		end,
 	},
 	-- Drawn by Frames/KeyAssign.lua. The profile moves the keys its rows print.
@@ -131,6 +132,11 @@ DebindUI.Views = {
 	StorageCopy = {
 		nodes = { "copy" },
 		View = StorageCopy.View,
+	},
+	-- The question before a share code, drawn by the same file from the same node.
+	StorageCopySwitches = {
+		nodes = { "copy" },
+		View = StorageCopy.SwitchesView,
 	},
 	-- Drawn by Frames/StoragePaste.lua, from the `paste` node alone: the text is the boxes'.
 	StoragePaste = {

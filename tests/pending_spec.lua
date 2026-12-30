@@ -244,6 +244,37 @@ return function(DebindPrivate, _, ctx)
             "their pending macro body says " .. tostring(theirs.character[1][1].value));
     end);
 
+    --- `SwitchProfile` with every pending action asking `$a` on and `$c` off, or its opposite.
+    local function OppositeProfile()
+        local vars = SwitchProfile();
+        vars.pendingActions[GUID].account.GENERAL[0][1].conditions = { ["$a"] = true, ["$c"] = false };
+        vars.pendingActions[OTHER].account.GENERAL[0][1].conditions = { ["$a"] = false, ["$c"] = true };
+        vars.pendingActions[OTHER].character[1][1].value = "/cast [$a,no$c] Fireball";
+        return vars;
+    end
+
+    test("a merge leaves the opposite terms of every character's pending actions, and counts those actions before", function()
+        Login(OppositeProfile());
+        local count = DebindPrivate.CountMergeOpposites("$a", "$c");
+        check(count == 3, "counted " .. count);
+        check(DebindPrivate.MergeSwitch("$a", "$c"), "the merge was refused");
+        local mine = LayerActions(0)[2].conditions;
+        check(mine["$a"] == true and mine["$c"] == false, "this character's pending action lost a term");
+        local theirs = _G.DebindVars.pendingActions[OTHER];
+        local cond = theirs.account.GENERAL[0][1].conditions;
+        check(cond["$a"] == false and cond["$c"] == true, "their pending condition lost a term");
+        check(theirs.character[1][1].value == "/cast [$a,no$c] Fireball",
+            "their pending macro body says " .. tostring(theirs.character[1][1].value));
+    end);
+
+    test("the actions waiting for a switch by a name are counted with every character's pending ones", function()
+        local vars = SwitchProfile();
+        vars.switches.account.GENERAL[0]["$a"] = nil;
+        Login(vars);
+        local count = DebindPrivate.CountActionsAwaitingSwitch("$a");
+        check(count == 4, "counted " .. count);
+    end);
+
     -- **A rename and a merge sanitize what they rewrote in the layers loaded now**, and nothing else:
     -- another character's cells wait for that character's own login
     -- (`sanitizing-actions-with-one-function.md` §2-2).

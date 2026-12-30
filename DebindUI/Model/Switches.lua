@@ -264,8 +264,9 @@ local function ExprKey(place)
 	return EXPR_PREFIX .. place.name .. "\30" .. place.layerID;
 end
 
-local function CharacterLabel(identity, guid)
-	return identity and identity.name or guid;
+-- Never the key: a GUID names nobody to a reader.
+local function CharacterLabel(identity)
+	return identity and identity.name or DebindUI.Core.UNKNOWN;
 end
 
 -- The rows that say where on the account the name is written, in the order they stand: the account-wide layer,
@@ -294,7 +295,7 @@ local function AccountKeys(usage)
 	end
 	Sorted(CLASS_PREFIX, usage.classes, DebindUI.ClassName);
 	Sorted(CHARACTER_PREFIX, usage.characters, function(guid)
-		return CharacterLabel(Core.GetCharacterIdentity(guid), guid);
+		return CharacterLabel(Core.GetCharacterIdentity(guid));
 	end);
 	return keys;
 end
@@ -302,8 +303,8 @@ end
 -- What one account row says: its label, the owner whose colour paints it (`colorKey`, see
 -- ActionText.OwnerColor), how many actions and how many other switches' expressions are written there, and
 -- whether this client can open them (`reach`): the account-wide layer, this character's class and this
--- character are, and the rest need a login there. A character with no entry is its GUID in white, and the
--- `identity` is what the account kept of it (door), whose fields can each be nil.
+-- character are, and the rest need a login there. A character with no entry is the client's unknown in white,
+-- and the `identity` is what the account kept of it (door), whose fields can each be nil.
 function Switches.AccountRow(usage, key)
 	local Core = DebindUI.Core;
 	if (key == GENERAL_KEY) then
@@ -317,7 +318,7 @@ function Switches.AccountRow(usage, key)
 	end
 	local guid = key:sub(#CHARACTER_PREFIX + 1);
 	local bucket, identity = usage.characters[guid], Core.GetCharacterIdentity(guid);
-	return { label = CharacterLabel(identity, guid), colorKey = identity and identity.class or nil, actions = bucket.actions,
+	return { label = CharacterLabel(identity), colorKey = identity and identity.class or nil, actions = bucket.actions,
 		exprs = bucket.exprs, reach = identity ~= nil and identity.isPlayer, identity = identity };
 end
 
@@ -557,14 +558,35 @@ local function PickAfterLeaving(model, name, standIn)
 	end
 end
 
--- Renames `name` to `typed` (with its `$`). A name the core refuses is told to the reader and writes
--- nothing. The pick follows the switch in this call, on the name the core filed it under, and the layer
--- stays: it is a place, not a name.
+-- Tells the reader why the core refused. `exprOwner` comes with a refusal over the length of an expression and
+-- is the switch whose expression it is.
+local function SayRefusal(why, exprOwner)
+	local Core = DebindUI.Core;
+	local text = Core.L[why];
+	if (exprOwner ~= nil) then
+		text = string.format(text, exprOwner, Core.Constants.MAX_SWITCH_EXPR_LETTERS);
+	end
+	Core.DisplayMessage(text);
+end
+
+-- Renames `name` to `typed` (with its `$`). A name actions already use is asked about first
+-- (`renameSwitchUsed`), since taking it brings them back.
 function Switches.Rename(model, name, typed)
 	local Core = DebindUI.Core;
-	local renamed, nameOrWhy = Core.RenameSwitch(name, typed);
+	local count = Core.CountActionsAwaitingSwitch(typed);
+	if (count > 0 and Core.ResolveSwitchDefinition(name) ~= nil) then
+		DebindUI.StaticPopup.Ask(model, "renameSwitchUsed", { switch = { name = name, to = typed:lower(), count = count } });
+		return;
+	end
+	Switches.WriteRename(model, name, typed);
+end
+
+-- A name the core refuses is told to the reader and writes nothing. The pick follows the switch in this call,
+-- on the name the core filed it under, and the layer stays: it is a place, not a name.
+function Switches.WriteRename(model, name, typed)
+	local renamed, nameOrWhy, exprOwner = DebindUI.Core.RenameSwitch(name, typed);
 	if (not renamed) then
-		Core.DisplayMessage(Core.L[nameOrWhy]);
+		SayRefusal(nameOrWhy, exprOwner);
 		return;
 	end
 	local node = model.state.switches;
@@ -582,10 +604,14 @@ function Switches.Delete(model, name)
 end
 
 -- The pick that was on the merged switch goes to the switch it was merged into: what it did is done by that
--- one now.
+-- one now. An expression too long is told, as a rename tells it. The other refusals are about a list that has
+-- gone stale under the reader (a switch gone, or one whose expression came to use `name`) and say nothing.
 function Switches.Merge(model, name, into)
-	if (DebindUI.Core.MergeSwitch(name, into)) then
+	local merged, why, exprOwner = DebindUI.Core.MergeSwitch(name, into);
+	if (merged) then
 		PickAfterLeaving(model, name, into);
+	elseif (exprOwner ~= nil) then
+		SayRefusal(why, exprOwner);
 	end
 end
 
@@ -594,7 +620,9 @@ function Switches.RequestMerge(model, switch)
 	for i, other in ipairs(switch.others) do
 		others[i] = other;
 	end
-	model.state.switches.mergeRequest = { name = switch.name, others = others };
+	-- `uses` are the targets the merge list greys: the core merges into none of them.
+	model.state.switches.mergeRequest = { name = switch.name, others = others,
+		uses = DebindUI.Core.SwitchesCallingInExpression(switch.name) };
 end
 
 function Switches.CloseMergeRequest(model)
@@ -717,15 +745,23 @@ Switches.handlers = {
 			DebindUI.StaticPopup.Ask(model, "deleteSwitch", { switch = DeleteQuestion(name) });
 		end
 	end),
-	-- The pick of the merge list. The request is spent whatever the core answers: a switch that went while
-	-- the list stood is left alone (Switches.Merge).
-	MergeSwitch = DebindUI.Store.Intent(function(model, command)
+	-- The pick of the merge list, asked about before it is written. The request is spent whatever becomes of
+	-- it, and a merge the core would refuse by now (a switch gone, or a target whose expression came to use
+	-- `name`) asks nothing.
+	AskMergeSwitch = DebindUI.Store.Intent(function(model, command)
+		local Core = DebindUI.Core;
 		local name = NameOfCommand(command);
-		if (type(command.into) ~= "string") then
-			error("DebindUI: MergeSwitch into " .. tostring(command.into) .. ", which is no name", 0);
+		local into = command.into;
+		if (type(into) ~= "string") then
+			error("DebindUI: AskMergeSwitch into " .. tostring(into) .. ", which is no name", 0);
 		end
 		Switches.CloseMergeRequest(model);
-		Switches.Merge(model, name, command.into);
+		if (Core.ResolveSwitchDefinition(name) ~= nil and Core.ResolveSwitchDefinition(into) ~= nil
+			and not Core.SwitchesCallingInExpression(name)[into]) then
+			-- Counted here and carried in the question: the count walks every action of the account.
+			DebindUI.StaticPopup.Ask(model, "mergeSwitch",
+				{ switch = { name = name, into = into, opposites = Core.CountMergeOpposites(name, into) } });
+		end
 	end),
 	-- The value the row drew is the one the core flips (Core.ToggleSwitchByHand reads it), so a name the
 	-- data lost is the core's to leave alone. Whether the switch is worked by hand is not asked: only a

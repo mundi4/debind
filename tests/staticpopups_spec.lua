@@ -235,6 +235,23 @@ return function(DebindPrivate, _, ctx)
         check(dialog.data.text_arg2 == L["STORAGE_TITLE"], "names " .. tostring(dialog.data.text_arg2));
     end);
 
+    test("removing a snapshot says in a paragraph of its own which awaited Switches it holds, and nothing where none", function()
+        Load({});
+        local function AskRemove(switches)
+            StaticPopups.Apply({ kind = "deleteEntry", id = {},
+                storeEntry = { id = 1, name = "Friend's", received = 0, switches = switches } });
+            return OnlyOne("GENERIC_CONFIRMATION").data;
+        end
+        local data = AskRemove({ "$burst", "$aoe" });
+        check(data.text == L["IMPORT_DELETE_CONFIRM"] .. "|n|n" .. L["IMPORT_DELETE_CONFIRM_SWITCHES"],
+            "the sentence: " .. tostring(data.text));
+        check(data.text_arg1 == DebindUI.StorageEntryLabel({ name = "Friend's", received = 0 }),
+            "the entry: " .. tostring(data.text_arg1));
+        check(data.text_arg2 == "$burst" .. LIST_DELIMITER .. "$aoe", "the names: " .. tostring(data.text_arg2));
+        data = AskRemove(nil);
+        check(data.text == L["IMPORT_DELETE_CONFIRM"] and data.text_arg2 == nil, "with none: " .. tostring(data.text));
+    end);
+
     test("Unbind over a set that comes apart counts the actions in it, in its own words", function()
         local stored = Load({ Spell(1, "F1", 1), Spell(4, "F1", 2), Spell(2, "F2", 1) });
         local copies = CopiesOf(stored);
@@ -390,6 +407,91 @@ return function(DebindPrivate, _, ctx)
             store:Dispatch({ type = "AnswerPopup", copies = node.copies, answer = StaticPopup.ACCEPT });
             store:Flush();
         end), "an answer that names the copies and no question was taken");
+    end);
+
+    test("New Switch over a name actions already use asks first from all three boxes: no makes nothing, yes makes and puts it", function()
+        for _, kind in ipairs({ "newSwitch", "newSwitchCondition", "newSwitchEntry" }) do
+            store = DebindUI.NewStore();
+            StaticPopups.Bind(store);
+            store:Flush();
+            local stored = Load({
+                Spell(1, "F1", 1, { conditions = { ["$theirs"] = true } }),
+                Spell(2, "F2", 2, { conditions = { ["$theirs"] = false } }),
+                Spell(3, "F3", 3),
+                { type = Constants.SETSWITCH_ON, key = "F4", seq = 4 },
+            });
+            local over = kind == "newSwitchCondition" and stored[3] or (kind == "newSwitchEntry" and stored[4]) or nil;
+            local function Type()
+                Ask(kind, over and CopiesOf({ over }) or nil);
+                store:Flush();
+                local box = OnlyOne("GENERIC_INPUT_BOX");
+                box:GetEditBox():SetText("Theirs");
+                Accept(box);
+                return OnlyOne("GENERIC_CONFIRMATION");
+            end
+            local function Put()
+                if (kind == "newSwitchCondition") then
+                    return over.conditions ~= nil and over.conditions["$theirs"] == true;
+                elseif (kind == "newSwitchEntry") then
+                    return over.value == "$theirs";
+                end
+                return store.model.state.switches.selected == "$theirs";
+            end
+
+            local dialog = Type();
+            check(not DebindPrivate.ResolveSwitchDefinition("$theirs"), kind .. ": made before the answer");
+            local sentence = format(L["SWITCH_CREATE_USED_CONFIRM"], ActionText.CountText("actions", 2), "$theirs",
+                ActionText.DescribeSwitchRow(Constants.SWITCH_MODES.MANUAL), L["STORAGE_TITLE"]);
+            check(format(dialog.data.text, dialog.data.text_arg1) == sentence,
+                kind .. ": the sentence: " .. format(dialog.data.text, tostring(dialog.data.text_arg1)));
+            check(dialog.data.acceptText == YES and dialog.data.cancelText == NO, kind .. ": the buttons");
+            Cancel(dialog);
+            check(not DebindPrivate.ResolveSwitchDefinition("$theirs") and not Put(), kind .. ": no made something");
+            Accept(Type());
+            check(DebindPrivate.ResolveSwitchDefinition("$theirs") and Put(), kind .. ": yes did not make and put it");
+        end
+    end);
+
+    test("a name taken while the question stood is refused at the yes", function()
+        Load({ Spell(1, "F1", 1, { conditions = { ["$theirs"] = true } }) });
+        Ask("newSwitch");
+        store:Flush();
+        local box = OnlyOne("GENERIC_INPUT_BOX");
+        box:GetEditBox():SetText("theirs");
+        Accept(box);
+        DebindPrivate.CreateSwitch("$theirs");
+        local said = Said(function()
+            Accept(OnlyOne("GENERIC_CONFIRMATION"));
+        end);
+        check(#said == 1 and said[1]:find(L["SWITCH_NAME_ERROR_TAKEN"], 1, true), "said " .. table.concat(said, " | "));
+    end);
+
+    test("the merge question says what goes, with Merge and Cancel", function()
+        Load({});
+        DebindPrivate.CreateSwitch("$a");
+        DebindPrivate.CreateSwitch("$b");
+        store:Dispatch({ type = "AskMergeSwitch", name = "$a", into = "$b" });
+        store:Flush();
+        local dialog = OnlyOne("GENERIC_CONFIRMATION");
+        local said = format(dialog.data.text, dialog.data.text_arg1);
+        check(said == format(L["SWITCH_MERGE_CONFIRM"], "$a", "$b"), "the sentence: " .. said);
+        check(dialog.data.acceptText == L["SWITCH_MERGE_ACCEPT"] and dialog.data.cancelText == CANCEL, "the buttons");
+    end);
+
+    test("the merge question says how many actions ask the two for opposite things", function()
+        local opposed = Spell(1, "F1", 1);
+        opposed.conditions = { ["$a"] = true, ["$b"] = false };
+        local agreeing = Spell(2, "F2", 1);
+        agreeing.conditions = { ["$a"] = true, ["$b"] = true };
+        Load({ opposed, agreeing });
+        DebindPrivate.CreateSwitch("$a");
+        DebindPrivate.CreateSwitch("$b");
+        store:Dispatch({ type = "AskMergeSwitch", name = "$a", into = "$b" });
+        store:Flush();
+        local dialog = OnlyOne("GENERIC_CONFIRMATION");
+        local said = format(dialog.data.text, dialog.data.text_arg1);
+        check(said == format(L["SWITCH_MERGE_CONFIRM"], "$a", "$b") .. "|n|n"
+            .. format(L["SWITCH_MERGE_CONFIRM_OPPOSITE"], format(L["COUNT_ACTIONS"], 1)), "the sentence: " .. said);
     end);
 
     test("New Switch asks for a name in a box with the $ in front of it", function()
@@ -782,6 +884,36 @@ return function(DebindPrivate, _, ctx)
         check(not pcall(function() Ask("replace", copies, copies); store:Flush(); end), "asked with no entry");
     end);
 
+    test("the question over a whole switch is made of its plan, a line only for what there is to say, under Add and Cancel", function()
+        Load();
+        -- Drawn from a view made here: what asks it is the Storage panel's handler, whose cases are storagetab_spec's.
+        local function AskWhole(plan)
+            StaticPopups.Apply({ kind = "addStoreSwitch", id = {}, switchPlan = { source = 1, name = "$fresh", plan = plan } });
+            return OnlyOne("GENERIC_CONFIRMATION").data;
+        end
+        local function Count(n)
+            return string.format(L["COUNT_SWITCH_SETTINGS"], n);
+        end
+        local bare = AskWhole({ names = { "$fresh" }, mine = {}, absent = {}, defaults = {}, rows = 5, skipped = 0,
+            revision = 1, profileRevision = 1 });
+        check(bare.text == "%s" and bare.text_arg1 == string.format(L["STORAGE_SWITCH_WHOLE_CONFIRM"], "$fresh", Count(5)),
+            "the bare question: " .. tostring(bare.text_arg1));
+        check(bare.acceptText == ADD and bare.cancelText == CANCEL, "the buttons");
+        local full = AskWhole({ names = { "$fresh", "$a", "$b" }, mine = { "$cd" }, absent = { "$gone" },
+            defaults = { "$a", "$b" }, rows = 2, skipped = 1, revision = 1, profileRevision = 1 });
+        local start = ActionText.DescribeSwitchRow(nil, nil, nil);
+        local general = DebindUI.LayerNames.SideLabel(1);
+        local want = string.format(L["STORAGE_SWITCH_WHOLE_CONFIRM"], "$fresh", Count(2)) .. "|n|n" .. table.concat({
+            string.format(L["STORAGE_SWITCH_WHOLE_WITH"], "$a" .. LIST_DELIMITER .. "$b"),
+            string.format(L["STORAGE_SWITCH_WHOLE_MINE"], "$cd"),
+            string.format(L["STORAGE_SWITCH_WHOLE_ABSENT"], "$gone"),
+            string.format(L["STORAGE_SWITCH_WHOLE_SKIPPED"], Count(1)),
+            string.format(L["STORAGE_SWITCH_WHOLE_NO_ROOT"], general, "$a", start),
+            string.format(L["STORAGE_SWITCH_WHOLE_NO_ROOT"], general, "$b", start),
+        }, "|n");
+        check(full.text_arg1 == want, "the full question:\n" .. tostring(full.text_arg1));
+    end);
+
     test("the model asks only kinds the popups can draw the way they are answered, and a question over no actions is refused", function()
         local count = 0;
         for kind, entry in pairs(StaticPopup.Kinds) do
@@ -793,7 +925,7 @@ return function(DebindPrivate, _, ctx)
             local want = entry.takesText and "prompt" or (answers > 1 and "choice" or "confirm");
             check(StaticPopups.DrawnAs(kind) == want, kind .. " is drawn as " .. tostring(StaticPopups.DrawnAs(kind)) .. ", not " .. want);
         end
-        check(count == 16, count .. " kinds");
+        check(count == 22, count .. " kinds");
         check(not pcall(function()
             Ask("nothing", { {} });
             store:Flush();

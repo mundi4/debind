@@ -187,21 +187,29 @@ return function(DebindPrivate, DebindStorage, ctx)
     -- **The row has to show what "From This Account" would store now**: the same cells, the same
     -- switches, the same characters. And it starts with everything ticked, so handing that out has
     -- to be that snapshot too.
-    test("the view, and everything in it ticked, are what From This Account stores", function()
+    --
+    -- A switch no action uses is in both, and a ticked export leaves it to be picked.
+    test("the view, and everything in it ticked and picked, are what From This Account stores", function()
         local db = ResetProfile();
         db.switches[MATE] = { [CLASS] = { [1] = { ["$state1"] = { mode = Constants.SWITCH_MODES.MANUAL,
                                                                    resetValue = true } } } };
+        db.switches.account.GENERAL[0]["$unused"] = { mode = Constants.SWITCH_MODES.MANUAL, resetValue = true };
+        db.switches.account.PRIEST = { [2] = { ["$unused"] = { mode = Constants.SWITCH_MODES.IGNORE } } };
         check(db.layers[GUID][CLASS][0][2].arrivalID == PENDING, "the fixture's pending action");
         local snapshot = DebindStorage.CreateAccountEntry().payload;
         local view = DebindStorage.BuildLiveView();
         for _, field in ipairs({ "layers", "switches", "characters" }) do
             check(Dump(view[field]) == Dump(snapshot[field]), "the view's " .. field .. " differ");
         end
+        check(view.switches.account.GENERAL[0]["$unused"] and view.switches.account.PRIEST[2]["$unused"],
+            "a switch no action uses is missing");
         local ticks = {};
         for _, action in ipairs(AllActions(view)) do
             ticks[action] = true;
         end
-        check(Dump(DebindStorage.BuildAccountPayload(ticks)) == Dump(snapshot), "the ticked export differs");
+        check(Dump(DebindStorage.BuildAccountPayload(ticks, { "$unused" })) == Dump(snapshot), "the ticked export differs");
+        check(DebindStorage.BuildAccountPayload(ticks).switches.account.GENERAL[0]["$unused"] == nil,
+            "a switch nobody picked went out");
     end);
 
     -- Only a hand makes a cell that is no table, and one alt's must not leave the row unviewable. The

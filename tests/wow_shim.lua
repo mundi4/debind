@@ -1799,6 +1799,8 @@ function M.install()
     _G.CANCEL = "Cancel";
     -- The spell id box's button (`Frames/StaticPopups.lua`), read as the file loads.
     _G.ADD = "Add";
+    -- What a character the account does not know is called (`Debind/UI.lua`), read as the file loads.
+    _G.UNKNOWN = "Unknown";
     -- The name windows' button (`Frames/EntryText.lua`, `Frames/EditMacro.lua`), read as the file loads.
     _G.SAVE = "Save";
     -- The delete question's first button (`Frames/StaticPopups.lua`), read as the file loads.

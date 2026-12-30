@@ -26,6 +26,17 @@ local REPLACE_LOST_LABELS = {
 	skipWhenUnusable = "CONDITION_SPELL_TO_CAST",
 };
 
+-- A yes or no over a finished sentence: it goes as a value for the reason `replace` below gives.
+local function YesNo(text)
+	return { text = "%s", text_arg1 = text, acceptText = YES, cancelText = NO, showAlert = true };
+end
+
+-- A Switch about to be made under a name actions already use, with the answer it would start with.
+local function NewSwitchUsed(_, view)
+	return YesNo(format(L["SWITCH_CREATE_USED_CONFIRM"], ActionText.CountText("actions", view.switch.count),
+		view.switch.name, ActionText.DescribeSwitchRow(Core.SWITCH_DEFAULT_MODE), L["STORAGE_TITLE"]));
+end
+
 -- What each confirm kind asks: the sentence and the values it takes, over the copies the node names as
 -- `targets`. The delete sentence names a single action and counts several, since naming a dozen would cover
 -- the screen and naming a few would hide the rest.
@@ -71,13 +82,66 @@ local CONFIRMS = {
 	-- The entry goes as a value for the reason `replace` gives. The label is finished by the Storage panel's
 	-- own function, so that the sentence names it as its row does.
 	deleteEntry = function(_, view)
-		return { text = L["IMPORT_DELETE_CONFIRM"], text_arg1 = DebindUI.StorageEntryLabel(view.storeEntry),
+		local text, names = L["IMPORT_DELETE_CONFIRM"], nil;
+		if (view.storeEntry.switches) then
+			text = text .. "|n|n" .. L["IMPORT_DELETE_CONFIRM_SWITCHES"];
+			names = ActionText.NameList(view.storeEntry.switches);
+		end
+		return { text = text, text_arg1 = DebindUI.StorageEntryLabel(view.storeEntry), text_arg2 = names,
 			acceptText = YES, cancelText = NO, showAlert = true };
 	end,
 	-- The count the question was asked with, which is what its yes deletes.
 	deleteEntryActions = function(_, view)
 		return { text = L["STORAGE_DELETE_SELECTED_CONFIRM"], text_arg1 = ActionText.CountText("actions", view.storeRows.count),
 			acceptText = YES, cancelText = NO, showAlert = true };
+	end,
+	newSwitchUsed = NewSwitchUsed,
+	newSwitchConditionUsed = NewSwitchUsed,
+	newSwitchEntryUsed = NewSwitchUsed,
+	renameSwitchUsed = function(_, view)
+		return YesNo(format(L["SWITCH_RENAME_USED_CONFIRM"], ActionText.CountText("actions", view.switch.count),
+			view.switch.to));
+	end,
+	mergeSwitch = function(_, view)
+		local text = format(L["SWITCH_MERGE_CONFIRM"], view.switch.name, view.switch.into);
+		if (view.switch.opposites > 0) then
+			text = text .. "|n|n" .. format(L["SWITCH_MERGE_CONFIRM_OPPOSITE"],
+				ActionText.CountText("actions", view.switch.opposites));
+		end
+		return { text = "%s", text_arg1 = text,
+			acceptText = L["SWITCH_MERGE_ACCEPT"], cancelText = CANCEL, showAlert = true };
+	end,
+	-- The plan the core gave, a line under the question for each part of it that has something in it. Finished here and
+	-- passed through "%s", since it is more than the two values the client formats.
+	addStoreSwitch = function(_, view)
+		local name, plan = view.switchPlan.name, view.switchPlan.plan;
+		local function Count(n)
+			return ActionText.CountText("switchSettings", n);
+		end
+		local lines = {};
+		local function Line(key, ...)
+			lines[#lines + 1] = format(L[key], ...);
+		end
+		if (#plan.names > 1) then
+			Line("STORAGE_SWITCH_WHOLE_WITH", ActionText.NameList({ unpack(plan.names, 2) }));
+		end
+		if (#plan.mine > 0) then
+			Line("STORAGE_SWITCH_WHOLE_MINE", ActionText.NameList(plan.mine));
+		end
+		if (#plan.absent > 0) then
+			Line("STORAGE_SWITCH_WHOLE_ABSENT", ActionText.NameList(plan.absent));
+		end
+		if (plan.skipped > 0) then
+			Line("STORAGE_SWITCH_WHOLE_SKIPPED", Count(plan.skipped));
+		end
+		for _, coming in ipairs(plan.defaults) do
+			Line("STORAGE_SWITCH_WHOLE_NO_ROOT", DebindUI.LayerNames.SideLabel(1), coming, ActionText.DescribeSwitchRow());
+		end
+		local text = format(L["STORAGE_SWITCH_WHOLE_CONFIRM"], name, Count(plan.rows));
+		if (#lines > 0) then
+			text = text .. "|n|n" .. table.concat(lines, "|n");
+		end
+		return { text = "%s", text_arg1 = text, acceptText = ADD, cancelText = CANCEL };
 	end,
 	unbind = function(targets)
 		return { text = L["UNBIND_SCATTERS_CONFIRM"], text_arg1 = CountOf(targets),
@@ -89,12 +153,10 @@ CONFIRMS.unbindAccept = CONFIRMS.unbind;
 
 -- What a prompt kind asks for. `prefix` is drawn beside the box and is not part of what is typed: the
 -- write adds it, and a sign that is furniture cannot be deleted, doubled or left off.
--- The core sets no length on a name; 31 is v1's, a screen choice that stands until it is judged by using
--- the box.
 local NEW_SWITCH = {
 	text = L["SWITCH_CREATE_PROMPT"],
 	prefix = "$",
-	maxLetters = 31,
+	maxLetters = Core.Constants.MAX_SWITCH_NAME_LETTERS,
 };
 
 -- The box opens on the name the switch has, to be read or typed over, so the reader who renames by editing
@@ -102,7 +164,7 @@ local NEW_SWITCH = {
 local RENAME_SWITCH = {
 	text = L["SWITCH_RENAME_PROMPT"],
 	prefix = "$",
-	maxLetters = 31,
+	maxLetters = Core.Constants.MAX_SWITCH_NAME_LETTERS,
 	initialText = function(view)
 		return strsub(view.switch.name, 2);
 	end,

@@ -234,6 +234,39 @@ return function(DebindPrivate, _, ctx)
             "a switch action naming none said something: " .. Text(unnamed));
     end);
 
+    --- Runs `fn` with DebindStorage switched off for this character, as `UI.StoreEnabled` asks it.
+    local function WithoutStorageTab(fn)
+        local shim = require("wow_shim");
+        local kept = shim.world.addOnStates;
+        shim.world.addOnStates = { DebindStorage = Enum.AddOnEnableState.None };
+        local ok, err = pcall(fn);
+        shim.world.addOnStates = kept;
+        if (not ok) then
+            error(err, 0);
+        end
+    end
+
+    test("under the last switch nothing defines, one line says where to get it, and none without the Storage tab", function()
+        Bind({
+            { type = Constants.MACROTEXT, value = "/cast [$typo] Foo", key = "F1", seq = 1,
+                conditions = { ["$other"] = true } },
+            { type = Constants.SPELL, value = 585, key = "F2", seq = 1, conditions = { groups = 0 } },
+        });
+        local hint = format(L["BINDING_ERROR_UNDEFINED_SWITCH_HINT"], L["STORAGE_TITLE"]);
+        for what, make in pairs({ row = Lines, mark = ActionTooltip.IssueLines }) do
+            local lines = make(OnKey("F1"));
+            check(Count(lines, hint) == 1, what .. ": the hint is said " .. Count(lines, hint) .. " times: " .. Text(lines));
+            local at, line = Find(lines, hint);
+            check(lines[at - 1].text:find(L["BINDING_ERROR_UNDEFINED_SWITCH"]:match("^[^|]+"), 1, true),
+                what .. ": the hint does not stand under a sentence: " .. Text(lines));
+            check(line.kind == "normal" and line.wrap, what .. ": the hint is drawn " .. line.kind);
+            check(Count(make(OnKey("F2")), hint) == 0, what .. ": a hint over an action that names no switch");
+            WithoutStorageTab(function()
+                check(Count(make(OnKey("F1")), hint) == 0, what .. ": a hint with no Storage tab");
+            end);
+        end
+    end);
+
     ---------------------------------------------------------------------------
     -- An axis with nothing picked is said once, where the axis's own line would stand
     ---------------------------------------------------------------------------

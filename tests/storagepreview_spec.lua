@@ -703,6 +703,27 @@ return function(DebindPrivate, DebindStorage, ctx)
             "missing " .. table.concat(result.missingSwitches or {}, ","));
     end);
 
+    -- What is placed follows this profile's switch of that name, whatever the source set for it, so the reader is
+    -- told which. An action ticked with nowhere to go is not placed and names nothing.
+    test("an add names the switches its placed actions use that this profile already has, apart from the missing", function()
+        local db = ResetProfile();
+        for _, name in ipairs({ "$zulu", "$alpha", "$elsewhere", "$unused" }) do
+            db.switches.account.GENERAL[0][name] = { mode = Constants.SWITCH_MODES.MANUAL };
+        end
+        local entry = SnapshotOfAccount();
+        local general = entry.payload.layers.account.GENERAL[0];
+        general[#general + 1] = Spell("Both", "Z", { conditions = { ["$zulu"] = true, ["$alpha"] = false, ["$nope"] = true } });
+        general[#general + 1] = { type = Constants.SETSWITCH_TOGGLE, value = "$zulu", key = "Y" };
+        local mage = entry.payload.layers.account.MAGE[2];
+        mage[#mage + 1] = { type = Constants.SETSWITCH_TOGGLE, value = "$elsewhere", key = "X" };
+        local preview = UI.GetStoreBuckets(entry.id);
+        local ticks = { TickOf(entry.id, preview, "Both"), TickOf(entry.id, preview, "$zulu"), TickOf(entry.id, preview, "$elsewhere") };
+        local result = UI.AddFromStore(entry.id, preview.revision, ticks, { general = true });
+        check(result.placed == 2 and result.skipped == 1, "placed " .. tostring(result.placed) .. ", skipped " .. tostring(result.skipped));
+        check(table.concat(result.definedSwitches, ",") == "$alpha,$zulu", "defined " .. table.concat(result.definedSwitches, ","));
+        check(table.concat(result.missingSwitches, ",") == "$nope", "missing " .. table.concat(result.missingSwitches, ","));
+    end);
+
     test("an add of what has nowhere to go answers the reason and places nothing", function()
         ResetProfile();
         local entry = SnapshotOfAccount();
@@ -811,6 +832,150 @@ return function(DebindPrivate, DebindStorage, ctx)
         end);
         check(answer.code == "CODE", "the entry answered " .. tostring(answer.reason));
         check(PayloadValues(handed) == "Mmm", "the entry carried " .. PayloadValues(handed));
+    end);
+
+    test("the newest snapshot that holds a switch is the answer, past those that cannot give it", function()
+        ResetProfile();
+        local holds = SnapshotOfAccount();
+        local newer = SnapshotOfAccount();
+        check(DebindStorage.PreviewSwitchSnapshot("$state1") == newer.id, "not the newest of two");
+        -- Another addon's data carries no switches, whatever its table holds.
+        newer.payload.fromAddon = DebindStorage.FROM_ADDON_CLIQUE;
+        check(DebindStorage.PreviewSwitchSnapshot("$state1") == holds.id, "another addon's data was answered");
+        check(DebindStorage.PreviewSwitchSnapshot("$gone") == nil, "a switch nothing holds was found");
+        holds.payload.switches = nil;
+        check(DebindStorage.PreviewSwitchSnapshot("$state1") == nil, "a snapshot with no rows was answered");
+    end);
+
+    test("finding a snapshot passes over one whose read raises, and reads none older than the answer", function()
+        local shim = require("wow_shim");
+        ResetProfile();
+        local older = SnapshotOfAccount();
+        local healthy = SnapshotOfAccount();
+        local damaged = SnapshotOfAccount();
+        local real, read = DebindStorage.BringPayloadForward, {};
+        DebindStorage.BringPayloadForward = function(payload)
+            if (payload == damaged.payload) then
+                error("damaged entry");
+            end
+            read[#read + 1] = payload;
+            return real(payload);
+        end;
+        local before = #shim.world.reportedErrors;
+        local ok, found = pcall(DebindStorage.PreviewSwitchSnapshot, "$state1");
+        DebindStorage.BringPayloadForward = real;
+        local reported = {};
+        while (#shim.world.reportedErrors > before) do
+            reported[#reported + 1] = table.remove(shim.world.reportedErrors);
+        end
+        check(ok, "the raise got out: " .. tostring(found));
+        check(found == healthy.id, "answered " .. tostring(found) .. ", not " .. healthy.id);
+        check(#reported == 1, "reported " .. #reported .. " times");
+        check(#read == 1 and read[1] ~= older.payload, "read " .. #read .. " snapshots that read well");
+    end);
+
+    --- The names of the switches a payload holds a row of, sorted and joined.
+    local function SwitchesOf(payload)
+        local seen, names = {}, {};
+        DebindStorage.ForEachPayloadSwitchRow(payload, function(_, name)
+            if (not seen[name]) then
+                seen[name] = true;
+                names[#names + 1] = name;
+            end
+        end);
+        table.sort(names);
+        return table.concat(names, ",");
+    end
+
+    --- Two switches used by the mate's actions, one directly and `$called` by its expression, and three nothing uses,
+    --- `$zspare`'s expression naming `$aspare`; `$rows` has a row on a class besides its definition.
+    local function SpareProfile()
+        local db = ResetProfile();
+        local MODES = Constants.SWITCH_MODES;
+        local root = db.switches.account.GENERAL[0];
+        root["$state1"] = { mode = MODES.EXPR, expr = "[$called]" };
+        root["$called"] = { mode = MODES.MANUAL };
+        root["$zspare"] = { mode = MODES.EXPR, expr = "[$aspare]" };
+        root["$aspare"] = { mode = MODES.MANUAL };
+        root["$rows"] = { mode = MODES.MANUAL };
+        db.switches.account.MAGE = { [2] = { ["$rows"] = { mode = MODES.IGNORE } } };
+        return db;
+    end
+
+    test("the switches a share code would leave out are listed, and the code carries the ones picked besides", function()
+        SpareProfile();
+        for _, source in ipairs({ LIVE, SnapshotOfAccount().id }) do
+            local where = tostring(source) .. ": ";
+            local preview = UI.GetStoreBuckets(source);
+            local toggle = { TickOf(source, preview, "$state1") };
+            local spare = UI.GetStoreUnusedSwitches(source, preview.revision, toggle);
+            check(table.concat(spare, ",") == "$aspare,$rows,$zspare", where .. "listed " .. table.concat(spare, ","));
+            local all = UI.GetStoreUnusedSwitches(source, preview.revision, { TickOf(source, preview, "Mmm") });
+            check(table.concat(all, ",") == "$aspare,$called,$rows,$state1,$zspare", where .. "with none used, listed " .. table.concat(all, ","));
+
+            local function Carried(switches)
+                local _, handed = Encoded(function()
+                    return UI.ShareCodeFromStore(source, preview.revision, toggle, switches);
+                end);
+                return SwitchesOf(handed), handed;
+            end
+            check(Carried(nil) == "$called,$state1", where .. "with nothing picked, carried " .. Carried(nil));
+            check(Carried({ "$zspare" }) == "$aspare,$called,$state1,$zspare", where .. "carried " .. Carried({ "$zspare" }));
+            local everything, handed = Carried(spare);
+            check(everything == "$aspare,$called,$rows,$state1,$zspare", where .. "with the whole list picked, carried " .. everything);
+            check(handed.switches.account.MAGE[2]["$rows"], where .. "a picked switch left its row on a class behind");
+        end
+    end);
+
+    test("no switch is listed where the code carries them all, or where the source holds none", function()
+        ResetProfile();
+        local preview = UI.GetStoreBuckets(LIVE);
+        local names = UI.GetStoreUnusedSwitches(LIVE, preview.revision, { TickOf(LIVE, preview, "$state1") });
+        check(#names == 0, "listed " .. table.concat(names, ","));
+        local entry = SnapshotOfAccount();
+        entry.payload.switches = nil;
+        preview = UI.GetStoreBuckets(entry.id);
+        names = UI.GetStoreUnusedSwitches(entry.id, preview.revision, { TickOf(entry.id, preview, "Mmm") });
+        check(#names == 0, "listed " .. table.concat(names, ",") .. " of a source with none");
+    end);
+
+    test("the Switches a source holds that actions here wait for are listed, the defined and the unused left out", function()
+        local db = ResetProfile();
+        -- Waited for by this character's action, a pending one and another character's.
+        db.layers[GUID][CLASS][0][1].conditions = { ["$mine"] = true };
+        db.layers[GUID][CLASS][0][2].conditions = { ["$pending"] = false };
+        db.layers[ALT].MAGE[1][1].conditions = { ["$theirs"] = true };
+        db.layers.account.GENERAL[0][1].conditions = { ["$state1"] = true };
+        local entry = SnapshotOfAccount();
+        local held = {};
+        for _, name in ipairs({ "$theirs", "$mine", "$pending", "$state1", "$nobody" }) do
+            held[name] = { mode = Constants.SWITCH_MODES.MANUAL };
+        end
+        entry.payload.switches = { account = { GENERAL = { [0] = held }, MAGE = { [2] = { ["$mine"] = held["$mine"] } } } };
+        local names = UI.GetStoreAwaitedSwitches(entry.id);
+        check(table.concat(names, ",") == "$mine,$pending,$theirs", "listed " .. table.concat(names, ","));
+        check(#UI.GetStoreAwaitedSwitches(LIVE) == 0, "the live source holds a row only for what is defined");
+
+        entry.payload.fromAddon = DebindStorage.FROM_ADDON_CLIQUE;
+        entry.payload.switches = nil;
+        check(#UI.GetStoreAwaitedSwitches(entry.id) == 0, "a source with no Switches listed some");
+        entry.payload.v = 99999;
+        check(#UI.GetStoreAwaitedSwitches(entry.id) == 0, "a snapshot that cannot be read listed some");
+    end);
+
+    test("a picked switch the source does not hold raises, and a stale revision is nil for the list and the code", function()
+        SpareProfile();
+        local entry = SnapshotOfAccount();
+        local live, preview = UI.GetStoreBuckets(LIVE), UI.GetStoreBuckets(entry.id);
+        local liveTicks, ticks = { TickOf(LIVE, live, "Mmm") }, { TickOf(entry.id, preview, "Mmm") };
+        Encoded(function()
+            check(not pcall(UI.ShareCodeFromStore, LIVE, live.revision, liveTicks, { "$nowhere" }), "the live source let it through");
+            check(not pcall(UI.ShareCodeFromStore, entry.id, preview.revision, ticks, { "$nowhere" }), "the entry let it through");
+            check(not pcall(UI.ShareCodeFromStore, LIVE, live.revision, liveTicks, "$rows"), "a name that is no array was let through");
+        end);
+        UI.DeleteSwitch("$rows");
+        check(UI.GetStoreUnusedSwitches(LIVE, live.revision, liveTicks) == nil, "a list at a revision that moved");
+        check(UI.ShareCodeFromStore(LIVE, live.revision, liveTicks, { "$rows" }) == nil, "a code at a revision that moved");
     end);
 
     test("a share code of a Clique snapshot is refused, one of a stale revision is nil, and one with no encoder says so", function()

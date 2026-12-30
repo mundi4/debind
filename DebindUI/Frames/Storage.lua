@@ -382,16 +382,18 @@ end
 
 -- The Switches face: a header for each switch, and under an open one its rows. No band over the list and no
 -- indent under a header: there is no box or [View] to stand in a band, and a row's own cells (name, value,
--- [Add to...]) take the width. A header takes a press, and a row only on its [Add to...], whose menu opens on
--- that button.
+-- [Add to...]) take the width. A header takes a press and its button another, and a row only on its [Add to...],
+-- whose menu opens on that button.
 function DebindUIStoragePanelMixin:InitSwitchDetail()
 	local column = self.SwitchDetail;
 	self.switchList = DebindUI.ListBinder.NewGrouped(column.ContentArea, {
 		header = "DebindUIStorageSwitchHeaderTemplate",
 		item = "DebindUIStorageSwitchRowTemplate",
 	}, {
-		onPress = function(kind, item)
-			if (kind == "header") then
+		onPress = function(kind, item, modifiers)
+			if (kind == "header" and modifiers.action == "add") then
+				self.store:Dispatch({ type = "RequestStorageSwitchWhole", name = item });
+			elseif (kind == "header") then
 				self.store:Dispatch({ type = "ToggleStorageSwitchFold", name = item });
 			else
 				self.store:Dispatch({ type = "RequestStorageSwitchMenu", row = item });
@@ -404,14 +406,13 @@ function DebindUIStoragePanelMixin:InitSwitchDetail()
 end
 
 -- [Add to...]'s list (StorageSwitches.RowMenu): a layer per line in the Switches panel's names, the one that decides
--- the switch here in blue, as that panel's list draws it. **A layer that already holds the row is grey and says so on
--- its own line, not in a tooltip** (owner, `importing-switches-row-by-row.md` 2-2): the eye looking down the list for
--- a place reads the line. Then the row's macro conditional, grey with its reason in the tooltip as the Actions tab's
--- "View macro text" is.
+-- the switch here in blue, as that panel's list draws it. After each name, what a press does to that layer. **A layer
+-- that already holds the row is grey and says so on its own line, not in a tooltip** (owner,
+-- `importing-switches-row-by-row.md` 2-2): the eye looking down the list for a place reads the line. Then the row's
+-- macro conditional, grey with its reason in the tooltip as the Actions tab's "View macro text" is.
 function DebindUIStoragePanelMixin:OpenSwitchMenu(owner, menu)
 	local L = DebindUI.Core.L;
 	local LayerNames = DebindUI.LayerNames;
-	local store = self.store;
 	local nodes = {};
 	for i, layer in ipairs(menu.layers) do
 		local label = LayerNames.LayerLabel(layer.tab, layer.side);
@@ -420,15 +421,19 @@ function DebindUIStoragePanelMixin:OpenSwitchMenu(owner, menu)
 		if (layer.winner and not layer.same) then
 			label = BLUE_FONT_COLOR:WrapTextInColorCode(label);
 		end
+		local does;
 		if (layer.same) then
-			label = label .. " " .. GRAY_FONT_COLOR:WrapTextInColorCode(L["STORAGE_SWITCH_SAME"]);
-		elseif (layer.alsoRoot) then
-			label = label .. " " .. GRAY_FONT_COLOR:WrapTextInColorCode(format(L["STORAGE_SWITCH_WITH_ROOT"], LayerNames.LayerLabel(1, 1)));
+			does = L["STORAGE_SWITCH_SAME"];
+		elseif (layer.holds) then
+			does = format(L["STORAGE_SWITCH_REPLACES"],
+				DebindUI.ActionText.DescribeSwitchRow(layer.holds.mode, layer.holds.resetValue, layer.holds.expr));
+		elseif (layer.fills) then
+			does = L["STORAGE_SWITCH_FILLS"];
 		end
-		local command = layer.command;
-		nodes[i] = { kind = "button", label = label, press = function()
-			store:Dispatch(command);
-		end };
+		if (does) then
+			label = label .. " " .. GRAY_FONT_COLOR:WrapTextInColorCode(does);
+		end
+		nodes[i] = self:MenuItem(label, layer);
 		if (layer.same) then
 			nodes[i].enabled = function()
 				return false;

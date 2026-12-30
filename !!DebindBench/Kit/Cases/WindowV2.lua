@@ -1718,3 +1718,156 @@ RegisterTest("UI v2: the (i) on a catalog heading stands where its title ends an
         return Pass(format("%d headings with an (i), each just past its title; one opened %s", #linked, page))
     end,
 })
+
+--- **The questions asked before a Switch is made or merged, and the merge list.** What the model asks and
+--- what an answer writes are the specs'. Needs the game: the client's popups, their buttons and the
+--- context menu's rows.
+local KIT_SWITCHES = { "$kitasked", "$kitkept", "$kitcaller" }
+
+--- The Switches panel up, and the case's switches taken out again after it. Called ahead of what a case
+--- makes, so that the teardown stands before anything it has to take out.
+local function OpenSwitches()
+    AddTeardown(function()
+        for _, name in ipairs(KIT_SWITCHES) do
+            DebindPrivate.DeleteSwitch(name)
+        end
+    end)
+    OpenV2()
+    DebindUIWindow.store:Dispatch({ type = "SelectPanel", panel = "switches" })
+    Settled()
+end
+
+local function Send(command)
+    DebindUIWindow.store:Dispatch(command)
+    Settled()
+end
+
+local function Popup(which)
+    local _, dialog = StaticPopup_Visible(which)
+    return dialog
+end
+
+RegisterTest("UI v2: a Switch made under a name an action uses asks first", {
+    description = "The name typed into the New Switch box brings up a yes or no: No makes nothing, Yes makes the Switch",
+    run = function()
+        local name = KIT_SWITCHES[1]
+        OpenSwitches()
+        InsertAction({ type = Constants.SPELL, value = 585, conditions = { [name] = true } })
+
+        local function Type()
+            Send({ type = "AskNewSwitch" })
+            local box = Popup("GENERIC_INPUT_BOX")
+            if not box then
+                return nil
+            end
+            box:GetEditBox():SetText(strsub(name, 2))
+            box:GetButton1():Click()
+            Settled()
+            return Popup("GENERIC_CONFIRMATION")
+        end
+
+        local question = Type()
+        if not question then
+            return Fail("no question after the name")
+        end
+        if DebindPrivate.Switches[name] then
+            return Fail("made before the answer")
+        end
+        question:GetButton2():Click()
+        Settled()
+        if DebindPrivate.Switches[name] or Popup("GENERIC_CONFIRMATION") then
+            return Fail("No did not leave it unmade")
+        end
+
+        question = Type()
+        if not question then
+            return Fail("no question the second time")
+        end
+        question:GetButton1():Click()
+        Settled()
+        if not DebindPrivate.Switches[name] then
+            return Fail("Yes made nothing")
+        end
+        return Pass("asked, No made nothing, Yes made it")
+    end,
+})
+
+RegisterTest("UI v2: a merge asks before it writes", {
+    description = "The merge question counts the action asking the two for opposite things; Cancel keeps both Switches",
+    run = function()
+        local loser, winner = KIT_SWITCHES[1], KIT_SWITCHES[2]
+        OpenSwitches()
+        DebindPrivate.CreateSwitch(loser)
+        DebindPrivate.CreateSwitch(winner)
+        InsertAction({ type = Constants.SPELL, value = 585, conditions = { [loser] = true, [winner] = false } })
+        Settled()
+
+        Send({ type = "AskMergeSwitch", name = loser, into = winner })
+        local question = Popup("GENERIC_CONFIRMATION")
+        if not question then
+            return Fail("no merge question")
+        end
+        local L = DebindPrivate.L
+        local opposite = format(L["SWITCH_MERGE_CONFIRM_OPPOSITE"], format(L["COUNT_ACTIONS"], 1))
+        local asked = format(L["SWITCH_MERGE_CONFIRM"], loser, winner) .. "|n|n" .. opposite
+        if question.data.text_arg1 ~= asked then
+            return Fail("asked " .. tostring(question.data.text_arg1))
+        end
+        question:GetButton2():Click()
+        Settled()
+        if not (DebindPrivate.Switches[loser] and DebindPrivate.Switches[winner]) then
+            return Fail("Cancel merged them")
+        end
+
+        Send({ type = "AskMergeSwitch", name = loser, into = winner })
+        question = Popup("GENERIC_CONFIRMATION")
+        if not question then
+            return Fail("no merge question the second time")
+        end
+        question:GetButton1():Click()
+        Settled()
+        if DebindPrivate.Switches[loser] or not DebindPrivate.Switches[winner] then
+            return Fail("Merge did not leave the one merged into alone")
+        end
+        return Pass("asked with the count, Cancel kept both, Merge kept the winner")
+    end,
+})
+
+RegisterTest("UI v2: the merge list greys a Switch whose macro conditional uses the one merged", {
+    description = "In the menu that the delete question's second answer opens, that row cannot be picked",
+    run = function()
+        local loser, other, caller = KIT_SWITCHES[1], KIT_SWITCHES[2], KIT_SWITCHES[3]
+        OpenSwitches()
+        DebindPrivate.CreateSwitch(loser)
+        DebindPrivate.CreateSwitch(other)
+        Kit.Write(function()
+            DebindPrivate.Switches[caller] = { mode = Constants.SWITCH_MODES.EXPR, expr = "[" .. loser .. "]" }
+        end)
+        Settled()
+        AddTeardown(function() Menu.GetManager():CloseMenus() end)
+
+        Send({ type = "AskDeleteSwitch", name = loser })
+        local question = Popup("DEBIND_SWITCH_DELETE")
+        if not question then
+            return Fail("no delete question")
+        end
+        question:GetButton2():Click()
+        Settled()
+
+        local menu = Menu.GetManager():GetOpenMenu()
+        if not menu then
+            return Fail("no menu of the others")
+        end
+        local enabled = {}
+        menu:EnumerateElementDescriptions(function(_, description)
+            local text = MenuUtil.GetElementText(description)
+            if text then
+                enabled[text] = description:IsEnabled()
+            end
+        end)
+        if enabled[other] ~= true or enabled[caller] ~= false then
+            return Fail(format("%s enabled %s, %s enabled %s", other, tostring(enabled[other]), caller, tostring(enabled[caller])))
+        end
+        return Pass("the caller's row is grey, the other one is not")
+    end,
+})

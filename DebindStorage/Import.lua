@@ -279,8 +279,8 @@ end
 ---
 --- **The expression drops the row under any answer** (owner), though under the manual one it decides
 --- nothing. An expression our box stored fits the letters, so a row dropped for its length comes from
---- a hand-edited string, or from our own code lengthening one (renaming or merging a switch, the
---- dbver 7 step).
+--- a hand-edited string, or from our own code lengthening one (the dbver 7 step, and a rename or a
+--- merge up to v4.2, which refuse since).
 local function KeptSwitchRow(row)
     if (row.mode ~= nil and not SWITCH_MODE_VALUES[row.mode]) then
         return nil;
@@ -315,8 +315,8 @@ end
 --- `payload.switches` cut down **in place** to what a client could have written: an address that is
 --- one, a name a switch can be filed under, a row `KeptSwitchRow` keeps. What is left empty goes too.
 ---
---- **The name has to be one a switch is filed under.** `CreateSwitch` folds the case, so `$Burst`
---- would be made as `$burst` while the actions went on calling the other spelling.
+--- **The name has to be one a switch is filed under, in lower case.** `ImportSwitches` files a row under
+--- the name as it came, and raises on any other.
 ---
 --- **A walk of its own, not `ForEachPayloadSwitchRow`**, which hands over rows alone: this has to
 --- take out a cell, a class or an owner that is no table or is left empty. So the shape of the cells
@@ -832,9 +832,10 @@ end
 --- **A character nothing names any more loses its `characters` entry**, which holds the keys the
 --- payload names and no others. A character whose override rows are still in `switches` keeps it.
 ---
---- **The switches are left alone.** They say which switches the entry referred to when it was made,
---- and a row nothing points at costs a reader nothing: `FilterPayload` narrows them to what is
---- actually going out at the moment a string is made, which is the only moment it matters.
+--- **The switches are left alone, whatever was cut.** Their rows are not kept in step with the actions:
+--- an account snapshot holds every switch, used by an action or not (`BuildAccountPayload`), and the
+--- Switches tab brings them from here whether or not an action of the entry still names them. What a
+--- string takes of them is settled as it is made (`FilterPayload`).
 function DebindStorage.RemoveEntryActions(entry, actions)
     local payload = entry and entry.payload;
     if (luatype(payload) ~= "table" or luatype(actions) ~= "table") then

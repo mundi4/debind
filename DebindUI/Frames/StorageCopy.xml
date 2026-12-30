@@ -46,4 +46,67 @@
 			<OnDragStop method="OnDragStop"/>
 		</Scripts>
 	</Frame>
+
+	<!-- One Switch of the question below. -->
+	<CheckButton name="DebindUIStorageCopySwitchTemplate" inherits="MinimalCheckboxArtTemplate" virtual="true">
+		<Size x="24" y="24"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Text" inherits="GameFontNormal" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT" relativePoint="RIGHT" x="4" y="0"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+	</CheckButton>
+
+	<!--
+		Which Switches to send along, asked before a share code that would leave some out. It stands as the copy
+		window does (outlives the panel, moved by a drag), since it is the same press's window. The list scrolls.
+	-->
+	<Frame name="DebindUIStorageCopySwitches" inherits="DebindUIDialogTemplate" movable="true" clampedToScreen="true" registerForDrag="LeftButton" mixin="DebindUIStorageCopySwitchesMixin, DebindUIMovedForSessionMixin">
+		<Size x="460" y="320"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Text" inherits="GameFontHighlight" justifyH="LEFT" justifyV="TOP" wordwrap="true">
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.ContentArea" relativePoint="TOPLEFT"/>
+						<Anchor point="TOPRIGHT" relativeKey="$parent.ContentArea" relativePoint="TOPRIGHT"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<ScrollFrame parentKey="List" inherits="ScrollFrameTemplate">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.Text" relativePoint="BOTTOMLEFT" x="0" y="-10"/>
+					<Anchor point="BOTTOMRIGHT" relativeKey="$parent.ContentArea" relativePoint="BOTTOMRIGHT" x="-18" y="32"/>
+				</Anchors>
+				<ScrollChild>
+					<!-- Its height is set by Apply, from the number of boxes; without one the scroll frame sees nothing to scroll. -->
+					<Frame parentKey="Content">
+						<Size x="360" y="1"/>
+					</Frame>
+				</ScrollChild>
+			</ScrollFrame>
+			<Button parentKey="CancelButton" inherits="UIPanelButtonTemplate">
+				<Size x="150" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMLEFT" relativeKey="$parent.ContentArea" relativePoint="BOTTOM" x="5" y="0"/>
+				</Anchors>
+			</Button>
+			<Button parentKey="CreateButton" inherits="UIPanelButtonTemplate">
+				<Size x="150" y="22"/>
+				<Anchors>
+					<Anchor point="BOTTOMRIGHT" relativeKey="$parent.ContentArea" relativePoint="BOTTOM" x="-5" y="0"/>
+				</Anchors>
+			</Button>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnDragStart method="OnDragStart"/>
+			<OnDragStop method="OnDragStop"/>
+		</Scripts>
+	</Frame>
 </Ui>

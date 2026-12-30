@@ -113,6 +113,13 @@ L["BINDING_ERROR_NOT_SUPPORTED_META_CLICK"] = "A mouse button with META held can
 -- These name something that has no box, so without the name there is nothing on screen saying
 -- what to fix.
 L["BINDING_ERROR_UNDEFINED_SWITCH"] = "There is no Switch named |cnHIGHLIGHT_FONT_COLOR:%s|r."
+-- The tooltip's next line under the one above. %s is the Storage tab's name (`STORAGE_TITLE`). **"If"**: an action
+-- that was accepted carries nothing that says it came with a snapshot.
+L["BINDING_ERROR_UNDEFINED_SWITCH_HINT"] = "If the action came with a snapshot, add the Switch from that snapshot in %s."
+-- The action menu's item for such an action: %1$s is the Switch, %2$s the Storage tab's name. The chat line is said
+-- where no snapshot holds that Switch.
+L["SWITCH_FIND_IN_STORAGE"] = "Find %1$s in %2$s"
+L["SWITCH_NOT_IN_STORAGE"] = "No snapshot holds %s."
 -- Takes the name for the reason above: a macro name also lives inside the action rather than in a
 -- condition control.
 L["BINDING_ERROR_MISSING_MACRO"] = "There is no macro named |cnHIGHLIGHT_FONT_COLOR:%s|r on this account or character."
@@ -1377,6 +1384,22 @@ L["SWITCH_DELETE_CONFIRM_OVERRIDES"] = "Its settings for a class, specialization
 L["SWITCH_DELETE_CHOICES"] = "Deleting leaves the actions that use it as they are, marked so you can find them. Merging makes them use another Switch instead."
 L["SWITCH_DELETE_MERGE"] = "Merge into..."
 L["SWITCH_MERGE_MENU_TITLE"] = "Merge %s into"
+-- Asked once a target is picked: a merge cannot be undone. %1$s is the Switch that goes, %2$s the one that stays.
+L["SWITCH_MERGE_CONFIRM"] = "Merge %1$s into %2$s?|nEverything that uses %1$s will use %2$s. %2$s keeps its settings. The settings of %1$s, and what each character left it on, are deleted."
+-- A paragraph added to that question. %s is `COUNT_ACTIONS`. Those actions keep the term of the Switch that goes, so
+-- they stand marked where the reader finds them.
+L["SWITCH_MERGE_CONFIRM_OPPOSITE"] = "%s |4asks:ask; for one of the two on and the other off. That cannot be true once they are one Switch, so |4it is:they are; left as |4it is:they are; and marked."
+L["SWITCH_MERGE_ACCEPT"] = "Merge"
+-- Why a target in the merge list is grey. %s is the Switch that would go.
+L["SWITCH_MERGE_USES_THIS"] = "Its macro conditional uses %s."
+-- Chat, where a rename or a merge would lengthen another Switch's macro conditional past what its box holds. %1$s is
+-- that Switch, %2$d the limit.
+L["SWITCH_RENAME_ERROR_EXPR_TOO_LONG"] = "With that name the macro conditional of %1$s would be longer than %2$d letters. Shorten the name or that macro conditional."
+L["SWITCH_MERGE_ERROR_EXPR_TOO_LONG"] = "After the merge the macro conditional of %1$s would be longer than %2$d letters. Shorten it first."
+-- Asked before a Switch is made under, or renamed onto, a name that actions already use. %1$s is `COUNT_ACTIONS`,
+-- %2$s the name; in the first, %3$s is how a new Switch starts and %4$s the Storage tab's name.
+L["SWITCH_CREATE_USED_CONFIRM"] = "%1$s already |4uses:use; the name %2$s. A Switch made here starts as %3$s, without the settings of whoever sent those actions. To get those, add it from the snapshot in %4$s instead.|n|nMake it anyway?"
+L["SWITCH_RENAME_USED_CONFIRM"] = "%1$s already |4uses:use; the name %2$s and will follow this Switch once it has that name.|n|nRename it?"
 L["SWITCHES_EMPTY"] = "No Switches yet.|n|nSwitches you make are listed here."
 -- The two balloons on the Switches tab's help plate, one per column.
 --
@@ -2202,7 +2225,9 @@ L["IMPORT_COMMITTED_SKIPPED"] = "%s of them |4was:were; left out - another class
 -- that do nothing. The names, because that is what the reader goes and makes or brings in; a count
 -- would send them looking. %1$s is the names joined with commas, %2$s the tab that brings them in
 -- (`STORAGE_TAB_SWITCHES`), passed rather than retyped so a rename of the tab carries this along.
-L["IMPORT_COMMITTED_MISSING_SWITCHES"] = "Some of them use Switches you do not have: %1$s. Those do nothing until a Switch by that name exists - the %2$s tab here can bring them in."
+L["IMPORT_COMMITTED_MISSING_SWITCHES"] = "Some of them use Switches you do not have: %1$s. They do nothing until you add those from the %2$s tab of this snapshot."
+-- The line after it, for the names the reader already had. %s is the names joined with commas.
+L["IMPORT_COMMITTED_OWN_SWITCHES"] = "Some of them use Switches you already have: %s. They follow yours, whatever the sender's were set to."
 -- The right-click menu on an action in the preview: these two deletes and `STORAGE_VIEW_MACRO_TEXT`.
 --
 -- "This action" rather than the action's name: the row is under the cursor and the menu is over
@@ -2384,6 +2409,9 @@ L["STORAGE_COPY"] = "Create share code"
 -- 2026-10-03). %s is `STORAGE_ADD`, the button the sentence points at. **Names Clique** because
 -- Clique is the one addon a payload's `fromAddon` can name (`KNOWN_ADDONS` in `Export.lua`).
 L["STORAGE_COPY_FOREIGN"] = "A snapshot made from Clique cannot be shared. Use %s, then make a new snapshot from your bindings and share that one."
+-- The window that stands before the share code, only where the source holds Switches the ticked actions do not use.
+L["STORAGE_COPY_SWITCHES_TITLE"] = "Switches to include"
+L["STORAGE_COPY_SWITCHES_TEXT"] = "The Switches the selected actions use are always included. The ones below are not used by them."
 -- **The destination, because `Add` on its own points at the list.** This said the client's `ADD`,
 -- and in the client that word sits on buttons that put a row in a list: add a friend, add to the
 -- ignore list. Two buttons under the list on the left already do that here, so a reader looking at
@@ -2433,6 +2461,7 @@ L["COUNT_CLASSES"] = "%d |4class:classes;"
 L["COUNT_CHARACTERS"] = "%d |4character:characters;"
 L["COUNT_KEYS"] = "%d |4key:keys;"
 L["COUNT_ACTIONS"] = "%d |4action:actions;"
+L["COUNT_SWITCH_SETTINGS"] = "%d |4setting:settings;"
 -- The row menu's one item, and the title of the dialog it opens. The name box above reuses
 -- `IMPORT_PASTE_NAME`: it is the same field the paste dialog fills.
 L["STORAGE_ENTRY_EDIT"] = "Edit name and description"
@@ -2485,7 +2514,7 @@ L["STORAGE_NOTHING_PICKED"] = "Pick a snapshot on the left to see what is in it.
 -- in with the actions, so bringing them in is a tab of its own rather than a step of the add.
 L["STORAGE_TAB_ACTIONS"] = "Actions"
 L["STORAGE_TAB_SWITCHES"] = "Switches"
-L["STORAGE_SWITCHES_EMPTY"] = "Nothing in this snapshot uses a Switch."
+L["STORAGE_SWITCHES_EMPTY"] = "No Switches here."
 -- The dark tab's reason. Another addon's settings are converted into actions alone.
 L["STORAGE_SWITCHES_FOREIGN"] = "Settings from another addon carry no Switches."
 -- A switch row's one verb (`importing-switches-row-by-row.md` 2-1): it opens this character's layers, and the one
@@ -2494,17 +2523,33 @@ L["STORAGE_SWITCH_ADD"] = "Add to..."
 -- After a layer's name in that list, which is grey: the layer already holds this row. **On the line and not in a
 -- tooltip** (owner, `importing-switches-row-by-row.md` 2-2): the reader is looking down the list for a place.
 L["STORAGE_SWITCH_SAME"] = "(same as now)"
--- After a layer's name in that list, for a Switch the reader lacks: making it writes the snapshot's own General
--- setting as well (`STORAGE_SWITCH_MADE_WITH_ROOT`), and this is where the reader learns so before pressing. %s is
--- that layer's name, passed so the two say it alike.
-L["STORAGE_SWITCH_WITH_ROOT"] = "(also sets %s)"
--- A Switch header's tooltip, for a Switch the reader lacks. Which layer it is made with is the list's to say, beside
--- the layer that does it (`STORAGE_SWITCH_WITH_ROOT`).
-L["STORAGE_SWITCH_NEW"] = "You have no Switch by this name. Adding any row makes it."
--- One line in chat after a row is added. %1$s is the Switch, the rest are layer names; in the last, %2$s is General.
+-- A Switch header's tooltip, for a Switch the reader lacks. %s is `STORAGE_SWITCH_ADD_WHOLE`, the header's button.
+L["STORAGE_SWITCH_NEW"] = "You have no Switch by this name. %s brings it in with every setting in this snapshot, each for the class, specialization or character it was set for."
+-- One line in chat after a row filled a layer that held nothing. %1$s is the Switch, %2$s the layer's name.
 L["STORAGE_SWITCH_SET"] = "Set %1$s on %2$s."
-L["STORAGE_SWITCH_MADE"] = "Made %1$s and set it on %2$s."
-L["STORAGE_SWITCH_MADE_WITH_ROOT"] = "Made %1$s and set it on %2$s and %3$s."
+-- The button on the header of a Switch the reader lacks, and why [Add to...] on its rows is off until it is pressed.
+L["STORAGE_SWITCH_ADD_WHOLE"] = "Add this Switch"
+L["STORAGE_SWITCH_ADD_NEEDS_SWITCH"] = "Add the Switch first. After that, one setting can be added to a layer you pick."
+-- The question that button asks, built of these lines; each of the later ones is there only when it has something to
+-- say. %1$s is the Switch and %2$s `COUNT_SWITCH_SETTINGS`; a list of names is joined with commas.
+L["STORAGE_SWITCH_WHOLE_CONFIRM"] = "Add %1$s to your Switches?|n%2$s from this snapshot |4comes:come; in, each for the class, specialization or character it was set for."
+L["STORAGE_SWITCH_WHOLE_WITH"] = "Its macro conditional uses these, so they come in too: %s"
+L["STORAGE_SWITCH_WHOLE_MINE"] = "You already have these, so yours are used as they are: %s"
+L["STORAGE_SWITCH_WHOLE_ABSENT"] = "Not in this snapshot and not among yours: %s. A condition that uses one of them counts as off until it exists."
+-- %s is `COUNT_SWITCH_SETTINGS`.
+L["STORAGE_SWITCH_WHOLE_SKIPPED"] = "%s |4is:are; left out, set for a class or specialization this version of the game does not have."
+-- %1$s is the General layer's name, %2$s the Switch, %3$s how a new Switch starts.
+L["STORAGE_SWITCH_WHOLE_NO_ROOT"] = "This snapshot has no %1$s setting for %2$s, so it is made with the default: %3$s."
+-- Chat, after it. %1$s is the names that came, %2$s `COUNT_SWITCH_SETTINGS`.
+L["STORAGE_SWITCH_WHOLE_DONE"] = "Added %1$s, with %2$s."
+-- After a layer's name in the [Add to...] list: what pressing it does to that layer. %s is what the layer holds now.
+L["STORAGE_SWITCH_REPLACES"] = "(replaces: %s)"
+L["STORAGE_SWITCH_FILLS"] = "(not set yet)"
+-- Chat, after a row replaced what a layer held. %3$s is what it held: nothing undoes the write, so this is what the
+-- reader sets it back by.
+L["STORAGE_SWITCH_SET_OVER"] = "Set %1$s on %2$s. It was %3$s."
+-- At the end of a row the reader's own profile holds alike, for the same class, specialization or character.
+L["STORAGE_SWITCH_ROW_HELD"] = "Same as yours"
 -- The last item of that list, worded beside `STORAGE_VIEW_MACRO_TEXT` and for the same reason, and its window's title.
 L["STORAGE_VIEW_SWITCH_EXPR"] = "View macro conditional"
 L["STORAGE_SWITCH_EXPR_TITLE"] = "Macro conditional (Ctrl-C to copy)"
@@ -2555,6 +2600,8 @@ L["IMPORT_ENTRY_LINE"] = "%1$s  %2$s"
 --
 -- **It names no place to remove it from**: that is the list the popup stands on top of.
 L["IMPORT_DELETE_CONFIRM"] = "Remove |cnHIGHLIGHT_FONT_COLOR:%s|r?|n|nThis is the only copy. Anything you already added to your bindings stays where it is."
+-- Added to that question where this snapshot is a place those Switches could still be added from. %s is the names.
+L["IMPORT_DELETE_CONFIRM_SWITCHES"] = "Some of your actions use Switches you do not have, and this snapshot holds them: %s."
 -- **Four, where the decoder reports eight.** Each of its reasons is a different step, but a reader
 -- has three things they might do about one - look again at what they pasted, update, ask for it
 -- again - and a sentence per step would spread those three over eight that all end the same way.

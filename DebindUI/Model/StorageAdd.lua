@@ -146,9 +146,10 @@ function StorageAdd.View(model)
 	return view;
 end
 
--- The sentence after an add, as v1 said it: what came in, then what had nowhere to go, then the Switches that
--- stand undefined. A name in the last is the sender's text, made plain.
-local function Say(result)
+-- The sentence after an add: what came in, then what had nowhere to go, then the Switches that stand undefined,
+-- then the ones the reader's own will answer for. The live row holds the reader's own profile, so the last line
+-- would say nothing there.
+local function Say(result, source)
 	local Core = DebindUI.Core;
 	local L = Core.L;
 	if (result.reason ~= nil) then
@@ -160,11 +161,12 @@ local function Say(result)
 		Core.DisplayMessage(string.format(L["IMPORT_COMMITTED_SKIPPED"], string.format(L["COUNT_ACTIONS"], result.skipped)), 1, 0.5, 0);
 	end
 	if (#result.missingSwitches > 0) then
-		local names = {};
-		for i, name in ipairs(result.missingSwitches) do
-			names[i] = Core.PlainText(name, Storage.IDENTITY_MAX_CHARS) or "";
-		end
-		Core.DisplayMessage(string.format(L["IMPORT_COMMITTED_MISSING_SWITCHES"], table.concat(names, ", "), L["STORAGE_TAB_SWITCHES"]), 1, 0.5, 0);
+		local names = DebindUI.ActionText.NameList(Storage.PlainSwitchNames(result.missingSwitches));
+		Core.DisplayMessage(string.format(L["IMPORT_COMMITTED_MISSING_SWITCHES"], names, L["STORAGE_TAB_SWITCHES"]), 1, 0.5, 0);
+	end
+	if (source ~= Storage.LIVE and #result.definedSwitches > 0) then
+		local names = DebindUI.ActionText.NameList(Storage.PlainSwitchNames(result.definedSwitches));
+		Core.DisplayMessage(string.format(L["IMPORT_COMMITTED_OWN_SWITCHES"], names));
 	end
 end
 
@@ -267,11 +269,12 @@ StorageAdd.handlers = {
 		if (CannotAdd(node.choices, answers) ~= nil) then
 			return;
 		end
-		local result = DebindUI.Core.AddFromStore(node.source, model.storageBuckets(model).revision, node.ticked, answers);
+		local source = node.source;
+		local result = DebindUI.Core.AddFromStore(source, model.storageBuckets(model).revision, node.ticked, answers);
 		if (result == nil) then
 			return;
 		end
 		StorageAdd.Close(model);
-		Say(result);
+		Say(result, source);
 	end),
 };

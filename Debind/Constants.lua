@@ -491,15 +491,22 @@ function Constants.IsSwitchName(name)
     return type(name) == "string" and strsub(name, 1, 1) == "$";
 end
 
+--- The most letters a switch's name may hold after its `$`: the boxes a name is typed in take no more
+--- (`StaticPopups.lua`), and a row under a longer one is dropped from a payload (`SanitizePayload`).
+Constants.MAX_SWITCH_NAME_LETTERS = 31;
+
 --- Is this a name a switch may be given? **Stricter than `IsSwitchName`**, which asks what a stored
---- key is and has to answer yes to whatever is already in a profile.
+--- key is and has to answer yes to whatever is already in a profile. A name that is stored already is
+--- never asked this: one past the limit stands, and is renamed, merged and deleted like any other.
 ---
 --- The pattern is `ParseMacroText`'s, and it is the same pattern for a reason that is not tidiness:
 --- a name outside it cannot be written into a macro body at all. The parser drops the token and
 --- the condition goes to the game as literal text. So a name this refuses is one the user could
---- never type where the list tells them to (§6-B of `redesigning-custom-states.md`).
+--- never type where the list tells them to (section 6-B of `redesigning-custom-states.md`).
 function Constants.IsValidSwitchName(name)
-    return type(name) == "string" and strmatch(name, "^%$[a-zA-Z0-9_]+$") ~= nil;
+    -- Bytes are letters here: the pattern takes ASCII alone.
+    return type(name) == "string" and strmatch(name, "^%$[a-zA-Z0-9_]+$") ~= nil
+        and #name - 1 <= Constants.MAX_SWITCH_NAME_LETTERS;
 end
 
 --- The most letters a switch's expression may hold: the Switches tab's box takes no more
@@ -507,24 +514,27 @@ end
 --- the focus leaves it.
 Constants.MAX_SWITCH_EXPR_LETTERS = 100;
 
+--- The letters of an expression, **counted as the box counts them**, `||` as one: the Switches tab's
+--- box is set to count no invisible letters (`InitExprBox`), and such a box counts the `||` a typed `|`
+--- becomes as one letter. Counted as two, a full box with a `|` in it would be refused. It is also the
+--- more lenient count, so an expression any of our boxes stored fits whichever way that box counted.
+function Constants.CountSwitchExpressionLetters(expr)
+    return strlenutf8((expr:gsub("||", "|")));
+end
+
 --- Is this an expression a switch row may hold? Asked at the two doors an expression comes in by:
 --- the Switches tab's box stores no other (`CommitSwitchExpr`), and a payload row holding another
---- is dropped (`SanitizePayload`). What is behind them is not asked again.
+--- is dropped (`SanitizePayload`). Behind them only the letters are asked again, where a rename or a
+--- merge would lengthen a stored one (`PlanExpressionRenames`).
 ---
 --- **A `|` has to come doubled, not be absent.** A lone one is the client's markup (the row's tooltip
 --- draws the expression as it is); `||` draws as one `|`. Our box hands a typed `|` back as `||`, so
 --- refusing every `|` would refuse what the box itself wrote and drop it again from a string we made.
----
---- **The letters are counted as the box counts them**, `||` as one: the Switches tab's box is set to
---- count no invisible letters (`InitExprBox`), and such a box counts the `||` a typed `|` becomes as
---- one letter. Counted as two, a full box with a `|` in it would be refused here. It is also the
---- more lenient count, so an expression any of our boxes stored fits whichever way that box counted.
 function Constants.IsValidSwitchExpression(expr)
     if (type(expr) ~= "string" or strfind(expr, "%c")) then
         return false;
     end
-    local drawn = expr:gsub("||", "|");
-    return strlenutf8(drawn) <= Constants.MAX_SWITCH_EXPR_LETTERS
+    return Constants.CountSwitchExpressionLetters(expr) <= Constants.MAX_SWITCH_EXPR_LETTERS
         and not strfind((expr:gsub("||", "")), "|", 1, true);
 end
 

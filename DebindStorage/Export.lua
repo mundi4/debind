@@ -309,9 +309,16 @@ end
 -- Switches referenced by what is being sent
 -- ---------------------------------------------------------------------------------------------
 
---- `payload.switches`: every referenced switch, keyed by name, in the cells it has rows in. The
---- definition is the row at `account.GENERAL[0]`, and a layer's override is the row at that layer's
---- own cell.
+--- `payload.switches`: every switch `actions` reference and every one in `names`, keyed by name, in the
+--- cells it has rows in. The definition is the row at `account.GENERAL[0]`, and a layer's override is the
+--- row at that layer's own cell.
+---
+--- **`names` is what travels without an action using it**: the whole profile's for an account snapshot
+--- and the live row, and the ones the sender picked for a share code. Without them a switch worked only
+--- from a game macro went missing from a backup with nothing said. What their expressions name goes along
+--- as it does for a referenced one. **A name in it with no row raises**: it was picked off a list of what
+--- the source holds, so one the source does not hold is the caller's defect, and left out in silence it
+--- would be a code short of a switch the sender ticked.
 ---
 --- Names, not indices, because the receiving side has to be able to *ask* about a collision, and
 --- `$state3` on two machines is two different switches that an index can never tell apart. A name
@@ -328,8 +335,14 @@ end
 --- resolving those names here would quietly swap them for this reader's. Everything else about the
 --- walk is the same, transitive close included, so it is one function taking a resolver rather than
 --- two that drift.
-local function BuildSwitchCells(actions, RowsOf)
+local function BuildSwitchCells(actions, names, RowsOf)
     local referenced = {};
+    for _, name in ipairs(names or {}) do
+        if (#RowsOf(name) == 0) then
+            error("BuildSwitchCells: the source holds no switch " .. tostring(name), 0);
+        end
+        referenced[name] = true;
+    end
     for i = 1, #actions do
         DebindPrivate.ForEachSwitchInAction(actions[i], function(name)
             referenced[name] = true;
@@ -354,14 +367,12 @@ local function BuildSwitchCells(actions, RowsOf)
                     -- A computed row's expression can name other switches, and those have to
                     -- travel too or the row arrives referring to nothing.
                     if (row.mode == Constants.SWITCH_MODES.EXPR and luatype(row.expr) == "string") then
-                        local _, args = DebindPrivate.ParseMacroText(row.expr);
-                        for j = 1, (args and #args or 0) do
-                            local arg = args[j];
-                            if (arg.type == Constants.MACROTEXT_ARG_SWITCH and not seen[arg.name]) then
+                        DebindPrivate.ForEachSwitchReadIn(row.expr, function(called)
+                            if (not seen[called]) then
                                 nextPending = nextPending or {};
-                                nextPending[arg.name] = true;
+                                nextPending[called] = true;
                             end
-                        end
+                        end);
                     end
                 end
             end
@@ -403,6 +414,24 @@ local function ForEachPayloadSwitchRow(payload, fn)
     end
 end
 DebindStorage.ForEachPayloadSwitchRow = ForEachPayloadSwitchRow;
+
+--- `BuildSwitchCells`'s `RowsOf` over every row `Walk(fn)` hands to `fn(row, name, owner, class, spec)`.
+--- **Walked once, not once a name**: an account snapshot asks for every switch, and a walk for each would
+--- cost their number times the rows'.
+local function RowsByName(Walk)
+    local byName, none = {}, {};
+    Walk(function(row, name, owner, class, spec)
+        local rows = byName[name];
+        if (not rows) then
+            rows = {};
+            byName[name] = rows;
+        end
+        rows[#rows + 1] = { owner = owner, class = class, spec = spec, row = row };
+    end);
+    return function(name)
+        return byName[name] or none;
+    end
+end
 
 --- `payload.characters` for the character keys `payload.layers` and `payload.switches` name,
 --- each answered by `IdentityOf(owner)`. Nil where there are none.
@@ -568,12 +597,6 @@ local function TakeAction(payload, exported, action, owner, class, spec)
     exported[#exported + 1] = copy;
 end
 
---- One of `BuildSwitchCells`'s rows: an answer and the cell it is given at.
-local function AnswerRow(owner, class, spec, mode, resetValue, expr)
-    return { owner = owner, class = class, spec = spec,
-             row = { mode = mode, resetValue = resetValue, expr = expr } };
-end
-
 --- The table that becomes the string: every action this character's layers hold, walked here, which
 --- is what puts the payload in storage shape.
 ---
@@ -612,7 +635,7 @@ function DebindStorage.BuildExportPayload()
 
     -- **Every layer this character resolves a switch through**, not only the ones an action was
     -- taken from: an override on the class layer changes the switch for an action in general.
-    payload.switches = BuildSwitchCells(exported, function(name)
+    payload.switches = BuildSwitchCells(exported, nil, function(name)
         local rows = {};
         for _, layer in ipairs(layers) do
             local layerKey = layer.layerID ~= 1 and DebindPrivate.GetSwitchLayerKey(layer.layerID) or nil;
@@ -620,7 +643,8 @@ function DebindStorage.BuildExportPayload()
                 local mode, resetValue, expr = DebindPrivate.GetSwitchAnswerAt(name, layerKey);
                 if (mode ~= nil) then
                     local owner, class, spec = LayerCell(layer);
-                    rows[#rows + 1] = AnswerRow(owner, class, spec, mode, resetValue, expr);
+                    rows[#rows + 1] = { owner = owner, class = class, spec = spec,
+                                        row = { mode = mode, resetValue = resetValue, expr = expr } };
                 end
             end
         end
@@ -633,20 +657,21 @@ function DebindStorage.BuildExportPayload()
     return payload;
 end
 
---- `BuildSwitchCells`'s rows for one switch, out of every cell the account holds: the definition
---- and every override row.
-local function AccountSwitchRows(name)
-    local rows = {};
-    local mode, resetValue, expr = DebindPrivate.GetSwitchAnswerAt(name, nil);
-    if (mode ~= nil) then
-        rows[1] = AnswerRow(ACCOUNT_OWNER, "GENERAL", 0, mode, resetValue, expr);
+--- Every switch row the account holds, the definitions and every override, handed to
+--- `fn(row, name, owner, class, spec)`. Rows waiting for their character's class are not among them
+--- (`ForEachSwitchOverride`). A row that is no table is passed over, as `ForEachAccountAction` passes over
+--- such an action: no login has read another character's row, and raising on one would leave the whole
+--- account unviewable.
+local function ForEachAccountSwitchRow(fn)
+    for _, name in ipairs(DebindPrivate.GetSwitchNames()) do
+        local mode, resetValue, expr = DebindPrivate.GetSwitchAnswerAt(name, nil);
+        fn({ mode = mode, resetValue = resetValue, expr = expr }, name, ACCOUNT_OWNER, "GENERAL", 0);
     end
-    DebindPrivate.ForEachSwitchOverride(function(row, rowName, owner, class, spec)
-        if (rowName == name) then
-            rows[#rows + 1] = AnswerRow(owner, class, spec, row.mode, row.resetValue, row.expr);
+    DebindPrivate.ForEachSwitchOverride(function(row, name, owner, class, spec)
+        if (luatype(row) == "table") then
+            fn(row, name, owner, class, spec);
         end
     end);
-    return rows;
 end
 
 --- Every stored action of the account that is its owner's to send (`IsExportable`), handed to
@@ -676,7 +701,11 @@ end
 --- passes its ticks (`BuildLiveView`), which are the stored action tables themselves. **A badged
 --- action does not go out even if it is ticked** (`ForEachAccountAction` asks `IsExportable` before
 --- the ticks are read): it is not part of the setting yet, ticked or not.
-function DebindStorage.BuildAccountPayload(selection)
+---
+--- **Everything stored takes every switch the profile has with it, used or not**: it is the account's
+--- backup, and a switch left out of it is lost with nothing said. A selection takes the ones its actions
+--- use and the ones `names` lists besides (`BuildSwitchCells`).
+function DebindStorage.BuildAccountPayload(selection, names)
     local payload, exported = NewPayload(), {};
 
     ForEachAccountAction(function(action, owner, class, spec)
@@ -685,7 +714,10 @@ function DebindStorage.BuildAccountPayload(selection)
         end
     end);
 
-    payload.switches = BuildSwitchCells(exported, AccountSwitchRows);
+    if (selection == nil) then
+        names = DebindPrivate.GetSwitchNames();
+    end
+    payload.switches = BuildSwitchCells(exported, names, RowsByName(ForEachAccountSwitchRow));
     payload.characters = BuildCharacters(payload, DebindPrivate.GetCharacterIdentity);
     payload.options = CopyFields(DebindPrivate.Options or {}, OPTION_FIELDS);
     return payload;
@@ -719,7 +751,8 @@ end
 --- Account" entry made now would. The lists here are new arrays for that reason; the actions in them
 --- are not.
 ---
---- `switches` and `characters` are copies, made the way `BuildAccountPayload` makes them.
+--- `switches` and `characters` are copies, made the way `BuildAccountPayload` makes them for everything
+--- stored, so every switch the profile has is in it.
 function DebindStorage.BuildLiveView()
     DebindStorage.SanitizeAccountOnce();
 
@@ -730,7 +763,7 @@ function DebindStorage.BuildLiveView()
         held[#held + 1] = action;
     end);
 
-    view.switches = BuildSwitchCells(held, AccountSwitchRows);
+    view.switches = BuildSwitchCells(held, DebindPrivate.GetSwitchNames(), RowsByName(ForEachAccountSwitchRow));
     view.characters = BuildCharacters(view, DebindPrivate.GetCharacterIdentity);
     return view;
 end
@@ -769,8 +802,9 @@ function DebindStorage.PruneSelection(selected, view)
     return dropped;
 end
 
---- The same payload with only `selection`'s actions in it. `nil` selection hands the payload back
---- as it is.
+--- The same payload with only `selection`'s actions in it, the switches they use and the ones `names`
+--- lists besides (`BuildSwitchCells`). `nil` selection hands the payload back as it is, every switch in it
+--- included.
 ---
 --- **What travels is decided here rather than when an entry is made.** An entry is a whole thing
 --- somebody keeps; which part of it to hand out is a different answer every time, worth exactly one
@@ -786,7 +820,7 @@ end
 --- The actions are carried over by reference. Nothing downstream writes to one -- this table is
 --- built to be encoded and dropped -- and copying them would only make the entry's own copies
 --- (`CopyFields`, when it was built) into copies of copies.
-function DebindStorage.FilterPayload(payload, selection)
+function DebindStorage.FilterPayload(payload, selection, names)
     if (selection == nil) then
         return payload;
     end
@@ -808,15 +842,9 @@ function DebindStorage.FilterPayload(payload, selection)
         end
     end);
 
-    out.switches = BuildSwitchCells(kept, function(name)
-        local rows = {};
-        ForEachPayloadSwitchRow(payload, function(row, rowName, owner, class, spec)
-            if (rowName == name) then
-                rows[#rows + 1] = { owner = owner, class = class, spec = spec, row = row };
-            end
-        end);
-        return rows;
-    end);
+    out.switches = BuildSwitchCells(kept, names, RowsByName(function(fn)
+        ForEachPayloadSwitchRow(payload, fn);
+    end));
 
     local characters = luatype(payload.characters) == "table" and payload.characters or {};
     out.characters = BuildCharacters(out, function(owner)
@@ -1252,8 +1280,9 @@ function DebindStorage.DecodeExportString(str)
     return raised, refusal;
 end
 
---- A payload and what is ticked in it, string out. **The payload is one `GetEntryPayload` answered**:
---- whether the entry can be read is the caller's to have asked, and nothing here asks it again.
+--- A payload, what is ticked in it and the switches picked besides (`FilterPayload`), string out. **The
+--- payload is one `GetEntryPayload` answered**: whether the entry can be read is the caller's to have asked,
+--- and nothing here asks it again.
 ---
 --- **Another addon's data does not go out** (`FOREIGN_PAYLOAD`, owner, 2026-10-03). Nobody has
 --- checked it yet: what it holds is a conversion, part of it still in that addon's own shape
@@ -1267,9 +1296,9 @@ end
 --- handing it out -- is about the payload the entry holds. So the payload of an entry that arrived in
 --- somebody else's string goes back out through this same call, which is what makes passing one on
 --- cost nothing to build.
-function DebindStorage.ExportPayload(payload, selection)
+function DebindStorage.ExportPayload(payload, selection, names)
     if (DebindStorage.IsForeignPayload(payload)) then
         return nil, "FOREIGN_PAYLOAD";
     end
-    return DebindStorage.EncodeExportPayload(DebindStorage.FilterPayload(payload, selection));
+    return DebindStorage.EncodeExportPayload(DebindStorage.FilterPayload(payload, selection, names));
 end

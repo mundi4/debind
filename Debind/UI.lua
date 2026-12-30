@@ -35,6 +35,8 @@ UI.SpecSpellPickerTypes     = DebindPrivate.SpecSpellPickerTypes;
 --- The mode a row made at a layer starts as: a string, where the core's table of defaults would be
 --- one the window could write.
 UI.SWITCH_DEFAULT_MODE      = DebindPrivate.SWITCH_DEFAULTS.mode;
+--- The client's word for a name it does not have, which a model builds a label out of.
+UI.UNKNOWN                  = UNKNOWN;
 --- Nil where the client has no ranks (`ClassSpells_Camelot.lua` is loaded on camelot only).
 UI.CamelotSpells            = DebindPrivate.CamelotSpells;
 
@@ -53,11 +55,12 @@ for _, name in ipairs({ "GetUnitFullName", "CharacterSpecLayers", "GetLayerID", 
     "IsEmptyCallPetSlot", "GetPetActionCommandByActionID", "GetPetActionMacroText",
     "NameAndIconForEntry", "EntryTakesUnit", "ResolveSwitchAnswer", "GetSwitchLayerKey", "GetSwitchValue",
     "ToggleSwitchByHand", "CountSwitchReferences", "CountSwitchOverrides", "RenameSwitch", "MergeSwitch",
-    "DeleteSwitch", "GetSwitchAnswerAt", "SetSwitchAnswer", "SetSwitchExpression", "RemoveSwitchOverride",
+    "CountActionsAwaitingSwitch", "CountMergeOpposites", "SwitchesCallingInExpression",
+    "DeleteSwitch", "GetSwitchAnswerAt", "SameSwitchAnswer", "SetSwitchAnswer", "SetSwitchExpression", "RemoveSwitchOverride",
     "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
     "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
     "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen",
-    "PinnedSpellOf" }) do
+    "PinnedSpellOf", "UndefinedSwitchNames" }) do
     UI[name] = function(...)
         return DebindPrivate[name](...);
     end
@@ -418,15 +421,30 @@ function UI.GetStoreAddChoices(source, revision, ticked)
 end
 
 --- Adds the ticked actions to this character's profile, badged as pending, and answers `{ placed, skipped,
---- missingSwitches }` or `{ reason }`. Nil for a stale `revision`. The profile's own tables placed stay in the
---- core: the switch names the window says are the answer's.
+--- missingSwitches, definedSwitches }` or `{ reason }`: the names those actions use that this profile lacks, and the
+--- ones it already has. Nil for a stale `revision`. The profile's own tables placed stay in the core: the switch
+--- names the window says are the answer's.
 function UI.AddFromStore(source, revision, ticked, answers)
     return DebindPrivate.Store.PreviewAdd(source, revision, ticked, answers);
 end
 
---- The share code of the ticked actions, `{ code }` or `{ reason }`. Nil for a stale `revision`.
-function UI.ShareCodeFromStore(source, revision, ticked)
-    return DebindPrivate.Store.PreviewShareCode(source, revision, ticked);
+--- The names of the switches a source holds that a share code of the ticked actions would leave out, sorted: what
+--- `ShareCodeFromStore` may be asked to carry besides. Empty when there is none. Nil for a stale `revision`.
+function UI.GetStoreUnusedSwitches(source, revision, ticked)
+    return DebindPrivate.Store.PreviewUnusedSwitches(source, revision, ticked);
+end
+
+--- The names of the switches a source holds that actions of this profile use while the profile defines none of
+--- that name, sorted. Empty when there is none, and for a source that cannot be read.
+function UI.GetStoreAwaitedSwitches(source)
+    return DebindPrivate.Store.PreviewAwaitedSwitches(source);
+end
+
+--- The share code of the ticked actions, `{ code }` or `{ reason }`. `switches` is an array of names from
+--- `GetStoreUnusedSwitches` to carry besides, or nil for none; a name the source does not hold raises. Nil for a
+--- stale `revision`.
+function UI.ShareCodeFromStore(source, revision, ticked, switches)
+    return DebindPrivate.Store.PreviewShareCode(source, revision, ticked, switches);
 end
 
 --- Takes the ticked or named rows out of an entry and answers `{ removed, renumbered }`, the second saying
@@ -445,10 +463,31 @@ function UI.GetStoreSwitchSources(source)
     return DebindPrivate.Store.PreviewSwitchSources(source);
 end
 
---- Writes one switch row of a source on this character's layer `layerID` and answers `{ made, withRoot }`. Nil for
---- a stale `revision` and where nothing was written. The row is named by the id `GetStoreSwitchSources` gave it.
+--- Writes one switch row of a source on this character's layer `layerID` and answers `{ was }`, what the layer held
+--- before it (`{ mode, resetValue, expr }`, nil for a layer that had no row), or `{ reason = "SWITCH_MISSING" }` for a
+--- switch this profile lacks, which only `ImportSwitchFromStore` makes. Nil for a stale `revision` and for a layer that
+--- has no key. The row is named by the id `GetStoreSwitchSources` gave it.
 function UI.ImportSwitchRowFromStore(source, revision, rowId, layerID)
     return DebindPrivate.Store.PreviewImportSwitchRow(source, revision, rowId, layerID);
+end
+
+--- What bringing a switch this profile lacks whole out of a source would write (`DebindStorage/Preview.lua`,
+--- `PreviewSwitchPlan`, which says each field). `{ reason = "SWITCH_EXISTS" }` for one it has, nil for a stale
+--- `revision`.
+function UI.GetStoreSwitchPlan(source, revision, name)
+    return DebindPrivate.Store.PreviewSwitchPlan(source, revision, name);
+end
+
+--- Writes that plan, all of it or none, and answers it. `profileRevision` is the plan's: `{ reason = "STALE" }` where
+--- the profile or the source has moved since, and the plan is to be asked for and shown again.
+function UI.ImportSwitchFromStore(source, revision, name, profileRevision)
+    return DebindPrivate.Store.PreviewImportSwitch(source, revision, name, profileRevision);
+end
+
+--- Whether this profile holds what `row`, a row of `GetStoreSwitchSources`, says, at the address it came from,
+--- another class's or another character's too. Asked per row per draw: it reads the profile and no source.
+function UI.HoldsStoreSwitchRow(row)
+    return DebindPrivate.Store.PreviewHoldsSwitchRow(row);
 end
 
 --- Whether the client has `DebindStorage` switched on for this character, which is what the Storage tab is
@@ -459,4 +498,8 @@ end
 --- switched off.
 function UI.StoreEnabled()
     return C_AddOns.GetAddOnEnableState("DebindStorage", UnitGUID("player")) == Enum.AddOnEnableState.All;
+end
+
+function UI.FindStoreSwitchSnapshot(name)
+    return DebindPrivate.Store.PreviewSwitchSnapshot(name);
 end

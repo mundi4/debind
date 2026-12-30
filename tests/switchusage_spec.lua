@@ -204,7 +204,7 @@ return function(DebindPrivate, _, ctx)
             "count:" .. Constants.CLASS_NAMES.MAGE .. "=1/0",
             "count:Alt-Realm=1/0",
             "count:Me-Realm=1/0",
-            "count:" .. GHOST .. "=1/0",
+            "count:" .. UNKNOWN .. "=1/0",
             "[" .. L["SWITCH_USAGE_EXPRS"] .. "]",
             "expr:$b@1",
         };
@@ -322,13 +322,13 @@ return function(DebindPrivate, _, ctx)
         check(alt.identity.realm == "Other" and alt.identity.level == 60, "the tooltip's fields");
     end);
 
-    test("a character with no entry is its GUID, painted by no class, and one with no class is painted by none", function()
+    test("a character with no entry is called Unknown, painted by no class, and one with no class is painted by none", function()
         local db = Profile();
         db.characters[ALT].class = nil;
         Start(db);
         local usage = ShowUsage("$a");
         local ghost = RowOfKey(usage, "character:" .. GHOST);
-        check(ghost.label == GHOST and ghost.colorKey == nil and ghost.reach == false and ghost.identity == nil,
+        check(ghost.label == UNKNOWN and ghost.colorKey == nil and ghost.reach == false and ghost.identity == nil,
             "a GUID with no entry: " .. tostring(ghost.label) .. "/" .. tostring(ghost.colorKey));
         local alt = RowOfKey(usage, "character:" .. ALT);
         check(alt.label == "Alt-Realm" and alt.colorKey == nil, "an entry with no class");
@@ -346,7 +346,7 @@ return function(DebindPrivate, _, ctx)
                 names[#names + 1] = label;
             end
         end
-        check(table.concat(names, ",", 4) == "Alt-Realm,Me-Realm," .. GHOST, "the characters read: " .. table.concat(names, ","));
+        check(table.concat(names, ",", 4) == "Alt-Realm,Me-Realm," .. UNKNOWN, "the characters read: " .. table.concat(names, ","));
     end);
 
     test("the expressions of other switches stand in their layer's order and by name inside it", function()
