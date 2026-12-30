@@ -159,6 +159,16 @@ function Storage.PlainSwitchNames(names)
 	return out;
 end
 
+-- The id of the newest snapshot that holds a row of the switch `name`, where the reader can go to it: nil with the
+-- Storage tab not there.
+function Storage.SnapshotHoldingSwitch(name)
+	local Core = DebindUI.Core;
+	if (not Core.StoreEnabled() or not Core.LoadStore()) then
+		return nil;
+	end
+	return Core.FindStoreSwitchSnapshot(name);
+end
+
 -- What the tooltip names: the classes the entry holds, each by ClassName, and the characters, each field made
 -- plain. A character no string named has its key in place of a name, made plain as well.
 local function ClassesOf(record)

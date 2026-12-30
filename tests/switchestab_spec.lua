@@ -540,6 +540,28 @@ return function(DebindPrivate, _, ctx)
         check(AllNames() == "$theirs" and Picked() == "$theirs", "after yes: " .. AllNames() .. ", " .. tostring(Picked()));
     end);
 
+    test("a rename that would leave another switch's macro conditional marked asks first, though no action uses the name", function()
+        Load();
+        DebindPrivate.CreateSwitch("$mine");
+        DebindPrivate.CreateSwitch("$c");
+        DebindPrivate.SetSwitchAnswer("$c", nil, MODES.EXPR);
+        DebindPrivate.SetSwitchExpression("$c", nil, "[$mine,no$theirs]");
+        Start();
+        Send({ type = "AskRenameSwitch", name = "$mine" });
+        Answer(StaticPopup.ACCEPT, "Theirs");
+        local node = store.model.state.staticPopup;
+        check(node.kind == "renameSwitchUsed" and Exists("$mine"), "renamed without asking");
+        local asked = node.switch;
+        check(asked.to == "$theirs" and asked.count == 0 and asked.opposites == 0
+            and table.concat(asked.oppositeSwitches, ",") == "$c", "what the question carries");
+        Answer(StaticPopup.ACCEPT);
+        check(AllNames() == "$c,$theirs", "after yes: " .. AllNames());
+        -- A name something uses beside nothing opposite, or that the core refuses, asks nothing of this.
+        Send({ type = "AskRenameSwitch", name = "$theirs" });
+        Answer(StaticPopup.ACCEPT, "other");
+        check(store.model.state.staticPopup.kind == nil and AllNames() == "$c,$other", "a rename with nothing to say asked");
+    end);
+
     test("a pick in the merge list asks before it merges, and a target the core would refuse asks nothing", function()
         Load();
         for _, name in ipairs({ "$a", "$b", "$c" }) do

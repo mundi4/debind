@@ -820,11 +820,11 @@ function DebindStorage.PreviewAddChoices(source, revision, ticked)
     return { clique = false, general = choices.general, class = choices.class, characters = characters, character = start };
 end
 
---- The switches `actions` name that are not in `missing`, `UndefinedSwitchNames`' answer for the same actions: the
+--- The switches `actions` name that are not in `undefined`, `UndefinedSwitchNames`' answer for the same actions: the
 --- ones this profile already defines, once each, sorted.
-local function DefinedSwitchNames(actions, missing)
+local function DefinedSwitchNames(actions, undefined)
     local seen, names = {}, {};
-    for _, name in ipairs(missing) do
+    for _, name in ipairs(undefined) do
         seen[name] = true;
     end
     for _, action in ipairs(actions) do
@@ -845,10 +845,12 @@ local CLIQUE_LAYERS, CLIQUE_SPECS = Constants.STORE_CLIQUE_LAYER_SET, Constants.
 --- `{ general, class, character }` (a `character` being an `index` of `PreviewAddChoices`' list, or nil for none)
 --- for a source that is not Clique's, `{ layer, specs }` for one that is. Nil for a stale `revision`.
 ---
---- Else `{ placed, skipped, missingSwitches, definedSwitches }`, or `{ reason }`, which is `NOTHING_TO_PLACE`, the
+--- Else `{ placed, skipped, missingSwitches, absentSwitches, definedSwitches }`, or `{ reason }`, which is `NOTHING_TO_PLACE`, the
 --- one reason `CommitPayload` gives. `skipped` counts what the ticked had no place for, which an unticked action is not.
---- `missingSwitches` names the switches the placed actions use that this profile does not define, and
---- `definedSwitches` the ones it does: those actions follow this profile's switch from here on, whatever the source
+--- Of the switches the placed actions use that this profile does not define, `missingSwitches` names the ones the
+--- source can bring in, those it holds a row of (`PreviewImportSwitch`), and `absentSwitches` the others.
+--- **Every one of them is absent for the live source**, which is this profile. `definedSwitches` names the ones the
+--- profile does define: those actions follow this profile's switch from here on, whatever the source
 --- set for that name. **Whether the two are set alike is not asked**: two switches worked by hand differ in little
 --- but their starting value, so two that mean different things would nearly always read as the same.
 ---
@@ -879,9 +881,19 @@ function DebindStorage.PreviewAdd(source, revision, ticked, answers)
     if (not placed) then
         return { reason = skipped };
     end
-    local missing = DebindPrivate.UndefinedSwitchNames(actions);
-    return { placed = placed, skipped = skipped, missingSwitches = missing,
-        definedSwitches = DefinedSwitchNames(actions, missing) };
+    local undefined = DebindPrivate.UndefinedSwitchNames(actions);
+    local held, missing, absent = {}, {}, {};
+    if (source ~= LIVE and not DebindStorage.IsForeignPayload(payload)) then
+        DebindStorage.ForEachPayloadSwitchRow(payload, function(_, name)
+            held[name] = true;
+        end);
+    end
+    for _, name in ipairs(undefined) do
+        local list = held[name] and missing or absent;
+        list[#list + 1] = name;
+    end
+    return { placed = placed, skipped = skipped, missingSwitches = missing, absentSwitches = absent,
+        definedSwitches = DefinedSwitchNames(actions, undefined) };
 end
 
 --- The switches `source` holds that a share code of the ticked actions would leave out, by name, sorted: what the

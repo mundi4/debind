@@ -55,7 +55,7 @@ for _, name in ipairs({ "GetUnitFullName", "CharacterSpecLayers", "GetLayerID", 
     "IsEmptyCallPetSlot", "GetPetActionCommandByActionID", "GetPetActionMacroText",
     "NameAndIconForEntry", "EntryTakesUnit", "ResolveSwitchAnswer", "GetSwitchLayerKey", "GetSwitchValue",
     "ToggleSwitchByHand", "CountSwitchReferences", "CountSwitchOverrides", "RenameSwitch", "MergeSwitch",
-    "CountActionsAwaitingSwitch", "CountMergeOpposites", "SwitchesCallingInExpression",
+    "CountActionsAwaitingSwitch", "CountMergeOpposites", "CountRenameOpposites", "SwitchesCallingInExpression",
     "DeleteSwitch", "GetSwitchAnswerAt", "SameSwitchAnswer", "SetSwitchAnswer", "SetSwitchExpression", "RemoveSwitchOverride",
     "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
     "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
@@ -421,8 +421,8 @@ function UI.GetStoreAddChoices(source, revision, ticked)
 end
 
 --- Adds the ticked actions to this character's profile, badged as pending, and answers `{ placed, skipped,
---- missingSwitches, definedSwitches }` or `{ reason }`: the names those actions use that this profile lacks, and the
---- ones it already has. Nil for a stale `revision`. The profile's own tables placed stay in the core: the switch
+--- missingSwitches, absentSwitches, definedSwitches }` or `{ reason }`: the names those actions use that this profile
+--- lacks and the source holds, the ones neither has, and the ones this profile already has. Nil for a stale `revision`. The profile's own tables placed stay in the core: the switch
 --- names the window says are the answer's.
 function UI.AddFromStore(source, revision, ticked, answers)
     return DebindPrivate.Store.PreviewAdd(source, revision, ticked, answers);

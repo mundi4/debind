@@ -2216,10 +2216,23 @@ function DebindPrivate.CollectSwitchUsage()
     return usage;
 end
 
+--- `RenameSwitchInMacroText`, and whether what comes out still reads `oldName`: a bracket that asks
+--- the opposite of `newName` keeps both (`renameGroup`, `MacroText.lua`). Read with the grammar that
+--- marks the text, not taken from the rewrite.
+local function RenameSwitchInText(text, oldName, newName)
+    local renamed, leavesTerm = DebindPrivate.RenameSwitchInMacroText(text, oldName, newName), false;
+    if (strfind(renamed, oldName, 1, true)) then
+        ForEachSwitchReadIn(renamed, function(name)
+            leavesTerm = leavesTerm or name == oldName;
+        end);
+    end
+    return renamed, leavesTerm;
+end
+
 --- The three places in one action a switch name is rewritten: a condition key, an on/off/toggle
 --- target, and a macro body (both its conditions and its `/click DebindSwitch` lines). **Worked out
---- here and written by `RenameSwitchInAction`**, so that what a merge is asked about beforehand
---- (`CountMergeOpposites`) is what it then does.
+--- here and written by `RenameSwitchInAction`**, so that what a rename or a merge is asked about
+--- beforehand (`CountOpposites`) is what it then does.
 ---
 --- Answers whether the condition key moves, the value the action comes out with, and whether a term is
 --- left on `oldName`: a place that already asks the opposite of `newName` keeps both, for the reason
@@ -2234,13 +2247,9 @@ local function PlanSwitchRename(action, oldName, newName)
     if (Constants.SETSWITCH_MODES[action.type] and value == oldName) then
         value = newName;
     elseif (action.type == Constants.MACROTEXT and luatype(value) == "string") then
-        value = DebindPrivate.RenameSwitchInMacroText(value, oldName, newName);
-        -- Read with the grammar that marks the action, not taken from the rewrite.
-        if (strfind(value, oldName, 1, true)) then
-            ForEachSwitchReadIn(value, function(name)
-                leavesTerm = leavesTerm or name == oldName;
-            end);
-        end
+        local leavesInText;
+        value, leavesInText = RenameSwitchInText(value, oldName, newName);
+        leavesTerm = leavesTerm or leavesInText;
     end
     return movesKey, value, leavesTerm;
 end
@@ -2317,10 +2326,14 @@ local function ForEachSwitchRow(fn)
     end);
 end
 
---- What naming `oldName` `newName` makes of every row's expression, as a list of `{ row, expr }` with
---- nothing written yet; or nil and the switch whose expression would come out longer than its box
---- holds. **The write goes by this list** (`WriteExpressionRenames`), so the rows judged and the rows
---- written are one walk's.
+--- What naming `oldName` `newName` makes of every row's expression, with nothing written yet: a list of
+--- `{ row, expr }`, the switch whose expression would come out longer than its box holds (nil for none),
+--- which is a rename to refuse, and the set of switches whose expression keeps `oldName` because it asks
+--- opposite things of the two. **The write goes by this list** (`WriteExpressionRenames`), so the rows
+--- judged and the rows written are one walk's.
+---
+--- **Only an expression that is the row's answer is in that set**: a row keeps the one it held under an
+--- answer it left, which decides nothing and is not marked.
 ---
 --- `leaving` is a switch about to be deleted with its rows, which are neither judged nor written.
 ---
@@ -2328,12 +2341,15 @@ end
 --- (the dbver 7 step lengthened some), and refused whatever the new name, its switches could not be
 --- renamed at all. The lowest name of several, as `GetUndefinedSwitchCondition` answers.
 local function PlanExpressionRenames(oldName, newName, leaving)
-    local plan, tooLong = {}, nil;
+    local plan, tooLong, opposed = {}, nil, {};
     ForEachSwitchRow(function(name, row)
         if (name == leaving or luatype(row.expr) ~= "string") then
             return;
         end
-        local expr = DebindPrivate.RenameSwitchInMacroText(row.expr, oldName, newName);
+        local expr, leavesTerm = RenameSwitchInText(row.expr, oldName, newName);
+        if (leavesTerm and row.mode == Constants.SWITCH_MODES.EXPR) then
+            opposed[name] = true;
+        end
         if (expr == row.expr) then
             return;
         end
@@ -2345,10 +2361,7 @@ local function PlanExpressionRenames(oldName, newName, leaving)
             tooLong = name;
         end
     end);
-    if (tooLong ~= nil) then
-        return nil, tooLong;
-    end
-    return plan;
+    return plan, tooLong, opposed;
 end
 
 local function WriteExpressionRenames(plan)
@@ -2377,7 +2390,8 @@ end
 ---     is one per row that answers with an expression now, not one per switch
 ---
 --- **One term stays on the old name**: one whose place already asks the opposite of the new name,
---- which an action can do while nothing defines that name (`PlanSwitchRename`).
+--- which an action or an expression can do while nothing defines that name (`PlanSwitchRename`).
+--- `CountRenameOpposites` answers how many beforehand.
 ---
 --- And a sixth that is not a reference but is keyed by the name all the same: the value each
 --- character remembers. Left behind, a switch that remembers would come up off after a rename with
@@ -2417,7 +2431,7 @@ function DebindPrivate.RenameSwitch(oldName, newName)
     -- the old name bakes to `known:0` **on that one tab**, so it works everywhere the reader is
     -- likely to look and is false in the one place they set it up for.
     local expressions, tooLong = PlanExpressionRenames(oldName, newName);
-    if (not expressions) then
+    if (tooLong ~= nil) then
         return false, "SWITCH_RENAME_ERROR_EXPR_TOO_LONG", tooLong;
     end
 
@@ -2499,7 +2513,7 @@ function DebindPrivate.MergeSwitch(loser, winner)
         return false, "SWITCH_MERGE_USES_THIS";
     end
     local expressions, tooLong = PlanExpressionRenames(loser, winner, loser);
-    if (not expressions) then
+    if (tooLong ~= nil) then
         return false, "SWITCH_MERGE_ERROR_EXPR_TOO_LONG", tooLong;
     end
 
@@ -2526,17 +2540,42 @@ function DebindPrivate.SwitchesCallingInExpression(name)
     return calling;
 end
 
---- How many actions, pending ones and every character's included, merging `loser` into `winner` would
---- leave marked because one place in them asks opposite things of the two.
-function DebindPrivate.CountMergeOpposites(loser, winner)
+--- What naming `oldName` `newName` would leave marked because one place in it asks opposite things of the
+--- two: how many actions, pending ones and every character's included, and the names of the switches whose
+--- expression does, sorted. `leaving` is `PlanExpressionRenames`'.
+local function CountOpposites(oldName, newName, leaving)
     local count = 0;
     ForEachActionOfAccount(function(action)
-        local _, _, leavesTerm = PlanSwitchRename(action, loser, winner);
+        local _, _, leavesTerm = PlanSwitchRename(action, oldName, newName);
         if (leavesTerm) then
             count = count + 1;
         end
     end);
-    return count;
+    local _, _, opposed = PlanExpressionRenames(oldName, newName, leaving);
+    local names = {};
+    for name in pairs(opposed) do
+        names[#names + 1] = name;
+    end
+    table.sort(names);
+    return count, names;
+end
+
+--- `CountOpposites` of merging `loser` into `winner`.
+function DebindPrivate.CountMergeOpposites(loser, winner)
+    return CountOpposites(loser, winner, loser);
+end
+
+--- `CountOpposites` of renaming the switch `oldName` to the name typed, which is folded as `RenameSwitch`
+--- folds it. None where that write would refuse the name, as `CountActionsAwaitingSwitch` answers.
+function DebindPrivate.CountRenameOpposites(oldName, typed)
+    if (not Constants.IsValidSwitchName(typed)) then
+        return 0, {};
+    end
+    local newName = strlower(typed);
+    if (DebindPrivate.Switches[newName]) then
+        return 0, {};
+    end
+    return CountOpposites(oldName, newName);
 end
 
 --- Deletes a switch. **References to it are left where they are.**

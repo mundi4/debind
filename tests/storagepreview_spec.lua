@@ -691,16 +691,35 @@ return function(DebindPrivate, DebindStorage, ctx)
         check(StoredWith(db, "Mmm") ~= nil, "the stored action is gone");
     end);
 
-    test("an add names the switches its actions use that this profile does not define", function()
+    test("an add names the switches its actions use that this profile does not define, the ones the source holds a row of apart", function()
         ResetProfile();
         local entry = SnapshotOfAccount();
         local general = entry.payload.layers.account.GENERAL[0];
         general[#general + 1] = { type = Constants.SETSWITCH_TOGGLE, value = "$nope", key = "Z" };
+        general[#general + 1] = { type = Constants.SETSWITCH_TOGGLE, value = "$held", key = "Y" };
+        -- A class's row is a row: the Switches tab heads it, and its button brings it in.
+        local account = entry.payload.switches.account or {};
+        entry.payload.switches.account = account;
+        account.MAGE = { [1] = { ["$held"] = { mode = Constants.SWITCH_MODES.MANUAL } } };
         local preview = UI.GetStoreBuckets(entry.id);
-        local ticks = { TickOf(entry.id, preview, "$nope") };
+        local ticks = { TickOf(entry.id, preview, "$nope"), TickOf(entry.id, preview, "$held") };
         local result = UI.AddFromStore(entry.id, preview.revision, ticks, { general = true });
-        check(result.placed == 1 and #result.missingSwitches == 1 and result.missingSwitches[1] == "$nope",
+        check(result.placed == 2 and table.concat(result.missingSwitches, ",") == "$held",
             "missing " .. table.concat(result.missingSwitches or {}, ","));
+        check(table.concat(result.absentSwitches, ",") == "$nope", "absent " .. table.concat(result.absentSwitches, ","));
+    end);
+
+    test("an add from the live source has no switch to bring in, so every one its actions lack is absent", function()
+        local db = ResetProfile();
+        local general = db.layers.account.GENERAL[0];
+        general[#general + 1] = { type = Constants.SETSWITCH_TOGGLE, value = "$nope", key = "Z", seq = 1 };
+        -- A row the profile holds under a name it does not define, which the live view carries.
+        db.switches.account.MAGE = { [1] = { ["$nope"] = { mode = Constants.SWITCH_MODES.MANUAL } } };
+        DebindPrivate.InitDB();
+        local preview = UI.GetStoreBuckets(LIVE);
+        local result = UI.AddFromStore(LIVE, preview.revision, { TickOf(LIVE, preview, "$nope") }, { general = true });
+        check(#result.missingSwitches == 0 and table.concat(result.absentSwitches, ",") == "$nope",
+            "missing " .. table.concat(result.missingSwitches, ",") .. ", absent " .. table.concat(result.absentSwitches, ","));
     end);
 
     -- What is placed follows this profile's switch of that name, whatever the source set for it, so the reader is
@@ -721,7 +740,8 @@ return function(DebindPrivate, DebindStorage, ctx)
         local result = UI.AddFromStore(entry.id, preview.revision, ticks, { general = true });
         check(result.placed == 2 and result.skipped == 1, "placed " .. tostring(result.placed) .. ", skipped " .. tostring(result.skipped));
         check(table.concat(result.definedSwitches, ",") == "$alpha,$zulu", "defined " .. table.concat(result.definedSwitches, ","));
-        check(table.concat(result.missingSwitches, ",") == "$nope", "missing " .. table.concat(result.missingSwitches, ","));
+        check(#result.missingSwitches == 0 and table.concat(result.absentSwitches, ",") == "$nope",
+            "absent " .. table.concat(result.absentSwitches, ","));
     end);
 
     test("an add of what has nowhere to go answers the reason and places nothing", function()

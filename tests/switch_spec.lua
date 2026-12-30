@@ -1730,6 +1730,53 @@ return function(DebindPrivate)
         check(marked == count, "the merge left " .. marked .. " marked");
     end);
 
+    -- An expression a row keeps under another answer decides nothing and is not marked, so it is not named.
+    test("the switches whose expression a merge would leave marked are named with the actions, off every row, and only where the expression is the answer", function()
+        local db = PairProfile({ Asking({ ["$a"] = true }) });
+        local defs = Defs(db);
+        defs["$z"] = { mode = MODES.EXPR, expr = "[$a,no$b][combat]" };
+        defs["$late"] = { mode = MODES.MANUAL };
+        db.switches.account.MAGE = { [2] = { ["$late"] = { mode = MODES.EXPR, expr = "[no$a,$b]" } } };
+        defs["$dormant"] = { mode = MODES.MANUAL, expr = "[$a,no$b]" };
+        defs["$agrees"] = { mode = MODES.EXPR, expr = "[$a,$b]" };
+        defs["$apart"] = { mode = MODES.EXPR, expr = "[$a][no$b]" };
+        -- The one that goes is deleted with its rows.
+        defs["$a"] = { mode = MODES.EXPR, expr = "[$a,no$b]" };
+        db = InitWith(db);
+        local before = Dump(db);
+        local count, names = DebindPrivate.CountMergeOpposites("$a", "$b");
+        check(count == 0 and table.concat(names, ",") == "$late,$z", "counted " .. count .. ", named " .. table.concat(names, ","));
+        check(Dump(db) == before, "counting wrote");
+        check(DebindPrivate.MergeSwitch("$a", "$b"), "the merge was refused");
+        check(Defs(db)["$z"].expr == "[$a,no$b][combat]" and db.switches.account.MAGE[2]["$late"].expr == "[no$a,$b]",
+            "the merge did not leave the ones it named");
+        check(Defs(db)["$agrees"].expr == "[$b]" and Defs(db)["$apart"].expr == "[$b][no$b]", "the merge left another");
+    end);
+
+    test("what a rename would leave marked is counted by the name as it would be filed, and nothing for a name it would refuse", function()
+        local db = PairProfile({ Asking({ ["$a"] = true, ["$new"] = false }), Asking({ ["$a"] = true, ["$new"] = true }),
+            Body("/cast [no$a,$new] Foo"), Asking({ ["$a"] = true, ["$b"] = false }) });
+        Defs(db)["$c"] = { mode = MODES.EXPR, expr = "[$a,no$new]" };
+        db = InitWith(db);
+        local before = Dump(db);
+        local count, names = DebindPrivate.CountRenameOpposites("$a", "$NEW");
+        check(count == 2 and table.concat(names, ",") == "$c", "counted " .. count .. ", named " .. table.concat(names, ","));
+        for _, typed in ipairs({ "$b", "$a", "$A", "$not one", "$unused" }) do
+            count, names = DebindPrivate.CountRenameOpposites("$a", typed);
+            check(count == 0 and #names == 0, typed .. ": counted " .. count .. ", named " .. #names);
+        end
+        check(Dump(db) == before, "counting wrote");
+        check(DebindPrivate.RenameSwitch("$a", "$new"), "the rename was refused");
+        local marked = 0;
+        for _, action in ipairs(General(db)) do
+            if (DebindPrivate.GetBindingIssue(action) == Constants.BINDING_ISSUE_UNDEFINED_SWITCH) then
+                marked = marked + 1;
+            end
+        end
+        check(marked == 2 and DebindPrivate.GetUndefinedSwitchInExpr(Defs(db)["$c"].expr, "$c") == "$a",
+            "the rename left " .. marked .. " marked, and the expression " .. Defs(db)["$c"].expr);
+    end);
+
     test("the actions already using a name no switch has are counted, by the name as it would be filed", function()
         local db = PairProfile({ Asking({ ["$new"] = true }), Body("/click DebindSwitch $new-on"), Asking({ ["$a"] = true }) });
         db.layers[ALT].PRIEST[0][1].value = "$new";
