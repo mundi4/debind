@@ -11,7 +11,7 @@ at. A unit picked under *Target*, and the press a held Self Cast Key or Focus Ca
 or your focus, stay where they are (`deciding-what-a-press-runs.md` §1, §3-4). The box's own tooltip
 already says this, which is the case for leaving the page alone.
 
-**The title does not open with `Where`.** It is also a button on the settings tab, which is global, and there "where is an action" reads as which tab it is in. Asking for the unit leaves one reading.
+**The title does not open with `Where`.** It is also a link on the settings screen, which is global, and there "where is an action" reads as which tab it is in. Asking for the unit leaves one reading.
 
 **Only the answer stays here** (2026-09-17, owner: a help page answers at once). What each row under Cast Options does is `cast-options.md`.
 

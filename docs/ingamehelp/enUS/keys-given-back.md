@@ -24,7 +24,7 @@ A key given back works as if Debind had nothing on it: whatever else is bound to
 
 1. **At a press where none of its actions runs, if you choose this in Debind's settings.** No action's conditions are met, or none is set to run on that kind of press. *When no action runs* under *Keys Given Back* sets this, and starts on *Press does nothing*, where those presses do nothing; set it to *Key is given back* and the key is given back instead.
 2. **When an action set to give the key back runs.** *Give Key Back* stands on the key like any other action and runs when its conditions are met and nothing above it ran. No action under it is tried.
-3. **When nothing on the key is in play.** Each action is either turned off or in a specialization tab you are not in. This happens whatever *When no action runs* is set to, and the key's header is grey in the *Overview* tab.
+3. **When nothing on the key is in play.** Each action is either turned off or in a specialization tab you are not in. This happens whatever *When no action runs* is set to, and the key's header is grey in the *Overview* tab. Actions still waiting to be accepted are not in play either.
 4. **During a pet battle, on a replaced action bar, or in the House Editor.** A replaced action bar is the one you get when a vehicle, a possession or a quest replaces your whole action bar; forms, stealth and skyriding do not count. Under *Keys Given Back* in Debind's settings, *Action Button keys* sets the first two: a pet battle to begin with, and a replaced action bar once you pick *Replaced Action Bar* or *Replaced Action Bar and Pet Battles*. *House Editor keys* sets the third, and is ticked to begin with.
 
 <!--

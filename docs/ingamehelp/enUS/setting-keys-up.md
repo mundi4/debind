@@ -9,16 +9,16 @@ one holds two topics, and the reason behind that rule is what opened it: a page 
 control answers that control. Nothing here was asked, so the headings are what a reader scans
 instead. **The parser already has them and nothing needed adding** (2026-09-22): the first `# ` in
 the file is the page title and every later one is a heading block, drawn in
-`GameFontHighlightMedium` (`DebindMessageFrame.lua`). The title itself is never drawn in the body,
+`GameFontHighlightMedium` (`DebindUI/Frames/Help.lua`). The title itself is never drawn in the body,
 so a heading competes with nothing.
 
-**A new action lands in the open layer** (`AddNewAction` in `DebindUI.lua`), so the first section
+**A new action lands in the open layer** (`AddFromCatalog` in `DebindUI/Model/Catalog.lua`), so the first section
 names that before `Move to...`. Naming only the move reads as though making one somewhere else and
 carrying it over were the only way in.
 
 **Right-clicking a picker row is the third way in** (2026-09-22, owner), and it is the one nothing
 on screen announces: the row looks like a button that does one thing. `Add to...` shows the same
-destination list `Move to...` does (`SetupSpellPickerDropdownMenu`).
+destination list `Move to...` does (`OpenLayerMenu` in `DebindUI/Frames/Catalog.lua`).
 
 **The narrower tab is named as a class or a specialization, never as a character** (2026-09-22,
 owner). Written as "one character or one specialization" the sentence reads as advice to work in
@@ -53,9 +53,11 @@ own name and `Two cases, two actions` leaned on a word nothing on screen gives t
 word case is off the page entirely.
 
 **`Enemy` is ticked, not set** (2026-09-22). The reactions are boxes and there are three of them
-(`REACTION_ITEMS`), so a value being set reads as a radio the reader will look for and not find.
+(`REACTION_BOXES`), so a value being set reads as a radio the reader will look for and not find.
+**All three start ticked and stay locked until the unit is on `When the unit exists`**
+(`EveryUnitExists`), so "with `Enemy` ticked" alone is true of a row nobody has touched.
 
-**`Add to...` lists every layer, the open one included** (`AddDestinationTabs`), which is why the
+**`Add to...` lists every layer, the open one included** (`ActionMenu.Destinations`), which is why the
 sentence does not say another layer. That list is the same one move and copy show, deliberately.
 
 **The reassurance closes the first section** (review, 2026-09-22). Reading as part of the layer rule
@@ -64,9 +66,9 @@ is the one the layer rule creates and nothing else on the page does. Standing at
 it read as being about the recipe, and standing before the first heading it spent the page's first
 line on something that is not the answer to the title.
 
-**The recipe names `Conditions` as well as `Resolved Unit`** (review, 2026-09-22). Headings invite a
-reader to enter at the section matching what they want, and entering here they were told to tick a
-box with no path to it.
+**The recipe names the way to `Resolved Unit`** (review, 2026-09-22). Headings invite a reader to
+enter at the section matching what they want, and entering here they were told to tick a box with no
+path to it. `Units` is the submenu that holds it; `Conditions` is only the title it stands under.
 
 **Selecting several is here and not left to the window** (2026-09-22, owner). Shift and control
 clicking are the ordinary shortcuts, but nothing on screen says the right-click menu writes to the
@@ -143,11 +145,11 @@ Left-click picks an action, and shift-click or control-click picks more than one
 
 # Conditions all have to be true
 
-Give each action only the conditions it needs. Everything you pick under *Conditions* has to be true at once, so an action that should run in two different situations is two actions.
+Give each action only the conditions it needs. Every condition you set under *Conditions* has to be true at once, so an action that should run in two different situations is two actions.
 
 # One key for a friend and an enemy
 
-Both actions go on the same key. Which one is reached first is in [](ordering.md). The harmful one goes above, carrying *Resolved Unit* under *Conditions* with *Enemy* ticked, and the helpful one below it with no *Resolved Unit* condition at all. The press then attacks an enemy and heals a friend. With nothing targeted the game places the cast, which is how Auto Self Cast puts a helpful spell on you.
+Both actions go on the same key. Which one is reached first is in [](ordering.md). The harmful one goes above: under *Units* in its right-click menu, set *Resolved Unit* to *When the unit exists* and leave only *Enemy* ticked. The helpful one goes below it with no *Resolved Unit* condition at all. The press then attacks an enemy and heals a friend. With nothing targeted the game places the cast, which is how Auto Self Cast puts a helpful spell on you.
 
 # You may not need a Custom Macro
 

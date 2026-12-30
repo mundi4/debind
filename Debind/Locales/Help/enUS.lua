@@ -17,7 +17,7 @@ The four rows below them, |cnBLUE_FONT_COLOR:Auto Self Cast|r, |cnBLUE_FONT_COLO
 Good to know:
 
 - |cnHIGHLIGHT_FONT_COLOR:With a unit picked.|r When a unit is picked under |cnBLUE_FONT_COLOR:Target|r in the same menu, every value that sends the action somewhere sends it to that unit instead. |cnBLUE_FONT_COLOR:Skip this action|r and an unticked |cnBLUE_FONT_COLOR:Normal Cast|r still work as above. Which of a picked target, a held key and a pointed unit comes first is in |cnGREEN_FONT_COLOR:|Hdebind:help:targeting|h[Which unit is an action used on?]|h|r.
-- |cnHIGHLIGHT_FONT_COLOR:On a plain left or right click.|r An action on the left or right mouse button with no modifier runs only on a unit frame, and nothing set in these rows is read for it: |cnGREEN_FONT_COLOR:|Hdebind:help:clicking-a-unit-frame|h[What happens when you click a unit frame?]|h|r.
+- |cnHIGHLIGHT_FONT_COLOR:On a plain left or right click.|r An action on the left or right mouse button with no modifier runs only on a unit frame, and none of the first four rows is read for it: |cnGREEN_FONT_COLOR:|Hdebind:help:clicking-a-unit-frame|h[What happens when you click a unit frame?]|h|r.
 - |cnHIGHLIGHT_FONT_COLOR:Where the two keys are set.|r The Self Cast Key and the Focus Cast Key are the game's own keys, under Options > Gameplay > Combat.
 - |cnHIGHLIGHT_FONT_COLOR:One key ignores the cast key.|r If a self cast or focus cast works on every key but one, look for a binding on the cast key together with that key, such as ALT-X, in the game's Keybindings, in another addon or in Debind. With ALT as your Self Cast Key, anything bound to ALT-X runs when you press X with ALT held.
 ]==]
@@ -72,11 +72,11 @@ Debind now loads on World of Warcraft: Forever as well as on the current game. S
 
 # Your bindings from the current game can come along
 
-A share code made in the current game can be pasted on Forever, through |cnBLUE_FONT_COLOR:New Payload|r and |cnBLUE_FONT_COLOR:From Share Code|r in the |cnBLUE_FONT_COLOR:Storage|r tab. Many of the spells and items in it do not exist on Forever.
+A share code made in the current game can be pasted on Forever, through |cnBLUE_FONT_COLOR:New Snapshot|r and |cnBLUE_FONT_COLOR:From Share Code|r in the |cnBLUE_FONT_COLOR:Storage|r tab. Many of the spells and items in it do not exist on Forever.
 
 # Clique bindings can be brought in
 
-|cnBLUE_FONT_COLOR:New Payload|r in the |cnBLUE_FONT_COLOR:Storage|r tab takes a Clique share code under |cnBLUE_FONT_COLOR:From Share Code|r, and |cnBLUE_FONT_COLOR:From Clique...|r reads the profiles of the Clique you have installed. Either way |cnBLUE_FONT_COLOR:Add to My Bindings|r puts them into the layer you pick.
+|cnBLUE_FONT_COLOR:New Snapshot|r in the |cnBLUE_FONT_COLOR:Storage|r tab takes a Clique share code under |cnBLUE_FONT_COLOR:From Share Code|r, and |cnBLUE_FONT_COLOR:From Clique...|r reads the profiles of the Clique you have installed. Either way |cnBLUE_FONT_COLOR:Add to my bindings|r puts them into the layer you pick.
 
 # What's New in 4.0
 
@@ -86,7 +86,7 @@ Press a key whose actions all fail their conditions and the key does nothing. Un
 
 # Use WoW's Own Binding is retired
 
-It does nothing on a press and cannot be added any more. One saved on a key reads |cnBLUE_FONT_COLOR:Needs fixing|r in the |cnBLUE_FONT_COLOR:Overview|r tab and still holds that key, so an action under it does not run either. Every other |cnBLUE_FONT_COLOR:Binding Command|r action is in the same state, except one that pressed an action bar button, which was moved across and works as it did.
+It does nothing on a press and cannot be added any more. One saved on a key reads |cnBLUE_FONT_COLOR:Needs checking|r in the |cnBLUE_FONT_COLOR:Overview|r tab and still holds that key, so an action under it does not run either. Every other Binding Command action is in the same state, except one that pressed an action bar button, which was moved across and works as it did.
 
 # What each press does is set on the action
 
@@ -94,7 +94,7 @@ It does nothing on a press and cannot be added any more. One saved on a key read
 
 # Unit frame actions now use Hover Cast
 
-|cnBLUE_FONT_COLOR:Hover Cast|r sends an action to the unit you point at while you are pointing at one, and leaves it where it would go otherwise. An action that carried a |cnBLUE_FONT_COLOR:Unit Frame|r condition now carries |cnBLUE_FONT_COLOR:Hover Cast|r on |cnBLUE_FONT_COLOR:Unit Frames|r instead and works as it did, and an action you make from now on starts with it set to |cnBLUE_FONT_COLOR:Off|r. The |cnBLUE_FONT_COLOR:Hover Cast|r row has a page of its own, |cnGREEN_FONT_COLOR:|Hdebind:help:hover-cast|h[What is Hover Cast?]|h|r.
+|cnBLUE_FONT_COLOR:Hover Cast|r sends an action to the unit you point at while you are pointing at one, and leaves it where it would go otherwise. An action that carried a |cnBLUE_FONT_COLOR:Unit Frame|r condition now carries |cnBLUE_FONT_COLOR:Hover Cast|r on |cnBLUE_FONT_COLOR:Unit Frames|r instead and works as it did, and an action you make from now on starts with it set to Off. The |cnBLUE_FONT_COLOR:Hover Cast|r row has a page of its own, |cnGREEN_FONT_COLOR:|Hdebind:help:hover-cast|h[What is Hover Cast?]|h|r.
 
 # A unit frame action no longer stands first in the list
 
@@ -117,9 +117,11 @@ Debind now binds its keys on a frame another addon is hover casting on, and on t
 
 L["HELP_CLICKING_A_UNIT_FRAME_TITLE"] = "What happens when you click a unit frame?"
 L["HELP_CLICKING_A_UNIT_FRAME_BODY"] = [==[
-An action on the left or right mouse button with no modifier runs only when you click a unit frame, so a click anywhere else still reaches the game. On a frame it goes to the unit you click, and nothing set under |cnBLUE_FONT_COLOR:Cast Options|r is read.
+An action on the left or right mouse button with no modifier runs only when you click a unit frame, so a click anywhere else still reaches the game. On a frame it goes to the unit you click, and |cnBLUE_FONT_COLOR:Self Cast Key|r, |cnBLUE_FONT_COLOR:Focus Cast Key|r, |cnBLUE_FONT_COLOR:Hover Cast|r and |cnBLUE_FONT_COLOR:Normal Cast|r under |cnBLUE_FONT_COLOR:Cast Options|r are not read for it.
 
 An action on any other mouse button, or on a left or right click with a modifier, runs on a unit frame click as well as anywhere else. On a frame it goes where its |cnBLUE_FONT_COLOR:Hover Cast|r row sends it: on |cnBLUE_FONT_COLOR:Cast on the usual target|r (the default), to the usual target, as from an action bar; on |cnBLUE_FONT_COLOR:Cast on the unit you point at|r, to the unit you click. |cnBLUE_FONT_COLOR:Skip this action|r keeps it out of a frame click, and if nothing else on the key runs there, the click goes to the frame.
+
+With a unit picked under |cnBLUE_FONT_COLOR:Target|r, an action goes to that unit on a frame click instead, whichever mouse button it is on.
 
 If the action that runs on a unit frame click is |cnBLUE_FONT_COLOR:Give Key Back|r, the click goes to the frame. With |cnBLUE_FONT_COLOR:Nothing|r or |cnBLUE_FONT_COLOR:WoW Binding|r, nothing happens: |cnBLUE_FONT_COLOR:WoW Binding|r's command does not run and the frame gets no click. If no action runs, the click goes to the frame.
 
@@ -180,7 +182,7 @@ Which units count as pointed at is a mode:
 
 > |cnBLUE_FONT_COLOR:Unit Frame Support|r in Debind's settings lists the frames Debind works on. Every one counts until you untick it.
 
-The |cnBLUE_FONT_COLOR:Hover Cast|r row on Debind's settings tab sets the mode for the whole account, |cnBLUE_FONT_COLOR:Unit Frames|r to begin with. The same two are also on an action's own |cnBLUE_FONT_COLOR:Hover Cast|r row. Pick one there and that action uses it instead of the account's; until you do, the row is set to |cnBLUE_FONT_COLOR:Use the mode in Debind's settings|r.
+The |cnBLUE_FONT_COLOR:Hover Cast|r row in Debind's settings sets the mode for the whole account, |cnBLUE_FONT_COLOR:Unit Frames|r to begin with. The same two are also on an action's own |cnBLUE_FONT_COLOR:Hover Cast|r row. Pick one there and that action uses it instead of the account's; until you do, the row is set to |cnBLUE_FONT_COLOR:Use the mode in Debind's settings|r.
 
 To keep an action from running while you point at a unit, pick |cnBLUE_FONT_COLOR:Skip this action|r on its |cnBLUE_FONT_COLOR:Hover Cast|r row. The press then goes down the key's list as if that action's conditions did not match. This holds with a unit picked under |cnBLUE_FONT_COLOR:Target|r as well.
 
@@ -193,7 +195,7 @@ A key given back works as if Debind had nothing on it: whatever else is bound to
 
 1. |cnHIGHLIGHT_FONT_COLOR:At a press where none of its actions runs, if you choose this in Debind's settings.|r No action's conditions are met, or none is set to run on that kind of press. |cnBLUE_FONT_COLOR:When no action runs|r under |cnBLUE_FONT_COLOR:Keys Given Back|r sets this, and starts on |cnBLUE_FONT_COLOR:Press does nothing|r, where those presses do nothing; set it to |cnBLUE_FONT_COLOR:Key is given back|r and the key is given back instead.
 2. |cnHIGHLIGHT_FONT_COLOR:When an action set to give the key back runs.|r |cnBLUE_FONT_COLOR:Give Key Back|r stands on the key like any other action and runs when its conditions are met and nothing above it ran. No action under it is tried.
-3. |cnHIGHLIGHT_FONT_COLOR:When nothing on the key is in play.|r Each action is either turned off or in a specialization tab you are not in. This happens whatever |cnBLUE_FONT_COLOR:When no action runs|r is set to, and the key's header is grey in the |cnBLUE_FONT_COLOR:Overview|r tab.
+3. |cnHIGHLIGHT_FONT_COLOR:When nothing on the key is in play.|r Each action is either turned off or in a specialization tab you are not in. This happens whatever |cnBLUE_FONT_COLOR:When no action runs|r is set to, and the key's header is grey in the |cnBLUE_FONT_COLOR:Overview|r tab. Actions still waiting to be accepted are not in play either.
 4. |cnHIGHLIGHT_FONT_COLOR:During a pet battle, on a replaced action bar, or in the House Editor.|r A replaced action bar is the one you get when a vehicle, a possession or a quest replaces your whole action bar; forms, stealth and skyriding do not count. Under |cnBLUE_FONT_COLOR:Keys Given Back|r in Debind's settings, |cnBLUE_FONT_COLOR:Action Button keys|r sets the first two: a pet battle to begin with, and a replaced action bar once you pick |cnBLUE_FONT_COLOR:Replaced Action Bar|r or |cnBLUE_FONT_COLOR:Replaced Action Bar and Pet Battles|r. |cnBLUE_FONT_COLOR:House Editor keys|r sets the third, and is ticked to begin with.
 
 If one key should be given back when none of its actions runs, while your other keys do nothing, add a |cnBLUE_FONT_COLOR:Give Key Back|r action to that key, with no conditions, and set its |cnBLUE_FONT_COLOR:Importance|r to |cnBLUE_FONT_COLOR:Very Low|r. You find it in the |cnBLUE_FONT_COLOR:Special|r tab of |cnBLUE_FONT_COLOR:Add an action|r. Check that it is the last action under the key in the |cnBLUE_FONT_COLOR:Overview|r tab, so it runs only when none of the others does.
@@ -214,7 +216,7 @@ The |cnBLUE_FONT_COLOR:Overview|r tab lists actions grouped by key, and under on
 1. |cnHIGHLIGHT_FONT_COLOR:Importance, which overrides the other three: change it last.|r A higher |cnBLUE_FONT_COLOR:Importance|r stands above the rest. Reach for it only where conditions and layers (below) cannot give the order you want: it is set on the action, and an Account action is the same action on every character, so the |cnBLUE_FONT_COLOR:Importance|r you give it here applies on characters you are not playing and cannot see.
 2. |cnHIGHLIGHT_FONT_COLOR:Whether it has conditions.|r An action with conditions stands above one without. One with no conditions runs on every press it takes part in, so nothing under it is reached on those presses.
 3. |cnHIGHLIGHT_FONT_COLOR:The layer it is in.|r The narrower layer stands higher: this character in this specialization, then this character, then the class in this specialization, then the class, then Account. |cnBLUE_FONT_COLOR:Move to...|r moves an action to another layer.
-4. |cnHIGHLIGHT_FONT_COLOR:Where you put it in that layer.|r |cnBLUE_FONT_COLOR:Run sooner|r and |cnBLUE_FONT_COLOR:Run later|r move the action one place. They are greyed out when one of the three above already settles the order, and the tooltip says which one.
+4. |cnHIGHLIGHT_FONT_COLOR:Where you put it in that layer.|r |cnBLUE_FONT_COLOR:Run sooner|r and |cnBLUE_FONT_COLOR:Run later|r, in the right-click menu of an action under |cnBLUE_FONT_COLOR:All Bindings|r, move it one place. They are greyed out when one of the three above already settles the order, and the tooltip says which one.
 
 So an Account action with conditions stands above a character's action without them on the same key, unless their |cnBLUE_FONT_COLOR:Importance|r differs. That is how an action for one situation on every character, such as one set to |cnBLUE_FONT_COLOR:While skyriding|r, stays in front of each character's everyday action on that key.
 
@@ -245,11 +247,11 @@ Left-click picks an action, and shift-click or control-click picks more than one
 
 # Conditions all have to be true
 
-Give each action only the conditions it needs. Everything you pick under |cnBLUE_FONT_COLOR:Conditions|r has to be true at once, so an action that should run in two different situations is two actions.
+Give each action only the conditions it needs. Every condition you set under |cnBLUE_FONT_COLOR:Conditions|r has to be true at once, so an action that should run in two different situations is two actions.
 
 # One key for a friend and an enemy
 
-Both actions go on the same key. Which one is reached first is in |cnGREEN_FONT_COLOR:|Hdebind:help:ordering|h[When a key holds more than one action]|h|r. The harmful one goes above, carrying |cnBLUE_FONT_COLOR:Resolved Unit|r under |cnBLUE_FONT_COLOR:Conditions|r with |cnBLUE_FONT_COLOR:Enemy|r ticked, and the helpful one below it with no |cnBLUE_FONT_COLOR:Resolved Unit|r condition at all. The press then attacks an enemy and heals a friend. With nothing targeted the game places the cast, which is how Auto Self Cast puts a helpful spell on you.
+Both actions go on the same key. Which one is reached first is in |cnGREEN_FONT_COLOR:|Hdebind:help:ordering|h[When a key holds more than one action]|h|r. The harmful one goes above: under |cnBLUE_FONT_COLOR:Units|r in its right-click menu, set |cnBLUE_FONT_COLOR:Resolved Unit|r to |cnBLUE_FONT_COLOR:When the unit exists|r and leave only |cnBLUE_FONT_COLOR:Enemy|r ticked. The helpful one goes below it with no |cnBLUE_FONT_COLOR:Resolved Unit|r condition at all. The press then attacks an enemy and heals a friend. With nothing targeted the game places the cast, which is how Auto Self Cast puts a helpful spell on you.
 
 # You may not need a Custom Macro
 
