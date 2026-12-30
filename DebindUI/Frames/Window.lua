@@ -112,6 +112,7 @@ function DebindUIWindowMixin:OnLoad()
 	local layerPanel = overview.LayerPanel;
 	-- Ends at the portrait row, so a long translation is cut short there and not run over it.
 	self.CombatNotice:SetPoint("RIGHT", overview.PortraitRow, "LEFT", -10, 0);
+	layerPanel.List.PickedLayers:SetPoint("RIGHT", overview.PortraitRow, "LEFT", -10, 0);
 
 	-- The [+] opens the catalog and closes it again.
 	local addPortrait = overview.PortraitRow.AddPortrait;
@@ -327,6 +328,7 @@ function DebindUIWindowMixin:Bind(store)
 	DrawWhileShown(layerPanel.List, store, Views.LayerList, function(list)
 		self.layerList:Apply(list);
 		DebindUI.ShowEmptyText(layerPanel.List, list.emptyText);
+		layerPanel.List.PickedLayers:SetText(list.pickedLayersText or "");
 	end);
 	DrawWhileShown(self.Overview.ResultPanel, store, Views.KeyList, function(list)
 		self.keyList:Apply(list);

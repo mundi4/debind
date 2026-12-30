@@ -586,13 +586,38 @@ local function LayerEmptyText(overview, built)
 	return L["NO_SEARCH_RESULTS"];
 end
 
+-- The layers the picks stand in, as "General +2": the broadest, then how many OTHER layers; nil with nothing
+-- picked. Over the whole set and not Overview.Picked: a pick no list holds (a search, a filter) is still one
+-- that Assign a key and Replace act on. The broadest is the lowest layerID: General, the class, its
+-- specializations, the character, the character's specializations.
+local function PickedLayersText(model)
+	local seen, others, broadest = {}, -1, nil;
+	for copy in model.state.overview.selection.set:Enumerate() do
+		local layerID = copy.layerID;
+		if (not seen[layerID]) then
+			seen[layerID] = true;
+			others = others + 1;
+			broadest = math.min(broadest or layerID, layerID);
+		end
+	end
+	if (broadest == nil) then
+		return nil;
+	end
+	local label = DebindUI.LayerNames.LayerLabel(Overview.Tabs(broadest));
+	if (others == 0) then
+		return label;
+	end
+	return string.format("%s %s", label, string.format(DebindUI.Core.L["OVERVIEW_KEY_HEADER_MORE"], others));
+end
+
 -- A list's view: { built = ItemList's value, Row = function(elementData) -> the row's view, menuRequest
 -- = the request for a menu on this list's rows or nil, reveal = the request to show a row of this list
 -- or nil, Picks = function() -> the copies that menu acts on, emptyText = what the list says when it
 -- holds no row, or nil, scrollKey = a value that differs whenever the list is to be read from its top
 -- again (ListBinder.lua) }. Row is read when asked, not when the view is made: ScrollBox asks again for a row
 -- scrolled into view, and only rows on screen are worked out. Nothing commits between two draws, so the
--- picks pulled here hold until the next.
+-- picks pulled here hold until the next. The layer list's view alone has pickedLayersText, the line above
+-- that list (PickedLayersText).
 function Overview.LayerListView(model)
 	local overview = model.state.overview;
 	local picked = Overview.Picked(model, true);
@@ -608,6 +633,7 @@ function Overview.LayerListView(model)
 		reveal = overview.layerReveal,
 		Picks = Picks,
 		emptyText = LayerEmptyText(overview, built),
+		pickedLayersText = PickedLayersText(model),
 		scrollKey = Narrowing.ScrollKey(overview, true),
 	};
 end

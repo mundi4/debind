@@ -1008,6 +1008,7 @@ return function(DebindPrivate, _, ctx)
             layerPanel.SideTabs[i] = TabButton(i, true);
         end
         layerPanel.List = Column();
+        layerPanel.List.PickedLayers = newFrame("FontString");
         --- A menu button that keeps the generator it was set up with and does nothing else.
         local function Dropdown()
             local dropdown = newFrame("DropdownButton");
