@@ -91,6 +91,14 @@ return function(shim)
         return dropdown;
     end
 
+    --- An (i) (DebindUIHelpLinkTemplate) that keeps what it was given: `page`, and `press`, which the template's
+    --- OnClick calls with the page.
+    function M.NewHelpLink()
+        local link = shim.frames.newFrame("Button");
+        function link:SetPage(page, press) self.page, self.press = page, press; end
+        return link;
+    end
+
     --- The frame with all its children, `Init` not yet run.
     function M.NewSettings()
         local settings = Mixin(shim.frames.newFrame("Frame"), DebindUISwitchSettingsMixin);
@@ -100,6 +108,7 @@ return function(shim)
         settings.RenameButton, settings.DeleteButton = Texted("Button"), Texted("Button");
         settings.LayerDropdown, settings.ModeDropdown, settings.StartDropdown = M.NewDropdown(), M.NewDropdown(), M.NewDropdown();
         settings.ExprBox = M.NewEditBox();
+        settings.HelpLink = M.NewHelpLink();
         return settings;
     end
 

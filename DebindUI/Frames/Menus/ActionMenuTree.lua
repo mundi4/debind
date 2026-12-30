@@ -139,13 +139,17 @@ local function BlockedButton(label, reason)
 	return { kind = "button", label = label, blocked = reason };
 end
 
--- The ways into help pages that end a group's rows, under a divider: each is the page's own title, which is
--- what the help window's picker lists it by. The pages are v1's, group by group. Added to the end of `rows`.
+-- A way into a help page: the page's own title, which is what the help window's picker lists it by.
+local function HelpRow(page)
+	return { kind = "button", label = DebindUI.Help.TitleOf(page), help = page };
+end
+
+-- The ways into help pages that end a group's rows, under a divider. The pages are v1's, group by group. Added to
+-- the end of `rows`.
 local function AddHelpRows(rows, ...)
 	rows[#rows + 1] = { kind = "divider" };
 	for i = 1, select("#", ...) do
-		local page = select(i, ...);
-		rows[#rows + 1] = { kind = "button", label = DebindUI.Help.TitleOf(page), help = page };
+		rows[#rows + 1] = HelpRow((select(i, ...)));
 	end
 	return rows;
 end
@@ -678,21 +682,26 @@ local function ForRows(build)
 	end;
 end
 
--- One row for each switch the picks name that nothing defines, leading to a snapshot that holds it. Drawn
--- with the actions' rows and not under the conditions, since a macro body names a switch as well. None
--- where the window has no Storage tab to lead to.
+-- One row for each switch the picks name that nothing defines, leading to a snapshot that holds it, then the way
+-- into the page on it. Drawn with the actions' rows and not under the conditions, since a macro body names a
+-- switch as well. With no Storage tab to lead to, the page stands alone: making the switch by hand is on it too.
+-- No divider before it, as it goes with the rows above it and not with the whole section.
 Groups.FindSwitch = ForRows(function(actions)
-	if (not Core.StoreEnabled()) then
+	local names = Core.UndefinedSwitchNames(actions);
+	if (#names == 0) then
 		return nil;
 	end
 	local nodes = {};
-	for _, name in ipairs(Core.UndefinedSwitchNames(actions)) do
-		nodes[#nodes + 1] = {
-			kind = "button",
-			label = format(L["SWITCH_FIND_IN_STORAGE"], name, L["STORAGE_TITLE"]),
-			findSwitch = name,
-		};
+	if (Core.StoreEnabled()) then
+		for _, name in ipairs(names) do
+			nodes[#nodes + 1] = {
+				kind = "button",
+				label = format(L["SWITCH_FIND_IN_STORAGE"], name, L["STORAGE_TITLE"]),
+				findSwitch = name,
+			};
+		end
 	end
+	nodes[#nodes + 1] = HelpRow("missing-switch");
 	return nodes;
 end);
 

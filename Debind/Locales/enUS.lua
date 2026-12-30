@@ -1171,13 +1171,14 @@ L["STATE_DRIVER_UPDATE_THROTTLE_DESC"] = "Update interval of Blizzard's state dr
 -- The three values under `SWITCH_START_VALUE`. **The caption supplies the verb**, so the labels are
 -- its complements and not sentences of their own: "Starts as" over "Starts on" reads twice.
 --
--- **Both moments are in every tooltip.** The value is put back at login and on every specialization
--- change, and a tooltip that named only one moment while its neighbours named two read as the
--- value that specialization changes skip.
+-- **Both moments are in every tooltip**: one that named a single moment beside neighbours that name two
+-- read as the value a specialization change skips. **The second moment is not every such change**: where
+-- both specializations read one setting, nothing is put back (`ApplySwitchResets`), and a Switch set up
+-- only account-wide keeps its value. *As you left it* is true of any change, so it needs no such limit.
 L["SWITCH_ANSWER_ON"] = "On"
-L["SWITCH_ANSWER_ON_DESC"] = "Turns on when you log in and when you change specialization. You can still turn it off by hand in between."
+L["SWITCH_ANSWER_ON_DESC"] = "Turns on when you log in, and when you change to a specialization that a different setting covers. You can still turn it off by hand in between."
 L["SWITCH_ANSWER_OFF"] = "Off"
-L["SWITCH_ANSWER_OFF_DESC"] = "Turns off when you log in and when you change specialization. You can still turn it on by hand in between."
+L["SWITCH_ANSWER_OFF_DESC"] = "Turns off when you log in, and when you change to a specialization that a different setting covers. You can still turn it on by hand in between."
 L["SWITCH_ANSWER_REMEMBER"] = "As you left it"
 L["SWITCH_ANSWER_REMEMBER_DESC"] = "Comes back the way you left it when you log in and when you change specialization. Every character remembers this separately."
 -- **The second sentence is the whole reason the tooltip exists.** A reader who ticks this and
@@ -1434,7 +1435,7 @@ L["SWITCHES_EMPTY"] = "No Switches yet.|n|nSwitches you make are listed here."
 -- position and by what each holds, so renaming either one cannot leave a sentence pointing at
 -- something that is not on screen.
 L["SWITCHES_HELP_LIST"] = "Every Switch on this account, and whether each one is on or off right now. You can hang a Switch on any action as a condition, or write it into a Custom Macro as |cnHIGHLIGHT_FONT_COLOR:[$fishing]|r.|n|nClick one and the right side shows what it is set to. The button in the corner above makes a new Switch."
-L["SWITCHES_HELP_DETAIL"] = "What the Switch picked on the left is set to: how it is decided, and what it comes up as when you log in and when you change specialization. You can set that one way for the whole account and another way for one class, one specialization or one character.|n|nThe two tabs above pick between those settings and a list of everything that uses this Switch."
+L["SWITCHES_HELP_DETAIL"] = "What the Switch picked on the left is set to: how it is decided, and what it comes up as when you log in, and when you change to a specialization that a different setting covers. You can set that one way for the whole account and another way for one class, one specialization or one character.|n|nThe two tabs above pick between those settings and a list of everything that uses this Switch."
 -- Under a blank line in every layer tab's tooltip, bottom and side.
 L["TAB_LAYERS_TOGETHER"] = "Keys from every layer that covers this character work together."
 L["TAB_DESC_SHARED"] = "Every character on the account."

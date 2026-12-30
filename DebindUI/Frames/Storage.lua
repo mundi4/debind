@@ -403,6 +403,9 @@ function DebindUIStoragePanelMixin:InitSwitchDetail()
 			self:OpenSwitchMenu(owner.AddButton, list.Menu(request));
 		end,
 	});
+	column.HelpLink:SetPage("missing-switch", function(page)
+		self.store:Dispatch({ type = "ToggleHelp", name = page });
+	end);
 end
 
 -- [Add...]'s list (StorageSwitches.RowMenu): a layer per line in the Switches panel's names, the one that decides

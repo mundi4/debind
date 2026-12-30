@@ -1966,7 +1966,9 @@ return function(DebindPrivate, _, ctx)
     local function StoragePanelFrame()
         local portrait = { scripts = {} };
         function portrait:SetScript(name, fn) self.scripts[name] = fn; end
-        local panel = Mixin({ List = Column(), Detail = DetailColumn(), SwitchDetail = Column(), PreviewTabs = TabSystem(),
+        local switchDetail = Column();
+        switchDetail.HelpLink = SettingsFrames.NewHelpLink();
+        local panel = Mixin({ List = Column(), Detail = DetailColumn(), SwitchDetail = switchDetail, PreviewTabs = TabSystem(),
             scripts = {}, PortraitRow = { CreatePortrait = portrait } }, DebindUIStoragePanelMixin);
         function panel:SetScript(name, fn) self.scripts[name] = fn; end
         return panel;
@@ -2401,6 +2403,21 @@ return function(DebindPrivate, _, ctx)
         local face = xml:match('<Frame parentKey="SwitchDetail".-</Frame>');
         check(face and face:find('<Anchor point="BOTTOMRIGHT" x="%-31" y="10"/>'),
             "the Switches face does not reach the bottom the two verbs would have taken");
+    end);
+
+    test("the (i) of the Storage panel's Switches face opens the page on a switch the reader lacks, and closes it", function()
+        local panel = StoragePanelFrame();
+        panel:OnLoad();
+        local store = DebindUI.NewStore();
+        panel:Bind(store);
+        local link = panel.SwitchDetail.HelpLink;
+        check(link.page == "missing-switch", "it leads to " .. tostring(link.page));
+        link.press(link.page);
+        store:Flush();
+        check(store.model.state.help.topic == "missing-switch", "the press opened " .. tostring(store.model.state.help.topic));
+        link.press(link.page);
+        store:Flush();
+        check(store.model.state.help.topic == nil, "the second press left " .. tostring(store.model.state.help.topic));
     end);
 
     test("a switch row's [Add...] opens its list once, a layer holding the row grey and saying so on its line, every layer grey with the reason for a switch I lack, and the conditional grey with its reason", function()

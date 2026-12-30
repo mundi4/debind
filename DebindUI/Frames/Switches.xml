@@ -198,6 +198,15 @@
 					</Layer>
 				</Layers>
 				<Frames>
+					<!-- The page on what decides the value, beside the caption that asks it. -->
+					<Button parentKey="HelpLink" inherits="DebindUIHelpLinkTemplate">
+						<KeyValues>
+							<KeyValue key="iconSize" value="24" type="number"/>
+						</KeyValues>
+						<Anchors>
+							<Anchor point="LEFT" relativeKey="$parent.ModeLabel" relativePoint="RIGHT" x="4" y="0"/>
+						</Anchors>
+					</Button>
 					<!-- The dropdowns and the box stand at v1's places, 22 under each caption. -->
 					<DropdownButton parentKey="LayerDropdown" inherits="WowStyle1DropdownTemplate">
 						<Size x="260" y="26"/>
