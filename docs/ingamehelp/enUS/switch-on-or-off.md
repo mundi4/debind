@@ -33,7 +33,7 @@ That depends on *How it works here*, which you find on the *Switches* tab when y
 - *Set automatically*. It is on while the *Macro conditional* you write is true, and off while it is not. No key and no button turns it.
 - *Ignored*. It does not matter here whether it is on or off: actions run as if they did not ask for it.
 
-*Starts as* has three choices. *As you left it* keeps the Switch the way you last turned it yourself, separately for each character. *On* and *Off* turn it that way when you log in or reload the interface, and when a change of specialization brings a different setting into use (a Switch can have several, see below). They also do it at the moment you pick them. After that you can turn it as usual.
+*Starts as* goes with *Set manually* and has three choices. *As you left it* keeps the Switch the way you last turned it yourself, separately for each character. *On* and *Off* turn it that way when you log in or reload the interface, and when a change of specialization brings a different setting into use (a Switch can have several, see below). Picked in the setting in use now, they also turn it at that moment. After that you can turn it as usual.
 
 **One character can be different from the rest.** Say you want a Switch kept as you left it everywhere, but off at every login on your raiding character. Log in to that character, open *Set it for*, pick the character under *Set it for another*, and set *Starts as* to *Off*. Your other characters keep the setting they had.
 

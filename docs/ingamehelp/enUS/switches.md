@@ -40,7 +40,7 @@ A new Switch is off, so 1, 2 and 3 are still your single-enemy attacks. Press F,
 
 The single-enemy attacks have no condition, and still do not get in the way: a press runs only the first action whose conditions are met, and actions with a condition come before those without, as [](ordering.md) explains.
 
-The *Switches* tab lists every Switch and shows whether each one is on or off. *Turn on* and *Turn off* there do what the key does, but not in combat.
+The *Switches* tab lists every Switch, and shows whether each one you turn yourself is on or off. *Turn on* and *Turn off* there do what the key does, but not in combat.
 
 Any number of actions can use the same Switch, each while it is on or while it is off. In a Custom Macro, write **[$aoe]** for on and **[no$aoe]** for off; more is in [](custom-macro.md).
 
