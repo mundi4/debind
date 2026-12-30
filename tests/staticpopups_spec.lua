@@ -247,7 +247,7 @@ return function(DebindPrivate, _, ctx)
             "the sentence: " .. tostring(data.text));
         check(data.text_arg1 == DebindUI.StorageEntryLabel({ name = "Friend's", received = 0 }),
             "the entry: " .. tostring(data.text_arg1));
-        check(data.text_arg2 == "$burst, $aoe", "the names: " .. tostring(data.text_arg2));
+        check(data.text_arg2 == "$burst" .. LIST_DELIMITER .. "$aoe", "the names: " .. tostring(data.text_arg2));
         data = AskRemove(nil);
         check(data.text == L["IMPORT_DELETE_CONFIRM"] and data.text_arg2 == nil, "with none: " .. tostring(data.text));
     end);

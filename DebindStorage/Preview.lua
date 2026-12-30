@@ -1202,10 +1202,8 @@ local function PlanSwitch(payload, name)
     local plan = { names = { name }, mine = {}, absent = {}, defaults = {}, rows = 0, skipped = 0 };
     local writes, seen = {}, { [name] = true };
     local function Follow(expr)
-        local _, args = DebindPrivate.ParseMacroText(expr);
-        for i = 1, (args and #args or 0) do
-            local called = args[i].name;
-            if (args[i].type == Constants.MACROTEXT_ARG_SWITCH and not seen[called]) then
+        DebindPrivate.ForEachSwitchReadIn(expr, function(called)
+            if (not seen[called]) then
                 seen[called] = true;
                 local list = plan.absent;
                 if (DebindPrivate.ResolveSwitchDefinition(called)) then
@@ -1215,7 +1213,7 @@ local function PlanSwitch(payload, name)
                 end
                 list[#list + 1] = called;
             end
-        end
+        end);
     end
 
     -- `names` grows as the walk finds more, so its end is asked each time round.

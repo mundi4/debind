@@ -161,11 +161,11 @@ local function Say(result, source)
 		Core.DisplayMessage(string.format(L["IMPORT_COMMITTED_SKIPPED"], string.format(L["COUNT_ACTIONS"], result.skipped)), 1, 0.5, 0);
 	end
 	if (#result.missingSwitches > 0) then
-		local names = table.concat(Storage.PlainSwitchNames(result.missingSwitches), ", ");
+		local names = DebindUI.ActionText.NameList(Storage.PlainSwitchNames(result.missingSwitches));
 		Core.DisplayMessage(string.format(L["IMPORT_COMMITTED_MISSING_SWITCHES"], names, L["STORAGE_TAB_SWITCHES"]), 1, 0.5, 0);
 	end
 	if (source ~= Storage.LIVE and #result.definedSwitches > 0) then
-		local names = table.concat(Storage.PlainSwitchNames(result.definedSwitches), ", ");
+		local names = DebindUI.ActionText.NameList(Storage.PlainSwitchNames(result.definedSwitches));
 		Core.DisplayMessage(string.format(L["IMPORT_COMMITTED_OWN_SWITCHES"], names));
 	end
 end

@@ -1360,7 +1360,7 @@ return function(DebindPrivate, DebindStorage, ctx)
             DebindUI.Core.AddFromStore = real;
             check(#lines == 2, "lines " .. #lines);
             check(lines[2].text == string.format(L["IMPORT_COMMITTED_MISSING_SWITCHES"],
-                "$||cffff0000red||r, $||Hitem:1||hlink||h", L["STORAGE_TAB_SWITCHES"]), "the names: " .. lines[2].text);
+                "$||cffff0000red||r" .. LIST_DELIMITER .. "$||Hitem:1||hlink||h", L["STORAGE_TAB_SWITCHES"]), "the names: " .. lines[2].text);
 
             Send({ type = "OpenStorageAdd" });
             lines = Said(function()
@@ -1404,7 +1404,7 @@ return function(DebindPrivate, DebindStorage, ctx)
             check(#lines == 3, "lines " .. #lines);
             check(lines[2].text == string.format(L["IMPORT_COMMITTED_MISSING_SWITCHES"], "$gone", L["STORAGE_TAB_SWITCHES"]),
                 "the second line: " .. lines[2].text);
-            check(lines[3].text == string.format(L["IMPORT_COMMITTED_OWN_SWITCHES"], "$mine, $||cffred"),
+            check(lines[3].text == string.format(L["IMPORT_COMMITTED_OWN_SWITCHES"], "$mine" .. LIST_DELIMITER .. "$||cffred"),
                 "the third line: " .. lines[3].text);
 
             lines = AddFrom(entry.id, {}, { "$mine" });

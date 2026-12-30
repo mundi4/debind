@@ -1840,6 +1840,7 @@ local function ForEachSwitchReadIn(text, fn)
         end
     end
 end
+DebindPrivate.ForEachSwitchReadIn = ForEachSwitchReadIn;
 
 --- Every switch name this action holds, in the four places one can be named.
 ---

@@ -367,14 +367,12 @@ local function BuildSwitchCells(actions, names, RowsOf)
                     -- A computed row's expression can name other switches, and those have to
                     -- travel too or the row arrives referring to nothing.
                     if (row.mode == Constants.SWITCH_MODES.EXPR and luatype(row.expr) == "string") then
-                        local _, args = DebindPrivate.ParseMacroText(row.expr);
-                        for j = 1, (args and #args or 0) do
-                            local arg = args[j];
-                            if (arg.type == Constants.MACROTEXT_ARG_SWITCH and not seen[arg.name]) then
+                        DebindPrivate.ForEachSwitchReadIn(row.expr, function(called)
+                            if (not seen[called]) then
                                 nextPending = nextPending or {};
-                                nextPending[arg.name] = true;
+                                nextPending[called] = true;
                             end
-                        end
+                        end);
                     end
                 end
             end

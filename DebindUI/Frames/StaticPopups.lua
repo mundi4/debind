@@ -85,7 +85,7 @@ local CONFIRMS = {
 		local text, names = L["IMPORT_DELETE_CONFIRM"], nil;
 		if (view.storeEntry.switches) then
 			text = text .. "|n|n" .. L["IMPORT_DELETE_CONFIRM_SWITCHES"];
-			names = table.concat(view.storeEntry.switches, ", ");
+			names = ActionText.NameList(view.storeEntry.switches);
 		end
 		return { text = text, text_arg1 = DebindUI.StorageEntryLabel(view.storeEntry), text_arg2 = names,
 			acceptText = YES, cancelText = NO, showAlert = true };
