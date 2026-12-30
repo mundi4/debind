@@ -832,9 +832,10 @@ end
 --- **A character nothing names any more loses its `characters` entry**, which holds the keys the
 --- payload names and no others. A character whose override rows are still in `switches` keeps it.
 ---
---- **The switches are left alone.** They say which switches the entry referred to when it was made,
---- and a row nothing points at costs a reader nothing: `FilterPayload` narrows them to what is
---- actually going out at the moment a string is made, which is the only moment it matters.
+--- **The switches are left alone, whatever was cut.** Their rows are not kept in step with the actions:
+--- an account snapshot holds every switch, used by an action or not (`BuildAccountPayload`), and the
+--- Switches tab brings them from here whether or not an action of the entry still names them. What a
+--- string takes of them is settled as it is made (`FilterPayload`).
 function DebindStorage.RemoveEntryActions(entry, actions)
     local payload = entry and entry.payload;
     if (luatype(payload) ~= "table" or luatype(actions) ~= "table") then
