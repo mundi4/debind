@@ -834,6 +834,19 @@ return function(DebindPrivate, DebindStorage, ctx)
         check(PayloadValues(handed) == "Mmm", "the entry carried " .. PayloadValues(handed));
     end);
 
+    test("the newest snapshot that holds a switch is the answer, past those that cannot give it", function()
+        ResetProfile();
+        local holds = SnapshotOfAccount();
+        local newer = SnapshotOfAccount();
+        check(DebindStorage.PreviewSwitchSnapshot("$state1") == newer.id, "not the newest of two");
+        -- Another addon's data carries no switches, whatever its table holds.
+        newer.payload.fromAddon = DebindStorage.FROM_ADDON_CLIQUE;
+        check(DebindStorage.PreviewSwitchSnapshot("$state1") == holds.id, "another addon's data was answered");
+        check(DebindStorage.PreviewSwitchSnapshot("$gone") == nil, "a switch nothing holds was found");
+        holds.payload.switches = nil;
+        check(DebindStorage.PreviewSwitchSnapshot("$state1") == nil, "a snapshot with no rows was answered");
+    end);
+
     --- The names of the switches a payload holds a row of, sorted and joined.
     local function SwitchesOf(payload)
         local seen, names = {}, {};

@@ -682,15 +682,23 @@ function DebindUISwitchesPanelMixin:Bind(store)
 	end);
 end
 
--- The switches the one in the delete question could be merged into, at the cursor. Picking one is the merge.
+-- The switches the one in the delete question could be merged into, at the cursor. Picking one asks before it
+-- merges.
 function DebindUISwitchesPanelMixin:OpenMergeMenu(request)
 	local L = DebindUI.Core.L;
 	MenuUtil.CreateContextMenu(self.Detail, function(_, root)
 		root:CreateTitle(format(L["SWITCH_MERGE_MENU_TITLE"], request.name));
 		for _, other in ipairs(request.others) do
-			root:CreateButton(other, function()
-				self.store:Dispatch({ type = "MergeSwitch", name = request.name, into = other });
+			local button = root:CreateButton(other, function()
+				self.store:Dispatch({ type = "AskMergeSwitch", name = request.name, into = other });
 			end);
+			if (request.uses[other]) then
+				button:SetEnabled(false);
+				button:SetTooltip(function(tooltip)
+					GameTooltip_SetTitle(tooltip, other);
+					GameTooltip_AddErrorLine(tooltip, format(L["SWITCH_MERGE_USES_THIS"], request.name), true);
+				end);
+			end
 		end
 	end);
 end

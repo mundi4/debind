@@ -976,6 +976,25 @@ function DebindStorage.PreviewRemove(source, revision, ticked)
     return { removed = removed, renumbered = renumbered };
 end
 
+--- The id of the newest entry holding a row of the switch `name`, or nil. **By id**, which is the order the
+--- window lists entries in. An entry out of another addon holds no switches.
+function DebindStorage.PreviewSwitchSnapshot(name)
+    local found;
+    for _, entry in ipairs(DebindStorage.GetEntries()) do
+        if (not found or entry.id > found) then
+            local payload = DebindStorage.GetEntryPayload(entry);
+            if (payload and not DebindStorage.IsForeignPayload(payload)) then
+                DebindStorage.ForEachPayloadSwitchRow(payload, function(_, held)
+                    if (held == name) then
+                        found = entry.id;
+                    end
+                end);
+            end
+        end
+    end
+    return found;
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- The Switches tab (`importing-switches-row-by-row.md` 2-1)
 -- ---------------------------------------------------------------------------------------------
