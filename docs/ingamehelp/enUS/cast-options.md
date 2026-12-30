@@ -2,7 +2,7 @@
 **One item per row, in menu order, each ending on its default** (2026-09-30). A reader skimming for
 one row has to find where it starts, and the lead-in name is what they find it by.
 
-**The values are listed in the menu's order, *Skip this action* first** (`ActionMenuItems.lua`), and
+**The values are listed in the menu's order, *Skip this action* first** (`ActionMenuTree.lua`), and
 the three rows say it in the same words. Since 2026-10-04 the three rows hold the same three values
 (`taking-off-out-of-hover-cast.md`), so a reader who learned one row has learned the other two.
 
@@ -43,8 +43,9 @@ leaves the action nowhere, not even on a held key (`NOTHING_RUNS`, §6), and the
 unticking the box.
 
 **The bare mouse button rule is stated here and not only as a locked row** (2026-09-18, owner; §7).
-Only *Hover Cast* comes up disabled there; nothing set in any row is read, so that is what the item
-says.
+Only *Hover Cast* comes up disabled there; nothing set in the four press rows is read, so that is
+what the item says. The four automatic rows are read: a frame click runs the same wrapped button as
+any other press (`StampBinding`).
 
 **A greyed-out row is not explained here** (review, 2026-09-30, not taken): each one shows its reason
 in its own tooltip.
@@ -74,7 +75,7 @@ The four rows below them, *Auto Self Cast*, *Auto Cancel Form*, *Auto Dismount* 
 
 **Each item leads with what the reader is looking at**, since the lead-ins are what a skimmer reads. They carry no blue name because a bold lead-in cannot hold one; the name opens the sentence after it.
 
-**The picked-*Target* item says the casts come out the same, not that a value locks.** A picked target disables nothing under *Cast Options*; `withPickedNote` in `ActionMenuItems.lua` only adds a line.
+**The picked-*Target* item says the casts come out the same, not that a value locks.** A picked target disables nothing under *Cast Options*; `WithPickedNote` in `ActionMenuTree.lua` only adds a line.
 
 **The key names go plain in the last two items** (review, 2026-09-22). They point at the game's own keys and settings, where blue would send the reader looking for a row of ours.
 
@@ -84,6 +85,6 @@ The four rows below them, *Auto Self Cast*, *Auto Cancel Form*, *Auto Dismount* 
 Good to know:
 
 - **With a unit picked.** When a unit is picked under *Target* in the same menu, every value that sends the action somewhere sends it to that unit instead. *Skip this action* and an unticked *Normal Cast* still work as above. Which of a picked target, a held key and a pointed unit comes first is in [](targeting.md).
-- **On a plain left or right click.** An action on the left or right mouse button with no modifier runs only on a unit frame, and nothing set in these rows is read for it: [](clicking-a-unit-frame.md).
+- **On a plain left or right click.** An action on the left or right mouse button with no modifier runs only on a unit frame, and none of the first four rows is read for it: [](clicking-a-unit-frame.md).
 - **Where the two keys are set.** The Self Cast Key and the Focus Cast Key are the game's own keys, under Options > Gameplay > Combat.
 - **One key ignores the cast key.** If a self cast or focus cast works on every key but one, look for a binding on the cast key together with that key, such as ALT-X, in the game's Keybindings, in another addon or in Debind. With ALT as your Self Cast Key, anything bound to ALT-X runs when you press X with ALT held.

@@ -100,11 +100,11 @@ Debind now loads on World of Warcraft: Forever as well as on the current game. S
 
 # Your bindings from the current game can come along
 
-A share code made in the current game can be pasted on Forever, through *New Payload* and *From Share Code* in the *Storage* tab. Many of the spells and items in it do not exist on Forever.
+A share code made in the current game can be pasted on Forever, through *New Snapshot* and *From Share Code* in the *Storage* tab. Many of the spells and items in it do not exist on Forever.
 
 # Clique bindings can be brought in
 
-*New Payload* in the *Storage* tab takes a Clique share code under *From Share Code*, and *From Clique...* reads the profiles of the Clique you have installed. Either way *Add to My Bindings* puts them into the layer you pick.
+*New Snapshot* in the *Storage* tab takes a Clique share code under *From Share Code*, and *From Clique...* reads the profiles of the Clique you have installed. Either way *Add to my bindings* puts them into the layer you pick.
 
 # What's New in 4.0
 
@@ -114,7 +114,7 @@ Press a key whose actions all fail their conditions and the key does nothing. Un
 
 # Use WoW's Own Binding is retired
 
-It does nothing on a press and cannot be added any more. One saved on a key reads *Needs fixing* in the *Overview* tab and still holds that key, so an action under it does not run either. Every other *Binding Command* action is in the same state, except one that pressed an action bar button, which was moved across and works as it did.
+It does nothing on a press and cannot be added any more. One saved on a key reads *Needs checking* in the *Overview* tab and still holds that key, so an action under it does not run either. Every other Binding Command action is in the same state, except one that pressed an action bar button, which was moved across and works as it did.
 
 # What each press does is set on the action
 
@@ -122,7 +122,7 @@ It does nothing on a press and cannot be added any more. One saved on a key read
 
 # Unit frame actions now use Hover Cast
 
-*Hover Cast* sends an action to the unit you point at while you are pointing at one, and leaves it where it would go otherwise. An action that carried a *Unit Frame* condition now carries *Hover Cast* on *Unit Frames* instead and works as it did, and an action you make from now on starts with it set to *Off*. The *Hover Cast* row has a page of its own, [](hover-cast.md).
+*Hover Cast* sends an action to the unit you point at while you are pointing at one, and leaves it where it would go otherwise. An action that carried a *Unit Frame* condition now carries *Hover Cast* on *Unit Frames* instead and works as it did, and an action you make from now on starts with it set to Off. The *Hover Cast* row has a page of its own, [](hover-cast.md).
 
 <!--
 **What the reader meets is a row that moved** (`deciding-what-a-press-runs.md` §0). The unit frame step is the only one that left the order; having conditions was taken out and put back before 4.0 shipped, so it is not news to anyone (`putting-conditions-back-in-the-order.md`).

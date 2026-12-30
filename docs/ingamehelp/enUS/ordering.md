@@ -25,6 +25,8 @@ Press a key that holds more than one action and Debind runs the first one whose 
 
 **The list is the answer, not a third place the order shows up** (2026-09-22, owner). All four sort it, so what the reader sees under a key already is the run order, and the four are what puts a row where it is rather than a calculation to run. That is why the items say "stands higher" and not "goes first", and why the last is named by the list rather than by the field behind it, which has no name on screen at all.
 
+**Item 4 says which list has `Run sooner` and `Run later`**: the menu of a row in the layer list on the right carries neither (`Groups.Order` in `ActionMenuTree.lua`). `All Bindings` is the heading over the left list (`OVERVIEW_RESULT_TITLE`).
+
 **The second item carries its own reason.** An action with no conditions matches every press, and that is the whole case for the step; without it the item reads as an arbitrary rule to memorise. **"every press it takes part in", not "every press"**: *Normal Cast* unticked or *Hover Cast* on *Skip this action* keeps an action with no conditions out of some presses, and those values are not conditions to the order (`deciding-what-a-press-runs.md` §0).
 -->
 
@@ -33,7 +35,7 @@ The *Overview* tab lists actions grouped by key, and under one key they stand in
 1. **Importance, which overrides the other three: change it last.** A higher *Importance* stands above the rest. Reach for it only where conditions and layers (below) cannot give the order you want: it is set on the action, and an Account action is the same action on every character, so the *Importance* you give it here applies on characters you are not playing and cannot see.
 2. **Whether it has conditions.** An action with conditions stands above one without. One with no conditions runs on every press it takes part in, so nothing under it is reached on those presses.
 3. **The layer it is in.** The narrower layer stands higher: this character in this specialization, then this character, then the class in this specialization, then the class, then Account. *Move to...* moves an action to another layer.
-4. **Where you put it in that layer.** *Run sooner* and *Run later* move the action one place. They are greyed out when one of the three above already settles the order, and the tooltip says which one.
+4. **Where you put it in that layer.** *Run sooner* and *Run later*, in the right-click menu of an action under *All Bindings*, move it one place. They are greyed out when one of the three above already settles the order, and the tooltip says which one.
 
 <!--
 **These two paragraphs are the one place conditions and layers meet, and the one a reader gets wrong.** They read "the narrower layer stands higher" and expect a character's action to beat any Account action. The first says why the step is there, with the case it exists for (`putting-conditions-back-in-the-order.md` §1).
