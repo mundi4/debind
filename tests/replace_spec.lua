@@ -502,10 +502,25 @@ return function(DebindPrivate)
         check(announced == 0, "asking announced a write");
     end);
 
+    --- Runs `fn` as on a client whose spells have ranks, where a pinned rank is read
+    --- (`PinnedSpellOf`). The world here is retail's.
+    local function WithRanks(fn)
+        DebindPrivate.Client.SPELLS_HAVE_RANKS = true;
+        local ok, err = pcall(fn);
+        DebindPrivate.Client.SPELLS_HAVE_RANKS = false;
+        if (not ok) then
+            error(err, 0);
+        end
+    end
+
     test("losses: a spell becoming a spell loses its pinned rank and its known, and keeps its unit", function()
         local action = Stored({ type = Constants.SPELL, value = 774, key = "F1", seq = 1, unit = "focus", pinnedSpell = 774,
             conditions = { known = 774 } });
-        check(Losses(action, Constants.SPELL, 5185) == "known,pinnedSpell", Losses(action, Constants.SPELL, 5185));
+        WithRanks(function()
+            check(Losses(action, Constants.SPELL, 5185) == "known,pinnedSpell", Losses(action, Constants.SPELL, 5185));
+        end);
+        -- Where no pin is read there is no menu the reader could have found it in.
+        check(Losses(action, Constants.SPELL, 5185) == "known", "without ranks: " .. Losses(action, Constants.SPELL, 5185));
     end);
 
     test("losses: the unit goes to a type that cannot take it", function()
@@ -579,7 +594,7 @@ return function(DebindPrivate)
         { Constants.GIVEBACK }, { Constants.MACROTEXT, "/cast B" },
     };
 
-    test("losses: every setting the write takes is named, and nothing it keeps is", function()
+    local function EverySettingIsNamed()
         for i, from in ipairs(FROM) do
             for _, to in ipairs(TO) do
                 local template = { key = "F1", seq = 1, priority = 7, arrivalID = 3, disabled = true,
@@ -609,6 +624,10 @@ return function(DebindPrivate)
                 end
             end
         end
+    end
+
+    test("losses: every setting the write takes is named, and nothing it keeps is", function()
+        WithRanks(EverySettingIsNamed);
     end);
 
     test("losses: an entry outside the contract and a table that is no copy raise", function()

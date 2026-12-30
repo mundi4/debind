@@ -722,7 +722,11 @@ return function(DebindPrivate, _, ctx)
     test("Replace over one action names the new thing, lists what the action would lose, and writes nothing until the yes", function()
         local stored = Load({ Spell(1, "F1", 1, { unit = "focus", conditions = { known = 1 }, pinnedSpell = 1 }) });
         local copies = CopiesOf(stored);
-        ReplaceWith(copies);
+        -- The rank is named only where one is read (`PinnedSpellOf`), and this world is retail's.
+        DebindPrivate.Client.SPELLS_HAVE_RANKS = true;
+        local ok, err = pcall(ReplaceWith, copies);
+        DebindPrivate.Client.SPELLS_HAVE_RANKS = false;
+        check(ok, err);
         check(stored[1].type == Constants.SPELL, "written before the answer");
         local dialog = OnlyOne("GENERIC_CONFIRMATION");
         local text = dialog.data.text;

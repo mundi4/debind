@@ -634,12 +634,24 @@ return function(DebindPrivate, _, ctx)
         end);
     end);
 
-    -- A held rank's subtext is what Blizzard's spell book reads only inside the load's callback.
-    test("a row showing a held rank whose spell the cache lacks asks for that spell", function()
+    --- Runs `fn` as on a client whose spells have ranks, where a pinned rank is read
+    --- (`PinnedSpellOf`). The world here is retail's.
+    local function WithRanks(fn)
+        DebindPrivate.Client.SPELLS_HAVE_RANKS = true;
+        local ok, err = pcall(fn);
+        DebindPrivate.Client.SPELLS_HAVE_RANKS = false;
+        check(ok, err);
+    end
+
+    -- A held rank's subtext is what Blizzard's spell book reads only inside the load's callback. Where no
+    -- pin is read the row shows no subtext of the pinned spell's, so there is nothing to wait for.
+    test("a row showing a held rank whose spell the cache lacks asks for that spell, where ranks are read", function()
         WithLoads(function(world)
             world.spell[8936] = "uncached";
             local frame, Loaded = LoadingRow();
             Show(frame, { type = SPELL, value = 8936, pinnedSpell = 8936 });
+            check(#world.asked == 0, "asked for a pin without ranks");
+            WithRanks(function() Show(frame, { type = SPELL, value = 8936, pinnedSpell = 8936 }); end);
             check(#world.asked == 1 and world.asked[1].kind == "spell" and world.asked[1].id == 8936,
                 "asked for " .. tostring(world.asked[1] and world.asked[1].kind));
             world.spell[8936] = "cached";
@@ -715,9 +727,11 @@ return function(DebindPrivate, _, ctx)
             Show(frame, { type = ITEM, value = -1 });
             Show(frame, { type = ITEM, value = 6948 });
             Show(frame, { type = ITEM, value = "Hearthstone" });
-            Show(frame, { type = SPELL, value = 99999999, pinnedSpell = 99999999 });
-            Show(frame, { type = SPELL, value = 8936, pinnedSpell = 8936 });
-            Show(frame, { type = SPELL, value = 8936, pinnedSpell = "Healing Touch(Rank 1)" });
+            WithRanks(function()
+                Show(frame, { type = SPELL, value = 99999999, pinnedSpell = 99999999 });
+                Show(frame, { type = SPELL, value = 8936, pinnedSpell = 8936 });
+                Show(frame, { type = SPELL, value = 8936, pinnedSpell = "Healing Touch(Rank 1)" });
+            end);
             Show(frame, { type = SPELL, value = 99999998 });
             check(#world.asked == 0, "asked for " .. tostring(world.asked[1] and world.asked[1].id));
         end);
@@ -2327,7 +2341,7 @@ return function(DebindPrivate, _, ctx)
             "the Switches face does not reach the bottom the two verbs would have taken");
     end);
 
-    test("a switch row's [Add to...] opens its list once, a layer holding the row grey and saying so on its line, General named on the others for a switch I lack, and the conditional grey with its reason", function()
+    test("a switch row's [Add to...] opens its list once, a layer holding the row grey and saying so on its line, every layer grey with the reason for a switch I lack, and the conditional grey with its reason", function()
         TwoCopies();
         _G.DebindStorageVars = nil;
         local MODES = DebindPrivate.Constants.SWITCH_MODES;
@@ -2409,9 +2423,11 @@ return function(DebindPrivate, _, ctx)
 
         sent, menu = Open(rows["$fresh"]);
         items = menu:Rows();
-        local withRoot = GRAY_FONT_COLOR:WrapTextInColorCode(string.format(L["STORAGE_SWITCH_WITH_ROOT"], general));
-        check(menu:TextOf(items[1]) == general and items[1]:IsEnabled(), "General, for a switch I lack: " .. tostring(menu:TextOf(items[1])));
-        check(menu:TextOf(items[2]):sub(-#withRoot) == withRoot, "the next layer does not say it sets General: " .. tostring(menu:TextOf(items[2])));
+        for i = 1, 2 do
+            check(not items[i]:IsEnabled(), "a layer of a switch I lack can be pressed: " .. tostring(menu:TextOf(items[i])));
+            menu:Hover(items[i]);
+            check(Texts(GameTooltip.lines):find(L["STORAGE_SWITCH_ADD_NEEDS_SWITCH"], 1, true), "the grey layer does not say why");
+        end
         panel.scripts.OnHide();
     end);
 

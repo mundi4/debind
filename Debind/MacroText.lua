@@ -247,9 +247,10 @@ local function Convert(action)
             if (type(stored) == "string") then
                 stored = DebindPrivate.ResolveBaseSpell(stored, action.resolvedSpellID) or stored;
             end
-            if (action.pinnedSpell ~= nil) then
+            local pinnedSpell = DebindPrivate.PinnedSpellOf(action);
+            if (pinnedSpell ~= nil) then
                 -- The pinned rank, the way the button spells it.
-                spellOrItemName = DebindPrivate.PinnedCastName(action.pinnedSpell);
+                spellOrItemName = DebindPrivate.PinnedCastName(pinnedSpell);
             elseif (type(stored) == "string") then
                 spellOrItemName = stored;
             else

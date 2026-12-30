@@ -98,8 +98,8 @@ StorageSwitches.listSource = {
 	end,
 };
 
--- `isNew` is a switch this profile lacks, which any row's [Add to...] makes. Asked of the core at every draw: the
--- profile's fact draws again, and a snapshot's rows are not built again for it.
+-- `isNew` is a switch this profile lacks. Asked of the core at every draw: the profile's fact draws again, and a
+-- snapshot's rows are not built again for it.
 function StorageSwitches.HeaderView(model, elementData)
 	return {
 		kind = "header",
@@ -168,39 +168,23 @@ function StorageSwitches.ExpressionOf(row)
 	return nil;
 end
 
--- Whether a layer holding `mode, resetValue, expr` (Core.GetSwitchAnswerAt's answer) holds what `row` says. **Each
--- field is compared only under the answer that reads it**: resetValue under the manual one, expr under the expression
--- one. Choosing another answer leaves both behind on a layer's row (Core.SetSwitchAnswer), where they decide nothing;
--- compared anyway, a layer that does what the row says would be offered as a change.
+-- Whether a layer holding `mode, resetValue, expr` (Core.GetSwitchAnswerAt's answer, no mode for a layer with no row)
+-- holds what `row` says. The core compares the two, as it does for Core.HoldsStoreSwitchRow, so that this menu and that
+-- answer cannot part on one row.
 local function Holds(row, mode, resetValue, expr)
-	local modes = DebindUI.Core.Constants.SWITCH_MODES;
-	if (mode == nil or (row.mode or DebindUI.Core.SWITCH_DEFAULT_MODE) ~= mode) then
-		return false;
-	elseif (mode == modes.MANUAL) then
-		return row.resetValue == resetValue;
-	end
-	return mode ~= modes.EXPR or row.expr == expr;
-end
-
--- Whether the pick holds the General row of switch `name`, which making that switch writes.
-local function HoldsRoot(switches, name)
-	for _, row in ipairs(switches.byName[name].rows) do
-		if (row.scope == "general") then
-			return true;
-		end
-	end
-	return false;
+	return mode ~= nil and DebindUI.Core.SameSwitchAnswer(row, { mode = mode, resetValue = resetValue, expr = expr });
 end
 
 -- What [Add to...] offers on a row, asked as it opens: every layer a row can be written at (Switches.WritableLayers,
--- the Switches panel's order and names), as `{ layerID, tab, side, winner, same, alsoRoot, command }`, then the row's
+-- the Switches panel's order and names), as `{ layerID, tab, side, winner, same, reason, command }`, then the row's
 -- macro conditional as `{ reason, command }`, grey with the reason on a row that has none.
 --
 -- **`same` is judged layer by layer, by value** (owner, `importing-switches-row-by-row.md` 2-2), and never by whose
 -- cell the row came from: this character's own cell may have moved since the snapshot, and another's may hold what
 -- mine does now. For a switch this profile lacks no layer is the same and none is blue, since none decides it, and
--- `alsoRoot` marks every layer but the root where the pick holds the switch's General row, which making it writes too
--- (2-3). Each command carries the request's source and revision, and acts only while they are current.
+-- every layer carries the `reason` it cannot be had: the core writes no one row of such a switch
+-- (Core.ImportSwitchRowFromStore). Each command carries the request's source and revision, and acts only while they
+-- are current.
 function StorageSwitches.RowMenu(model, request)
 	local switches = model.storageSwitches(model);
 	local row = switches.byRow[request.key];
@@ -209,7 +193,7 @@ function StorageSwitches.RowMenu(model, request)
 	local exists = DebindUI.Core.ResolveSwitchDefinition(name) ~= nil;
 	local places = Switches.WritableLayers();
 	local winner = exists and Switches.WinningLayerID(name, places) or nil;
-	local withRoot = not exists and HoldsRoot(switches, name);
+	local reason = not exists and DebindUI.Core.L["STORAGE_SWITCH_ADD_NEEDS_SWITCH"] or nil;
 	local function Command(type, fields)
 		fields.type, fields.row, fields.source, fields.revision = type, request.key, request.source, request.revision;
 		return fields;
@@ -222,7 +206,7 @@ function StorageSwitches.RowMenu(model, request)
 			side = place.side,
 			winner = place.layerID == winner,
 			same = exists and Holds(row, Switches.AnswerAt(name, place.layerID, place.key)),
-			alsoRoot = withRoot and not place.root,
+			reason = reason,
 			command = Command("AddStoreSwitchRow", { layer = place.layerID }),
 		};
 	end
@@ -242,19 +226,10 @@ local function WritablePlace(layerID)
 	return nil;
 end
 
--- The line in chat after a row is written: the switch, the layer, and General as well where the switch was made with
--- the pick's General row.
-local function SayWritten(name, place, result)
-	local Core, LayerNames = DebindUI.Core, DebindUI.LayerNames;
-	local L = Core.L;
-	local label = LayerNames.LayerLabel(place.tab, place.side);
-	if (result.withRoot) then
-		Core.DisplayMessage(string.format(L["STORAGE_SWITCH_MADE_WITH_ROOT"], name, LayerNames.LayerLabel(1, 1), label));
-	elseif (result.made) then
-		Core.DisplayMessage(string.format(L["STORAGE_SWITCH_MADE"], name, label));
-	else
-		Core.DisplayMessage(string.format(L["STORAGE_SWITCH_SET"], name, label));
-	end
+-- The line in chat after a row is written: the switch and the layer.
+local function SayWritten(name, place)
+	local Core = DebindUI.Core;
+	Core.DisplayMessage(string.format(Core.L["STORAGE_SWITCH_SET"], name, DebindUI.LayerNames.LayerLabel(place.tab, place.side)));
 end
 
 -- The strip over the column: shown while something is picked, on the tab the column stands on, the Switches tab grey
@@ -324,7 +299,8 @@ StorageSwitches.handlers = {
 	-- character layer's key is made of the GUID, which is set at ADDON_LOADED.
 	--
 	-- **Nil from the core says nothing, on purpose**, as a stale command does: it comes of a write in the same flush
-	-- that moved the revision, every layer offered having a key.
+	-- that moved the revision, every layer offered having a key. So does the reason it gives for a switch deleted since
+	-- the menu opened: the menu greys every layer of a switch this profile lacks.
 	AddStoreSwitchRow = DebindUI.Store.Intent(function(model, command)
 		if (type(command.row) ~= "string") then
 			error("DebindUI: AddStoreSwitchRow with " .. tostring(command.row) .. ", which is no row", 0);
@@ -342,8 +318,8 @@ StorageSwitches.handlers = {
 			return;
 		end
 		local result = DebindUI.Core.ImportSwitchRowFromStore(switches.source, switches.revision, command.row, command.layer);
-		if (result ~= nil) then
-			SayWritten(row.name, place, result);
+		if (result ~= nil and result.reason == nil) then
+			SayWritten(row.name, place);
 		end
 	end),
 };

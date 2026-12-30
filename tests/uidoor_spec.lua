@@ -155,10 +155,11 @@ return function(DebindPrivate, _, ctx)
             "GetPetActionCommandByActionID", "GetPetActionMacroText", "NameAndIconForEntry", "EntryTakesUnit",
             "ResolveSwitchAnswer", "GetSwitchLayerKey", "GetSwitchValue", "CountSwitchReferences", "CountSwitchOverrides",
             "RenameSwitch", "MergeSwitch", "CountActionsAwaitingSwitch", "CountMergeOpposites",
-            "SwitchesCallingInExpression", "DeleteSwitch", "GetSwitchAnswerAt", "SetSwitchAnswer", "SetSwitchExpression",
-            "RemoveSwitchOverride", "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
+            "SwitchesCallingInExpression", "DeleteSwitch", "GetSwitchAnswerAt", "SameSwitchAnswer", "SetSwitchAnswer",
+            "SetSwitchExpression", "RemoveSwitchOverride", "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
             "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
-            "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen" };
+            "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen",
+            "PinnedSpellOf" };
         for _, name in ipairs(names) do
             local real, asked = DebindPrivate[name], false;
             DebindPrivate[name] = function() asked = true; end;
@@ -182,6 +183,11 @@ return function(DebindPrivate, _, ctx)
         pcall(UI.Client.SpellRanks, 1);
         DebindPrivate.Client.SpellRanks = realRanks;
         check(askedRanks, "Client.SpellRanks did not reach the replacement");
+        local realLine, askedLine = DebindPrivate.Client.ClassSkillLine, false;
+        DebindPrivate.Client.ClassSkillLine = function() askedLine = true; end;
+        pcall(UI.Client.ClassSkillLine);
+        DebindPrivate.Client.ClassSkillLine = realLine;
+        check(askedLine, "Client.ClassSkillLine did not reach the replacement");
         check(UI.Client.SPELLS_HAVE_RANKS == DebindPrivate.Client.SPELLS_HAVE_RANKS, "the door's SPELLS_HAVE_RANKS is not the core's");
         check(type(UI.SWITCH_DEFAULT_MODE) == "string" and UI.SWITCH_DEFAULT_MODE == DebindPrivate.SWITCH_DEFAULTS.mode,
             "the door's SWITCH_DEFAULT_MODE is not the core's default mode");
@@ -319,6 +325,21 @@ return function(DebindPrivate, _, ctx)
         Store.PreviewImportSwitchRow = realWrite;
         check(answer == "written" and got[1] == 3 and got[2] == 7 and got[3] == "row" and got[4] == 4,
             "ImportSwitchRowFromStore did not pass on what it was given");
+        for name, door in pairs({
+            GetStoreSwitchPlan = { "PreviewSwitchPlan", { 3, 7, "$a" } },
+            ImportSwitchFromStore = { "PreviewImportSwitch", { 3, 7, "$a", 9 } },
+            HoldsStoreSwitchRow = { "PreviewHoldsSwitchRow", { "row" } },
+        }) do
+            local storeName, given = door[1], door[2];
+            local realDoor = Store[storeName];
+            Store[storeName] = function(...) got = { ... }; return "answered"; end;
+            answer = UI[name](unpack(given));
+            Store[storeName] = realDoor;
+            check(answer == "answered" and #got == #given, name .. " did not reach " .. storeName);
+            for i = 1, #given do
+                check(got[i] == given[i], name .. " did not pass on what it was given");
+            end
+        end
     end);
 
     test("ToggleSwitchByHand reaches the core's, looked up when it is called", function()

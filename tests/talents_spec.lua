@@ -584,9 +584,8 @@ return function(DebindPrivate, _, harness)
             GetTreeCurrencyInfo = function()
                 return world.currencies or { { traitCurrencyID = 1 }, { traitCurrencyID = 2 } };
             end,
-            --- Camelot's call only: `world.groups` is its answer, a list of
-            --- `{ groupID =, displayName =, orderIndex = }`.
-            GetGroupDisplayInfoByTreeID = world.groups and function() return world.groups; end,
+            --- `world.groups` is the answer, a list of `{ groupID =, displayName =, orderIndex = }`.
+            GetGroupDisplayInfoByTreeID = function() return world.groups or {}; end,
             GetTreeNodes = function() return order; end,
             GetNodeInfo = function(_, nodeID) return nodes[nodeID]; end,
             GetNodeCost = function(_, nodeID)
@@ -643,8 +642,11 @@ return function(DebindPrivate, _, harness)
     -- on 69977: 3820 for all 51 nodes; Balance, Feral Combat, Restoration). A node also sits in
     -- groups with no display info, which are not trees. Split by currency, every node is the
     -- class's and the specialization's list is empty.
+    --
+    -- Both clients have the call since 12.1.7, so what cuts the tree by group is the client's own file
+    -- (`Client.TALENTS_IN_NAMED_GROUPS`) and not that the call answers.
     test("where the tree comes in named groups, each group is a list", function()
-        local groups = Talents.BuildSectionRows(MenuAPI({
+        local world = {
             currencies = { { traitCurrencyID = 3820 } },
             groups = {
                 { groupID = 11340, displayName = "Restoration", orderIndex = 2 },
@@ -657,16 +659,23 @@ return function(DebindPrivate, _, harness)
                 { currency = 3820, groups = { 11340 }, entries = { { id = 3, name = "Furor" } } },
                 { currency = 3820, groups = { 11328 }, entries = { { id = 4, name = "Starlight Wrath" } } },
             },
-        }));
-        local seen = {};
-        for i = 1, #groups do
-            if (groups[i].key ~= "pvp") then
-                seen[#seen + 1] = tostring(groups[i].name) .. "=" .. Names(groups[i]);
+        };
+        local function Lists()
+            local groups, seen = Talents.BuildSectionRows(MenuAPI(world)), {};
+            for i = 1, #groups do
+                if (groups[i].key ~= "pvp") then
+                    seen[#seen + 1] = tostring(groups[i].name) .. "=" .. Names(groups[i]);
+                end
             end
+            return table.concat(seen, " ");
         end
-        local got = table.concat(seen, " ");
-        check(got == "Balance=Moonfury,Starlight Wrath Feral Combat=Ferocity Restoration=Furor",
+        local Client = DebindPrivate.Client;
+        Client.TALENTS_IN_NAMED_GROUPS = true;
+        local ok, got = pcall(Lists);
+        Client.TALENTS_IN_NAMED_GROUPS = false;
+        check(ok and got == "Balance=Moonfury,Starlight Wrath Feral Combat=Ferocity Restoration=Furor",
             "lists: " .. got);
+        check(Lists() == "Druid=Ferocity,Furor,Moonfury,Starlight Wrath Balance=", "on retail: " .. Lists());
     end);
 
     -- **Two unknowns are not the same currency.** A client that names no currency for the tree and

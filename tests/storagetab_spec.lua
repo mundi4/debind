@@ -3105,7 +3105,7 @@ return function(DebindPrivate, DebindStorage, ctx)
             local winner = Switches.WinningLayerID("$burst");
             for _, layer in ipairs(menu.layers) do
                 check(layer.winner == (layer.layerID == winner), "layer " .. layer.layerID .. " winner " .. tostring(layer.winner));
-                check(not layer.alsoRoot, "a switch I have sets General too on " .. layer.layerID);
+                check(layer.reason == nil, "a switch I have cannot be had on " .. layer.layerID);
             end
             -- Off on my first specialization as in the snapshot's row, and on at my root where the row is off.
             check(LayerIn(menu, CLASS1).same and not LayerIn(menu, 1).same and not LayerIn(menu, CLASS2).same,
@@ -3118,7 +3118,48 @@ return function(DebindPrivate, DebindStorage, ctx)
         end);
     end);
 
-    test("[Add to...] on a switch I lack marks no layer, and says each but General sets General too where the snapshot has its General row", function()
+    -- One row against one layer, asked through both doors: the menu's mark, and the core's answer at the row's own
+    -- address. `says` is what a row does, so two rows are the same answer where theirs match.
+    test("the menu's same as now and the core's HoldsStoreSwitchRow agree on a row under every answer", function()
+        local rows = {
+            { says = "starts on", mode = MODES.MANUAL, resetValue = true },
+            { says = "starts on", resetValue = true },
+            { says = "starts on", mode = MODES.MANUAL, resetValue = true, expr = "[combat]" },
+            { says = "starts off", mode = MODES.MANUAL, resetValue = false },
+            { says = "as I left it", mode = MODES.MANUAL },
+            { says = "ignored", mode = MODES.IGNORE },
+            { says = "ignored", mode = MODES.IGNORE, resetValue = true, expr = "[combat]" },
+            { says = "combat", mode = MODES.EXPR, expr = "[combat]" },
+            { says = "combat", mode = MODES.EXPR, resetValue = true, expr = "[combat]" },
+            { says = "stealth", mode = MODES.EXPR, expr = "[stealth]" },
+        };
+        local where = "account:" .. CLASS .. ":1";
+        LoadSwitches();
+        local cell = DebindPrivate.db.global.switches.account[CLASS][1];
+        Start();
+        WithInputs(function()
+            for i, theirs in ipairs(rows) do
+                PickSwitchSnapshot(function(payload)
+                    payload.switches.account[CLASS][1]["$burst"] = { mode = theirs.mode, resetValue = theirs.resetValue, expr = theirs.expr };
+                end);
+                OnSwitches();
+                local function Ask(mine, want)
+                    local same = LayerIn(SwitchMenuOf("$burst", where), CLASS1).same;
+                    local held = DebindUI.Core.HoldsStoreSwitchRow(SwitchRow("$burst", where));
+                    check(same == want and held == want, "row " .. i .. " against " .. mine .. ": the menu says " .. tostring(same)
+                        .. ", the core " .. tostring(held));
+                end
+                for j, mine in ipairs(rows) do
+                    cell["$burst"] = { mode = mine.mode, resetValue = mine.resetValue, expr = mine.expr };
+                    Ask("mine " .. j, mine.says == theirs.says);
+                end
+                cell["$burst"] = nil;
+                Ask("no row", false);
+            end
+        end);
+    end);
+
+    test("[Add to...] on a switch I lack marks no layer and gives every one the reason it cannot be had", function()
         LoadSwitches();
         Start();
         WithInputs(function()
@@ -3127,18 +3168,12 @@ return function(DebindPrivate, DebindStorage, ctx)
             local menu = SwitchMenuOf("$fresh", "account:" .. CLASS .. ":0");
             for _, layer in ipairs(menu.layers) do
                 check(not layer.same and not layer.winner, "layer " .. layer.layerID .. " is marked");
-                check(layer.alsoRoot == (layer.layerID ~= 1), "layer " .. layer.layerID .. " alsoRoot " .. tostring(layer.alsoRoot));
-            end
-            PickSwitchSnapshot(function(payload)
-                payload.switches.account.GENERAL[0]["$fresh"] = nil;
-            end);
-            for _, layer in ipairs(SwitchMenuOf("$fresh", "account:" .. CLASS .. ":0").layers) do
-                check(not layer.alsoRoot, "layer " .. layer.layerID .. " sets a General row the snapshot does not have");
+                check(layer.reason == L["STORAGE_SWITCH_ADD_NEEDS_SWITCH"], "layer " .. layer.layerID .. " says " .. tostring(layer.reason));
             end
         end);
     end);
 
-    test("a layer picked takes the row and says so in chat, a switch made with General named too, and its header stops saying it is new", function()
+    test("a layer picked takes the row and says so in chat, one of a switch I lack writes and says nothing, and a switch made stops its header saying it is new", function()
         LoadSwitches();
         Start();
         WithInputs(function()
@@ -3154,21 +3189,11 @@ return function(DebindPrivate, DebindStorage, ctx)
             lines = Said(function()
                 Send(LayerIn(SwitchMenuOf("$fresh", "account:" .. CLASS .. ":0"), CLASS2).command);
             end);
-            check(#lines == 1 and lines[1].text == string.format(L["STORAGE_SWITCH_MADE_WITH_ROOT"], "$fresh", LayerLabel(1), LayerLabel(CLASS2)),
-                "said: " .. tostring(lines[1] and lines[1].text));
-            check(At("$fresh", 1) == MODES.MANUAL .. "/true/nil" and At("$fresh", CLASS2) == MODES.IGNORE .. "/nil/nil",
-                "the switch made holds " .. At("$fresh", 1) .. " and " .. At("$fresh", CLASS2));
+            check(#lines == 0, "said: " .. tostring(lines[1] and lines[1].text));
+            check(DebindPrivate.Switches["$fresh"] == nil and Switch("$fresh").isNew, "one row made the switch");
+            DebindPrivate.CreateSwitch("$fresh");
+            store:Flush();
             check(not Switch("$fresh").isNew, "the header of the switch made still says it is new");
-
-            PickSwitchSnapshot(function(payload)
-                payload.switches.account.GENERAL[0]["$other"] = nil;
-                payload.switches.account[CLASS][0]["$other"] = { mode = MODES.IGNORE };
-            end);
-            lines = Said(function()
-                Send(LayerIn(SwitchMenuOf("$other", "account:" .. CLASS .. ":0"), CLASS2).command);
-            end);
-            check(#lines == 1 and lines[1].text == string.format(L["STORAGE_SWITCH_MADE"], "$other", LayerLabel(CLASS2)),
-                "said: " .. tostring(lines[1] and lines[1].text));
         end);
     end);
 
