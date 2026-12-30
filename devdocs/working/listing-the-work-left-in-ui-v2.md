@@ -124,7 +124,7 @@ v2의 창은 DEBUG 빌드에서만 열린다(`Debind/Public.lua`의 `ToggleUI`).
   `showing-live-bindings-in-storage.md` 6절의 남은 물음 둘("Add to my bindings"가 서는가, "Account"를 클라이언트의 "Warband"로 옮길까).
 - **액션 메뉴의 화면에서 판단할 것**(`choices-to-judge-on-screen-in-the-action-menu.md` 1~19). 지금 코드로 [확인]한 것: 1(Target·Focus·Toggle
   Menu에 Off 줄 없음, 유닛 없는 것이 정말 아무것도 안 하는지도 잴 것), 2(Off가 없는데 툴팁이 "Off를 고르라"), 4(일부만 유닛을 받으면 Target이
-  잠김, 10과 함께), 7(도움말 단추 없음), 13(New Switch 칸 31자), 15(복사 뒤 보이기가 가까운 가장자리까지만, 머리말 안 보임), 16("& Accept" 라벨과 폭),
+  잠김, 10과 함께), 7(도움말 단추 없음), 13(New Switch 칸 31자. 2026-12-31에 이름의 한도 31자를 코어가 갖게 되어 판단은 끝났다), 15(복사 뒤 보이기가 가까운 가장자리까지만, 머리말 안 보임), 16("& Accept" 라벨과 폭),
   18(매크로 창 처음 배치, 소유자가 다시 그리기를 미룸), 19(카탈로그 처음 동작). 3, 5, 6, 8, 9, 10, 11, 12, 14, 17은 [미확인]. 17(매크로 창은
   [Save]로만 쓰고 나머지는 버린다)은 need-fixing 100(저장 안 된 변경 표시)에 매여 있고, v1의 [Revert]와 닫을 때 저장 대신 [Cancel]과 [Save]를 둔
   것도 거기서 판단한다.

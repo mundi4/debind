@@ -267,6 +267,8 @@ To change one with a key, add a |cnBLUE_FONT_COLOR:Switch|r action to that key f
 |cnBLUE_FONT_COLOR:Starts as|r on the |cnBLUE_FONT_COLOR:Switches|r tab sets the value a Switch has after you log in and after you change specialization: |cnBLUE_FONT_COLOR:On|r, |cnBLUE_FONT_COLOR:Off|r, or |cnBLUE_FONT_COLOR:As you left it|r. |cnBLUE_FONT_COLOR:Set it for|r above it picks what that answer covers: the whole account, one class, one specialization or one character. The narrowest one that fits the character you are on is the one being read, and that one is blue in the list. Set it for one character and only that character starts with the Switch off, while the same action on the same key is untouched everywhere else.
 
 Everything you pick in the condition menu has to be true at once, and some things have no row there at all. |cnBLUE_FONT_COLOR:Set automatically|r answers both: it takes a macro conditional, and the Switch is on exactly while that is true. |cnHIGHLIGHT_FONT_COLOR:[pet:Felhunter][pet:Voidwalker]|r is on while either of those two is out. One set this way cannot be flipped by hand or by a key.
+
+Actions you add from a snapshot may use Switches you do not have. They do nothing until you add those Switches: pick that snapshot in the |cnBLUE_FONT_COLOR:Storage|r tab and press |cnBLUE_FONT_COLOR:Add this Switch|r on its |cnBLUE_FONT_COLOR:Switches|r tab. An action that uses a Switch you already have follows yours, not the one in the snapshot.
 ]==]
 
 L["HELP_TARGETING_TITLE"] = "Which unit is an action used on?"
