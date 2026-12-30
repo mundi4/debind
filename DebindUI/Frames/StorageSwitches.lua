@@ -83,8 +83,8 @@ local MODE_ATLASES = {
 };
 local MODE_ICON_HEIGHT = 16;
 
--- One cell of the pick that sets a switch: where it came from, a mark for an answer other than set manually, a check where the profile holds it
--- alike, and [Add...]. What it holds is in the tooltip.
+-- One cell of the pick that sets a switch: where it came from, a mark for an answer other than set manually, a check
+-- where the profile holds it alike, and [Add...]. What it holds is in the tooltip.
 DebindUIStorageSwitchRowMixin = {};
 
 -- UIPanelDynamicResizeButtonTemplate fits the button to its label in its own OnLoad, which runs before this one sets
