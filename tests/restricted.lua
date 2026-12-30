@@ -380,21 +380,124 @@ local function handleFor(interp, frame)
 end
 M.handleFor = handleFor;
 
-function handleMethods:GetName() return self.__frame:GetName(); end
-function handleMethods:IsProtected() return true, true; end
+local function constrained(frame)
+    return frame:HasAccessConstraints() or frame:HasAnyForbiddenAspects();
+end
+
+--- `GetUnprotectedHandleFrame` (`RestrictedFrames.lua`): the frame whatever it is, and a note that this
+--- execution touched it.
+local function anyFrame(handle)
+    local interp, frame = handle.__interp, handle.__frame;
+    if (interp.depth > 0) then
+        interp.referenced[frame] = true;
+    end
+    return frame;
+end
+
+--- `GetHandleFrame`, which nearly every handle method goes through. **In a fight a frame that is not
+--- protected raises, and a constrained one takes down every frame the execution has touched so far**:
+--- the client marks them all forbidden (`PropagateForbiddenToReferencedFrames`) before it raises.
+local function handleFrame(handle)
+    local interp, frame = handle.__interp, handle.__frame;
+    if (interp.world.inCombat and not frame:IsProtected()) then
+        error("Invalid frame handle", 0);
+    end
+    anyFrame(handle);
+    if (constrained(frame)) then
+        for referenced in pairs(interp.referenced) do
+            referenced:SetForbidden();
+        end
+        interp.referenced = {};
+        error("Invalid frame handle", 0);
+    end
+    return frame;
+end
+
+--- `GetFrameHandleFrame(handle, true, true)`: what `SetParent` and `SetAllPoints` take as the other frame.
+local function explicitFrame(handle, what)
+    if (getmetatable(handle) ~= handleMeta or not select(2, handle.__frame:IsProtected())) then
+        error("Invalid frame handle for " .. what, 0);
+    end
+    return handle.__frame;
+end
+
+function handleMethods:GetName() return anyFrame(self):GetName(); end
+function handleMethods:IsProtected() return anyFrame(self):IsProtected(); end
+function handleMethods:IsObjectType(objectType) return anyFrame(self):IsObjectType(objectType); end
 function handleMethods:IsForbidden() return false; end
-function handleMethods:IsShown() return self.__frame:IsShown(); end
-function handleMethods:Show() self.__frame:Show(); end
-function handleMethods:Hide() self.__frame:Hide(); end
+function handleMethods:IsShown() return handleFrame(self):IsShown(); end
+function handleMethods:Show() handleFrame(self):Show(); end
+function handleMethods:Hide() handleFrame(self):Hide(); end
+function handleMethods:GetFrameLevel() return handleFrame(self):GetFrameLevel(); end
+function handleMethods:SetFrameLevel(level) handleFrame(self):SetFrameLevel(level); end
+function handleMethods:ClearAllPoints() handleFrame(self):ClearAllPoints(); end
+function handleMethods:SetAllPoints(over) handleFrame(self):SetAllPoints(explicitFrame(over, "SetAllPoints")); end
+function handleMethods:SetParent(parent) handleFrame(self):SetParent(explicitFrame(parent, "SetParent")); end
+
+--- Shown with everything above it, up to the shell's `UIParent`, which nobody shows.
+function handleMethods:IsVisible()
+    local frame = handleFrame(self);
+    while (frame and frame ~= _G.UIParent) do
+        if (not frame:IsShown()) then
+            return false;
+        end
+        frame = frame:GetParent();
+    end
+    return true;
+end
+
+--- Whether the pointer is inside the frame's rectangle, which is all the client's answers. A spec writes
+--- `__underMouse` on a frame, and one sized over it shares the answer.
+function handleMethods:IsUnderMouse()
+    local frame = handleFrame(self);
+    while (frame) do
+        if (frame.__underMouse) then
+            return true;
+        end
+        frame = frame.__over;
+    end
+    return false;
+end
+
+--- **What the client hands out**: never a constrained frame, and in a fight only protected ones.
+local function mayHandOut(interp, frame)
+    return not constrained(frame) and (not interp.world.inCombat or (frame:IsProtected()) == true);
+end
+
+function handleMethods:GetChildList(list)
+    local children = { handleFrame(self):GetChildren() };
+    for i = 1, #children do
+        if (mayHandOut(self.__interp, children[i])) then
+            list[#list + 1] = handleFor(self.__interp, children[i]);
+        end
+    end
+    return list;
+end
+
+function handleMethods:GetParent()
+    local parent = handleFrame(self):GetParent();
+    return parent and mayHandOut(self.__interp, parent) and handleFor(self.__interp, parent) or nil;
+end
 
 function handleMethods:GetAttribute(name)
     tally(self.__interp, "handle:GetAttribute");
-    return self.__frame:GetAttribute(name);
+    return handleFrame(self):GetAttribute(name);
 end
---- The game walks up through `useparent-<name>` / `useparent*` to answer this. Nothing headless
---- reads an inherited one yet, so the handle answers from the frame itself and will need the walk
---- the day something does.
-function handleMethods:GetEffectiveAttribute(name) return self.__frame:GetAttribute(name); end
+
+--- `SecureButton_GetModifiedAttribute` without its modifiers and buttons: a frame with no value of its
+--- own answers its parent's where `useparent-<name>` or `useparent*` says so.
+function handleMethods:GetEffectiveAttribute(name)
+    local frame = handleFrame(self);
+    local value = frame:GetAttribute(name);
+    while (not value and (frame:GetAttribute("useparent-" .. name) or frame:GetAttribute("useparent*"))) do
+        frame = frame:GetParent();
+        if (not frame) then
+            return nil;
+        end
+        value = frame:GetAttribute(name);
+    end
+    return value;
+end
 
 --- **Setting an attribute is what drives the beat**, so this is where the handler fires. **It fires
 --- on a write of the value already there as well**, as the client was measured to (`statehidden`
@@ -423,18 +526,21 @@ local function setAttribute(handle, name, value, fromManager)
         end
         self.__interp:run(body, self, "self,name,value", self.__interp:envFor(frame), name, value);
     end
+    self.__interp:attributeChanged(frame, name, value);
 end
 
 function handleMethods:SetAttribute(name, value)
+    handleFrame(self);
     setAttribute(self, name, value, false);
 end
 
 function handleMethods:GetFrameRef(name)
+    handleFrame(self);
     return self.__refs[name];
 end
 
 function handleMethods:RunAttribute(name, ...)
-    local body = self.__frame:GetAttribute(name);
+    local body = handleFrame(self):GetAttribute(name);
     if (type(body) ~= "string") then
         return;
     end
@@ -446,13 +552,14 @@ function handleMethods:RunAttribute(name, ...)
 end
 
 function handleMethods:RunFor(other, body, ...)
-    return self.__interp:run(body, other, "self,...", self.__interp:envFor(self.__frame), ...);
+    local owner = handleFrame(self);
+    return self.__interp:runFor(owner, body, other, "self,...", self.__interp:envFor(owner), ...);
 end
 
 --- The one door out of the restricted environment, and the addon uses it for reporting only.
 --- The methods are plain fields on the frame, so this is the same call the game makes.
 function handleMethods:CallMethod(name, ...)
-    local method = self.__frame[name];
+    local method = handleFrame(self)[name];
     if (type(method) == "function") then
         method(self.__frame, ...);
     end
@@ -708,6 +815,23 @@ end
 --- frame as `self` and the globals stay the owner's, so the caller says which environment this is
 --- rather than it being read off the handle. Absent means the driver's.
 function Interp:run(body, selfHandle, signature, env, ...)
+    return self:runFor(selfHandle.__frame, body, selfHandle, signature, env, ...);
+end
+
+local function ranBody(interp, ok, ...)
+    interp.depth = interp.depth - 1;
+    if (interp.depth == 0) then
+        interp.referenced = {};
+    end
+    if (not ok) then
+        error((...), 0);
+    end
+    return ...;
+end
+
+--- `run` for a body whose owning frame is not the one it gets as `self`, which is `RunFor`'s. The owning
+--- frame is the first one the execution touches (`CallRestrictedClosure`).
+function Interp:runFor(owner, body, selfHandle, signature, env, ...)
     env = env or self.env;
     if (self.meter) then
         env = meteredEnv(self, env);
@@ -723,7 +847,9 @@ function Interp:run(body, selfHandle, signature, env, ...)
         closure = (self.meter and compileMetered or compile)(body, signature, env);
         perEnv[key] = closure;
     end
-    return closure(selfHandle, ...);
+    self.depth = self.depth + 1;
+    self.referenced[owner] = true;
+    return ranBody(self, pcall(closure, selfHandle, ...));
 end
 
 --- Starts counting (an interpreter made with `{ meter = true }`). VM instructions are counted only
@@ -1118,6 +1244,42 @@ function Interp:takeWrites()
     return writes;
 end
 
+--- Runs the bodies wrapped on a frame's `OnAttributeChanged`, outermost first (`Wrapped_Attribute`).
+function Interp:attributeChanged(frame, name, value)
+    local chain = frames.wrapperChain(frame, "OnAttributeChanged");
+    for i = 1, chain and #chain or 0 do
+        self:run(chain[i].pre, handleFor(self, frame), "self,name,value",
+            self:envFor(chain[i].header), name, value);
+    end
+end
+
+--- **One tick of the unit watch**, as `SecureStateDriverManager_UpdateUnitWatch` does it for a frame
+--- watched as a state: `state-unitexists` is compared with whether the unit exists and written where the
+--- two differ, so a value a body wrote itself is written over on the next tick. The client walks the
+--- frames in no order anyone can rely on; they go here in the order of their units, or `backwards`.
+function Interp:unitWatchTick(backwards)
+    local watched = {};
+    for frame, asState in pairs(frames.unitWatched) do
+        if (asState) then
+            watched[#watched + 1] = frame;
+        end
+    end
+    table.sort(watched, function(a, b)
+        a, b = a:GetAttribute("unit"), b:GetAttribute("unit");
+        if (backwards) then
+            a, b = b, a;
+        end
+        return a < b;
+    end);
+    for i = 1, #watched do
+        local frame = watched[i];
+        local exists = _G.UnitExists(frame:GetAttribute("unit")) and true or false;
+        if (frame:GetAttribute("state-unitexists") ~= exists) then
+            setAttribute(handleFor(self, frame), "state-unitexists", exists, true);
+        end
+    end
+end
+
 --- How many times the restricted `UpdateBindings` has run.
 ---
 --- **Some questions are only about whether it ran at all.** A rebuild that re-decides every key
@@ -1316,11 +1478,7 @@ function Interp:layoutGroupHeader(frame)
         local child = attrs["child" .. i];
         local unit = i <= shown and units[i] or nil;
         child.__attributes.unit = unit;
-        local chain = frames.wrapperChain(child, "OnAttributeChanged");
-        for n = 1, chain and #chain or 0 do
-            self:run(chain[n].pre, handleFor(self, child), "self,name,value",
-                self:envFor(chain[n].header), "unit", unit);
-        end
+        self:attributeChanged(child, "unit", unit);
         i = i + 1;
     end
 end
@@ -1361,6 +1519,10 @@ function M.new(DebindPrivate, world, opts)
     interp.world = world;
     interp.handles = {};
     interp.closures = {};
+    --- How deep the running bodies are nested, and every frame they have touched since the outermost
+    --- one started (`handleFrame`).
+    interp.depth = 0;
+    interp.referenced = {};
     --- **The override table itself, not a copy.** `GetBindingAction` reads the same one
     --- (`wow_frames.lua`), so a spec that asks the interpreter and a spec that asks the client
     --- cannot be told two different things about the same key.

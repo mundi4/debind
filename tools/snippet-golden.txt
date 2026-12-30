@@ -1,6 +1,112 @@
 ### BindingContexts.lua #1 SecureHandlerExecute
 self:RunAttribute("UpdateGivenBackKeys")
 
+### BossFrameCovers.lua #1 SecureHandlerExecute
+		ccframes[self:GetFrameRef("clickcast_button")] = false
+	
+
+### BossFrameCovers.lua #2 SecureHandlerExecute
+		BossCovers[#BossCovers + 1] = self:GetFrameRef("boss_cover")
+	
+
+### BossFrameCovers.lua #3 SecureHandlerWrapScript
+	if (name ~= "state-unitexists" or value == "again") then
+		return
+	end
+
+	local unit = self:GetAttribute("unit")
+	local exists = value and true or nil
+	if (BossExists[unit] ~= exists) then
+		BossExists[unit] = exists
+		BossHoverCheck[unit] = "owed"
+	elseif (BossHoverCheck[unit] == "due") then
+		BossHoverCheck[unit] = nil
+		local info = States.unitframe
+		if (info and info.frameType == CONSTANTS.FRAMETYPE_BOSS) then
+			local frame = info.frame
+			local parent = frame:GetParent()
+			if (parent and (parent == BossContainer or BossCovered[parent])
+					and not (frame:IsVisible() and frame:IsUnderMouse())) then
+				debind_driver:RunAttribute("setup_onleave")
+			end
+		end
+		return
+	end
+
+	local caughtUp = not exists
+	if (BossContainer:IsProtected() and BossContainer:IsShown()) then
+		wipe(BossChildren)
+		wipe(BossShown)
+		BossContainer:GetChildList(BossChildren)
+		for i = 1, #BossChildren do
+			local child = BossChildren[i]
+			local childUnit = child:IsObjectType("Button") and child:IsShown() and child:GetAttribute("unit")
+			if (childUnit) then
+				BossShown[childUnit] = true
+				if (ccframes[child] == nil and not BossCovered[child]) then
+					local cover = BossCovers[BossCoversUsed + 1]
+					if (cover) then
+						BossCoversUsed = BossCoversUsed + 1
+						BossCovered[child] = cover
+						cover:SetParent(child)
+						cover:ClearAllPoints()
+						cover:SetAllPoints(child)
+
+						cover:SetFrameLevel(child:GetFrameLevel() + 200)
+						cover:Show()
+					end
+				end
+			end
+		end
+
+		caughtUp = exists or not BossShown[unit]
+		for there in pairs(BossExists) do
+			if (not BossShown[there]) then
+				caughtUp = false
+			end
+		end
+	end
+
+	if (not caughtUp) then
+		self:SetAttribute("state-unitexists", "again")
+	elseif (BossHoverCheck[unit]) then
+		BossHoverCheck[unit] = "due"
+		self:SetAttribute("state-unitexists", "again")
+	end
+
+
+### BossFrameCovers.lua #4 SecureHandlerExecute
+		BossCovers = newtable()
+		BossCoversUsed = 0
+		BossCovered = newtable()
+		BossExists = newtable()
+		BossHoverCheck = newtable()
+		BossChildren = newtable()
+		BossShown = newtable()
+	
+
+### BossFrameCovers.lua #5 SecureHandlerExecute
+				BossContainer = self:GetFrameRef("boss_container")
+			
+
+### BossFrameCovers.lua #6 SecureHandlerExecute
+		local info = States.unitframe
+		if (info) then
+			for i = 1, #BossCovers do
+				if (info == ccframes[BossCovers[i]]) then
+					self:RunAttribute("setup_onleave")
+				end
+			end
+		end
+		wipe(BossCovered)
+		BossCoversUsed = 0
+	
+
+### BossFrameCovers.lua #7 SecureHandlerExecute
+			wipe(BossExists)
+			wipe(BossHoverCheck)
+		
+
 ### Debind.lua #1 SecureHandlerExecute
 	DelegateFrames = newtable()
 
@@ -23,6 +129,7 @@ DelegateFrames[frame:GetName()] = frame
 ### FrameRegistry.lua #1 SecureHandlerExecute
 			local button = self:GetFrameRef("clickcast_button")
 			self:RunFor(button, self:GetAttribute("DeinitFrame"))
+			ccframes[button] = false
 		
 
 ### FrameRegistry.lua #2 SecureHandlerExecute

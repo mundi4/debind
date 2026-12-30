@@ -426,9 +426,24 @@ local function BuildKeyRecord(binding, isClickCast, holdsKey, out)
     return out;
 end
 
+--- Could a boss frame under the pointer change what this record does? A click on one, or a press that
+--- looks at the pointed frame, **[no unit frame] included**: over a boss frame that one stops matching.
+local function ReachesBossFrames(record)
+    local pointed = record.units.unitframe;
+    if (type(pointed) == "table" and pointed.frameTypes
+            and band(pointed.frameTypes, Constants.FRAMETYPE_BOSS) == 0) then
+        return false;
+    end
+    return record.isClickCast or pointed ~= nil or record.targetUnit == "unitframe" or record.readsUnitFrameUnit;
+end
+
 --- What the rest of the rebuild has to set up because of this record: the switches it reads or
---- sets, the aliases it resolves, and the role headers.
+--- sets, the aliases it resolves, the role headers, and the boss frame covers.
 local function CollectRecordNeeds(record)
+    if (ReachesBossFrames(record)) then
+        Rebuild.reachesBossFrames = true;
+    end
+
     for unit, condition in pairs(record.units) do
         -- **Role is read off the unitframe slot, not measured on a unit**, filled where the frame is
         -- in hand (`SecureBindings.lua`'s `setup_onenter`), so all this decides is whether the

@@ -324,6 +324,8 @@ function scriptRegionMethods:IsForbidden() return self.__forbidden == true; end
 function scriptRegionMethods:IsProtected() return true, true; end
 function scriptRegionMethods:IsAnchoringRestricted() return false; end
 function scriptRegionMethods:HasAccessConstraints() return false; end
+function scriptRegionMethods:HasAnyForbiddenAspects() return self.__forbidden == true; end
+function scriptRegionMethods:IsObjectType(objectType) return slower(self.__frameType) == slower(objectType); end
 
 --- **Recorded, and every frame, not only the driver.** `SetBindingAttributes` stamps the click
 --- frame and its delegates, and those attributes are half of what a rebuild produces -- a golden
@@ -432,6 +434,27 @@ function scriptRegionMethods:SetShown(shown) self.__shown = shown and true or fa
 function frameMethods:CreateTexture() return newFrame("Texture", nil, self); end
 function frameMethods:CreateFontString() return newFrame("FontString", nil, self); end
 
+--- **Kept, because a cover is judged by where it was put** (`bosscovers_spec`): whose child a frame is,
+--- which frame it is sized over, at what level, and whether the pointer goes on to what is under it.
+function scriptRegionMethods:SetParent(parent)
+    local was = self.__parent;
+    if (was and was.__children) then
+        for i = #was.__children, 1, -1 do
+            if (was.__children[i] == self) then
+                table.remove(was.__children, i);
+            end
+        end
+    end
+    self.__parent = parent;
+    if (parent and parent.__children and not widgetIsRegion[slower(self.__frameType)]) then
+        parent.__children[#parent.__children + 1] = self;
+    end
+end
+function scriptRegionMethods:ClearAllPoints() self.__over = nil; end
+function scriptRegionMethods:SetAllPoints(over) self.__over = over or self.__parent; end
+function scriptRegionMethods:SetPropagateMouseMotion(on) self.__propagatesMotion = on and true or false; end
+function frameMethods:SetFrameLevel(level) self.__level = level; end
+
 --- Geometry and looks. Nothing headless asks a shell where it ended up or how it is drawn, so these
 --- keep no state; the day one does, the answer has to be built rather than guessed at.
 local function noop() end
@@ -441,11 +464,10 @@ local function noops(methods, names)
     end
 end
 noops(scriptRegionMethods, {
-    "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "SetWidth", "SetHeight", "SetParent",
-    "EnableMouse", "SetPropagateMouseMotion", "SetAlpha", "SetScale",
+    "SetPoint", "SetSize", "SetWidth", "SetHeight", "EnableMouse", "SetAlpha", "SetScale",
 });
 noops(frameMethods, {
-    "SetFrameStrata", "SetFrameLevel", "SetClampedToScreen", "SetToplevel", "SetMovable", "SetHitRectInsets",
+    "SetFrameStrata", "SetClampedToScreen", "SetToplevel", "SetMovable", "SetHitRectInsets",
     "RegisterForDrag",
 });
 noops(buttonMethods, { "SetNormalTexture", "SetPushedTexture", "SetHighlightTexture", "SetText", "SetEnabled" });
@@ -457,7 +479,7 @@ noops(WIDGET_METHODS.Texture, {
 });
 noops(WIDGET_METHODS.FontString, { "SetText", "SetJustifyH", "SetTextColor", "SetMaxLines", "SetWordWrap" });
 
-function frameMethods:GetFrameLevel() return 1; end
+function frameMethods:GetFrameLevel() return self.__level or 1; end
 function scriptRegionMethods:GetRect() return 0, 0, 100, 100; end
 function scriptRegionMethods:GetWidth() return 100; end
 function scriptRegionMethods:GetHeight() return 100; end
@@ -549,6 +571,10 @@ function M.install()
     _G.SecureUnitButton_OnLoad = function() end
     _G.UnitFrame_Initialize = function() end
 
+    --- The call every compact unit frame passes when it is set up, and passes again for each unit it is
+    --- given. The addon hooks it, and a spec calls it for the frames it builds.
+    _G.CompactUnitFrame_SetUpFrame = function() end
+
     --- **The identity of this one is what a test asks about, not what it does.**
     --- `SecureTemplates.xml` hangs this very function on `SecureUnitButtonTemplate`'s `OnClick`
     --- (`<OnClick function="SecureUnitButton_OnClick"/>`), while the action button template
@@ -563,7 +589,10 @@ function M.install()
     --- `UnitWatchRegistered` before writing, so a stand-in that always answered `nil` would have
     --- every rebuild register again and the golden would record a write that the game never sees
     --- (`SecureStateDriver.lua`, `unitExistsWatchers`).
-    local unitWatched = setmetatable({}, { __mode = "k" });
+    ---
+    --- What a tick writes to the frames in it is `Interp:unitWatchTick`'s (`restricted.lua`).
+    local unitWatched = {};
+    M.unitWatched = unitWatched;
     _G.RegisterUnitWatch = function(frame, asState)
         unitWatched[frame] = asState and true or false;
         record("RegisterUnitWatch", label(frame));
