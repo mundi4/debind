@@ -36,8 +36,9 @@ StaticPopup.declaration = {
 	-- `needsSwitch` have one.
 	switch = NONE,
 	-- The entry of the store a deleteEntry question is about, as the row drew it when it was asked: { id, name,
-	-- colorKey, received }. The answer deletes that id and not the pick of the Storage panel, which can have
-	-- moved. Only the kinds that declare `needsStoreEntry` have one.
+	-- colorKey, received, switches }, `switches` the names of the Switches it holds that actions wait for, nil for
+	-- none. The answer deletes that id and not the pick of the Storage panel, which can have moved. Only the kinds
+	-- that declare `needsStoreEntry` have one.
 	storeEntry = NONE,
 	-- The rows of a snapshot a deleteEntryActions question is about: { source, revision, ids, count }, the ticks that
 	-- counted when it was asked. The answer deletes those ids at that revision, and not what is ticked by then. Only
@@ -357,7 +358,8 @@ end
 
 -- The entry of a question as the node keeps it: the caller's table is its own to reuse.
 local function SnapshotStoreEntry(entry)
-	return { id = entry.id, name = entry.name, colorKey = entry.colorKey, received = entry.received };
+	return { id = entry.id, name = entry.name, colorKey = entry.colorKey, received = entry.received,
+		switches = Snapshot(entry.switches) };
 end
 
 -- The rows of a question as the node keeps them: the ids are the node's own too.

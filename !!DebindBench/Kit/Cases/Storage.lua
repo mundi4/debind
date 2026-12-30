@@ -140,6 +140,146 @@ RegisterTest("Storage: a DEB2 string keeps its cells", {
     end,
 })
 
+--- A snapshot of one General action and `switches` as General rows, taken out of the tester's store after the
+--- case. Registered before the store is written, and found by the payload it keeps, for the reason the key view
+--- case below gives.
+local function SnapshotHolding(switches)
+    local Store = DebindPrivate.Store
+    local payload = {
+        v = Store.PAYLOAD_VERSION, dbver = Constants.DB_VERSION,
+        layers = { account = { GENERAL = { [0] = { { type = Constants.SPELL, value = 6603, seq = 1 } } } } },
+        switches = switches and { account = { GENERAL = { [0] = switches } } },
+    }
+    AddTeardown(function()
+        for _, stored in ipairs(Store.GetEntries()) do
+            if stored.payload == payload then
+                Store.DeleteEntry(stored.id)
+                return
+            end
+        end
+    end)
+    return (Store.StorePayload(payload))
+end
+
+--- The window on its Storage tab, closed after the case, which takes its questions and the copy windows with it.
+--- Answers a function that sends a command and waits until the store has drawn what it did, and the wait alone,
+--- for after a button that sends one itself; nil where the tab could not be shown.
+local function OpenStorageTab()
+    if not (DebindUIWindow and DebindUIWindow:IsShown()) then
+        SlashCmdList["DEBIND"]("")
+    end
+    if not DebindUIWindow then
+        return nil
+    end
+    local store = DebindUIWindow.store
+    local function Drawn()
+        return Kit.WaitUntil(function()
+            return store.phase == nil and not store.undrawn and #store.queue == 0
+        end)
+    end
+    AddTeardown(function()
+        if DebindUIWindow:IsShown() then
+            DebindUIWindow.CloseButton:Click()
+        end
+    end)
+    local function Send(command)
+        store:Dispatch(command)
+        return Drawn()
+    end
+    if not (Drawn() and Send({ type = "SelectPanel", panel = "storage" })
+            and store.model.state.window.panel == "storage") then
+        return nil
+    end
+    return Send, Drawn
+end
+
+RegisterTest("Storage: a share code asks which Switches to send along", {
+    description = "The question stands only where a Switch would be left out, and the code holds the ticked one alone",
+    run = function()
+        if not DebindPrivate.LoadStore() then
+            return Fail("DebindStorage did not load")
+        end
+        local Store = DebindPrivate.Store
+        local manual = Constants.SWITCH_MODES.MANUAL
+        local entry = SnapshotHolding({ ["$debkitsent"] = { mode = manual }, ["$debkitstays"] = { mode = manual } })
+        local bare = SnapshotHolding()
+        if not (entry and bare) then
+            return Fail("the snapshots were refused")
+        end
+        local Send, Drawn = OpenStorageTab()
+        if not Send then
+            return Fail("the Storage tab did not open")
+        end
+
+        Send({ type = "PickStorageRow", item = entry.id })
+        Send({ type = "CreateStoreShareCode" })
+        local question, copy = DebindUIStorageCopySwitches, DebindUIStorageCopy
+        if not question:IsShown() or copy:IsShown() then
+            return Fail("no question stood before the code")
+        end
+        local first, second = question.boxes[1], question.boxes[2]
+        if not (first and second and first.Text:GetText() == "$debkitsent" and second.Text:GetText() == "$debkitstays") then
+            return Fail("the question does not list the two Switches")
+        end
+        if first:GetChecked() or second:GetChecked() then
+            return Fail("a box was ticked when the question opened")
+        end
+        first:Click()
+        Drawn()
+        question.CreateButton:Click()
+        Drawn()
+        if question:IsShown() or not copy:IsShown() then
+            return Fail("[Create share code] did not put the code up")
+        end
+        local back = Store.DecodeExportString(copy.Output.EditBox:GetText())
+        if not back then
+            return Fail("the code did not come back")
+        end
+        local carried = {}
+        Store.ForEachPayloadSwitchRow(back, function(_, name) carried[name] = true end)
+        if not carried["$debkitsent"] or carried["$debkitstays"] then
+            return Fail(format("carried: ticked %s, unticked %s", tostring(carried["$debkitsent"]), tostring(carried["$debkitstays"])))
+        end
+
+        Send({ type = "PickStorageRow", item = bare.id })
+        Send({ type = "CreateStoreShareCode" })
+        if question:IsShown() or not copy:IsShown() then
+            return Fail("a snapshot with no Switch to leave out did not make its code at once")
+        end
+        return Pass("asked once, sent the ticked Switch alone, and not asked where nothing was left out")
+    end,
+})
+
+RegisterTest("Storage: removing a snapshot names the Switches actions wait for", {
+    description = "The delete question names the Switch an action uses and the profile lacks, and not one nothing uses",
+    run = function()
+        if not DebindPrivate.LoadStore() then
+            return Fail("DebindStorage did not load")
+        end
+        local manual = Constants.SWITCH_MODES.MANUAL
+        Kit.InsertAction({ type = Constants.SPELL, value = 6603, conditions = { ["$debkitwanted"] = true } })
+        local entry = SnapshotHolding({ ["$debkitwanted"] = { mode = manual }, ["$debkitunused"] = { mode = manual } })
+        if not entry then
+            return Fail("the snapshot was refused")
+        end
+        local Send = OpenStorageTab()
+        if not Send then
+            return Fail("the Storage tab did not open")
+        end
+        Send({ type = "AskDeleteStoreEntry", id = entry.id })
+        local _, dialog = StaticPopup_Visible("GENERIC_CONFIRMATION")
+        if not dialog then
+            return Fail("no question was asked")
+        end
+        local said = dialog:GetTextFontString():GetText()
+        local line = format(DebindPrivate.L["IMPORT_DELETE_CONFIRM_SWITCHES"], "$debkitwanted")
+        if not said:find(line, 1, true) then
+            return Fail(format("the question reads %s", said))
+        end
+        return Pass("the paragraph names the awaited Switch alone")
+    end,
+})
+
 --- The most the core may spend building a snapshot's key view for a pick. **Ours, not measured off anything**: the
 --- point past which a pick visibly hitches. It means that only for the snapshot below: General, the class's cell
 --- and this character's, each holding 488 keys (8 modifier sets over 61 keys) twice, 2,928 keyed actions, and 300

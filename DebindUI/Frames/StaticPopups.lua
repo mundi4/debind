@@ -71,7 +71,12 @@ local CONFIRMS = {
 	-- The entry goes as a value for the reason `replace` gives. The label is finished by the Storage panel's
 	-- own function, so that the sentence names it as its row does.
 	deleteEntry = function(_, view)
-		return { text = L["IMPORT_DELETE_CONFIRM"], text_arg1 = DebindUI.StorageEntryLabel(view.storeEntry),
+		local text, names = L["IMPORT_DELETE_CONFIRM"], nil;
+		if (view.storeEntry.switches) then
+			text = text .. "|n|n" .. L["IMPORT_DELETE_CONFIRM_SWITCHES"];
+			names = table.concat(view.storeEntry.switches, ", ");
+		end
+		return { text = text, text_arg1 = DebindUI.StorageEntryLabel(view.storeEntry), text_arg2 = names,
 			acceptText = YES, cancelText = NO, showAlert = true };
 	end,
 	-- The count the question was asked with, which is what its yes deletes.

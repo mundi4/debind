@@ -889,6 +889,26 @@ function DebindStorage.PreviewUnusedSwitches(source, revision, ticked)
     return names;
 end
 
+--- The switches `source` holds that actions of this profile wait for (`CountActionsAwaitingSwitch`), by name,
+--- sorted. Empty for a source that cannot be read, which the question before a delete is still asked of.
+function DebindStorage.PreviewAwaitedSwitches(source)
+    local seen, names = {}, {};
+    local payload = ReadPayload(source);
+    if (not payload) then
+        return names;
+    end
+    DebindStorage.ForEachPayloadSwitchRow(payload, function(_, name)
+        if (not seen[name]) then
+            seen[name] = true;
+            if (DebindPrivate.CountActionsAwaitingSwitch(name) > 0) then
+                names[#names + 1] = name;
+            end
+        end
+    end);
+    sort(names);
+    return names;
+end
+
 --- The share code of the ticked actions, `{ code }`, or `{ reason }` for whatever the export turns down. Nil
 --- for a stale `revision`. `switches` is an array of the names to carry besides the ones those actions use, out of
 --- `PreviewUnusedSwitches`' list, or nil for none; what their expressions name goes along. A name the source does not

@@ -132,6 +132,11 @@ DebindUI.Views = {
 		nodes = { "copy" },
 		View = StorageCopy.View,
 	},
+	-- The question before a share code, drawn by the same file from the same node.
+	StorageCopySwitches = {
+		nodes = { "copy" },
+		View = StorageCopy.SwitchesView,
+	},
 	-- Drawn by Frames/StoragePaste.lua, from the `paste` node alone: the text is the boxes'.
 	StoragePaste = {
 		nodes = { "paste" },

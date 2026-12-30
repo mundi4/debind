@@ -411,6 +411,7 @@ read_globals = {
 	"DebindUIEntryText",
 	"DebindUIStorageAdd",
 	"DebindUIStorageCopy",
+	"DebindUIStorageCopySwitches",
 	"DebindUIStoragePaste",
 	"DebindUICatalog",
 	"DebindUIHelp",
@@ -596,6 +597,7 @@ files["DebindUI/Frames"] = {
 		"DebindUIEntryTextMixin",
 		"DebindUIStorageAddMixin",
 		"DebindUIStorageCopyMixin",
+		"DebindUIStorageCopySwitchesMixin",
 		"DebindUIStoragePasteMixin",
 	},
 	read_globals = {
