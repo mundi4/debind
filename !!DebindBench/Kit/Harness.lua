@@ -1026,6 +1026,17 @@ function Kit.ReadOwnEdge(frame)
     return answer and answer[1];
 end
 
+--- The unit a press on `frame` would be for, as the restricted side reads it: the frame's own or, where it
+--- says so, its parent's. nil where it has none.
+function Kit.ReadEffectiveUnit(frame)
+    SecureHandlerSetFrameRef(DebindPrivate.BindingDriver, "debindtest_unit", frame);
+    local answer = Ask("DebindTestEffectiveUnit", [[
+        self:CallMethod("DebindTestEffectiveUnit",
+            self:GetFrameRef("debindtest_unit"):GetEffectiveAttribute("unit") or "")
+    ]]);
+    return answer and answer[1] ~= "" and answer[1] or nil;
+end
+
 --- The whole simulation of "the unit under a still cursor changed": no enter or leave fires, and
 --- what a press reads is this attribute.
 function Kit.SetFrameUnit(frame, unit)

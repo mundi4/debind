@@ -31,6 +31,7 @@ Kit/Harness.lua
 Kit/Runner.lua
 Kit/Cases/Beat.lua
 Kit/Cases/Bench.lua
+Kit/Cases/BossFrameCovers.lua
 Kit/Cases/ClickCast.lua
 Kit/Cases/ClickTimeKeys.lua
 Kit/Cases/Conditions.lua
