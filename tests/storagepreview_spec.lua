@@ -847,6 +847,33 @@ return function(DebindPrivate, DebindStorage, ctx)
         check(DebindStorage.PreviewSwitchSnapshot("$state1") == nil, "a snapshot with no rows was answered");
     end);
 
+    test("finding a snapshot passes over one whose read raises, and reads none older than the answer", function()
+        local shim = require("wow_shim");
+        ResetProfile();
+        local older = SnapshotOfAccount();
+        local healthy = SnapshotOfAccount();
+        local damaged = SnapshotOfAccount();
+        local real, read = DebindStorage.BringPayloadForward, {};
+        DebindStorage.BringPayloadForward = function(payload)
+            if (payload == damaged.payload) then
+                error("damaged entry");
+            end
+            read[#read + 1] = payload;
+            return real(payload);
+        end;
+        local before = #shim.world.reportedErrors;
+        local ok, found = pcall(DebindStorage.PreviewSwitchSnapshot, "$state1");
+        DebindStorage.BringPayloadForward = real;
+        local reported = {};
+        while (#shim.world.reportedErrors > before) do
+            reported[#reported + 1] = table.remove(shim.world.reportedErrors);
+        end
+        check(ok, "the raise got out: " .. tostring(found));
+        check(found == healthy.id, "answered " .. tostring(found) .. ", not " .. healthy.id);
+        check(#reported == 1, "reported " .. #reported .. " times");
+        check(#read == 1 and read[1] ~= older.payload, "read " .. #read .. " snapshots that read well");
+    end);
+
     --- The names of the switches a payload holds a row of, sorted and joined.
     local function SwitchesOf(payload)
         local seen, names = {}, {};
