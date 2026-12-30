@@ -139,10 +139,10 @@ function DebindUIStorageSwitchRowMixin:Apply(row)
 	end
 	self.mode, self.resetValue, self.expr = row.mode, row.resetValue, row.expr;
 	-- A row that says no mode is the core's default, as ActionText.SwitchRowParts reads it.
-	local atlas = MODE_ATLASES[row.mode or DebindUI.Core.SWITCH_DEFAULT_MODE];
+	local atlas = MODE_ATLASES[row.mode or DebindUI.Core.SWITCH_DEFAULT_MODE] or false;
 	if (atlas ~= self.atlas) then
 		self.atlas = atlas;
-		self.Mode:SetShown(atlas ~= nil);
+		self.Mode:SetShown(atlas ~= false);
 		if (atlas) then
 			local info = C_Texture.GetAtlasInfo(atlas);
 			self.Mode:SetAtlas(atlas);

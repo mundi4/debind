@@ -2856,7 +2856,8 @@ return function(DebindPrivate, _, ctx)
         frame.Name = { SetText = function(self, value) self.text = value; writes[#writes + 1] = value; end };
         frame.Held = { SetShown = function(self, shown) self.shown = shown; writes[#writes + 1] = tostring(shown); end };
         frame.Mode = {
-            shown = false,
+            -- A texture the XML does not hide, so the row has to take it down itself.
+            shown = true,
             SetShown = function(self, shown) self.shown = shown; writes[#writes + 1] = tostring(shown); end,
             SetAtlas = function(self, atlas) self.atlas = atlas; writes[#writes + 1] = atlas; end,
             SetSize = function(self, width, height) self.width, self.height = width, height; end,

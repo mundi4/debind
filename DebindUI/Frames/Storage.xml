@@ -219,7 +219,7 @@
 						<Anchor point="RIGHT" relativeKey="$parent.AddButton" relativePoint="LEFT" x="-6" y="0"/>
 					</Anchors>
 				</Texture>
-				<Texture parentKey="Mode" hidden="true">
+				<Texture parentKey="Mode">
 					<Size x="16" y="16"/>
 					<Anchors>
 						<Anchor point="CENTER" relativeKey="$parent.Held" relativePoint="LEFT" x="-14" y="0"/>
