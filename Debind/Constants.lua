@@ -54,9 +54,10 @@ end
 --- that pick the locale and spell data files, so it cannot disagree with what actually loaded.
 --- `WOW_PROJECT_ID` would be a second answer, and it read 1 on camelot until build 70170.
 ---
---- **Written into a payload, never branched on.** What differs between the clients is asked as the
---- capability that differs (`shipping-on-the-camelot-client.md` 2절); this says where a string was
---- made, for the reader of that string.
+--- **Written into a payload, never branched on**: this says where a string was made, for the reader
+--- of that string. What differs between the clients is asked by the name of the difference
+--- (`Client.SPELLS_HAVE_RANKS`), which the same `GameType_*.lua` answers, so that a reader says which
+--- difference it means.
 Constants.GAME_TYPE                       = DebindPrivate.GAME_TYPE;
 
 --- **`Debind.toc`'s `## IconTexture` is the same number and cannot read this one.** The client

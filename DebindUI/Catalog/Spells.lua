@@ -4,20 +4,11 @@ local Sources = DebindUI.CatalogSources;
 local Core = DebindUI.Core;
 local Constants, L = Core.Constants, Core.L;
 
--- Whether a book item is a lower rank of a spell the book holds a higher rank of. Only a client with
--- ranks has the call.
+-- Whether a book item is a lower rank of a spell the book holds a higher rank of. Not asked where spells
+-- have no ranks: retail has the call since 12.1.7 and what it answers for two spells of one name is not
+-- measured.
 local function IsLowRank(slotIndex, bank)
 	return Core.Client.SPELLS_HAVE_RANKS and C_SpellBook.IsSpellBookItemLowRank(slotIndex, bank) or false;
-end
-
--- The class's line of the book. Camelot's book has no class line among its lines (one line per talent
--- tree, so its second line is a tree: Restoration for a druid, 69977); its own book borrows the class line
--- from GetClassSkillLineInfo, which only that client has (Camelot/SpellBook/Blizzard_SpellBookFrame.lua).
-local function ClassSkillLine()
-	if (C_SpellBook.GetClassSkillLineInfo) then
-		return C_SpellBook.GetClassSkillLineInfo();
-	end
-	return C_SpellBook.GetSpellBookSkillLineInfo(Enum.SpellBookSkillLineIndex.Class);
 end
 
 -- A flyout row of its own, ahead of the spells inside it. Both are offered: a key on Call Pet's third
@@ -471,7 +462,7 @@ function BuildClassSpells(entries)
 	local generalIndex = Enum.SpellBookSkillLineIndex.General;
 	local rows = { class = {}, pet = {}, profession = {} };
 	local general = {};
-	local classLine = ClassSkillLine();
+	local classLine = Core.Client.ClassSkillLine();
 	local groups = { class = classLine and classLine.name or UnitClass("player"), pet = L["PET"], profession = TRADE_SKILLS };
 
 	for skillLineIndex = 1, C_SpellBook.GetNumSpellBookSkillLines() or 0 do

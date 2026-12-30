@@ -1,12 +1,6 @@
 local _, DebindPrivate = ...;
 local Client = DebindPrivate.Client;
 
---- **Whether spells come in ranks, each rank its own id under one name.** Camelot's do, and there a
---- spell's subtext is its rank ("Rank 1", measured on 69977). `IsSpellBookItemLowRank` exists only
---- on a client with ranks. Taken once at load because `ComposeSpellCastName` may not ask the client
---- anything (it spells the value `DescribeBinding` does).
-Client.SPELLS_HAVE_RANKS = C_SpellBook.IsSpellBookItemLowRank ~= nil;
-
 --- The ranks of a spell the character has, as `{ id =, subtext = }` in book order: every player
 --- book item under the spell's name. Empty where spells have no ranks.
 function Client.SpellRanks(spellID)

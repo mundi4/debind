@@ -54,6 +54,7 @@ return function(DebindPrivate, DebindStorage)
         local Client = DebindPrivate.Client;
         local hadRanks = Client.SPELLS_HAVE_RANKS;
         local binding = { type = "spell", spell = "Healing Touch", spellSubName = "Rank 3", key = "F" };
+        check(One(binding).pinnedSpell == nil, "retail pinned a specialization's label");
         Client.SPELLS_HAVE_RANKS = true;
         local ok, ranked = pcall(One, binding);
         Client.SPELLS_HAVE_RANKS = false;

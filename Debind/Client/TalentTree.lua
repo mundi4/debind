@@ -104,7 +104,7 @@ function Client.TalentSections(api, configID, treeID)
         end
     end
 
-    local named = api.GetGroupDisplayInfoByTreeID and api.GetGroupDisplayInfoByTreeID(treeID);
+    local named = Client.TALENTS_IN_NAMED_GROUPS and api.GetGroupDisplayInfoByTreeID(treeID);
     if (named and #named > 0) then
         return SectionsByNamedGroup(named, visible);
     end
