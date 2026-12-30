@@ -113,8 +113,17 @@ end
 local attributeDrivers = setmetatable({}, { __mode = "k" });
 M.attributeDrivers = attributeDrivers;
 
+--- The methods hooked for every frame of a type, with what stood there before. **Taken off by
+--- `reset`**: the method tables outlive a spec, and a hook left on would run an addon that is gone.
+local sharedHooks = {};
+
 function M.reset()
     recorder.entries = {};
+    for i = #sharedHooks, 1, -1 do
+        local hook = sharedHooks[i];
+        hook.methods[hook.name] = hook.was;
+        sharedHooks[i] = nil;
+    end
     for frame in pairs(attributeDrivers) do attributeDrivers[frame] = nil; end
     for key in pairs(overrides) do overrides[key] = nil; end
     for frame in pairs(wrappers) do wrappers[frame] = nil; end
@@ -348,7 +357,15 @@ end
 function frameMethods:GetAttribute(name) return self.__attributes[name]; end
 
 function scriptRegionMethods:SetScript(script, handler) self.__scripts[script] = handler; end
-function scriptRegionMethods:GetScript(script) return self.__scripts[script]; end
+--- **A wrapped script answers its wrapper and never the handler under it**, as the client's does:
+--- `SecureHandlerWrapScript` puts a function of its own on with `SetScript`.
+function scriptRegionMethods:GetScript(script)
+    local chain = M.wrapperChain(self, script);
+    if (chain and chain[1]) then
+        return chain[1].handler;
+    end
+    return self.__scripts[script];
+end
 --- **A hook runs after the handler already there, with the same arguments**, as the client's does; with
 --- none there it becomes the handler. Answered by `GetScript` as the chain, which is what a spec firing
 --- the script needs. Whether the client's `GetScript` hands back the chain or the first handler alone
@@ -506,7 +523,7 @@ function M.install()
             chain = {};
             byScript[script] = chain;
         end
-        table.insert(chain, 1, { header = header, pre = preBody, post = postBody });
+        table.insert(chain, 1, { header = header, pre = preBody, post = postBody, handler = function() end });
     end
     --- **The top one, whoever put it there.** The call takes no header, so the client cannot tell
     --- one caller's wrapper from another's and neither can this -- which is the fact the whole
@@ -535,7 +552,7 @@ function M.install()
     --- **The identity of this one is what a test asks about, not what it does.**
     --- `SecureTemplates.xml` hangs this very function on `SecureUnitButtonTemplate`'s `OnClick`
     --- (`<OnClick function="SecureUnitButton_OnClick"/>`), while the action button template
-    --- carries an inline body instead, so the two never share a function object. `newFrame`
+    --- names another function, so the two never share a function object. `newFrame`
     --- hangs it on anything built from that template, which is what makes the comparison
     --- answerable here.
     _G.SecureUnitButton_OnClick = function() end
@@ -625,6 +642,11 @@ function M.install()
             tbl, method, hook = _G, tbl, method;
         end
         local original = tbl[method];
+        for _, methods in pairs(WIDGET_METHODS) do
+            if (tbl == methods) then
+                sharedHooks[#sharedHooks + 1] = { methods = methods, name = method, was = rawget(methods, method) };
+            end
+        end
         tbl[method] = function(...)
             local a, b, c, d = original(...);
             hook(...);

@@ -2,6 +2,24 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Which of the two you are
+
+"I" and "me" in this file are the owner. Work is given out through the boogerworks hub, and two kinds
+of session read this file:
+
+- **A session I opened.** I talk to you in it. You ask me and report to me in the conversation.
+- **An employee.** The hub started the session and gave it a task: its first line names `ticket#N`.
+  Nobody reads that conversation. The task's brief says what to do, and its supervisor stands where
+  this file says "me".
+  - **Asking me, or naming something to me that waits for my word, is a comment on the task** with
+    `needs_answer` true, and then the turn ends. "Name both roads to me" is one of these. What only
+    tells me something is a comment with it false. Never `SendMessage` to another session.
+  - **Reporting is submitting the task** (**An employee's report**).
+
+An employee I talk to while it has no task is the first kind, until the work is given to it as one.
+
+A rule that names neither holds for both. Where the two differ, the rule says so in its own place.
+
 ## What not to do
 
 - **Taking the easy road with the right one in plain sight.** You will not feel it as the easy
@@ -26,7 +44,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   the code is the first suspect.
 - **Reasoning from a stale memory.** `memory/` is **entirely yours to keep.** Before acting on what
   one says, check that the file, function or flag it names still exists, and fix or delete the
-  entry on the spot when it does not.
+  entry on the spot when it does not. An employee's is the `memory\` in its personal folder.
+- **Leaving a defect without an issue.** A defect you find and do not fix becomes an issue on the hub
+  (`mcp__bw_ticket__create`), or is already one: look first. A session I opened has the hub's tools
+  too. It goes in no file, neither under `devdocs/` nor in `.zzz/`, and telling it in a report or in
+  conversation does not replace the issue.
 
 ## What this is
 
@@ -63,11 +85,13 @@ is gone by the next change; a test in the kit is there for every one after it.
 
 **Registering the test is the whole of your job.** There is exactly one moment to mention
 `/debbench test`: **once, in conversation, when the implementation is finished** and the kit is the next
-thing that would run. Say it there and let it go.
+thing that would run. Say it there and let it go. **An employee has no such moment**: its report says
+which cases it registered, and nothing about running them.
 
 **Never leave it anywhere.** Not in a document, not in a status header, not as an open item or a
-blocker or a remaining task, not in a commit message, not in a new "check this on screen" list.
-The commit message is an instance of **Commits** below rather than a rule of its own.
+blocker or a remaining task, not in a commit message, not in a report or a comment on a ticket, not
+in a new "check this on screen" list. The commit message is an instance of **Commits** below rather
+than a rule of its own.
 
 **Do not follow up and do not ask.** I run it myself, and **silence means it passed.** Copying the
 state out of a document you just read is the same violation as writing it yourself, and so is
@@ -187,11 +211,13 @@ reaches. Then, before writing the fix, tell me for each finding whether the fix 
 treats the symptom or the cause, and what the cause is. A fix at the symptom is named alongside the
 one at the cause, with why you would not take that one, and waits for me.
 
-**When a finished change looks like it needs a review, hand me `/code-review high <from>...HEAD`
-in a code fence of its own**, `<from>` already filled in, so it copies as one piece. `<from>` is
-the commit just before the work under review, so a review of fixes does not take in the work an
-earlier review already read. When the work is one commit, `/code-review high <hash>` is enough. A
-PR number as the target is ignored.
+**When a finished change in a session I opened looks like it needs a review, hand me
+`/code-review high <from>...HEAD` in a code fence of its own**, `<from>` already filled in, so it
+copies as one piece. `<from>` is the commit just before the work under review, so a review of fixes
+does not take in the work an earlier review already read. When the work is one commit,
+`/code-review high <hash>` is enough. A PR number as the target is ignored. **An employee hands
+nobody that command**: whether its work is reviewed before it submits is for its brief or its
+supervisor to say.
 
 **A review that reports through `ReportFindings` also prints the same findings as text**, right
 after the call, in the same order: each with its file and line as a link, the defect, the failure
@@ -203,8 +229,13 @@ the extension starts rendering it, and that day this rule goes.
 ## Commits
 
 **Commit only when told to.** Finishing a change is not an instruction to commit it, except in a
-worktree of your own: there the work is committed as one commit right before it is reported
-(**Other sessions share this tree**).
+worktree of your own: there the work is committed as one commit right before it is reported, and
+never amended after that. A fix after a review is a commit of its own, so the next review starts from
+its hash.
+
+**An employee's work folder is a worktree of its own**, so it commits there without being told: one
+commit right before it submits, and after a send back the fix as a commit of its own, never an amend.
+It never pushes. It writes its commit messages in English.
 
 **A commit message is fixed the moment it is written and nothing can correct it later.** So it may
 record **what happened**, and may not record **what is currently so.**
@@ -227,40 +258,53 @@ answers and no way to tell which is stale.
 Being true when written is not enough on its own. The question is whether it stays true with nobody
 maintaining it.
 
+**A commit message names no `ticket#N` and no `artifact#N`**, and neither does code, a comment or
+anything under `devdocs/`: this repository is public, and whoever reads it cannot open the hub. Write
+the reason itself. The merge commit the hub writes is the one exception: it carries its ticket's
+number, and the numbers its report names.
+
+## An employee's report
+
+**The report of a submit becomes the body of the merge commit, so Commits holds for it**: what
+happened, never what is currently so. It is in English. Besides what the hub asks of a report, it
+carries:
+
+- **For each new test, that you saw it fail against the unfixed code.**
+- **For each fix, the cause, and the other places the same mistake reaches.**
+- **Which in-game cases you registered**, where the change can regress in the game.
+- **The last line of the check run** the `testing` skill named for the change.
+- **The issue number of each defect you left.** It names tickets for nothing else.
+
+**What you could not check does not go in it.** That goes in a comment on the task.
+
 ## Other sessions share this tree
 
-**Work in a worktree of your own by default.** `EnterWorktree` makes one; where it lands and what
-comes with it are in `dev-setup.md`. Unless told otherwise it branches from the local `main`, so
+**Work in a worktree of your own by default.** An employee is in one already, its work folder: it
+does not call `EnterWorktree`. In a session I opened, `EnterWorktree` makes one; where it lands and
+what comes with it are in `dev-setup.md`. Unless told otherwise it branches from the local `main`, so
 call it from the main worktree: `worktree.baseRef` is `"head"`, the HEAD it is called from. If it
-cannot be entered, stop and tell the session that takes your questions; do not work around it.
+cannot be entered, stop and tell me, or the session that takes your questions when another handed you
+the work; do not work around it.
 
 **Other sessions may be working on the same branch, in the same worktree, at the same time as
 you.** An uncommitted change you did not make is someone else's work in progress, not leftover
 noise. Anything you do to the working tree, the index or the checked-out branch happens to theirs
 as well. Undo only your own edits, and leave the rest exactly as you found it.
 
-**A handover names the session that wrote it.** A work document or a prompt written for another
-session carries the writer's session name as `ListAgents` shows it (`debind-21`) and its session
-ID, so the receiver can put a missing piece to that session with `SendMessage` instead of guessing.
-The name reaches nobody once that session has ended, and from then on the document is all there
-is, so it is written as though it already has. If an ended session really has to be asked, ask the
-owner to resume it; the ID is what they resume it by.
-
-**A prompt that hands work to another session carries three items, each on its own line.**
+**Work goes to another session through the hub, as a task.** When I have one session hand work to
+another by hand instead, the prompt is written as though its writer has already ended, and says:
 
 - **Where it starts**: the base branch and commit the receiver's worktree is made from, `main`
   unless the work builds on another branch.
-- **Who takes its questions**: the writer named above, or, when the writer's context is too full to
-  answer, the one session that will, by name and ID. One session, never two.
-- **Where it reports**: to the session that takes its questions, naming its branch, its worktree
-  path, its base and its commit's hash. In a worktree of its own it commits right before it reports
-  and does not amend: a fix after a review is a commit of its own, so the next review starts from its
-  hash. In the main worktree it commits only after that session approves, and that approval is the
-  instruction to commit that **Commits** asks for; the approving session reads the diff first.
+- **Who takes its questions**: one session, never two, by its name and session ID.
+- **Where it reports**: to that session, naming its branch, its worktree path, its base and its
+  commit's hash. In the main worktree it commits only after that session approves, and that approval
+  is the instruction to commit that **Commits** asks for; the approving session reads the diff first.
 
 **A prompt or message sent to another agent or session is written in English**: a review prompt, a
-copy brief, a handover prompt. A document keeps its own rules, so a work document still opens with
-its `> 상태:` header. The prompt's reader is the agent, not the owner, and a Korean prompt about an
+copy brief, a handover prompt, a task's brief. A document keeps its own rules, so a work document
+still opens with its `> 상태:` header, and a ticket's body, a comment and a message on the hub follow
+the hub's language rule. The prompt's reader is the agent, not the owner, and a Korean prompt about an
 English page leaves the reviewer matching the writer's translation against the text, unable to tell
 whether a mistake sits in the page or in the translation. Showing the prompt to the owner before
 sending it does not make the owner its reader.
@@ -289,10 +333,11 @@ fine where it is the efficient tool, such as one mechanical change across many f
       what the code already says is a second copy, and it goes stale in silence with no check able
       to see it: `action-and-binding-shapes.md` is what that ends up looking like. Before writing
       one, say what would fail if it were wrong. No answer, no document.
-  - **Work documents** are a design, a plan, an implementation order, a status writeup. They live in
-    `devdocs/working/` and open with a status header (`> 상태: …`), and **a new one of those is
-    written there**. When the whole thing has been implemented the file moves to `devdocs/legacy/`,
-    so `working/` is exactly the list of what still has work in it.
+  - **Work documents** are a design, a plan, an implementation order, a status writeup. **A new one of
+    those is an artifact on the hub** (`mcp__bw_artifact__create`), **and `devdocs/working/` takes no
+    new file.** The ones already there open with a status header (`> 상태: …`) and are kept up to date
+    until they are done. When the whole thing has been implemented the file moves to
+    `devdocs/legacy/`, so `working/` holds only what still has work in it.
   - **Meta documents are the third kind: they are about the project rather than about a task**,
     they are never finished and never moved, and their names carry a `0-` prefix so they sort above
     everything else. The prefix marks the kind and not a rank — a third one would take `0-` too, so
@@ -307,11 +352,12 @@ fine where it is the efficient tool, such as one mechanical change across many f
     - `0-DECISION-LOG.md` is the diary's predecessor, **frozen** at 2026-09-02. Documents still
       point into its dated entries and those pointers stay valid. Never append to it.
     - **`0-ROADMAP.md` — which version a track is aimed at, and what forces the order.** Those two
-      are written nowhere else. **How far along a track is does not go here**: that is what its own
-      document's status header answers, and the open-work list is `devdocs/working/` itself.
+      are written nowhere else. **How far along a track is does not go here**: that is what its
+      tickets on the hub answer, or its own document's status header where it has one in
+      `devdocs/working/`. The open-work list is those two.
     - **`0-IDEAS.md` — what was floated and not taken up.** Each entry says what it is, why not
       now, and what would reopen it. It is not a plan and not a promise; when an entry grows into a
-      work document it leaves here, and when it is dropped the reason stays so nobody proposes it
+      design or a ticket it leaves here, and when it is dropped the reason stays so nobody proposes it
       twice. Its header carries the rules.
   - **A document is cited by its file name alone**, never with the folder
     (`implementing-the-casting-spec.md`, not `devdocs/working/implementing-the-casting-spec.md`).
@@ -320,14 +366,17 @@ fine where it is the efficient tool, such as one mechanical change across many f
     on a move nobody connected to it. Write the path only where it has to resolve, such as a link
     that is actually followed. **That is what forbids two files under `devdocs/` sharing a name**:
     the name is the address, and two of them leave a citation with no answer.
-  - A work document is a proposal, not an order — read its status header first.
+  - A work document is a proposal, not an order — read its status header first. One written as an
+    artifact is the same, and the rule below holds for it too.
   - **Each idea in one records why it was taken or dropped**, not only which. The reason is the door
     back: a decision can be reopened once the ground under it moves, and nobody re-proposes it while
     that ground still holds. An outcome with no reason shuts both doors.
   - `devdocs/` is committed and `debind-notes` is not, so bringing a note across publishes it.
-- `.zzz/` is gitignored and holds only small temporary items. A defect goes to `need-fixing.md`;
-  anything else noticed but not done is one; when it closes, it is deleted. A throwaway addon goes
-  here too: nothing links or checks it, and the packager prunes dot folders (`tools/lib/addons.js`).
+- `.zzz/` is gitignored and holds only small temporary items. A defect is an issue on the hub and not
+  one of them; anything else noticed but not done is one; when it closes, it is deleted. A throwaway
+  addon goes here too: nothing links or checks it, and the packager prunes dot folders
+  (`tools/lib/addons.js`). An employee's work folder has none; its personal folder and its temp
+  folder take that place.
 - The older design notes are in `C:\Users\mundi4\source\repos\debind-notes`, outside the repo and
   out of a cloud session's reach: an archive, read and never written to. A note moves into
   `devdocs/` only when somebody needs it. A `.zzz/...` citation committed before 2026-10-12 means
