@@ -57,7 +57,8 @@ for _, name in ipairs({ "GetUnitFullName", "CharacterSpecLayers", "GetLayerID", 
     "DeleteSwitch", "GetSwitchAnswerAt", "SetSwitchAnswer", "SetSwitchExpression", "RemoveSwitchOverride",
     "GetUndefinedSwitchInExpr", "PlainText", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
     "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
-    "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen" }) do
+    "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen",
+    "PinnedSpellOf" }) do
     UI[name] = function(...)
         return DebindPrivate[name](...);
     end
@@ -80,14 +81,17 @@ end
 --- A sub-table of the core is built here with what the window asks of it, never handed over: the
 --- core's own would bring everything else in it along.
 UI.Client = {
-    -- Taken once at load, as the client does (`Client/SpellBook.lua`), which therefore loads ahead of this
-    -- file; `uidoor_spec` compares the two.
+    -- Taken once at load from the client's own file (`GameType_*.lua`), which therefore loads ahead of
+    -- this one; `uidoor_spec` compares the two.
     SPELLS_HAVE_RANKS = DebindPrivate.Client.SPELLS_HAVE_RANKS,
     FlyoutInfo = function(...)
         return DebindPrivate.Client.FlyoutInfo(...);
     end,
     SpellRanks = function(...)
         return DebindPrivate.Client.SpellRanks(...);
+    end,
+    ClassSkillLine = function(...)
+        return DebindPrivate.Client.ClassSkillLine(...);
     end,
 };
 UI.Talents = {

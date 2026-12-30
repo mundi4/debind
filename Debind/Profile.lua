@@ -84,7 +84,8 @@ local KEYS_TO_SAVE       = {
     -- **The rank a spell is held at rather than the highest one known**, on a client whose spells
     -- come in ranks (`Client.SPELLS_HAVE_RANKS`): that rank's id, or the cast text a Clique binding
     -- held (`Healing Touch(Rank 1)`). Apart from `value`, which says which spell and is never moved
-    -- by pinning or unpinning (`keeping-a-pinned-rank-apart-from-the-spell.md`).
+    -- by pinning or unpinning (`keeping-a-pinned-rank-apart-from-the-spell.md`). Kept on a client
+    -- without ranks and read there by nothing (`PinnedSpellOf`).
     pinnedSpell = "number|string",
     -- **What a spell stored by name resolved to when it arrived**, beside a `value` that stays the
     -- name. A name stands for several ids, so the id is one guess and the name is what was meant;
@@ -202,7 +203,12 @@ function DebindPrivate.ActionSignature(action)
     local parts = {};
     for i = 1, #IDENTITY_FIELDS do
         local name = IDENTITY_FIELDS[i];
-        local piece = Canonical(action[name]);
+        local value = action[name];
+        -- Two actions apart by a pin nobody reads run the same thing (`PinnedSpellOf`).
+        if (name == "pinnedSpell") then
+            value = DebindPrivate.PinnedSpellOf(action);
+        end
+        local piece = Canonical(value);
         if (piece ~= nil) then
             parts[#parts + 1] = name .. "=" .. piece;
         end
@@ -2941,6 +2947,13 @@ local function DropSetting(container, field, lost)
     end
 end
 
+--- `DropSetting` for the pinned rank, which goes either way and is named only where it is read
+--- (`PinnedSpellOf`): elsewhere no menu shows it, so the question would name a setting the reader
+--- cannot find.
+local function DropPin(action, lost)
+    DropSetting(action, "pinnedSpell", DebindPrivate.PinnedSpellOf(action) ~= nil and lost or nil);
+end
+
 --- Drops what only some types read from an action of any other type. Left, such a field rides every
 --- export, so it goes when the type changes rather than at the next logout. `lost` is `DropSetting`'s:
 --- the load passes none.
@@ -2981,7 +2994,7 @@ local function DropFieldsTheTypeCannotHold(action, lost)
         DropSetting(action, "battleRezOutOfCombat", lost);
     end
     if (action.type ~= Constants.SPELL) then
-        DropSetting(action, "pinnedSpell", lost);
+        DropPin(action, lost);
     end
     if (action.type ~= Constants.SPELL or luatype(action.value) ~= "string"
             or luatype(action.resolvedSpellID) ~= "number") then
@@ -4217,7 +4230,7 @@ local function WriteEntry(action, actionType, value, props, lost)
     action.icon = nil;
     -- **The pin was the old spell's.** Carried across, it would hold the new one at another spell's
     -- rank.
-    DropSetting(action, "pinnedSpell", lost);
+    DropPin(action, lost);
     -- Kept, it would stand in for the new value wherever that resolves to nothing.
     action.resolvedSpellID = nil;
 

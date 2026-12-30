@@ -207,8 +207,9 @@ function DebindPrivate.NameAndIconForAction(action)
 			actionName, actionIcon = GetSpellNameAndIconID(overrideID);
 		end
 		-- **A held rank is named the way the button casts it** (`Healing Touch(Rank 1)`).
-		if (action.pinnedSpell ~= nil and actionName) then
-			actionName = DebindPrivate.PinnedCastName(action.pinnedSpell) or actionName;
+		local pinnedSpell = DebindPrivate.PinnedSpellOf(action);
+		if (pinnedSpell ~= nil and actionName) then
+			actionName = DebindPrivate.PinnedCastName(pinnedSpell) or actionName;
 		end
 	elseif (type == Constants.MACRO) then
 		local macroName;
