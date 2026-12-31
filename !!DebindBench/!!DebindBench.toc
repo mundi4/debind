@@ -4,7 +4,7 @@
 ## Notes: Development-only tools for Debind. Not shipped.
 ## Author: mundi4
 ## Group: Debind
-## SavedVariables: DebindBench_rebuild, DebindBench_stateDriverPeriod, DebindBench_pull, DebindBench_devSeed, DebindBench_testRun, DebindBench_camelotProbe, DebindBench_defaultBindings
+## SavedVariables: DebindBench_rebuild, DebindBench_pull, DebindBench_devSeed, DebindBench_testRun, DebindBench_camelotProbe, DebindBench_defaultBindings
 
 # **No dependency, and `!!` in the folder name: together they put this ahead of every addon.** With
 # no dependency the client loads addons by folder name in ASCII order, and `!` sorts ahead of every
@@ -17,7 +17,6 @@ Core/Window.lua
 Core/CopyBox.lua
 Core/Commands.lua
 Features/Rebuilds.lua
-Features/Period.lua
 Features/Pull.lua
 Features/DefaultBindings.lua
 LoadProbe.lua

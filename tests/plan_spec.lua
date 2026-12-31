@@ -359,56 +359,56 @@ return function(DebindPrivate)
         };
     end
 
-    -- **The period is written only where the beat runs** (`zeroing-the-beat-period-where-it-is-
-    -- needed.md` §3): with no beat, nothing of ours waits on the manager, and the attribute is
-    -- every addon's. 0.2 is Blizzard's own and is not written either.
-    test("the period is asked for only where the beat runs", function()
+    -- **A plan carries no period**: the manager's is Blizzard's and every addon's, and nothing of
+    -- ours writes it. What the option decides is whether the watcher runs (`plan.watch`), and it
+    -- runs only where there is a beat for it to pull in.
+    test("no plan carries a period, and the watch is there only with the option on and a beat", function()
+        local function NoTail() return { spell({ key = "F1" }) }; end
         for _, case in ipairs({
-            { what = "0 with a beat", actions = BeatingTail, period = 0, wants = 0 },
-            { what = "0.05 with a beat", actions = BeatingTail, period = 0.05, wants = 0.05 },
-            { what = "0 with no tail key", actions = function() return { spell({ key = "F1" }) }; end,
-                period = 0, wants = nil },
-            { what = "the default with a beat", actions = BeatingTail, period = nil, wants = nil },
+            { what = "on with a beat", actions = BeatingTail, options = { updateKeysEveryFrame = true }, watches = true },
+            { what = "on with no tail key", actions = NoTail, options = { updateKeysEveryFrame = true }, watches = false },
+            { what = "off with a beat", actions = BeatingTail, options = {}, watches = false },
+            { what = "a period of 0 left stored, with a beat", actions = BeatingTail, options = { stateDriverPeriod = 0 }, watches = false },
         }) do
-            local plan = PlanFor(case.actions(), nil, { stateDriverPeriod = case.period });
-            check(plan.updatetime == case.wants,
-                case.what .. ": the plan asks for " .. tostring(plan.updatetime));
+            local plan = PlanFor(case.actions(), nil, case.options);
+            check(plan.updatetime == nil, case.what .. ": the plan carries the period " .. tostring(plan.updatetime));
+            check((plan.watch ~= nil) == case.watches, case.what .. ": the watch is " .. tostring(plan.watch));
         end
     end);
 
-    -- **At 0 the plan registers nothing on the manager** (the same document, §5-2): an event there only zeroes a timer
-    -- that runs out on every frame, and the manager's events come off when 0 is written. The same
-    -- key on 0.1 still asks for what its columns read, which is the half saying the plan has any.
-    test("a plan on 0 asks for no event", function()
+    -- **The events a key's columns read are asked for at either value of the option.** The watcher
+    -- asks only what no event announces, so the events stay what brings the manager's pass in for
+    -- the rest.
+    test("a plan asks for its columns' events with the option on and off", function()
         local function Mounted()
             return {
                 spell({ key = "F1", conditions = { mounted = true } }),
                 spell({ key = "F1", type = Constants.GIVEBACK, value = nil }),
             };
         end
-        local nonzero = PlanFor(Mounted(), nil, { stateDriverPeriod = 0.1 });
-        check(registers(nonzero, "PLAYER_MOUNT_DISPLAY_CHANGED") == true,
-            "on 0.1 mounted asked for nothing -- bad premise");
-
-        local zero = PlanFor(Mounted(), nil, { stateDriverPeriod = 0 });
-        check(zero.updatetime == 0, "the plan is not on 0: " .. tostring(zero.updatetime));
-        local names = {};
-        for i = 1, #zero.events do
-            names[#names + 1] = zero.events[i].name;
+        for _, on in ipairs({ false, true }) do
+            local plan = PlanFor(Mounted(), nil, { updateKeysEveryFrame = on or nil });
+            check(registers(plan, "PLAYER_MOUNT_DISPLAY_CHANGED") == true,
+                "with the option " .. (on and "on" or "off") .. " mounted asked for no event");
+            check(registers(plan, DebindPrivate.BeatPull.EVENT) == on,
+                "with the option " .. (on and "on" or "off") .. " the pull's event is " .. tostring(registers(plan, DebindPrivate.BeatPull.EVENT)));
         end
-        check(#zero.events == 0, "on 0 the plan lists " .. table.concat(names, ", "));
     end);
 
-    -- **A stored period under the old slider's name stays unread** (2026-09-19, owner). It is still
-    -- in some profiles, and the period it set was not the one the reader is shown now.
-    test("a stored throttle reaches nothing", function()
+    -- **A stored period under either old name stays unread.** Both are still in some profiles
+    -- until their migration step has run, and neither means what the option that took their place
+    -- does.
+    test("a stored throttle or period reaches nothing", function()
         Profile(BeatingTail());
-        DebindPrivate.Options.stateDriverUpdateThrottle = 0.05;
+        DebindPrivate.Options.stateDriverUpdateThrottle = 0;
+        DebindPrivate.Options.stateDriverPeriod = 0;
         local plan = DebindPrivate.BuildBindingPlan(DebindPrivate.CollectBindingContext());
         DebindPrivate.Options.stateDriverUpdateThrottle = nil;
+        DebindPrivate.Options.stateDriverPeriod = nil;
 
         check(plan.beats == true, "the tail key asked for no beat -- bad premise");
-        check(plan.updatetime == nil, "the throttle is back in the plan: " .. tostring(plan.updatetime));
+        check(plan.updatetime == nil and plan.watch == nil, "an old period is back in the plan: " .. tostring(plan.updatetime)
+            .. ", watch " .. tostring(plan.watch));
     end);
 
     ---------------------------------------------------------------------------

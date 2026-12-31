@@ -7,7 +7,7 @@ local KEEP = 20;
 
 Bench.Saves("rebuild");
 
-Bench.OnReport("rebuild", function(t0, t1, t2, t3, t4, t5, updatetime)
+Bench.OnReport("rebuild", function(t0, t1, t2, t3, t4, t5)
     local record = Bench.Records("rebuild");
     local entry = {
         at = time(),
@@ -19,7 +19,6 @@ Bench.OnReport("rebuild", function(t0, t1, t2, t3, t4, t5, updatetime)
             apply = t4 - t3,
             finish = t5 - t4,
         },
-        updatetime = updatetime,
     };
     record.last = entry;
     record.recent = record.recent or {};
@@ -100,8 +99,6 @@ local function Text(record)
         end
         lines[#lines + 1] = "    " .. table.concat(stages, " · ");
         lines[#lines + 1] = "    Built for: " .. ForWhat(last);
-        -- Nil where nothing is measured per beat, or the default period is wanted.
-        lines[#lines + 1] = "    Period wanted: " .. (last.updatetime and tostring(last.updatetime) or "none");
         lines[#lines + 1] = format("Median of the last %d: %.2f ms", #record.recent, Median(record.recent));
     else
         lines[#lines + 1] = "No rebuild recorded";

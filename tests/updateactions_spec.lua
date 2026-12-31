@@ -42,7 +42,6 @@ return function(DebindPrivate)
 
     local taken = {};
     DebindPrivate.Bench = {
-        Ask = function() return nil; end,
         Report = function(name, ...)
             if (name == "rebuildTaken") then
                 taken[#taken + 1] = { kinds = (...) };

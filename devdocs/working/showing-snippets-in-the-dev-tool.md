@@ -68,7 +68,6 @@
 | `UnitWatch` 헤더 자식 `OnAttributeChanged` | `UnitWatch.lua:363` | `CheckUnits:format(alias, …)`. 별칭마다 본문이 다르다 |
 | `UnitWatch` 자식 `OnAttributeChanged` | `UnitWatch.lua:481` | 날 문자열 |
 | custom 버튼 1·2 `OnClick` | `UnitWatch.lua:947` | 날 문자열. 두 버튼에 같은 본문이다 |
-| `StateDriverPeriod` manager `OnAttributeChanged` | `StateDriverPeriod.lua:89` | `HOLD_ZERO_SNIPPET`, pre만 있다 |
 | Flyout 버튼 `OnClick` | `Flyout.lua:315` | 한 줄짜리 pre와 post. 버튼마다 같은 본문이다 |
 
 `ReassembleBody`(`FrameRegistry.lua:671`)가 남의 래퍼를 벗겼다가 다시 감는 것과 `over_leave_pre`/`over_leave_post`에 담는 것은 남의
@@ -120,7 +119,7 @@
 | 유닛 프레임 래퍼 | `Reassemble` 때. 프레임 등록(`FrameRegistry.lua:1038-1039`, `:1117`), 남의 wrap을 들었을 때(`:788`), 다시 구울 때(`RewrapUnitFrames`) | 아니다. `OurBodies`가 그때그때 읽는 속성이 위의 고정 본문이라서다. `OnClick`만 `UnitFrameClickPre`를 따라 다시 구울 때 달라진다 |
 | `UnitWatch` 헤더 자식 래퍼 (`CheckUnits`) | 헤더를 처음 만들 때, 그리고 슬롯이 늘 때. 리빌드가 `EnableUnitWatch(alias, slots)` → `SetUnitWatchSlots`로 부른다(`UnitWatch.lua:380-392`). 전에 감았던 자식을 벗기고 새 마지막 자식에 감는다 | **달라진다.** 별칭과 마지막 자식 번호 `to`가 `format`으로 들어간다. 슬롯은 늘기만 한다 |
 | Execute E `UnitWatch.lua:345` | 위와 같은 때다(`WireHeader`) | 달라진다. `alias, from, to` |
-| `UnitWatch` 로스터 감시 자식 래퍼, custom 버튼 래퍼, `StateDriverPeriod` 래퍼 | 로드 때 또는 처음 필요할 때 한 번뿐이다 | 아니다 |
+| `UnitWatch` 로스터 감시 자식 래퍼, custom 버튼 래퍼 | 로드 때 또는 처음 필요할 때 한 번뿐이다 | 아니다 |
 | Flyout 버튼 래퍼 | 슬롯 버튼을 만들 때마다(`CreateSlotButton`) | 아니다. 모든 버튼에 같은 본문이다 |
 | Execute A | 로드 때 한 번뿐이다 | 아니다 |
 | Execute E `Debind.lua:121`, `FrameRegistry.lua:686` | delegate 프레임을 만들 때, `Reassemble`가 `OnLeave`를 다룰 때 | 아니다 |

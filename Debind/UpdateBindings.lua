@@ -383,14 +383,9 @@ local function BuildBindingPlan(ctx)
 
     --- Does any key have a judgment item, and so need the loop (`JudgeKeys`) and its beat?
     plan.judges = next(DebindPrivate.JudgmentItems) ~= nil;
-    --- `plan.updatetime` comes with the rest: the beat was baked for it.
     FillJudgePlan(plan);
 
-    --- **None at 0**: the manager's events come off when 0 is written, and one registered here would
-    --- be taken off again as it lands (`StateDriverPeriod.lua`).
-    if (plan.updatetime ~= 0) then
-        CollectDriverEvents(plan.events, plan.watch ~= nil);
-    end
+    CollectDriverEvents(plan.events, plan.watch ~= nil);
 
     return plan;
 end
@@ -463,6 +458,8 @@ local _driverEventsOurs = {};
 --- Whether the beat's driver is registered on `BindingDriver`. Blizzard has no way to ask, so the
 --- rebuild that registers it keeps the answer.
 local _beatRegistered = false;
+--- What the restricted side's `BeatJudgesHover` was last written as (`SETUP_ONENTER_SNIPPET`).
+local _beatJudgesHover = false;
 --- The wake attributes the last rebuild filled, so the next can empty the ones it no longer has.
 local _judgeWakeAttributesSet = {};
 
@@ -541,12 +538,14 @@ local function ApplyBindingPlan(plan)
         ]]);
     end
 
-    --- **The period before the events.** A 0 of ours coming off puts back every event it took off,
-    --- and the walk below reads the manager to tell ours from somebody else's: were the walk to run
-    --- first, it would find another addon's event missing, register it as ours, and later take it
-    --- from them.
-    --- `_driverEventsOurs` is left as it stands while a 0 is on; ours come back with the rest.
-    DebindPrivate.StateDriverPeriod.Apply(plan.updatetime);
+    --- **The hover bodies leave the judging to the beat exactly where the watcher runs**
+    --- (`SETUP_ONENTER_SNIPPET`): it is the watcher's pull that brings the beat into the frame the
+    --- cursor crossed a registered frame's edge in.
+    local beatJudgesHover = plan.watch ~= nil;
+    if (beatJudgesHover ~= _beatJudgesHover) then
+        SecureHandlerExecute(driver, beatJudgesHover and "BeatJudgesHover = true" or "BeatJudgesHover = false");
+        _beatJudgesHover = beatJudgesHover;
+    end
 
     --- **Only an event this addon registered is unregistered.** The manager is Blizzard's and shared
     --- with every addon, and one of them may have asked for the same event for its own drivers. An
@@ -600,8 +599,7 @@ end
 --- pressable there, so a setter that wrote its own answer through would raise inside the panel's own
 --- click handler. A setter writes the stored value and asks for a rebuild instead; `FinishBindingUpdate`
 --- calls this with no argument, and a rebuild that could not run during the fight is replayed at
---- `PLAYER_REGEN_ENABLED` (`Events.lua`). The state driver period is the plan's
---- (`plan.updatetime`), because which period is written depends on whether the rebuild has a beat.
+--- `PLAYER_REGEN_ENABLED` (`Events.lua`).
 ---
 --- **The stored value is read here rather than carried in.** Two changes during one fight leave
 --- two queued rebuilds and one answer, and it has to be the second one.
@@ -672,11 +670,6 @@ local function FinishBindingUpdate()
 
     DebindPrivate.ApplyOptions();
 
-    -- **A foreign period a fight held off is the rebuild's to settle**, now that its own period is
-    -- written: one it took off owes nothing, and one it kept 0 for is reverted here. Every build
-    -- runs out of a lockdown, so this is the first chance after a fight (`Events.lua`).
-    DebindPrivate.StateDriverPeriod.OutOfCombat();
-
     DebindPrivate.BossFrameCovers.Settle(Rebuild.reachesBossFrames);
 
     -- **For what reads this build's results**: which rows run, which keys are handled, the switch
@@ -719,7 +712,7 @@ local function BuildBindings()
     local t4 = Bench and debugprofilestop();
     FinishBindingUpdate();
     if (Bench) then
-        Bench.Report("rebuild", t0, t1, t2, t3, t4, debugprofilestop(), plan.updatetime);
+        Bench.Report("rebuild", t0, t1, t2, t3, t4, debugprofilestop());
     end
 
     return true;

@@ -135,7 +135,7 @@ end
 --- **A run reads and writes a profile of its own, which is never saved** (`SetIsolated`). In the
 --- reader's profile a record a case looks up could be the reader's own, and so could the winner a
 --- press reports. Empty but for `giveBackWhenNoActionRuns`, which a case reaching a key whose actions
---- all fail expects on (`HoldUnmatchedKeys`); every other option reads as its default.
+--- all fail expects on; every other option reads as its default (`SetRunOption`).
 local function NewRunProfile()
     local db = DebindPrivate.NewDetachedProfile();
     db.global.options = { giveBackWhenNoActionRuns = true };
@@ -273,11 +273,6 @@ function Kit.KeyAnswer(key)
     return GetBindingAction(key, true) or "";
 end
 
---- The state driver period a run goes by: the default unless a case chooses one. **A table**, because
---- `Cases/Beat.lua` writes `chosen` and hangs its helpers on it.
-Kit.PeriodKit = {};
-local PeriodKit = Kit.PeriodKit;
-
 --- Points the profile at `db` the way a load does (`InitDB`): the tables derived from it, then the
 --- layers. A profile replaced, not written: it ends as a write does, with nothing to rebuild (the
 --- caller asks for that), so the copies the UI holds are told and DebindUI builds its lists again and
@@ -291,8 +286,6 @@ end
 
 local function GiveBack()
     local db = swapped.db;
-    DebindPrivate.StateDriverPeriod.Chosen = PeriodKit.real;
-    PeriodKit.real, PeriodKit.chosen = nil, nil;
     swapped = nil;
     UseProfile(db);
 end
@@ -307,15 +300,11 @@ end
 --- (`BindDerivedTables`, `LoadProfile`) and sends the profile signal, as a write does (`UseProfile`).
 ---
 --- **The runner isolates a run and lifts it at the end, and no case lifts it**: a teardown that writes
---- the run's profile asserts it (`HoldUnmatchedKeys`).
+--- the run's profile asserts it (`SetRunOption`).
 ---
 --- **Lifting it gives the reader's profile back as a load would, not as it stood**: the switches'
 --- values are worked out again from the definitions. That is not put right: a session the kit has
 --- run in is not one anybody plays on.
----
---- **`StateDriverPeriod.Chosen` is swapped as a function**, to the default unless a case chooses one:
---- it answers the bench's own period (`Bench.Ask`) ahead of the options, and a developer's 0 there
---- would hold every beat case at 0.
 ---
 --- **The rebuild is asked for only where the profile moved, and in a fight too**: refused there, it
 --- is owed until the fight ends, and the bindings would otherwise stay on the profile just swapped
@@ -323,10 +312,6 @@ end
 function Kit.SetIsolated(isolated)
     if (isolated and not swapped) then
         swapped = { db = DebindPrivate.db };
-        PeriodKit.real = DebindPrivate.StateDriverPeriod.Chosen;
-        DebindPrivate.StateDriverPeriod.Chosen = function()
-            return PeriodKit.chosen or Constants.STATE_DRIVER_UPDATETIME_DEFAULT;
-        end
         runProfile = runProfile or NewRunProfile();
         UseProfile(runProfile);
         DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true);
@@ -413,20 +398,36 @@ function Kit.ApplyBindings()
     Kit.WaitForIdle();
 end
 
---- `giveBackWhenNoActionRuns` off for one case, in the run's options. The teardown runs isolated
---- (`SetIsolated`), so it writes the options in use and asserts that rather than holding on to the
---- run's table.
-function Kit.HoldUnmatchedKeys()
-    AssertIsolated("HoldUnmatchedKeys");
-    Kit.Write(function()
-        DebindPrivate.Options.giveBackWhenNoActionRuns = false;
-    end);
+--- One option at `value` for one case, in the run's options, and back to what it read before at the
+--- case's end. The teardown runs isolated (`SetIsolated`), so it writes the options in use and asserts
+--- that rather than holding on to the run's table. The rebuild the write asks for is the case's to run
+--- (`ApplyBindings`).
+function Kit.SetRunOption(name, value)
+    AssertIsolated("SetRunOption");
+    local before = DebindPrivate.GetOption(name);
+    DebindPrivate.SetOption(name, value);
     Kit.AddTeardown(function()
-        AssertIsolated("HoldUnmatchedKeys");
-        Kit.Write(function()
-            DebindPrivate.Options.giveBackWhenNoActionRuns = true;
-        end);
+        AssertIsolated("SetRunOption");
+        DebindPrivate.SetOption(name, before);
     end);
+end
+
+--- A frame of the kit's own on an attribute driver that always answers `"a"`, put back to `0` by its
+--- handler, so `ticks` counts the manager's ticks. What lets a test wait for "the manager has run"
+--- without a fixed wait.
+local beatWitness;
+function Kit.BeatWitness()
+    if (not beatWitness) then
+        beatWitness = CreateFrame("Frame", nil, nil, "SecureHandlerAttributeTemplate");
+        beatWitness:SetAttribute("_onattributechanged", [[
+            if (name == "witness" and value ~= 0) then
+                self:SetAttribute("witness", 0)
+                self:SetAttribute("ticks", (self:GetAttribute("ticks") or 0) + 1)
+            end
+        ]]);
+        RegisterAttributeDriver(beatWitness, "witness", "a");
+    end
+    return beatWitness;
 end
 
 --- Whether a `GetBindingAction(key, true)` answer is a click on **our** button. Not any `"CLICK "`: a

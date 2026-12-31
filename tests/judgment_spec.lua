@@ -38,18 +38,17 @@ return function(DebindPrivate, _, ctx)
         return T;
     end
 
-    --- **Every case twice: as the profile sets the period, and under a period of 0**, where the
-    --- cursor's enter and leave only write the slot and the beat judges the pointed frame
-    --- (`zeroing-the-beat-period-where-it-is-needed.md` §5-1).
+    --- **Every case twice: with `updateKeysEveryFrame` off and on.** On, the cursor's enter and
+    --- leave only write the slot and the beat judges the pointed frame.
     local RUNS = {
-        { label = "as set" },
-        { label = "period 0", period = 0 },
+        { label = "every frame off" },
+        { label = "every frame on", everyFrame = true },
     };
-    --- The run's period, which `Bind` writes into the options it is handed.
-    local runPeriod;
+    --- The run's `updateKeysEveryFrame`, which `Bind` writes into the options it is handed.
+    local runEveryFrame;
     local function test(name, fn)
         for _, run in ipairs(RUNS) do
-            runPeriod = run.period;
+            runEveryFrame = run.everyFrame;
             local ok, err = pcall(fn);
             if (ok) then
                 T.passed = T.passed + 1;
@@ -57,7 +56,7 @@ return function(DebindPrivate, _, ctx)
                 T.failures[#T.failures + 1] = name .. " (" .. run.label .. "): " .. tostring(err);
             end
         end
-        runPeriod = nil;
+        runEveryFrame = nil;
     end
 
     local function check(cond, msg)
@@ -99,8 +98,8 @@ return function(DebindPrivate, _, ctx)
         for name, definition in pairs(switches or {}) do
             defined[name] = definition;
         end
-        if (runPeriod ~= nil) then
-            local copy = { stateDriverPeriod = runPeriod };
+        if (runEveryFrame ~= nil) then
+            local copy = { updateKeysEveryFrame = runEveryFrame };
             for name, value in pairs(options or {}) do
                 copy[name] = value;
             end
@@ -496,7 +495,7 @@ return function(DebindPrivate, _, ctx)
         --- **On a frame, each move twice**: once with the cursor leaving and entering again, and once
         --- with it still, where only the beat can see the move. **And the cursor gone, and back**: off
         --- the frame, and under a still cursor with the frame's unit gone, each of which the beat
-        --- alone sees under a period of 0. A move of one column never reaches either: the frame's
+        --- alone sees with `updateKeysEveryFrame` on. A move of one column never reaches either: the frame's
         --- columns leave together.
         local function Neighbours(cells, reached)
             if (reached % 3 == 0) then

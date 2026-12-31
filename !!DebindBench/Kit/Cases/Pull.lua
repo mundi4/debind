@@ -22,6 +22,7 @@ local HoverEnter = Kit.HoverEnter
 local HoverLeave = Kit.HoverLeave
 local FakeHeader = Kit.FakeHeader
 local KeyAnswer = Kit.KeyAnswer
+local SetRunOption = Kit.SetRunOption
 local KEY_A = Kit.TEST_KEYS[1]
 
 -----------------------------------------------------------
@@ -35,18 +36,20 @@ local KEY_A = Kit.TEST_KEYS[1]
 -- after the manager was shown runs ahead of it, and a hook on a script is part of what `GetScript`
 -- answers.
 --
--- **That the load event comes inside the call is asked by no case.** It is the client's alone,
--- with none of our code in the path. The first case fails where it stops holding.
+-- **That the load event comes inside the call is the client's alone**, with none of our code in the
+-- path, and is asked once per build (`Cases/Client.lua`).
 --
 -- **Whether a pulled pass runs untainted is out of the kit's reach.** Taint shows only as a
 -- protected write refused under a fight's lockdown, and the kit does not run in a fight. That the
 -- beat's body ran says nothing: `OnAttributeChanged` starts secure whoever wrote the attribute.
 -- No case here calls a script of the manager's, which is the one thing that would taint it.
 
---- A tail key on the pointed frame's reaction, which the beat measures and the watcher asks.
+--- A tail key on the pointed frame's reaction, which the beat measures and the watcher asks, with
+--- the watcher on.
 local function BindOnPointedFrame(key)
     CleanupActions()
     AddTeardown(CleanupActions)
+    SetRunOption("updateKeysEveryFrame", true)
     InsertAction({
         type = Constants.SPELL, value = 585, key = key,
         units = { unitframe = { reaction = Constants.REACTION_HELP } },
@@ -58,8 +61,13 @@ end
 -- of its own making (`wow_frames.lua`, `runFrame`). What is asked: the unit of the frame under a
 -- still cursor goes, no enter or leave comes, and the pass that lets the key go runs in the frame
 -- the watcher pulled in. A pass a frame later is the watcher standing behind the manager.
+--
+-- **It is also where the hover bodies' slot-only form runs in the real restricted environment**
+-- (`BeatJudgesHover`, `SETUP_ONENTER_SNIPPET`): entering binds nothing by itself, and the key is
+-- taken by the beat the watcher pulls. A body that fails there raises nothing and leaves the key
+-- where it was.
 RegisterTest("Pull: a move the watcher sees is judged in the frame it pulls in", {
-    description = "With the period at its default, the unit of the frame under the cursor going away is seen by the watcher, and the beat it pulls runs in that same frame and lets the key go",
+    description = "With Update Keys Every Frame on, entering a frame binds nothing by itself and the pulled beat takes the key; the frame's unit going away is seen by the watcher, and the beat it pulls runs in that same frame and lets the key go",
     keys = { KEY_A },
     run = function()
         local KEY = KEY_A
@@ -73,7 +81,7 @@ RegisterTest("Pull: a move the watcher sees is judged in the frame it pulls in",
 
         BindOnPointedFrame(KEY)
         if not BeatPull.Running() then
-            return Fail("the watcher is not running for a tail key on the default period")
+            return Fail("the watcher is not running for a tail key with the option on")
         end
 
         local frame, err = CreateTestUnitFrame("player", "group")
@@ -98,6 +106,9 @@ RegisterTest("Pull: a move the watcher sees is judged in the frame it pulls in",
         -- The body the wrapper runs, and what the frame's own script tells the insecure side: the
         -- kit cannot fire `OnEnter`, so it does the two by hand.
         HoverEnter(frame)
+        if Ours() then
+            return Fail("entering the frame bound the key by itself: the hover body judged with the watcher on")
+        end
         BeatPull.OnFrameEnter(frame)
         AddTeardown(function()
             HoverLeave(frame)

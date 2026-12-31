@@ -11,7 +11,7 @@ Constants.NIL                             = "\0";
 --- Anything above it is a number nobody has ever stored, so **the unreleased span is one step, not
 --- a ladder**: every change to the stored shape that lands in it goes into that one step. What has
 --- to move together when a change joins it is in `cutting-a-release.md`.
-Constants.DB_VERSION                      = 8;
+Constants.DB_VERSION                      = 9;
 
 --- The shape of `DebindUIVars2`, DebindUI's own saved variable, which does not ride the ladder: when this
 --- goes up, everything in it but `tipsSeen` and `userSpells` is dropped (`PrepareUIVars` in
@@ -27,7 +27,6 @@ Constants.CHANGELOG_VERSION               = 3;
 
 Constants.MAX_NUM_ACTIONS_PER_LAYER       = 1000;
 Constants.CLICKBINDING_NON_MOD_PREFIX     = ""; -- "" or "*"
-Constants.STATE_DRIVER_UPDATETIME_DEFAULT = 0.2;
 Constants.PLAYER_CLASS                    = select(2, UnitClass("player"));
 --- The source of the Storage tab's live row, as the store's preview questions and the window both name it: an entry's
 --- source is its id, a number, so a string cannot be one.

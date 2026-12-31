@@ -2650,7 +2650,6 @@ Execute <Frame#2>
   |                 unitframe.role = nil
   |             end
   |         
-RegisterEvent SecureStateDriverManager SPELL_DATA_LOAD_RESULT
 RegisterEvent SecureStateDriverManager UNIT_FACTION
 RegisterEvent SecureStateDriverManager PET_BATTLE_OPENING_START
 RegisterEvent SecureStateDriverManager PET_BATTLE_CLOSE

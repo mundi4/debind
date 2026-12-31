@@ -24,8 +24,7 @@ local ANY_NAME = {};
 --- * `default`: the value while nothing is stored. Its type is the option's type, and the option is
 ---   stored only while it is something else: absent has to go on meaning the default, which is how every
 ---   profile so far was written.
---- * `values`: the values it takes, in the order a list shows them. Or `min`, `max` and `step`. A
----   boolean needs neither.
+--- * `values`: the values it takes, in the order a list shows them. A boolean needs none.
 --- * `stored`: what is stored for a value, where that is not the value itself.
 --- * `after`: `REBUILD`, `RELOAD`, or nil for an option read where it is used. **`RELOAD` is a promise
 ---   that nothing changes before one**, kept by every gate reading `OptionAtLogin`.
@@ -44,7 +43,7 @@ local OPTIONS = {
     { name = "addonFrames", path = { "frameBlacklist", "addons" }, default = true, members = ANY_NAME, after = RELOAD },
     { name = "otherAddonFrames", path = { "frameBlacklist", "other" }, default = true, after = RELOAD },
     { name = "switchMessages", path = { "switchMessages" }, default = true },
-    { name = "stateDriverPeriod", path = { "stateDriverPeriod" }, default = Constants.STATE_DRIVER_UPDATETIME_DEFAULT, min = 0, max = Constants.STATE_DRIVER_UPDATETIME_DEFAULT, step = 0.01, after = REBUILD },
+    { name = "updateKeysEveryFrame", path = { "updateKeysEveryFrame" }, default = false, after = REBUILD },
 };
 
 local byName = {};
@@ -73,11 +72,7 @@ local function Takes(row, value)
     if (luatype(value) ~= luatype(row.default)) then
         return false;
     end
-    if (row.values) then
-        return Holds(row.values, value);
-    end
-    -- NaN fails both comparisons.
-    return row.min == nil or (value >= row.min and value <= row.max);
+    return row.values == nil or Holds(row.values, value);
 end
 
 --- The value `raw` stands for, or nil where the option has no such value.
@@ -135,16 +130,6 @@ function DebindPrivate.GetOption(name, member)
     return Read(RowOf(name), DebindPrivate.Options, member);
 end
 
---- What `raw` would read as, were it what the option stores.
-function DebindPrivate.OptionValueOf(name, raw)
-    local row = RowOf(name);
-    local value = ValueOf(row, raw);
-    if (value == nil) then
-        return row.default;
-    end
-    return value;
-end
-
 --- The one writer. Answers the row's `after`, or nil where that was stored already and nothing was
 --- written. **A value or a name the option does not have raises and writes nothing**: everything that can
 --- be picked was offered from the row (`DescribeOption`), so one that is not in it is the caller's defect.
@@ -159,11 +144,6 @@ function DebindPrivate.SetOption(name, value, member)
         end
     elseif (luatype(member) ~= "string" or (row.members ~= ANY_NAME and not Holds(row.members, member))) then
         error("Debind: the option " .. name .. " has no " .. tostring(member), 2);
-    end
-    -- Ahead of the check: a slider holds its value in single precision, and its top end comes back a hair
-    -- over `max`.
-    if (row.step and luatype(value) == "number") then
-        value = floor(value / row.step + 0.5) * row.step;
     end
     if (not Takes(row, value)) then
         error("Debind: the option " .. name .. " does not take " .. tostring(value), 2);
@@ -207,9 +187,6 @@ function DebindPrivate.DescribeOption(name)
         default = row.default,
         values = CopyList(row.values),
         members = row.members ~= ANY_NAME and CopyList(row.members) or nil,
-        min = row.min,
-        max = row.max,
-        step = row.step,
     };
 end
 

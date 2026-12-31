@@ -27,10 +27,6 @@ end
 --- `/debbench forget <name>` puts one feature back to its first state (`Bench.Forget`); with no
 --- name it lists what can be forgotten. **There is no form that forgets everything**: the globals are
 --- apart so that one feature can be emptied and the rest kept.
----
---- A rebuild is queued after, because a reload, which this stands in for, rebuilds too: a feature
---- Debind asks for a value (a period override) is otherwise still in force until something else
---- rebuilds.
 Bench.AddCommand("forget", "put one feature's saved state back to its first state; with no name, list them", function(rest)
     local typed = strmatch(rest, "^(%S+)");
     local name = Bench.SavedName(typed);
@@ -44,9 +40,6 @@ Bench.AddCommand("forget", "put one feature's saved state back to its first stat
 
     Bench.Forget(name);
     Bench.Refresh(name);
-    if (Bench.debind) then
-        Bench.debind.UpdateBindings(Bench.debind.Constants.REBUILD.EVERYTHING);
-    end
     Bench.Print(format("%s is back to its first state.", name));
 end);
 

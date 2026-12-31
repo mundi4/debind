@@ -3235,7 +3235,6 @@ SetAttribute DebindBindingDriver JudgeBeatBody =
   | local dirty = false
   | do
   | local unitframe = States.unitframe
-  | if (unitframe) then
   | local unitframeUnit
   | 	local unitframeFrameType
   | 	local unitframeRole
@@ -3286,7 +3285,6 @@ SetAttribute DebindBindingDriver JudgeBeatBody =
   | end
   | frags[11] = fragment
   | dirty = true
-  | end
   | end
   | end
   | end
@@ -4102,7 +4100,6 @@ Execute DebindBindingDriver
   |                 unitframe.role = nil
   |             end
   |         
-RegisterEvent SecureStateDriverManager SPELL_DATA_LOAD_RESULT
 RegisterEvent SecureStateDriverManager UNIT_FACTION
 RegisterEvent SecureStateDriverManager UPDATE_OVERRIDE_ACTIONBAR
 RegisterEvent SecureStateDriverManager UPDATE_VEHICLE_ACTIONBAR

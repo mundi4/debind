@@ -103,7 +103,7 @@ return function(DebindPrivate)
         local options = DebindPrivate.Options;
         options.selfCast = false;
         options.hoverCastMode = "unitframe";
-        options.stateDriverPeriod = 0.1;
+        options.updateKeysEveryFrame = true;
         options.giveBackWhenNoActionRuns = false;
         exclude("tank", true);
         options.frameBlacklist.blizzard.raid = true;
@@ -112,7 +112,7 @@ return function(DebindPrivate)
 
         DebindPrivate.ResetOptions();
 
-        for _, name in ipairs({ "selfCast", "hoverCastMode", "stateDriverPeriod",
+        for _, name in ipairs({ "selfCast", "hoverCastMode", "updateKeysEveryFrame",
                 "giveBackWhenNoActionRuns", "excludePlayer" }) do
             check(options[name] == nil, name .. " stayed at " .. tostring(options[name]));
         end
@@ -150,7 +150,7 @@ return function(DebindPrivate)
         { "addonFrames", "Grid2", true, false, { "frameBlacklist", "addons", "Grid2" }, false, "reload" },
         { "otherAddonFrames", nil, true, false, { "frameBlacklist", "other" }, false, "reload" },
         { "switchMessages", nil, true, false, { "switchMessages" }, false, nil },
-        { "stateDriverPeriod", nil, Constants.STATE_DRIVER_UPDATETIME_DEFAULT, 0, { "stateDriverPeriod" }, 0, "rebuild" },
+        { "updateKeysEveryFrame", nil, false, true, { "updateKeysEveryFrame" }, true, "rebuild" },
     };
 
     local function RawAt(options, path)
@@ -228,8 +228,7 @@ return function(DebindPrivate)
         local before = CopyTable(options);
         local refused = {
             { "selfCast", "no" }, { "selfCast", nil }, { "hoverCastMode", "nameplate" }, { "unitframeUseMouseDown", true },
-            { "stateDriverPeriod", -0.01 }, { "stateDriverPeriod", 0.3 }, { "stateDriverPeriod", 0 / 0 },
-            { "stateDriverPeriod", "0.1" }, { "excludePlayer", true, "damager" }, { "excludePlayer", true },
+            { "updateKeysEveryFrame", 0 }, { "excludePlayer", true, "damager" }, { "excludePlayer", true },
             { "blizzardFrames", false, "nameplate" }, { "addonFrames", false, 7 }, { "selfCast", false, "tank" },
             { "noSuchOption", true },
         };
@@ -251,7 +250,7 @@ return function(DebindPrivate)
             { "selfCast", nil, true, false, { "selfCast" }, "no" },
             { "hoverCastMode", nil, "unitframe", "mouseover", { "hoverCastMode" }, "nameplate" },
             { "unitframeUseMouseDown", nil, "game", "up", { "unitframeUseMouseDown" }, "down" },
-            { "stateDriverPeriod", nil, Constants.STATE_DRIVER_UPDATETIME_DEFAULT, 0, { "stateDriverPeriod" }, 5 },
+            { "updateKeysEveryFrame", nil, false, true, { "updateKeysEveryFrame" }, 0 },
             { "excludePlayer", "tank", false, true, { "excludePlayer", "tank" }, "always" },
             { "excludePlayer", "tank", false, true, { "excludePlayer" }, true },
             { "blizzardFrames", "raid", true, false, { "frameBlacklist", "blizzard", "raid" }, 0 },
@@ -283,19 +282,6 @@ return function(DebindPrivate)
         local options = Fresh({ selfCast = "no" });
         Writes(function() return SetOption("selfCast", true); end);
         check(options.selfCast == nil, "writing the default left the wrong value stored");
-    end);
-
-    -- The slider's value is a sum of steps, and one stored with a digit off is a step the screen cannot show.
-    test("a value between two steps is stored as the nearer one", function()
-        local options = Fresh();
-        Writes(function() return SetOption("stateDriverPeriod", 0.0499999); end);
-        check(options.stateDriverPeriod == 0.05, "stored " .. tostring(options.stateDriverPeriod));
-        Writes(function() return SetOption("stateDriverPeriod", 0.199); end);
-        check(options.stateDriverPeriod == nil, "a step short of the default by less than half was stored");
-        -- 0.2 as a slider holds it.
-        Writes(function() return SetOption("stateDriverPeriod", 0.05); end);
-        Writes(function() return SetOption("stateDriverPeriod", 0.20000000298023); end);
-        check(options.stateDriverPeriod == nil, "the slider's top end is not the default");
     end);
 
     test("an option written in a fight is stored at once and reaches the header after it", function()
@@ -381,12 +367,14 @@ return function(DebindPrivate)
 
         options.leftover = true;
         options.hoverCastMode = "nameplate";
-        options.stateDriverPeriod = 5;
+        options.updateKeysEveryFrame = 0;
+        options.stateDriverPeriod = 0;
         options.excludePlayer.healer = "always";
         options.frameBlacklist.more = {};
         copy = DebindPrivate.CopyKnownOptions(options);
         check(copy.leftover == nil and copy.frameBlacklist.more == nil, "a field no option stores went along");
-        check(copy.hoverCastMode == nil and copy.stateDriverPeriod == nil and copy.excludePlayer.healer == nil,
+        check(copy.hoverCastMode == nil and copy.updateKeysEveryFrame == nil and copy.stateDriverPeriod == nil
+                and copy.excludePlayer.healer == nil,
             "a value no option takes went along");
         check(copy.excludePlayer.tank == true, "a name beside a wrong one was dropped");
     end);

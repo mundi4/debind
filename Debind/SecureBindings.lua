@@ -173,9 +173,9 @@ SecureHandlerExecute(BindingDriver, [[
 	JudgeStaged.frameRole = false
 	Judge = false
 
-	-- Whether the manager's period is a 0 of ours (`StateDriverPeriod.lua`), which the hover bodies
-	-- and the manager's wrap read. `false` until a rebuild writes 0.
-	ZeroedByUs = false
+	-- Whether the hover bodies leave the judging to the beat (`SETUP_ONENTER_SNIPPET`). `false`
+	-- until a rebuild the watcher runs for (`ApplyBindingPlan`).
+	BeatJudgesHover = false
 
 	-- The keys the game has claimed for a binding context, written by `BakeContextKeys` on every
 	-- transition rather than by a rebuild -- a rebuild cannot cross a lockdown and the house editor
@@ -1074,25 +1074,26 @@ BindingDriver:SetAttribute("DeinitFrame", [==[
 --- Blizzard, so an early exit here would skip it. That is why each case below is a branch of one
 --- `if/elseif/else` rather than a return.
 ---
---- **While a 0 of ours stands, both only write the slot** (`zeroing-the-beat-period-where-it-is-needed.md`
---- §5-1). The manager then runs the loop's beat on every frame, and the beat baked for 0 reads the
---- slot whether or not a frame is in it, so it judges the move this frame; the press reads the frame
---- itself (`evalFrame`). Judging here as well would judge every frame boundary twice. A foreign
---- period landing in a fight stands until it ends (`StateDriverPeriod.lua`), and the pointed frame
---- then waits that period for its beat like every other driver does.
+--- **While the watcher runs, both only write the slot** (`BeatJudgesHover`). The frame's own
+--- `OnEnter` and `OnLeave` tell the watcher which frame is pointed (`FrameRegistry.lua`,
+--- `ReassembleBody`), its next tick finds the pointed unit moved and pulls the manager's pass in
+--- (`BeatPull.lua`), and the beat reads the slot whether or not a frame is in it, so it judges the
+--- move; the press reads the frame itself (`evalFrame`). Judging here as well would judge every
+--- frame boundary twice. A move the watcher misses waits for the manager's own pass, a period at
+--- most.
 ---
 --- `UnitAliasMap.unitframe` and the row's `unit`, `reaction` and `role` go stale meanwhile, and stay
---- so after 0 comes off. Nothing that decides reads the alias. The row's fields only decide whether
---- the compare below wakes the loop, and a frame a stale one lets pass was judged by the rebuild that
---- took 0 off and is read by every beat while it holds the slot.
+--- so after the watcher stops. Nothing that decides reads the alias. The row's fields only decide
+--- whether the compare below wakes the loop, and a frame a stale one lets pass was judged by the
+--- rebuild that stopped the watcher and is read by every beat while it holds the slot.
 ---
 --- **A flag read in the body, not a body the rebuild swaps.** A wrapper keeps the text it was handed
 --- when it went on (`SecureHandlers.lua`, `CreateWrapClosure`), so a body written to the attribute
---- later never reaches a frame wrapped before it. `ZeroedByUs` is written by the rebuild that bakes
---- the beat for the same period (`StateDriverPeriod.Apply`).
+--- later never reaches a frame wrapped before it. `BeatJudgesHover` is written by the rebuild that
+--- starts or stops the watcher (`ApplyBindingPlan`).
 local SETUP_ONENTER_SNIPPET = [==[
 	local unitframe = ccframes[self]
-	if (ZeroedByUs) then
+	if (BeatJudgesHover) then
 		States.unitframe = unitframe
 	elseif (not unitframe) then
 		debind_driver:RunAttribute("setup_onleave")
@@ -1140,7 +1141,7 @@ local SETUP_ONENTER_SNIPPET = [==[
 ]==];
 
 local SETUP_ONLEAVE_SNIPPET = [==[
-	if (ZeroedByUs) then
+	if (BeatJudgesHover) then
 		States.unitframe = nil
 	elseif (States.unitframe) then
 		States.unitframe = nil

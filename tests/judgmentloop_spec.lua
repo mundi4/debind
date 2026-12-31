@@ -357,35 +357,36 @@ return function(DebindPrivate)
     end);
 
     ---------------------------------------------------------------------------
-    -- Under a period of 0 (§5-1 of `zeroing-the-beat-period-where-it-is-needed.md`): enter and leave
-    -- only write the slot, and the frame's beat judges. A case under 0 first shows the cursor's move
+    -- With the keys updated every frame (`updateKeysEveryFrame`, `BeatJudgesHover`): enter and leave
+    -- only write the slot, and the beat judges. A case with it on first shows the cursor's move
     -- bound nothing by itself, or the ordinary form, whose wakes judge, would pass it as well.
+    -- That the watcher pulls that beat into the frame of the move is `beatpull_spec.lua`'s.
     ---------------------------------------------------------------------------
 
     --- **A new options table on every call**: the addon writes into the one it is handed.
-    local function BindPointed(period)
+    local function BindPointed(everyFrame)
         Bind({
             action({ conditions = { units = { unitframe = { reaction = Constants.REACTION_HELP } } } }),
             action({ type = Constants.GIVEBACK }),
-        }, period and { stateDriverPeriod = period } or nil);
+        }, everyFrame and { updateKeysEveryFrame = true } or nil);
         shim.world.units.party1 = { id = "p1", reaction = "help" };
         shim.world.units.party2 = { id = "p2", reaction = "harm" };
     end
 
-    test("under 0 the cursor arriving and leaving is judged on the beat", function()
-        BindPointed(0);
+    test("with the option on the cursor arriving and leaving is judged on the beat", function()
+        BindPointed(true);
         interp:hoverEnter(groupFrame);
-        check(Released("F1"), "under 0 pointing at a frame bound F1 by itself");
+        check(Released("F1"), "with the option on pointing at a frame bound F1 by itself");
         interp:beat();
         check(IsOurs("F1"), "a beat over a friendly frame did not take F1");
         interp:hoverLeave(groupFrame);
-        check(IsOurs("F1"), "under 0 leaving the frame let F1 go by itself");
+        check(IsOurs("F1"), "with the option on leaving the frame let F1 go by itself");
         interp:beat();
         check(Released("F1"), "a beat after the cursor left did not let F1 go");
     end);
 
-    test("under 0 leaving and entering between two beats is judged on the frame reached", function()
-        BindPointed(0);
+    test("with the option on leaving and entering between two beats is judged on the frame reached", function()
+        BindPointed(true);
         interp:hoverEnter(groupFrame);
         interp:beat();
         check(IsOurs("F1"), "a beat over a friendly frame did not take F1");
@@ -395,7 +396,7 @@ return function(DebindPrivate)
         check(IsOurs("F1"), "leaving and coming back to the same frame let F1 go");
         interp:hoverLeave(groupFrame);
         interp:hoverEnter(otherFrame);
-        check(IsOurs("F1"), "under 0 moving to a hostile frame let F1 go by itself");
+        check(IsOurs("F1"), "with the option on moving to a hostile frame let F1 go by itself");
         interp:beat();
         check(Released("F1"), "a beat over a hostile frame did not let F1 go");
         interp:hoverLeave(otherFrame);
@@ -405,11 +406,11 @@ return function(DebindPrivate)
     end);
 
     -- F3: the frame laid out again, the cursor never moving and nothing sent. **A unit gone is the
-    -- cursor leaving as far as the beat can tell**, under either period: the frame's token goes, and
-    -- its watch has to say the cell was left (`unitFragment`).
+    -- cursor leaving as far as the beat can tell**, with the option on or off: the frame's token goes,
+    -- and its watch has to say the cell was left (`unitFragment`).
     test("a unit changing or gone under a still cursor is judged on the beat", function()
-        for _, case in ipairs({ { what = "0.2" }, { what = "0", period = 0 } }) do
-            BindPointed(case.period);
+        for _, case in ipairs({ { what = "off" }, { what = "on", everyFrame = true } }) do
+            BindPointed(case.everyFrame);
             interp:hoverEnter(groupFrame);
             interp:beat();
             check(IsOurs("F1"), case.what .. ": a beat over a friendly frame did not take F1");
@@ -434,20 +435,15 @@ return function(DebindPrivate)
         end
     end);
 
-    -- **The form follows the period the rebuild writes** (§4): one taking 0 off bakes the ordinary
-    -- form again, and a period that is not 0 never gets the one that leaves judging to the beat.
-    test("a rebuild off 0 judges the cursor's moves where they happen again", function()
-        for _, case in ipairs({
-            { what = "0 taken off" },
-            { what = "a period of 0.1", period = 0.1 },
-        }) do
-            BindPointed(0);
-            BindPointed(case.period);
-            interp:hoverEnter(groupFrame);
-            check(IsOurs("F1"), case.what .. ": pointing at a friendly frame did not take F1");
-            interp:hoverLeave(groupFrame);
-            check(Released("F1"), case.what .. ": leaving the frame did not let F1 go");
-        end
+    -- **The form follows the option through a rebuild** (`ApplyBindingPlan`): the frames keep the
+    -- body they were wrapped with, so it is the flag the rebuild writes that turns the form back.
+    test("a rebuild with the option turned off judges the cursor's moves where they happen again", function()
+        BindPointed(true);
+        BindPointed(false);
+        interp:hoverEnter(groupFrame);
+        check(IsOurs("F1"), "pointing at a friendly frame did not take F1");
+        interp:hoverLeave(groupFrame);
+        check(Released("F1"), "leaving the frame did not let F1 go");
     end);
 
     test("a switch set by hand wakes the loop with no beat", function()

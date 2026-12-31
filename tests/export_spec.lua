@@ -1033,6 +1033,31 @@ return function(DebindPrivate, DebindStorage, harness)
         check(out.options and out.options.selfCast == false, "고른 사본에서 옵션이 빠졌다");
     end);
 
+    -- The options of a string or a stored entry made at dbver 8 ride the profile's own step: a
+    -- period of 0 is the choice `updateKeysEveryFrame` is now, and any other period is none.
+    test("a payload from dbver 8 brings its period of 0 in as updateKeysEveryFrame", function()
+        for _, case in ipairs({ { period = 0, on = true }, { period = 0.05 }, { period = 0.2 }, {} }) do
+            local what = "a period of " .. tostring(case.period);
+            OptionsProfile();
+            local payload = DebindStorage.CreateAccountEntry().payload;
+            payload.dbver = 8;
+            payload.options.stateDriverPeriod = case.period;
+
+            local raised = DebindStorage.BringPayloadForward(CopyTable(payload));
+            check(raised, what .. ": the payload was refused");
+            check(raised.options.updateKeysEveryFrame == case.on,
+                what .. " became " .. tostring(raised.options.updateKeysEveryFrame));
+            check(raised.options.stateDriverPeriod == nil, what .. " is still carried");
+            check(raised.options.selfCast == false, what .. ": another option moved");
+
+            local entry = DebindStorage.ImportEntry(DebindStorage.EncodeExportPayload(payload));
+            check(entry and entry.payload.options, what .. ": the string brought no options");
+            check(entry.payload.options.updateKeysEveryFrame == case.on,
+                what .. " in a string became " .. tostring(entry.payload.options.updateKeysEveryFrame));
+            check(entry.payload.options.stateDriverPeriod == nil, what .. " is still carried by the string's entry");
+        end
+    end);
+
     test("들어올 때 모르는 옵션과 타입이 틀린 옵션은 걷힌다", function()
         OptionsProfile();
         local payload = DebindStorage.BuildExportPayload();

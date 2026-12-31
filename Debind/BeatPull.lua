@@ -37,10 +37,11 @@ local RequestLoadSpellData = C_Spell.RequestLoadSpellData;
 local SecureCmdOptionParse = SecureCmdOptionParse;
 
 --- **Does the watcher run where a rebuild has a beat?** Asked here and nowhere else: the plan, the
---- event on the manager and the watcher's `OnUpdate` all follow `plan.watch`, which is built only
---- where this holds. Under any other period the rebuild goes by that period alone.
+--- event on the manager, the watcher's `OnUpdate` and the form of the hover bodies
+--- (`SETUP_ONENTER_SNIPPET`) all follow `plan.watch`, which is built only where this holds. With it
+--- off, the manager's own pass and its events are all that judge.
 function BeatPull.Enabled()
-    return DebindPrivate.StateDriverPeriod.Chosen() == Constants.STATE_DRIVER_UPDATETIME_DEFAULT;
+    return DebindPrivate.GetOption("updateKeysEveryFrame");
 end
 
 function BeatPull.Pull()
@@ -175,8 +176,9 @@ end
 --- What `Rebuild.WatchList` listed, and each one's answer on the last tick.
 local texts, answers, textCount = {}, {}, 0;
 local grouped, groupedAnswers, groupedCount = {}, {}, 0;
---- The units whose token moves, each `Rebuild.WatchList`'s entry with `token`, the answers on the
---- last tick (`answers`, `group`) and `texts` (`SlotTexts`).
+--- The units whose token moves, each `Rebuild.WatchList`'s entry with `token`, the pointed frame
+--- it was read off (`frame`), the answers on the last tick (`answers`, `group`) and `texts`
+--- (`SlotTexts`).
 local slots, slotCount = {}, 0;
 
 --- Asks everything listed. True where an answer differs from the last tick's.
@@ -198,14 +200,19 @@ local function Ask()
     end
     for i = 1, slotCount do
         local slot = slots[i];
-        local token;
+        local token, frame;
         if (slot.unit ~= "unitframe") then
             token = DebindPrivate.Units[slot.unit];
         else
             token = PointedUnit();
+            -- **The frame is asked beside its unit.** While the watcher runs the hover bodies
+            -- judge nothing (`SETUP_ONENTER_SNIPPET`), and a cursor that crosses from one frame
+            -- onto another between two ticks can leave the token as it was with the frame's type
+            -- moved. With no unit the beat reads no frame either, whichever frame it is.
+            frame = token and pointed;
         end
-        if (token ~= slot.token) then
-            slot.token = token;
+        if (token ~= slot.token or frame ~= slot.frame) then
+            slot.token, slot.frame = token, frame;
             wipe(slot.answers);
             moved = true;
         end

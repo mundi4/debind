@@ -2,6 +2,7 @@
 
 > 상태: 커밋 1은 브랜치 `worktree-update-bindings-reasons`(작업 트리 `.claude/worktrees/update-bindings-reasons`, 기준
 > `main` `045cea4`)에 `63a6abd`로 커밋됐다. 남은 것은 커밋 2(프로필 관문)이고, 누가 할지는 정하지 않았다.
+> **`StateDriverPeriod.lua`는 2026-12-31에 없어졌다.** 2-1과 구현 순서가 `StateDriverPeriod.OutOfCombat()`에 대해 말하는 것은 더는 할 일이 아니다.
 >
 > 커밋 1을 구현한 세션: `debind-04` (세션 ID `220ac772-8413-4b80-aa81-c795fa516a11`).
 >

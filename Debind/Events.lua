@@ -301,14 +301,9 @@ function Events.PLAYER_REGEN_ENABLED()
     -- either. The rebuild carries the claimed keys over itself (`ApplyGiveBack`); handed over here
     -- as well, the same crossing and the same pass over every key we hold would run twice.
     --
-    -- The rebuild settles a foreign period held off during the fight after it has written its own
-    -- (`FinishBindingUpdate`). Ahead of it, that period would be reverted to a 0 the rebuild is
-    -- about to take off, and the first revert puts on a wrap that never comes off.
-    --
     -- The rebuild settles the boss frame covers on what it built (`FinishBindingUpdate`).
     if (not rebuilding) then
         DebindPrivate.FlushContextKeys();
-        DebindPrivate.StateDriverPeriod.OutOfCombat();
         DebindPrivate.BossFrameCovers.OutOfCombat();
     end
 end

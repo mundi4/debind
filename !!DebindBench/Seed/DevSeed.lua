@@ -520,7 +520,7 @@ SEEDS[7] = function(guid)
 end;
 
 
---- `dbver` 8, the current version. `/debbench seed` with no argument stands this one up.
+--- `dbver` 8.
 ---
 --- The seed above is that step's **input** and this one is its **result**: the same rows, with the
 --- layers under `layers.account`, the override that hung off `$state1` in a cell of its own, and the
@@ -600,8 +600,113 @@ SEEDS[8] = function(guid)
         migrated = { [guid] = true },
         legacyNeeded = false,
 
+        --- The state driver period at 0, which the step above this version reads as the reader
+        --- having chosen an update on every frame (`MigrateOptionValues`).
         options = {
             frameBlacklist = { blizzard = {}, addons = {} },
+            stateDriverPeriod = 0,
+        },
+
+        switches = {
+            account = {
+                GENERAL = {
+                    [0] = {
+                        ["$state1"] = { mode = Constants.SWITCH_MODES.MANUAL, resetValue = true },
+                        ["$state2"] = { mode = Constants.SWITCH_MODES.EXPR, expr = "[combat]" },
+                        ["$state3"] = { mode = Constants.SWITCH_MODES.MANUAL },
+                    },
+                },
+                [Constants.PLAYER_CLASS] = {
+                    [1] = {
+                        ["$state1"] = { mode = Constants.SWITCH_MODES.MANUAL, resetValue = false },
+                    },
+                },
+            },
+        },
+    };
+end;
+
+
+--- `dbver` 9, the current version. `/debbench seed` with no argument stands this one up.
+---
+--- The seed above with its step taken: the state driver period it stored at 0 is the option that
+--- took the period's place, turned on.
+SEEDS[9] = function(guid)
+    --- The same rows as the seed above, written out again for the reason that one gives.
+    local function UnitCondition(seq, name, condition)
+        return {
+            type = Constants.MACROTEXT, icon = QUESTION_MARK_ICON,
+            value = format("/script print(\"unit-%s\")", name), name = "Unit " .. name,
+            key = "CTRL-F9", seq = seq,
+            conditions = { units = { target = condition } },
+        };
+    end
+
+    local function Hover(seq, frameType, name)
+        return {
+            type = Constants.MACROTEXT, icon = QUESTION_MARK_ICON,
+            value = format("/script print(\"hover-%s\")", name), name = "Hover " .. name,
+            key = "ALT-BUTTON1", seq = seq,
+            conditions = { units = { unitframe = { exists = true, frameTypes = frameType } } },
+        };
+    end
+
+    return {
+        dbver = 9,
+
+        layers = {
+            account = {
+                GENERAL = {
+                    [0] = {
+                        UnitCondition(1, "exists", { exists = true }),
+                        UnitCondition(2, "axis only", { exists = true,
+                            reaction = Constants.REACTION_HELP }),
+                        UnitCondition(3, "absent", { exists = false, dead = true }),
+                        UnitCondition(4, "off", { disabled = true, reaction = Constants.REACTION_HARM,
+                            group = Constants.UNITGROUP_PARTY }),
+
+                        Hover(1, Constants.FRAMETYPE_UNKNOWN, "unknown"),
+                        Hover(2, Constants.FRAMETYPE_PLAYER, "player"),
+                        Hover(3, Constants.FRAMETYPE_PET, "pet"),
+                        Hover(4, Constants.FRAMETYPE_GROUP, "group"),
+                        Hover(5, Constants.FRAMETYPE_TARGET, "target"),
+                        Hover(6, Constants.FRAMETYPE_BOSS, "boss"),
+                        Hover(7, Constants.FRAMETYPE_ARENA, "arena"),
+
+                        { type = Constants.USESLOT, value = 13, key = "CTRL-F10", seq = 1 },
+
+                        { type = Constants.ACTIONBUTTON, value = "ACTIONBUTTON3", key = "CTRL-F11", seq = 1 },
+                        { type = Constants.ACTIONBUTTON, value = "MULTIACTIONBAR1BUTTON5", key = "CTRL-F12", seq = 1 },
+                        { type = Constants.ACTIONBUTTON, value = "EXTRAACTIONBUTTON1", key = "ALT-F11", seq = 1 },
+                        { type = Constants.COMMAND, value = "TOGGLEWORLDMAP", key = "ALT-F12", seq = 1 },
+                        { type = Constants.GIVEBACK, key = "ALT-F10", seq = 1 },
+
+                        --- The Escape row of the seeds above, as the 7 -> 8 step leaves it
+                        --- (`MigrateLayer`).
+                        {
+                            type = Constants.MACROTEXT, icon = QUESTION_MARK_ICON,
+                            value = "/script print(\"escape\")", name = "Game menu key",
+                        },
+                    },
+                },
+            },
+        },
+
+        characters = {
+            [guid] = { class = Constants.PLAYER_CLASS },
+        },
+        states = {
+            [guid] = {
+                switches = { ["$state3"] = true },
+            },
+        },
+
+        migrated = { [guid] = true },
+        legacyNeeded = false,
+
+        options = {
+            frameBlacklist = { blizzard = {}, addons = {} },
+            updateKeysEveryFrame = true,
         },
 
         switches = {
