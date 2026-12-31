@@ -29,10 +29,14 @@ local KEY_A = Kit.TEST_KEYS[1]
 -----------------------------------------------------------
 
 -- What the watcher asks and which transitions move a key in their own frame are headless
--- (`tests/beatpull_spec.lua`), over a manager that keeps Blizzard's timer. The cases here hold the
--- three facts of the client that spec takes as given: the load event comes inside the call, a
--- frame given its `OnUpdate` after the manager was shown runs ahead of it, and a hook on a script
--- is part of what `GetScript` answers.
+-- (`tests/beatpull_spec.lua`), over a manager that keeps Blizzard's timer, and so is what a rebuild
+-- leaves on the manager. The cases here hold the two places where our code rests on an order only
+-- the client keeps, which that spec has as a rule of its own shell: a frame given its `OnUpdate`
+-- after the manager was shown runs ahead of it, and a hook on a script is part of what `GetScript`
+-- answers.
+--
+-- **That the load event comes inside the call is asked by no case.** It is the client's alone,
+-- with none of our code in the path. The first case fails where it stops holding.
 --
 -- **Whether a pulled pass runs untainted is out of the kit's reach.** Taint shows only as a
 -- protected write refused under a fight's lockdown, and the kit does not run in a fight. That the
@@ -129,90 +133,6 @@ RegisterTest("Pull: a move the watcher sees is judged in the frame it pulls in",
             return Fail("the pulled beat ran and the key is still held with the frame's unit gone")
         end
         return Pass("the beat ran in the frame of the pull and let the key go")
-    end,
-})
-
--- **The event's timing is the client's alone.** The pull is nothing but this event, and a client
--- that raised it later or not at all for a spell already loaded would leave every pull without an
--- answer: nothing breaks, and the key waits for the manager's own pass as it did before. This is
--- the case that says so.
-RegisterTest("Pull: the load event comes inside the call for a loaded spell", {
-    description = "C_Spell.RequestLoadSpellData for Auto Attack raises SPELL_DATA_LOAD_RESULT before it returns, every time",
-    run = function()
-        local CALLS = 20
-        local EVENT = DebindPrivate.BeatPull.EVENT
-        local seen = 0
-        local listener = CreateFrame("Frame")
-        listener:SetScript("OnEvent", function() seen = seen + 1 end)
-        listener:RegisterEvent(EVENT)
-        AddTeardown(function() listener:UnregisterEvent(EVENT) end)
-
-        local inside = 0
-        for _ = 1, CALLS do
-            local before = seen
-            C_Spell.RequestLoadSpellData(6603)
-            if seen > before then
-                inside = inside + 1
-            end
-        end
-        if inside ~= CALLS then
-            return Fail(format("the event came inside %d of %d calls", inside, CALLS))
-        end
-        return Pass(format("inside all %d calls", CALLS))
-    end,
-})
-
--- **The manager is Blizzard's, and so is what a rebuild leaves on it.** Headless records the
--- writes on a shell (`tests/beatpull_spec.lua`); here the manager is the one every addon's
--- drivers run on. The period it had is the period it has after a rebuild with a beat, and the
--- pull's event is on it only while there is one.
-RegisterTest("Pull: a rebuild leaves the manager's period alone and listens only with a beat", {
-    description = "A rebuild with a tail key on the default period leaves the manager's updatetime as it was and registers the pull's event on it; a rebuild with none takes the event off and stops the watcher",
-    keys = { KEY_A },
-    run = function()
-        local KEY = KEY_A
-        local manager = SecureStateDriverManager
-        if InCombatLockdown() then
-            return Fail("a rebuild is refused in combat")
-        end
-        local BeatPull = DebindPrivate.BeatPull
-
-        CleanupActions()
-        AddTeardown(CleanupActions)
-        ApplyBindings()
-        if BeatPull.Running() then
-            return Fail("the watcher runs with no action in the profile")
-        end
-        if manager:IsEventRegistered(BeatPull.EVENT) then
-            return Fail("something else holds the pull's event on the manager, so nothing can be judged")
-        end
-        local before = manager:GetAttribute("updatetime")
-
-        BindOnPointedFrame(KEY)
-        if manager:GetAttribute("updatetime") ~= before then
-            return Fail(format("the rebuild moved the manager's updatetime from %s to %s", tostring(before),
-                tostring(manager:GetAttribute("updatetime"))))
-        end
-        if not manager:IsEventRegistered(BeatPull.EVENT) then
-            return Fail("the pull's event is not on the manager with a beat")
-        end
-        if not BeatPull.Running() then
-            return Fail("the watcher is not running with a beat")
-        end
-
-        CleanupActions()
-        ApplyBindings()
-        if manager:IsEventRegistered(BeatPull.EVENT) then
-            return Fail("the pull's event stayed on the manager with no beat")
-        end
-        if BeatPull.Running() then
-            return Fail("the watcher kept running with no beat")
-        end
-        if manager:GetAttribute("updatetime") ~= before then
-            return Fail(format("the manager's updatetime ended on %s, from %s", tostring(manager:GetAttribute("updatetime")),
-                tostring(before)))
-        end
-        return Pass("the period stood, and the event and the watcher came and went with the beat")
     end,
 })
 
