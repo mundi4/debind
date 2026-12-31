@@ -113,15 +113,23 @@ end
 --- (`FrameRegistry.lua`, `ReassembleBody`). The restricted side keeps its own (`States.unitframe`)
 --- and reports nothing of it.
 local pointed;
+--- Whether an enter or a leave was heard since the last tick. **Each one is a move of its own,
+--- whatever the frame and its unit**: while the watcher runs the hover bodies judge nothing
+--- (`SETUP_ONENTER_SNIPPET`), so the pass has to come for every one of them. The frame it left
+--- `pointed` on says too little: the restricted side may have emptied its slot with no leave
+--- (`setup_onleave`), and the cursor then comes back to the frame this side never let go of.
+local crossed = false;
 
 function BeatPull.OnFrameEnter(frame)
     pointed = frame;
+    crossed = true;
 end
 
 function BeatPull.OnFrameLeave(frame)
     if (pointed == frame) then
         pointed = nil;
     end
+    crossed = true;
 end
 
 function BeatPull.Pointed()
@@ -176,9 +184,8 @@ end
 --- What `Rebuild.WatchList` listed, and each one's answer on the last tick.
 local texts, answers, textCount = {}, {}, 0;
 local grouped, groupedAnswers, groupedCount = {}, {}, 0;
---- The units whose token moves, each `Rebuild.WatchList`'s entry with `token`, the pointed frame
---- it was read off (`frame`), the answers on the last tick (`answers`, `group`) and `texts`
---- (`SlotTexts`).
+--- The units whose token moves, each `Rebuild.WatchList`'s entry with `token`, the answers on the
+--- last tick (`answers`, `group`) and `texts` (`SlotTexts`).
 local slots, slotCount = {}, 0;
 
 --- Asks everything listed. True where an answer differs from the last tick's.
@@ -200,19 +207,15 @@ local function Ask()
     end
     for i = 1, slotCount do
         local slot = slots[i];
-        local token, frame;
+        local token;
         if (slot.unit ~= "unitframe") then
             token = DebindPrivate.Units[slot.unit];
         else
             token = PointedUnit();
-            -- **The frame is asked beside its unit.** While the watcher runs the hover bodies
-            -- judge nothing (`SETUP_ONENTER_SNIPPET`), and a cursor that crosses from one frame
-            -- onto another between two ticks can leave the token as it was with the frame's type
-            -- moved. With no unit the beat reads no frame either, whichever frame it is.
-            frame = token and pointed;
+            moved = moved or crossed;
         end
-        if (token ~= slot.token or frame ~= slot.frame) then
-            slot.token, slot.frame = token, frame;
+        if (token ~= slot.token) then
+            slot.token = token;
             wipe(slot.answers);
             moved = true;
         end
@@ -232,6 +235,7 @@ local function Ask()
             end
         end
     end
+    crossed = false;
     return moved;
 end
 BeatPull.Ask = Ask;

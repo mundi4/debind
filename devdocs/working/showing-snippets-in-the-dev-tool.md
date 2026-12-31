@@ -80,7 +80,7 @@
 - **B. 리빌드가 만드는 글 (5곳).** `bindingsMapSnippet`, `macroTextsSnippet`(`UpdateBindings.lua:492-493`), `switchesSnippet`(`:516`),
   `ClearPreviousBindings`(`:136`), `ContextKeys`(`BindingContexts.lua:140`). `ClearPreviousBindings`는 본문이 고정인데 리빌드마다 돌고
   주석이 들어 있다. `ContextKeys`는 컨텍스트가 바뀔 때도 다시 만든다.
-- **C. 짧은 상태값 밀어넣기 (10곳).** `ZeroedByUs`, `GiveBack.*`, `ClickCastOnMouseDown`/`EmpowerTapControls`, `UnitRoles`를 세우고
+- **C. 짧은 상태값 밀어넣기 (10곳).** `BeatJudgesHover`, `GiveBack.*`, `ClickCastOnMouseDown`/`EmpowerTapControls`, `UnitRoles`를 세우고
   내리는 것, `PetBattleButtons[n]`, `unitNames`를 비우거나 차분을 넣는 것, `unitMap[unit] = nil`.
 - **D. 이미 선 속성을 부르기만 하는 것 (10곳).** `self:RunAttribute("UpdateGivenBackKeys")`, `"JudgePass"`, `"UpdateAllUnits"`,
   `"SetPetBattle"`, `"OnGroupRosterChanged"`, `"ClearRoleUnits"`, `"SetUnit", alias, nil`, 그리고

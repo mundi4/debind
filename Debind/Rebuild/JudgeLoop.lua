@@ -1106,7 +1106,7 @@ local function BuildJudgeSnippet()
     --- other than `UNITSTATE_NONE` has already been left, since none is what a unit with no token
     --- measures, so the place answers unconditionally and the next parse measures the column. Where
     --- that comes with no wake is the beat's `prepare`: the pointed frame's unit gone under a still
-    --- cursor (F3) or, under 0, the cursor leaving (`SETUP_ONLEAVE_SNIPPET`). A `""` there left the
+    --- cursor (F3) or, where `BeatJudgesHover` is set, the cursor leaving. A `""` there left the
     --- text with nothing to parse and the cell where the unit was. A cell just measured is never left.
     local function unitFragment(unit, token, cellExpr, left)
         local watch = _unitWatch[unit];
@@ -1629,7 +1629,8 @@ local function BuildJudgeSnippet()
     --- other attribute is written only where its value differs, so a beat on one has to put the
     --- value back after every tick and enters the handler twice (8.65 µs a tick against 3.69,
     --- `trimming-the-tail-key-beat.md` 7-1). A compare added to that branch would stop the beat with
-    --- no error; the kit's "Beat: the manager writes state-visibility on every tick" is what sees it.
+    --- no error; the kit's "Client: the manager writes a show driver's statehidden on every pass" is
+    --- what sees it.
     --- **Nothing falls back to the attribute driver**: it rides the same tick of the same manager, so
     --- a patch there is fixed by an update of ours either way (`implementing-the-cuts-inside-the-beat-
     --- handler.md` Q1b).

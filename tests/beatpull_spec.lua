@@ -485,6 +485,52 @@ return function(DebindPrivate)
         check(not ours, "F1 is still ours a frame after the cursor crossed onto a target frame");
     end);
 
+    -- **`setup_onleave` run with no leave behind it judges on the spot, at either value of the
+    -- option**: nothing tells the watcher, so the slot-only form would leave the key where it was
+    -- for a period. The boss watch and a cover coming off empty the slot this way.
+    test("with the option on, the slot emptied with no leave lets the key go on the spot, and the same frame entered again takes it in that frame", function()
+        Bind(Tail({ units = { unitframe = { reaction = Constants.REACTION_HELP } } }));
+        shim.world.units.party1 = { id = "p1", reaction = "help" };
+        interp:hoverEnter(groupFrame);
+        Settle();
+        check(IsOurs("F1"), "F1 is not ours on a friendly frame -- bad premise");
+        local before = passes;
+        interp:clearHoverSlot();
+        check(passes == before and not IsOurs("F1"), "the slot emptied with no leave left F1 ours");
+
+        -- No leave came, so the insecure side still holds the frame.
+        check(BeatPull.Pointed() == groupFrame, "the insecure side let go of the frame -- bad premise");
+        interp:hoverEnter(groupFrame);
+        local ran = OneFrame();
+        local ours = IsOurs("F1");
+        interp:hoverLeave(groupFrame);
+        check(ran == 1 and ours, "entering the frame again did not take F1 in that frame");
+    end);
+
+    test("with the option on, entering a frame that is no longer registered empties the slot on the spot", function()
+        Bind(Tail({ units = { unitframe = { reaction = Constants.REACTION_HELP } } }));
+        local gone = frames.newFrame("Button", nil, nil, "SecureUnitButtonTemplate");
+        gone:SetAttribute("unit", "party1");
+        local mark = frames.mark();
+        DebindPrivate.RegisterFrame(gone, "group");
+        check(type(DebindPrivate.ccframes[gone]) == "table", "the frame was not registered -- bad premise");
+        frames.drainTimers();
+        interp:replay(frames.since(mark));
+        -- The row goes as it does for a frame the addon stood down from, and the wrapper stays.
+        interp.driverHandle:RunFor(restricted.handleFor(interp, gone), interp.driver:GetAttribute("DeinitFrame"));
+
+        shim.world.units.party1 = { id = "p1", reaction = "help" };
+        interp:hoverEnter(groupFrame);
+        Settle();
+        check(IsOurs("F1"), "F1 is not ours on a friendly frame -- bad premise");
+        -- The cursor is on the other frame with no leave of the first.
+        local before = passes;
+        interp:hoverEnter(gone);
+        local ours = IsOurs("F1");
+        interp:hoverLeave(groupFrame);
+        check(passes == before and not ours, "F1 stayed ours with the cursor on a frame that has no row");
+    end);
+
     ---------------------------------------------------------------------------
     -- The watcher's own tick
     ---------------------------------------------------------------------------

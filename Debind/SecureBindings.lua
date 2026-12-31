@@ -1074,13 +1074,17 @@ BindingDriver:SetAttribute("DeinitFrame", [==[
 --- Blizzard, so an early exit here would skip it. That is why each case below is a branch of one
 --- `if/elseif/else` rather than a return.
 ---
---- **While the watcher runs, both only write the slot** (`BeatJudgesHover`). The frame's own
---- `OnEnter` and `OnLeave` tell the watcher which frame is pointed (`FrameRegistry.lua`,
---- `ReassembleBody`), its next tick finds the pointed unit moved and pulls the manager's pass in
+--- **While the watcher runs, a frame's own enter and leave only write the slot**
+--- (`BeatJudgesHover`). The frame's own `OnEnter` and `OnLeave` tell the watcher
+--- (`FrameRegistry.lua`, `ReassembleBody`), its next tick pulls the manager's pass in
 --- (`BeatPull.lua`), and the beat reads the slot whether or not a frame is in it, so it judges the
 --- move; the press reads the frame itself (`evalFrame`). Judging here as well would judge every
---- frame boundary twice. A move the watcher misses waits for the manager's own pass, a period at
---- most.
+--- frame boundary twice.
+---
+--- **`setup_onleave` itself always judges.** It is what runs with no leave of the frame's behind
+--- it (a frame with no row entered, the boss watch, a cover coming off, a header's child that
+--- copied `clickcast_onleave`), and nothing tells the watcher of those: left to the beat, the key
+--- would stay where it was until the manager's own pass, a period later.
 ---
 --- `UnitAliasMap.unitframe` and the row's `unit`, `reaction` and `role` go stale meanwhile, and stay
 --- so after the watcher stops. Nothing that decides reads the alias. The row's fields only decide
@@ -1093,10 +1097,10 @@ BindingDriver:SetAttribute("DeinitFrame", [==[
 --- starts or stops the watcher (`ApplyBindingPlan`).
 local SETUP_ONENTER_SNIPPET = [==[
 	local unitframe = ccframes[self]
-	if (BeatJudgesHover) then
-		States.unitframe = unitframe
-	elseif (not unitframe) then
+	if (not unitframe) then
 		debind_driver:RunAttribute("setup_onleave")
+	elseif (BeatJudgesHover) then
+		States.unitframe = unitframe
 	else
 		local unit = self:GetEffectiveAttribute("unit")
 		local reaction
@@ -1141,15 +1145,22 @@ local SETUP_ONENTER_SNIPPET = [==[
 ]==];
 
 local SETUP_ONLEAVE_SNIPPET = [==[
-	if (BeatJudgesHover) then
-		States.unitframe = nil
-	elseif (States.unitframe) then
+	if (States.unitframe) then
 		States.unitframe = nil
 		debind_driver:RunAttribute("SetUnit", "unitframe", nil)
 		local wake = JudgeWakes.unitframe
 		if (wake) then
 			debind_driver:RunAttribute(wake)
 		end
+	end
+]==];
+
+--- A registered frame's own leave: the one caller the watcher hears of.
+local SETUP_OWN_ONLEAVE_SNIPPET = [==[
+	if (BeatJudgesHover) then
+		States.unitframe = nil
+	else
+]==] .. SETUP_ONLEAVE_SNIPPET .. [==[
 	end
 ]==];
 
@@ -1190,7 +1201,7 @@ local OVERS_LEAVE_POST_SNIPPET = [==[
 ]==];
 
 BindingDriver:SetAttribute("setup_onleave_wrap",
-	BakeSnippet(SETUP_ONLEAVE_SNIPPET .. OVERS_LEAVE_RUN_SNIPPET));
+	BakeSnippet(SETUP_OWN_ONLEAVE_SNIPPET .. OVERS_LEAVE_RUN_SNIPPET));
 BindingDriver:SetAttribute("setup_onleave_post", BakeSnippet(OVERS_LEAVE_POST_SNIPPET));
 
 --- **Part of the `ClickCastHeader` shape and read by nobody here.** These are the bodies the

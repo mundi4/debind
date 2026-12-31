@@ -624,10 +624,10 @@ self:RunAttribute("SetPetBattle", true)self:RunAttribute("SetPetBattle", false)
 
 ### SecureBindings.lua #13 SetAttribute
 	local unitframe = ccframes[self]
-	if (BeatJudgesHover) then
-		States.unitframe = unitframe
-	elseif (not unitframe) then
+	if (not unitframe) then
 		debind_driver:RunAttribute("setup_onleave")
+	elseif (BeatJudgesHover) then
+		States.unitframe = unitframe
 	else
 		local unit = self:GetEffectiveAttribute("unit")
 		local reaction
@@ -672,9 +672,7 @@ self:RunAttribute("SetPetBattle", true)self:RunAttribute("SetPetBattle", false)
 
 
 ### SecureBindings.lua #14 SetAttribute
-	if (BeatJudgesHover) then
-		States.unitframe = nil
-	elseif (States.unitframe) then
+	if (States.unitframe) then
 		States.unitframe = nil
 		debind_driver:RunAttribute("SetUnit", "unitframe", nil)
 		local wake = JudgeWakes.unitframe
@@ -687,13 +685,15 @@ self:RunAttribute("SetPetBattle", true)self:RunAttribute("SetPetBattle", false)
 ### SecureBindings.lua #15 SetAttribute
 	if (BeatJudgesHover) then
 		States.unitframe = nil
-	elseif (States.unitframe) then
+	else
+	if (States.unitframe) then
 		States.unitframe = nil
 		debind_driver:RunAttribute("SetUnit", "unitframe", nil)
 		local wake = JudgeWakes.unitframe
 		if (wake) then
 			debind_driver:RunAttribute(wake)
 		end
+	end
 	end
 	local over = Overs[self]
 	if (over and over.pre) then
