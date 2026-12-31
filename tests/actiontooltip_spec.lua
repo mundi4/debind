@@ -234,6 +234,27 @@ return function(DebindPrivate, _, ctx)
             "a switch action naming none said something: " .. Text(unnamed));
     end);
 
+    --- A shared string can put any text behind the `$`, and in the target of an on/off action.
+    test("a switch's name is text on the condition line, in the issue under it and in the action's name", function()
+        local raw, plain = "$|cffff0000x|r", "$||cffff0000x||r";
+        Bind({
+            { type = Constants.SPELL, value = 585, key = "F1", seq = 1, conditions = { [raw] = true } },
+            { type = Constants.SETSWITCH_ON, value = raw, key = "F2", seq = 1 },
+        });
+        for _, key in ipairs({ "F1", "F2" }) do
+            local lines = Lines(OnKey(key));
+            check(Count(lines, raw) == 0, key .. ": the name is drawn as markup: " .. Text(lines));
+            check(Find(lines, format(L["BINDING_ERROR_UNDEFINED_SWITCH"], plain)), key .. ": the issue does not name it: " .. Text(lines));
+        end
+        local labels = 0;
+        for _, line in ipairs(Lines(OnKey("F1"))) do
+            if (line.text and line.text:find(plain, 1, true) and not line.text:find(format(L["BINDING_ERROR_UNDEFINED_SWITCH"], plain), 1, true)) then
+                labels = labels + 1;
+            end
+        end
+        check(labels == 1, "the condition line names it " .. labels .. " times: " .. Text(Lines(OnKey("F1"))));
+    end);
+
     --- Runs `fn` with DebindStorage switched off for this character, as `UI.StoreEnabled` asks it.
     local function WithoutStorageTab(fn)
         local shim = require("wow_shim");

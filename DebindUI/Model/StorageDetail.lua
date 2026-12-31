@@ -15,8 +15,8 @@ local Storage = DebindUI.Storage;
 local StorageDetail = {};
 DebindUI.StorageDetail = StorageDetail;
 
--- What the column says in place of rows, by the reason the core could not read the entry. A reason that is not
--- here reads as damaged.
+-- What is said of a share code that could not be read or an add that placed nothing, by the core's reason. A
+-- reason that is not here reads as damaged.
 local REASON_KEY = {
 	NOT_A_STRING = "IMPORT_FAILED_NOT_OURS",
 	NOT_A_DEBIND_STRING = "IMPORT_FAILED_NOT_OURS",
@@ -32,9 +32,20 @@ local REASON_KEY = {
 	NOTHING_TO_PLACE = "IMPORT_NOTHING_PLACED",
 };
 
--- The sentence for a reason the core gave for an entry it could not read or an add that placed nothing.
+local function ReasonKey(reason)
+	return REASON_KEY[reason] or "IMPORT_FAILED_DAMAGED";
+end
+
 function StorageDetail.ReasonText(reason)
-	return DebindUI.Core.L[REASON_KEY[reason] or "IMPORT_FAILED_DAMAGED"];
+	return DebindUI.Core.L[ReasonKey(reason)];
+end
+
+-- What the column says in place of rows, by the reason the core could not read a stored entry. **A damaged one has a
+-- sentence of its own**: the share code's tells the reader to copy it whole and paste it again, and there is no code
+-- here to paste. The version reasons hold for both.
+function StorageDetail.EntryReasonText(reason)
+	local key = ReasonKey(reason);
+	return DebindUI.Core.L[key == "IMPORT_FAILED_DAMAGED" and "STORAGE_ENTRY_UNREADABLE" or key];
 end
 
 -- The tri-state of a header and of the box over the column.
@@ -338,7 +349,7 @@ function StorageDetail.View(model)
 		view.emptyText = L["STORAGE_NOTHING_PICKED"];
 		return view;
 	elseif (buckets.reason ~= nil) then
-		view.emptyText = StorageDetail.ReasonText(buckets.reason);
+		view.emptyText = StorageDetail.EntryReasonText(buckets.reason);
 		return view;
 	elseif (buckets.total == 0) then
 		view.emptyText = L["EXPORT_EMPTY"];

@@ -272,7 +272,7 @@ function DebindPrivate.NameAndIconForAction(action)
 		-- **No switch picked yet fills the same sentence** with a word rather than leaving it: all
 		-- three have a `%s` that raises on nil, and an action is added that way (section 6-C).
 		actionName = format(LLL["TYPE_" .. strupper(type)],
-			luatype(value) == "string" and value or LLL["TYPE_SETSWITCH_ANY"]);
+			luatype(value) == "string" and DebindPrivate.PlainSwitchName(value) or LLL["TYPE_SETSWITCH_ANY"]);
 		actionIcon = 254885;
 		skipTypeName = true;
 	elseif (type == Constants.COMMAND) then

@@ -25,6 +25,17 @@ return function(shim)
         box.text, box.enabled = "", true;
         function box:SetText(text)
             assert(type(text) == "string", "SetText wants a string, got " .. type(text));
+            -- The client cuts a text put in at the box's limit, `||` counted as one letter while the invisible
+            -- letters are not counted.
+            local letters, at = 0, 1;
+            while (self.maxLetters and at <= #text) do
+                if (letters == self.maxLetters) then
+                    text = text:sub(1, at - 1);
+                    break;
+                end
+                at = at + ((self.countInvisibleLetters == false and text:sub(at, at + 1) == "||") and 2 or 1);
+                letters = letters + 1;
+            end
             self.text = text;
         end
         function box:GetText() return self.text; end

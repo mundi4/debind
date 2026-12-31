@@ -273,14 +273,15 @@ for _, mode in pairs(Constants.SWITCH_MODES) do
 end
 
 --- One payload switch row cut to the three fields `SWITCH_FIELDS` carries, or nil to drop it. A mode
---- nothing knows drops the row, and so does an expression `IsValidSwitchExpression` refuses: cut short
---- it would mean something else, and taken off alone it would leave a row computed from nothing. A
---- starting value of the wrong type drops only that field.
+--- nothing knows drops the row, and so does an expression `IsValidSwitchExpression` refuses, which only a
+--- hand-edited string holds: with the bad part cut out it would mean something else, and taken off alone it
+--- would leave a row computed from nothing. A starting value of the wrong type drops only that field.
 ---
 --- **The expression drops the row under any answer** (owner), though under the manual one it decides
---- nothing. An expression our box stored fits the letters, so a row dropped for its length comes from
---- a hand-edited string, or from our own code lengthening one (the dbver 7 step, and a rename or a
---- merge up to v4.2, which refuse since).
+--- nothing.
+---
+--- **Its length drops nothing** (owner). An honest sender's can be past what our box lets be typed, since a
+--- rename and the dbver 7 step lengthen one, and nothing tells the reader that a row was dropped.
 local function KeptSwitchRow(row)
     if (row.mode ~= nil and not SWITCH_MODE_VALUES[row.mode]) then
         return nil;
@@ -507,7 +508,14 @@ local function Vars()
     return vars;
 end
 
---- The payload of a stored entry, or nil plus the reason it could not be read.
+--- The entries whose read raised, and was reported. **Once a session each**: every draw that shows the entry
+--- reads it again.
+local reportedUnreadable = setmetatable({}, { __mode = "k" });
+
+--- The payload of a stored entry, or nil plus the reason it could not be read. **It never raises over what is
+--- stored**: a step or the sanitize meeting something no build wrote is one more reason, `UNREADABLE`, and what
+--- it raised goes to the error handler, since the step is ours. The window draws the reason in place of the rows,
+--- and the delete, which is how such an entry leaves, asks here on its way.
 ---
 --- **The payload is what is stored, not the string it came in.** Four reasons for keeping the
 --- string were written down and all four turned out to be true of both shapes
@@ -537,17 +545,29 @@ end
 --- payload version decides, so asking it about a payload of an unknown version is asking the wrong
 --- question.
 function DebindStorage.GetEntryPayload(entry)
-    local payload, reason = DebindStorage.BringPayloadForward(entry.payload);
-    if (not payload) then
-        return nil, reason;
-    end
+    local ok, payload, reason = xpcall(function()
+        local payload, reason = DebindStorage.BringPayloadForward(entry.payload);
+        if (not payload) then
+            return nil, reason;
+        end
 
-    if (DebindStorage.PayloadIsImpossible(payload)) then
-        return nil, "IMPOSSIBLE_PAYLOAD";
-    end
+        if (DebindStorage.PayloadIsImpossible(payload)) then
+            return nil, "IMPOSSIBLE_PAYLOAD";
+        end
 
-    DebindStorage.SanitizePayload(payload);
-    return payload;
+        DebindStorage.SanitizePayload(payload);
+        return payload;
+    end, function(err)
+        if (not reportedUnreadable[entry]) then
+            reportedUnreadable[entry] = true;
+            geterrorhandler()(err);
+        end
+        return err;
+    end);
+    if (not ok) then
+        return nil, "UNREADABLE";
+    end
+    return payload, reason;
 end
 
 --- How many groups and how many actions an entry holds.

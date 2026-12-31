@@ -558,23 +558,19 @@ local function PickAfterLeaving(model, name, standIn)
 	end
 end
 
--- Tells the reader why the core refused. `exprOwner` comes with a refusal over the length of an expression and
--- is the switch whose expression it is.
-local function SayRefusal(why, exprOwner)
+-- Tells the reader why the core refused: `why` is a locale key and the rest is what its text is formatted with.
+function Switches.SayRefusal(why, ...)
 	local Core = DebindUI.Core;
-	local text = Core.L[why];
-	if (exprOwner ~= nil) then
-		text = string.format(text, exprOwner, Core.Constants.MAX_SWITCH_EXPR_LETTERS);
-	end
-	Core.DisplayMessage(text);
+	Core.DisplayMessage(string.format(Core.L[why], ...));
 end
 
 -- Renames `name` to `typed` (with its `$`). A name actions already use is asked about first
 -- (`renameSwitchUsed`), since taking it brings them back, and so is one that would leave a macro conditional
--- marked, which no action need name.
+-- marked, which no action need name. **A rename the core would refuse is told instead of asked about**: a yes
+-- would be answered with the refusal.
 function Switches.Rename(model, name, typed)
 	local Core = DebindUI.Core;
-	if (Core.ResolveSwitchDefinition(name) ~= nil) then
+	if (Core.GetRenameRefusal(name, typed) == nil) then
 		local count = Core.CountActionsAwaitingSwitch(typed);
 		local opposites, oppositeSwitches = Core.CountRenameOpposites(name, typed);
 		if (count > 0 or #oppositeSwitches > 0) then
@@ -589,9 +585,9 @@ end
 -- A name the core refuses is told to the reader and writes nothing. The pick follows the switch in this call,
 -- on the name the core filed it under, and the layer stays: it is a place, not a name.
 function Switches.WriteRename(model, name, typed)
-	local renamed, nameOrWhy, exprOwner = DebindUI.Core.RenameSwitch(name, typed);
+	local renamed, nameOrWhy, arg1, arg2 = DebindUI.Core.RenameSwitch(name, typed);
 	if (not renamed) then
-		SayRefusal(nameOrWhy, exprOwner);
+		Switches.SayRefusal(nameOrWhy, arg1, arg2);
 		return;
 	end
 	local node = model.state.switches;
@@ -609,14 +605,11 @@ function Switches.Delete(model, name)
 end
 
 -- The pick that was on the merged switch goes to the switch it was merged into: what it did is done by that
--- one now. An expression too long is told, as a rename tells it. The other refusals are about a list that has
--- gone stale under the reader (a switch gone, or one whose expression came to use `name`) and say nothing.
+-- one now. A refusal is about a question that has gone stale under the reader (a switch gone, or one whose
+-- expression came to use `name`) and says nothing.
 function Switches.Merge(model, name, into)
-	local merged, why, exprOwner = DebindUI.Core.MergeSwitch(name, into);
-	if (merged) then
+	if (DebindUI.Core.MergeSwitch(name, into)) then
 		PickAfterLeaving(model, name, into);
-	elseif (exprOwner ~= nil) then
-		SayRefusal(why, exprOwner);
 	end
 end
 
@@ -761,8 +754,7 @@ Switches.handlers = {
 			error("DebindUI: AskMergeSwitch into " .. tostring(into) .. ", which is no name", 0);
 		end
 		Switches.CloseMergeRequest(model);
-		if (Core.ResolveSwitchDefinition(name) ~= nil and Core.ResolveSwitchDefinition(into) ~= nil
-			and not Core.SwitchesCallingInExpression(name)[into]) then
+		if (Core.GetMergeRefusal(name, into) == nil) then
 			-- Counted here and carried in the question: the count walks every action of the account.
 			local opposites, oppositeSwitches = Core.CountMergeOpposites(name, into);
 			DebindUI.StaticPopup.Ask(model, "mergeSwitch",
@@ -846,7 +838,8 @@ Switches.handlers = {
 	-- focus. The text is the box's and the target is the one the box was drawn for. The same as stored
 	-- writes nothing; the grammar is not checked, the core reads whatever is there. The box is a door, as a received
 	-- string is (`SanitizePayload`), and both go by `IsValidSwitchExpression`: what the box stored would otherwise be
-	-- dropped from a string made of it. Behind the doors the core writes what it is given.
+	-- dropped from a string made of it. **The letters are this door's alone**, and by them a longer expression the row
+	-- holds already can be edited and shortened but not lengthened. Behind the doors the core writes what it is given.
 	CommitSwitchExpr = DebindUI.Store.Fact(function(_, command)
 		local name, layer = TargetOfCommand(command);
 		if (type(command.text) ~= "string") then
@@ -855,7 +848,9 @@ Switches.handlers = {
 		local mode, _, stored = Switches.AnswerAt(name, layer);
 		local typed = command.text:match("^%s*(.-)%s*$");
 		local expr = typed ~= "" and typed or nil;
-		if (expr ~= nil and not DebindUI.Core.Constants.IsValidSwitchExpression(expr)) then
+		local Constants = DebindUI.Core.Constants;
+		if (expr ~= nil and (not Constants.IsValidSwitchExpression(expr)
+			or Constants.CountSwitchExpressionLetters(expr) > Constants.SwitchExpressionLetterLimit(stored))) then
 			return;
 		end
 		if (mode ~= nil and expr ~= stored) then

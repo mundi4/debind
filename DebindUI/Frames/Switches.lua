@@ -340,6 +340,15 @@ function DebindUISwitchSettingsMixin:InitAnswerDropdowns()
 	end, ActionText.SwitchStartLabel);
 end
 
+-- **The limit is the stored text's as much as the reader's** (`SwitchExpressionLetterLimit`), and it is set
+-- ahead of the text, which SetText would cut at the one before it.
+local function PutStoredExpr(box, expr)
+	box:SetMaxLetters(DebindUI.Core.Constants.SwitchExpressionLetterLimit(expr));
+	if (box:GetText() ~= expr) then
+		box:SetText(expr);
+	end
+end
+
 -- The text of the box is the box's. A draw puts the stored text in only when it is not being typed in, and
 -- the box carries the switch and layer it was drawn for (`exprName`, `exprLayer`): when the focus goes, by
 -- Enter, a click elsewhere, or a draw that is about to give the box another target, the commit names that
@@ -348,12 +357,12 @@ end
 function DebindUISwitchSettingsMixin:InitExprBox()
 	local L = DebindUI.Core.L;
 	local box = self.ExprBox;
-	-- Counted as `IsValidSwitchExpression` counts: with invisible letters off, the "||" a typed "|" becomes is one.
+	-- Counted as `CountSwitchExpressionLetters` counts: with invisible letters off, the "||" a typed "|" becomes is one.
 	box:SetCountInvisibleLetters(false);
-	box:SetMaxLetters(DebindUI.Core.Constants.MAX_SWITCH_EXPR_LETTERS);
+	box:SetMaxLetters(DebindUI.Core.Constants.SwitchExpressionLetterLimit(nil));
 	box:SetScript("OnEnterPressed", box.ClearFocus);
 	box:SetScript("OnEscapePressed", function()
-		box:SetText(box.storedExpr or "");
+		PutStoredExpr(box, box.storedExpr or "");
 		box:ClearFocus();
 	end);
 	box:SetScript("OnEditFocusLost", function()
@@ -415,9 +424,9 @@ function DebindUISwitchSettingsMixin:Apply(view)
 		-- reads the box's target and text, which are still the old ones until the next line.
 		box:ClearFocus();
 		box.exprName, box.exprLayer = view.name, view.layer;
-		box:SetText(view.expr);
-	elseif (not box:HasFocus() and box:GetText() ~= view.expr) then
-		box:SetText(view.expr);
+		PutStoredExpr(box, view.expr);
+	elseif (not box:HasFocus()) then
+		PutStoredExpr(box, view.expr);
 	end
 	box.storedExpr = view.expr;
 	box:SetEnabled(view.exprEnabled);

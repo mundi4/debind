@@ -133,7 +133,7 @@ function StorageSwitches.View(model)
 		view.emptyText = L["STORAGE_NOTHING_PICKED"];
 		return view;
 	elseif (switches.reason ~= nil) then
-		view.emptyText = StorageDetail.ReasonText(switches.reason);
+		view.emptyText = StorageDetail.EntryReasonText(switches.reason);
 		return view;
 	elseif (#switches.items == 0) then
 		view.emptyText = L["STORAGE_SWITCHES_EMPTY"];

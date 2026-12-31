@@ -696,7 +696,7 @@ Groups.FindSwitch = ForRows(function(actions)
 		for _, name in ipairs(names) do
 			nodes[#nodes + 1] = {
 				kind = "button",
-				label = format(L["SWITCH_FIND_IN_STORAGE"], name, L["STORAGE_TITLE"]),
+				label = format(L["SWITCH_FIND_IN_STORAGE"], Core.PlainSwitchName(name), L["STORAGE_TITLE"]),
 				findSwitch = name,
 			};
 		end
@@ -905,7 +905,7 @@ Groups.Switches = ForRows(function(actions)
 
 	local rows = {};
 	for _, name in ipairs(names) do
-		local row = NamedGroupRow(name, {}, {
+		local row = NamedGroupRow(Core.PlainSwitchName(name), {}, {
 			ConditionRadio(OffLabel("CONDITION_SWITCH"), name, nil),
 			ConditionRadio(YesLabel("CONDITION_SWITCH"), name, true),
 			ConditionRadio(NoLabel("CONDITION_SWITCH"), name, false),
@@ -1723,7 +1723,7 @@ Groups.SwitchEntry = ForRows(function(actions)
 	for _, name in ipairs(ListedSwitchNames(named)) do
 		local row = {
 			kind = "radio",
-			label = name,
+			label = Core.PlainSwitchName(name),
 			holds = function(copy)
 				return copy.value == name;
 			end,

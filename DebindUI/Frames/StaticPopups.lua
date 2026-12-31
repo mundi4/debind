@@ -195,7 +195,8 @@ local NEW_SWITCH = {
 };
 
 -- The box opens on the name the switch has, to be read or typed over, so the reader who renames by editing
--- keeps the part of it they wanted; the sign is the box's and is not part of the name it holds.
+-- keeps the part of it they wanted; the sign is the box's and is not part of the name it holds. A name longer
+-- than new ones may be widens the box (`ShowPrompt`), and one still too long at the OK is told so by the core.
 local RENAME_SWITCH = {
 	text = L["SWITCH_RENAME_PROMPT"],
 	prefix = "$",
@@ -509,13 +510,16 @@ local function ShowPrompt(view)
 		local boxData = {};
 		return Show(prompt.dialog, boxData, view.id), prompt.dialog, boxData;
 	end
-	local data = { text = prompt.text, maxLetters = prompt.maxLetters };
+	-- A box takes the whole text it opens on, even past its limit, as DebindUIEntryTextMixin.Apply says: SetText
+	-- would cut it, and the OK would write the cut name.
+	local initialText = prompt.initialText and prompt.initialText(view);
+	local data = { text = prompt.text, maxLetters = math.max(prompt.maxLetters, initialText and strlenutf8(initialText) or 0) };
 	local dialog = Show("GENERIC_INPUT_BOX", data, view.id);
 	if (dialog ~= nil) then
 		local editBox = dialog:GetEditBox();
 		PrefixOf(editBox):SetText(prompt.prefix);
-		if (prompt.initialText) then
-			editBox:SetText(prompt.initialText(view));
+		if (initialText) then
+			editBox:SetText(initialText);
 			editBox:HighlightText();
 		end
 	end

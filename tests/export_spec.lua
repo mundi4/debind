@@ -890,11 +890,19 @@ return function(DebindPrivate, DebindStorage, harness)
         check(payload.characters[ALT] and payload.characters[ALT].name == "Alt", "whose row it is is missing");
     end);
 
-    -- Only a hand makes one. No login has read another character's row, and raising on it would take down the
-    -- snapshot and the live row for the whole account.
-    test("a switch row that is no table is passed over", function()
+    -- Only a hand makes one, and another character's row is met first by whoever is logged in: raising on it
+    -- would take down the snapshot and the live row for the whole account.
+    test("another character's switch row, cell, class or owner that is no table is left out", function()
         AccountProfile();
-        DebindPrivate.db.global.switches[ALT].PRIEST[1]["$state2"] = 5;
+        local switches = DebindPrivate.db.global.switches;
+        switches[ALT].PRIEST[1]["$state2"] = 5;
+        switches[ALT].PRIEST[2] = 5;
+        switches[ALT].MAGE = 5;
+        switches["Player-1-BROKEN"] = 5;
+        local layers = DebindPrivate.db.global.layers;
+        harness.Numbered(layers.account.PRIEST[2]);
+        harness.Numbered(layers[ALT].PRIEST[1]);
+        DebindPrivate.InitDB();
         for name, Build in pairs({ snapshot = DebindStorage.BuildAccountPayload, view = DebindStorage.BuildLiveView }) do
             local ok, payload = pcall(Build);
             check(ok, "the " .. name .. " raised: " .. tostring(payload));

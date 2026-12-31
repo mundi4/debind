@@ -1920,6 +1920,72 @@ RegisterTest("UI v2: the merge list greys a Switch whose macro conditional uses 
     end,
 })
 
+--- **Needs the game: the client's edit box cuts what `SetText` puts past the limit it has at that moment**, and the
+--- limit is set by the popup's own `OnShow`. A profile from before names had a limit can hold a longer one.
+RegisterTest("UI v2: the rename box opens on a 40 letter name whole", {
+    description = "Renaming a Switch whose name is longer than a new one may be shows all of it, and the name cut down by a letter in the box is refused as too long and writes nothing",
+    run = function()
+        local bare = string.rep("kitlongone", 4)
+        local name = "$" .. bare
+        AddTeardown(function() DebindPrivate.DeleteSwitch(name) end)
+        OpenSwitches()
+        Kit.Write(function() DebindPrivate.Switches[name] = { mode = Constants.SWITCH_MODES.MANUAL } end)
+        Send({ type = "PickSwitch", name = name })
+        Send({ type = "AskRenameSwitch", name = name })
+        local dialog = Popup("GENERIC_INPUT_BOX")
+        if not dialog then
+            return Fail("no box to rename in")
+        end
+        if dialog:GetEditBox():GetText() ~= bare then
+            return Fail(format("the box opened on %q", dialog:GetEditBox():GetText()))
+        end
+        dialog:GetEditBox():SetText(strsub(bare, 1, -2))
+        dialog:GetButton1():Click()
+        Settled()
+        if not DebindPrivate.Switches[name] or DebindPrivate.Switches[strsub(name, 1, -2)] then
+            return Fail("a name of 39 letters was taken")
+        end
+        return Pass("40 letters in the box, and 39 of them refused")
+    end,
+})
+
+--- Needs the game for the same cut, and for the focus: the commit is the client's `OnEditFocusLost`.
+RegisterTest("UI v2: the macro conditional box keeps one longer than a reader may type", {
+    description = "A stored macro conditional over 100 letters shows whole, is the same after the box is entered and left, and is stored as edited when it is made shorter",
+    run = function()
+        local name = KIT_SWITCHES[1]
+        local long = "[nocombat" .. string.rep(",nostealth", 19) .. "]"
+        local shorter = "[nocombat" .. string.rep(",nostealth", 15) .. "]"
+        OpenSwitches()
+        Kit.Write(function()
+            DebindPrivate.Switches[name] = { mode = Constants.SWITCH_MODES.EXPR, expr = long }
+        end)
+        Send({ type = "PickSwitch", name = name })
+        Send({ type = "PickDetailTab", tab = "settings" })
+        local box = DebindUIWindow.Switches.Settings.ExprBox
+        if box:GetText() ~= long then
+            return Fail(format("the box shows %d of %d letters", #box:GetText(), #long))
+        end
+        box:SetFocus()
+        if not box:HasFocus() then
+            return Fail("the box did not take the focus")
+        end
+        box:ClearFocus()
+        Settled()
+        if DebindPrivate.Switches[name].expr ~= long then
+            return Fail(format("entered and left, it is stored as %q", tostring(DebindPrivate.Switches[name].expr)))
+        end
+        box:SetFocus()
+        box:SetText(shorter)
+        box:ClearFocus()
+        Settled()
+        if DebindPrivate.Switches[name].expr ~= shorter then
+            return Fail(format("made shorter, it is stored as %q", tostring(DebindPrivate.Switches[name].expr)))
+        end
+        return Pass(format("%d letters kept, then %d stored", #long, #shorter))
+    end,
+})
+
 --- The settings screen up, on the client's own checkboxes, dropdowns and slider. What each sends and
 --- when is headless (`settings_spec`), over stand-ins for the three.
 local function OpenSettings()

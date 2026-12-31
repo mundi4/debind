@@ -101,7 +101,7 @@ function StorageCopy.SwitchesView(model)
 	end
 	local rows = {};
 	for i, name in ipairs(node.switches) do
-		rows[i] = { label = Storage.PlainSwitchName(name), on = node.chosen:Has(name) };
+		rows[i] = { label = DebindUI.Core.PlainSwitchName(name), on = node.chosen:Has(name) };
 	end
 	return { shown = true, opened = node.opened, rows = rows };
 end

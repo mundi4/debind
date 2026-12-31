@@ -449,7 +449,7 @@ return function(DebindPrivate, _, ctx)
 
     -- The box and a received string go by one rule (`IsValidSwitchExpression`), or a string made from what the box
     -- stored would lose those rows on the way back in; and the box counts letters as the rule does, "||" as one.
-    test("the box holds as many letters as an expression may have, and a commit IsValidSwitchExpression refuses writes nothing", function()
+    test("the box takes as many letters as may be typed, and a commit past them or one IsValidSwitchExpression refuses writes nothing", function()
         Start({ "$a" });
         RowAt("$a", ClassLayer(), MODES.EXPR);
         Send({ type = "PickSwitch", name = "$a" });
@@ -469,6 +469,48 @@ return function(DebindPrivate, _, ctx)
         local full = string.rep("a", Constants.MAX_SWITCH_EXPR_LETTERS - 1) .. "||";
         Send({ type = "CommitSwitchExpr", name = "$a", layer = ClassLayer(), text = full });
         check(select(3, DebindPrivate.GetSwitchAnswerAt("$a", KeyOf(ClassLayer()))) == full, "a full box with a | in it was refused");
+    end);
+
+    -- The box cut the text as it was drawn, and the focus leaving it wrote the cut text back.
+    test("the box takes a longer stored expression whole, and going in and out of it writes nothing", function()
+        Start({ "$a", "$b" });
+        local limit = Constants.MAX_SWITCH_EXPR_LETTERS;
+        local long = "[combat]" .. string.rep("||", limit) .. string.rep("x", 30);
+        DebindPrivate.SetSwitchExpression("$a", nil, long);
+        DebindPrivate.SetSwitchAnswer("$a", nil, MODES.EXPR);
+        DebindPrivate.SetSwitchAnswer("$b", nil, MODES.EXPR);
+        Send({ type = "PickSwitch", name = "$a" });
+        local settings, sent = LiveSettings();
+        local box = settings.ExprBox;
+        local function Stored() return select(3, DebindPrivate.GetSwitchAnswerAt("$a", nil)); end
+        --- The reader putting `text` in the box and pressing `key`.
+        local function Enter(text, key)
+            WithInputs(function()
+                box:SetFocus();
+                box:Type(text);
+                box:Press(key);
+                store:Flush();
+            end);
+        end
+        check(box:GetText() == long, "the box holds " .. box:GetText());
+        Enter(box:GetText(), "ENTER");
+        check(Stored() == long and #sent > 0, "Enter with nothing typed left " .. tostring(Stored()));
+        Enter("[stealth]", "ESCAPE");
+        check(box:GetText() == long and Stored() == long, "ESC left " .. box:GetText());
+
+        -- Edited, it may get shorter and not longer.
+        Enter(long .. "y", "ENTER");
+        check(Stored() == long, "one letter more was written");
+        Enter(long:sub(1, -2), "ENTER");
+        check(Stored() == long:sub(1, -2), "one letter less was refused");
+        Enter("[combat]", "ENTER");
+        check(Stored() == "[combat]" and box.maxLetters == limit, "after a short one the box takes " .. tostring(box.maxLetters));
+
+        DebindPrivate.SetSwitchExpression("$a", nil, long);
+        Send({ type = "PickSwitch", name = "$b" });
+        check(box.maxLetters == limit, "another switch's box takes " .. tostring(box.maxLetters));
+        Send({ type = "PickSwitch", name = "$a" });
+        check(box:GetText() == long, "picked again the box holds " .. box:GetText());
     end);
 
     test("the layer menu has the root first, the layer that decides in blue, a small X on every layer but the root, and the checked radio is the one read", function()

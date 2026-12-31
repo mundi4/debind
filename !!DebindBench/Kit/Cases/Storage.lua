@@ -798,3 +798,79 @@ RegisterTest("Storage: a Switch row's layer name stands whole", {
             header.ButtonText:IsTruncated() and "cut" or "whole"))
     end,
 })
+
+--- Needs the game: the client makes a menu as wide as its widest line.
+RegisterTest("Storage: a long macro conditional does not widen the menu that replaces it", {
+    description = "The [Add...] menu of a Switch row is as wide over a layer holding a macro conditional of 900 letters as over one of 8",
+    applies = Applies,
+    run = function()
+        if not DebindPrivate.LoadStore() then
+            return Fail("DebindStorage did not load")
+        end
+        local MODES = Constants.SWITCH_MODES
+        local name = "$debtest_wide"
+        AddTeardown(function() DebindPrivate.DeleteSwitch(name) end)
+        local entry = SnapshotHolding({ [name] = { mode = MODES.MANUAL, resetValue = true } })
+        if not entry then
+            return Fail("the snapshot was refused")
+        end
+        local Send, Drawn = OpenStorageTab()
+        if not Send then
+            return Fail("the Storage tab did not open")
+        end
+        AddTeardown(function() Menu.GetManager():CloseMenus() end)
+        Send({ type = "PickStorageRow", item = entry.id })
+        Send({ type = "PickStoragePreviewTab", tab = "switches" })
+
+        --- The width of the menu while the profile's General row holds `expr`, or nil and what went wrong.
+        local function MenuWidth(expr)
+            Kit.Write(function() DebindPrivate.Switches[name] = { mode = MODES.EXPR, expr = expr } end)
+            Drawn()
+            local row
+            if not Kit.WaitUntil(function()
+                row = nil
+                DebindUIWindow.Storage.switchList.scrollBox:ForEachFrame(function(frame, elementData)
+                    if elementData.kind == "item" then
+                        row = frame
+                    end
+                end)
+                return row
+            end) then
+                return nil, "the snapshot's row does not stand"
+            end
+            row.AddButton:Click()
+            Drawn()
+            local menu
+            if not Kit.WaitUntil(function()
+                menu = Menu.GetManager():GetOpenMenu()
+                return menu and menu:GetWidth() > 0
+            end) then
+                return nil, "the press opened no menu"
+            end
+            local replaces = false
+            menu:EnumerateElementDescriptions(function(_, description)
+                local text = MenuUtil.GetElementText(description)
+                replaces = replaces or (text and text:find(DebindPrivate.L["SWITCH_MODE_MACRO_CONDITIONAL"], 1, true) ~= nil)
+            end)
+            local width = menu:GetWidth()
+            Menu.GetManager():CloseMenus()
+            if not replaces then
+                return nil, "no line of the menu says it replaces a macro conditional"
+            end
+            return width
+        end
+        local short, why = MenuWidth("[combat]")
+        if not short then
+            return Fail(why)
+        end
+        local long
+        long, why = MenuWidth("[combat" .. string.rep(",stealth", 111) .. "]")
+        if not long then
+            return Fail(why)
+        end
+        if math.abs(long - short) > 1 then
+            return Fail(format("%.0f wide over the short one and %.0f over the long one", short, long))
+        end
+        return Pass(format("%.0f wide over both", long))
+    end,
+})

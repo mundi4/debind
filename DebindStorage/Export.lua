@@ -621,19 +621,13 @@ end
 
 --- Every switch row the account holds, the definitions and every override, handed to
 --- `fn(row, name, owner, class, spec)`. Rows waiting for their character's class are not among them
---- (`ForEachSwitchOverride`). A row that is no table is passed over, as `ForEachAccountAction` passes over
---- such an action: no login has read another character's row, and raising on one would leave the whole
---- account unviewable.
+--- (`ForEachSwitchOverride`).
 local function ForEachAccountSwitchRow(fn)
     for _, name in ipairs(DebindPrivate.GetSwitchNames()) do
         local mode, resetValue, expr = DebindPrivate.GetSwitchAnswerAt(name, nil);
         fn({ mode = mode, resetValue = resetValue, expr = expr }, name, ACCOUNT_OWNER, "GENERAL", 0);
     end
-    DebindPrivate.ForEachSwitchOverride(function(row, name, owner, class, spec)
-        if (luatype(row) == "table") then
-            fn(row, name, owner, class, spec);
-        end
-    end);
+    DebindPrivate.ForEachSwitchOverride(fn);
 end
 
 --- Every stored action of the account that is its owner's to send (`IsExportable`), handed to

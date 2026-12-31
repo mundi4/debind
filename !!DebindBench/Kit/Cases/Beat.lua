@@ -1067,6 +1067,69 @@ RegisterTest("Tail: a switch set by hand moves the key through two computed swit
     end,
 })
 
+-- **A computed switch's text has no length limit once it is stored**: a snapshot or a rename can bring one past what
+-- the box takes from a reader. Whether the whole of it is read, through the snippet body it is baked into and the
+-- parse in the restricted environment, is the client's to say. Only the last term ever holds here, so a text cut
+-- anywhere leaves the key on the command.
+RegisterTest("Tail: a long macro conditional is read to its last term", {
+    description = "A Switch whose macro conditional has about 1,100 letters goes on and off by its last term alone, and moves the key",
+    keys = { KEY_A },
+    run = function()
+        local KEY = KEY_A
+        local COMMAND = "TOGGLEWORLDMAP"
+        local HAND, LONG = "$tailhand", "$taillong"
+        local MODES = Constants.SWITCH_MODES
+
+        if InCombatLockdown() then
+            return Fail("a rebuild is refused in combat, so nothing would be bound")
+        end
+
+        local saved = {}
+        for _, name in ipairs({ HAND, LONG }) do
+            saved[name] = DebindPrivate.Switches[name] or false
+        end
+        local savedStored = DebindPrivate.GetRememberedSwitch(HAND)
+        AddTeardown(function()
+            Write(function()
+                for name, definition in pairs(saved) do
+                    DebindPrivate.Switches[name] = definition or nil
+                end
+            end)
+            DebindPrivate.SetRememberedSwitch(HAND, savedStored)
+            if not InCombatLockdown() then
+                DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true)
+            end
+        end)
+        -- `[combat,nocombat]` holds at no time.
+        local expr = string.rep("[combat,nocombat]", 64) .. "[" .. HAND .. "]"
+        Write(function()
+            DebindPrivate.Switches[HAND] = { mode = MODES.MANUAL }
+            DebindPrivate.Switches[LONG] = { mode = MODES.EXPR, expr = expr }
+        end)
+        DebindPrivate.SetRememberedSwitch(HAND, nil)
+
+        InsertAction({ type = Constants.SPELL, value = 585, key = KEY, [LONG] = true })
+        InsertAction({ type = Constants.COMMAND, value = COMMAND, key = KEY })
+        ApplyBindings()
+
+        local bound = KeyAnswer(KEY)
+        if bound ~= COMMAND then
+            return Fail(format("with its last term unmet the key answers %q, it should be the command", bound))
+        end
+        DebindPrivate.SwitchesUpdaterFrame:SetAttribute(HAND, true)
+        bound = KeyAnswer(KEY)
+        if not IsOurClick(bound) then
+            return Fail(format("the last of %d letters was met and the key answers %q, it should be ours", #expr, bound))
+        end
+        DebindPrivate.SwitchesUpdaterFrame:SetAttribute(HAND, false)
+        bound = KeyAnswer(KEY)
+        if bound ~= COMMAND then
+            return Fail(format("the last term went and the key answers %q, it should be the command", bound))
+        end
+        return Pass(format("%d letters, and the last term alone moved the key", #expr))
+    end,
+})
+
 -- **A pet battle is pushed to the loop, not measured on the beat** (`trimming-the-tail-key-beat.md`
 -- 3-3). What the events push is headless (`tests/judgment_spec.lua`); what is left for the client is
 -- that `SetPetBattle` and the wake it runs work in the restricted environment. The two keys share
