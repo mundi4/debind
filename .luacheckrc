@@ -596,6 +596,7 @@ files["DebindUI/Frames"] = {
 		"NONE_KEY",
 		"BACK",
 		"RELOADUI",
+		"SETTINGS",
 		"SETTINGS_DEFAULTS",
 		"CONFIRM_RESET_SETTINGS",
 		"MISCELLANEOUS",

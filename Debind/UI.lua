@@ -62,7 +62,7 @@ for _, name in ipairs({ "GetUnitFullName", "CharacterSpecLayers", "GetLayerID", 
     "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
     "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen",
     "PinnedSpellOf", "UndefinedSwitchNames", "GetOption", "SetOption", "DescribeOption", "ResetOptions",
-    "IsReloadRequired", "InstalledKnownPacks" }) do
+    "IsReloadRequired", "InstalledKnownPacks", "GetVersionLabel" }) do
     UI[name] = function(...)
         return DebindPrivate[name](...);
     end
