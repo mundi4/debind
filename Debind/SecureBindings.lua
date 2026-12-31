@@ -916,6 +916,12 @@ BindingDriver:SetAttribute("UpdateGivenBackKeys", [==[
 ---
 --- **A key handed to the game is judged and not written** (2-6). `UpdateGivenBackKeys` puts it back
 --- on its bundle's `want`.
+--
+-- **A binding is written whether or not the key is held.** The client sends a release to what is bound when
+-- the key comes up, not to what the press went to (measured 2026-10-02), so a change in between loses it. A
+-- press the game took never reaches us and the restricted environment cannot read a held key, so that
+-- direction cannot be put right; and where the press was ours, waiting for a release that may never come (the
+-- reader leaves the game window) would leave the key ours past its time. `TAIL_NOTICE` tells the reader.
 local JUDGE_BUNDLES_SNIPPET = [==[
 	if (wake == 1) then
 		Judge = J

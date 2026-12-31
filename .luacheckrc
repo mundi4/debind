@@ -538,7 +538,7 @@ files["DebindCliqueFake/DebindCliqueFake.lua"] = {
 -- DebindUI's lists, and the load a row asks for, for the same reason.
 --
 -- **The mixins are written here and read nowhere else in Lua**: the XML templates name them. The
--- three dialogs are the entries this folder adds to the client's `StaticPopupDialogs`, and the only
+-- four dialogs are the entries this folder adds to the client's `StaticPopupDialogs`, and the only
 -- fields of it anything here may write.
 files["DebindUI/Frames"] = {
 	globals = {
@@ -599,6 +599,7 @@ files["DebindUI/Frames"] = {
 		"SETTINGS",
 		"SETTINGS_DEFAULTS",
 		"CONFIRM_RESET_SETTINGS",
+		"CONFIRM_POPUP_DONT_SHOW_AGAIN",
 		"MISCELLANEOUS",
 		"REQUIRES_RELOAD",
 		"HELP_TIP_BUTTON_GOT_IT",
@@ -624,6 +625,7 @@ files["DebindUI/Frames"] = {
 			DEBIND_KEY_CONFLICT = { read_only = false },
 			DEBIND_SWITCH_DELETE = { read_only = false },
 			DEBIND_ADD_USER_SPELL = { read_only = false },
+			DEBIND_TAIL_NOTICE = { read_only = false },
 		} },
 	},
 }

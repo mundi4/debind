@@ -189,7 +189,14 @@ StaticPopup.Kinds = {
 			accept = function(copies, _, model, question)
 				local entry = EntryOfQuestion(question);
 				DebindUI.Catalog.Close(model);
-				return DebindUI.ReplaceEntries(copies, function() return entry; end);
+				DebindUI.ReplaceEntries(copies, function() return entry; end);
+				-- One deleted while the question stood is left out of the write, and with all of them nothing went in.
+				for _, copy in ipairs(copies) do
+					if (DebindUI.Core.FindLayerID(copy) ~= nil) then
+						StaticPopup.TellOfKeyGivenToGame(model, entry.type);
+						return;
+					end
+				end
 			end,
 		},
 	},
@@ -273,6 +280,17 @@ StaticPopup.Kinds = {
 		answers = {
 			accept = function(_, _, model, question)
 				DebindUI.Switches.Merge(model, question.switch.name, question.switch.into);
+			end,
+		},
+	},
+	-- No question: the notice of StaticPopup.TellOfKeyGivenToGame. "remember" is [Okay] with its box ticked.
+	tailNotice = {
+		answers = {
+			accept = function() end,
+			remember = function()
+				local vars = DebindUI.GetUIVars();
+				vars.tipsSeen = vars.tipsSeen or {};
+				vars.tipsSeen.tailNotice = true;
 			end,
 		},
 	},
@@ -377,6 +395,19 @@ function StaticPopup.Close(model)
 	node.storeEntry = nil;
 	node.storeRows = nil;
 	node.switchPlan = nil;
+end
+
+-- An action of `actionType` went in from the catalog. A WoW Binding and a Give Key Back make the key the game's
+-- from where they stand, which the reader is told each time until the box of the notice says not to.
+function StaticPopup.TellOfKeyGivenToGame(model, actionType)
+	local Constants = DebindUI.Core.Constants;
+	if (actionType ~= Constants.COMMAND and actionType ~= Constants.GIVEBACK) then
+		return;
+	end
+	local seen = DebindUI.GetUIVars().tipsSeen;
+	if (not (seen and seen.tailNotice)) then
+		StaticPopup.Ask(model, "tailNotice");
+	end
 end
 
 -- The window now shows `panel` (Window.Shown): a question whose kind names another is withdrawn.

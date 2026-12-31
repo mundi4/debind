@@ -996,6 +996,77 @@ return function(DebindPrivate, _, ctx)
         check(not pcall(function() Ask("replace", copies, copies); store:Flush(); end), "asked with no entry");
     end);
 
+    ---------------------------------------------------------------------------
+    -- The notice after a WoW Binding or a Give Key Back went in
+    ---------------------------------------------------------------------------
+
+    --- Presses a row of the catalog that makes `type`, fake as ReplaceWith's is.
+    local function AddFromCatalog(type, value)
+        local def = DebindUI.CatalogSources.byKey.spell;
+        local build = def.Build;
+        def.Build = function(entries)
+            entries[1] = { type = type, value = value, name = "Row", icon = 1, group = "G", searchName = "row" };
+        end;
+        if (not store.model.state.catalog.mode) then
+            store:Dispatch({ type = "ToggleCatalog" });
+        end
+        store:Dispatch({ type = "CatalogSourceChanged", source = def.source });
+        store:Flush();
+        store:Dispatch({ type = "AddFromCatalog", entry = store.model.catalogList(store.model).elements[2].item });
+        store:Flush();
+        def.Build = build;
+    end
+
+    test("a WoW Binding or a Give Key Back added from the catalog is followed by the notice, another type by none", function()
+        DebindUI.GetUIVars().tipsSeen = nil;
+        local stored = Load();
+        AddFromCatalog(Constants.SPELL, 17);
+        check(#stored == 1 and #Up("DEBIND_TAIL_NOTICE") == 0, "told of a spell");
+        for i, case in ipairs({ { Constants.COMMAND, "JUMP" }, { Constants.GIVEBACK } }) do
+            AddFromCatalog(case[1], case[2]);
+            local dialog = OnlyOne("DEBIND_TAIL_NOTICE");
+            check(#stored == i + 1, "the action did not go in");
+            check(dialog.formatted[2] == string.format(L["TAIL_NOTICE"], AUTO_SELF_CAST_KEY_TEXT, FOCUS_CAST_KEY_TEXT),
+                "says " .. tostring(dialog.formatted[2]));
+            dialog:Hide();
+            store:Flush();
+        end
+    end);
+
+    test("Replace by a WoW Binding is followed by the notice", function()
+        DebindUI.GetUIVars().tipsSeen = nil;
+        local stored = Load({ Spell(1, "F1", 1) });
+        ReplaceWith(CopiesOf(stored), { type = Constants.COMMAND, value = "JUMP" });
+        check(#Up("DEBIND_TAIL_NOTICE") == 0, "told before the yes");
+        Accept(OnlyOne("GENERIC_CONFIRMATION"));
+        check(stored[1].type == Constants.COMMAND, "not replaced");
+        OnlyOne("DEBIND_TAIL_NOTICE");
+    end);
+
+    test("the notice comes until it is closed by [Okay] with its box ticked", function()
+        DebindUI.GetUIVars().tipsSeen = nil;
+        Load();
+        local function Told()
+            AddFromCatalog(Constants.GIVEBACK);
+            return OnlyOne("DEBIND_TAIL_NOTICE");
+        end
+        local dialog = Told();
+        dialog.data.checkbox:SetChecked(true);
+        dialog:Hide();
+        store:Flush();
+        check(store.model.state.staticPopup.kind == nil, "Escape left it standing in the model");
+        dialog = Told();
+        check(not dialog.data.checkbox:GetChecked(), "the box came back ticked");
+        Accept(dialog);
+        dialog = Told();
+        dialog.data.checkbox:SetChecked(true);
+        Accept(dialog);
+        check(DebindUI.GetUIVars().tipsSeen.tailNotice == true, "not remembered");
+        AddFromCatalog(Constants.GIVEBACK);
+        check(#Up("DEBIND_TAIL_NOTICE") == 0, "told again");
+        DebindUI.GetUIVars().tipsSeen = nil;
+    end);
+
     test("the question over a whole switch is made of its plan, a line only for what there is to say, under Add and Cancel", function()
         Load();
         -- Drawn from a view made here: what asks it is the Storage panel's handler, whose cases are storagetab_spec's.
@@ -1037,7 +1108,7 @@ return function(DebindPrivate, _, ctx)
             local want = entry.takesText and "prompt" or (answers > 1 and "choice" or "confirm");
             check(StaticPopups.DrawnAs(kind) == want, kind .. " is drawn as " .. tostring(StaticPopups.DrawnAs(kind)) .. ", not " .. want);
         end
-        check(count == 23, count .. " kinds");
+        check(count == 24, count .. " kinds");
         check(not pcall(function()
             Ask("nothing", { {} });
             store:Flush();
