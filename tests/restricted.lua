@@ -1329,14 +1329,15 @@ function Interp:runWrapped(frame, script, ...)
     local n = chain and #chain or 0;
     local handle = handleFor(self, frame);
 
-    --- **답은 마지막 래퍼가 넘긴 버튼 이름이다.** 게이트가 읽는 것이 그 이름이라, 누름이 어디서
-    --- 끝났는지를 묻는 스펙은 그걸 봐야 한다. `nil`은 래퍼가 클릭을 물린 것이다.
     --- **A motion script's own handler runs under the wrappers, and so do the hooks on it**
     --- (`HookScript`): the addon hooks a registered frame's enter and leave there. A hook put on over
     --- a wrapper runs after that wrapper's descent, for as long as the wrapper stands
     --- (`wow_frames.lua`, `HookScript`).
     local motion = script == "OnEnter" or script == "OnLeave";
 
+    --- **The answer is the button name the last wrapper handed down.** The gate reads that name,
+    --- so a spec asking where a press ended has to look at it. `nil` is a wrapper that cancelled
+    --- the click.
     local function descend(i, button, down)
         if (i > n) then
             if (script == "OnClick" and self.gate and frame == self.Private.DefaultClickFrame) then

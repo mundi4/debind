@@ -26,8 +26,9 @@ local ANNOUNCED = {
 --- would gain. Inside a pass they are measured behind their gates (`MeasureGates`).
 local TOO_DEAR = { flyable = true, advflyable = true };
 
---- The words that ask about the group's unit, `target` where the group names none.
-local UNIT_WORDS = { exists = true, help = true, harm = true, dead = true, party = true, raid = true };
+--- The words the parse that classifies a unit answers for (`BeatPull.ClassifyText`). Every other
+--- word that reads a unit (`party`, `raid`, `unithasvehicleui`) is asked as its group asks it.
+local CLASSIFIED = { exists = true, help = true, harm = true, dead = true };
 
 --- The words a mask column's cell is read from. A boolean column's are `StateAlternatives`'.
 local MASK_WORDS = {
@@ -52,7 +53,9 @@ end
 
 --- **What the watcher asks on every frame for a rebuild's judgment columns** (`BeatPull.lua`):
 --- `texts`, each a macro conditional whose answer moving pulls a pass, and `units`, each
---- `{ unit = , suffix = }` for an alias or the pointed frame, whose token is read where it is asked.
+--- `{ unit = , suffix = , classify = , words = }` for an alias or the pointed frame, whose token is
+--- read where it is asked: the token moving pulls, and so does the unit it names being classified
+--- another way (`classify`) or answering one of `words` another way.
 --- A function of `columns` (`Judgment.Build`'s, by key) and `switches` (the rebuild's, by name)
 --- alone.
 ---
@@ -65,9 +68,11 @@ end
 --- **`combat` is asked although `PLAYER_REGEN_*` is on the manager**: `[combat]` holds on while a
 --- pet alone is still fighting, and ends there with no event.
 ---
---- **A unit is one parse that classifies it** (`BeatPull.ClassifyText`), whichever of its cells the
---- profile tells apart. A unit dying, turning hostile or going away has no event; for `mouseover`
---- there is one only where a unit appears.
+--- **A unit's presence, reaction and life are one parse that classifies it**
+--- (`BeatPull.ClassifyText`), whichever of those cells the profile tells apart. A unit dying,
+--- turning hostile or going away has no event; for `mouseover` there is one only where a unit
+--- appears. **Any other word is asked as its group asks it**, on the unit the group names: which
+--- words read the unit is the client's to know, and a text that kept the unit is right either way.
 ---
 --- **A computed switch is the words of its expression**, through the computed switches it reads.
 --- The composed text itself cannot be asked out here: it holds what the restricted side put in for
@@ -75,8 +80,18 @@ end
 function Rebuild.WatchList(columns, switches)
     local texts, units, frame = {}, {}, false;
 
-    --- `literal` is a unit the client reads as written, an alias's name included.
-    local function addUnit(unit, literal)
+    local function slotOf(alias, suffix)
+        local slot = units[alias .. suffix];
+        if (not slot) then
+            slot = { unit = alias, suffix = suffix, classify = false, words = {} };
+            units[alias .. suffix] = slot;
+        end
+        return slot;
+    end
+
+    --- Asks `unit` the token `word`, or with none how the unit is classified. `literal` is a unit
+    --- the client reads as written, an alias's name included.
+    local function addUnit(unit, literal, word)
         if (unit:sub(1, 1) == "@") then
             -- The press's own unit (`@@`), which a text worked out on the beat has none of.
             return;
@@ -86,7 +101,14 @@ function Rebuild.WatchList(columns, switches)
             alias, suffix = AliasOf(unit);
         end
         if (alias) then
-            units[alias .. suffix] = { unit = alias, suffix = suffix };
+            local slot = slotOf(alias, suffix);
+            if (word) then
+                slot.words[word] = true;
+            else
+                slot.classify = true;
+            end
+        elseif (word) then
+            texts["[@" .. unit .. "," .. word .. "]"] = true;
         else
             texts[DebindPrivate.BeatPull.ClassifyText(unit)] = true;
         end
@@ -95,7 +117,8 @@ function Rebuild.WatchList(columns, switches)
     local seen = {};
     local addExpression;
 
-    --- One token of a condition group, asked about `unit`.
+    --- One token of a condition group. `unit` is the one the group names, nil where it names none
+    --- and the client asks the target.
     local function addToken(token, unit, literal)
         if (token:sub(1, 2) == "no") then
             token = token:sub(3);
@@ -111,8 +134,10 @@ function Rebuild.WatchList(columns, switches)
         if (not word or ANNOUNCED[word] or TOO_DEAR[word]) then
             return;
         end
-        if (UNIT_WORDS[word]) then
-            addUnit(unit, literal);
+        if (CLASSIFIED[word]) then
+            addUnit(unit or "target", unit == nil or literal);
+        elseif (unit) then
+            addUnit(unit, literal, token);
         else
             texts["[" .. token .. "]"] = true;
         end
@@ -128,7 +153,7 @@ function Rebuild.WatchList(columns, switches)
             local tokens = { strsplit("[,]", group) };
             -- Only `@` names an alias (`ParseMacroText`); after `target=` the client gets the name
             -- as it is written.
-            local unit, literal = "target", true;
+            local unit, literal;
             for i, token in ipairs(tokens) do
                 token = strtrim(token);
                 tokens[i] = token;
@@ -148,8 +173,13 @@ function Rebuild.WatchList(columns, switches)
 
     for _, column in pairs(columns) do
         local kind, arg = column.kind, column.arg;
-        if (kind == "unit" or kind == "unitgroup") then
+        if (kind == "unit") then
             addUnit(arg);
+        elseif (kind == "unitgroup") then
+            -- The beat reads these two by a call (`UnitPlayerOrPetInParty`, `...InRaid`), and the
+            -- macro words answer as the calls do.
+            addUnit(arg, false, "party");
+            addUnit(arg, false, "raid");
         elseif (kind == "role" or kind == "frameType") then
             frame = true;
         elseif (kind == "switch") then
@@ -173,7 +203,8 @@ function Rebuild.WatchList(columns, switches)
         end
     end
     if (frame) then
-        units.unitframe = units.unitframe or { unit = "unitframe", suffix = "" };
+        -- The frame's type and role go with the frame, so its token moving is all there is to ask.
+        slotOf("unitframe", "");
     end
 
     -- Sorted, so the same profile asks in the same order on every rebuild.
@@ -188,7 +219,14 @@ function Rebuild.WatchList(columns, switches)
     end
     sort(keys);
     for i, key in ipairs(keys) do
-        watch.units[i] = units[key];
+        local slot = units[key];
+        local words = {};
+        for word in pairs(slot.words) do
+            words[#words + 1] = word;
+        end
+        sort(words);
+        slot.words = words;
+        watch.units[i] = slot;
     end
     return watch;
 end

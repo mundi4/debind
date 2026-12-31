@@ -53,20 +53,47 @@ function BeatPull.Pull()
     end
 end
 
---- One parse that tells a unit's presence, reaction and life apart, for the unit put after each
---- `@`. The numbers mean nothing but "another answer".
-local CLASSIFY = "[@,noexists] 1; [@,help,dead] 2; [@,help] 3; [@,harm,dead] 4; [@,harm] 5; [@,dead] 6; 7";
-
+--- **The one parse that tells a unit's presence, reaction and life apart is the beat's own**
+--- (`ClassifyPieces` in `JudgeLoop.lua`), with no cells merged: a text written here beside it once
+--- asked the player `exists`, which stays false for a whole vehicle ride (`UnitAsksExists`), and
+--- so never saw the player die there.
+---
+--- For a unit whose token is fixed.
 function BeatPull.ClassifyText(unit)
-    return (CLASSIFY:gsub("@", function() return "@" .. unit; end));
+    return DebindPrivate.ClassifyPieces(unit)[1];
 end
 
---- `ClassifyText` by unit, for the units whose token moves. Emptied by every `Apply`.
-local classifyTexts = setmetatable({}, { __index = function(texts, unit)
-    local text = BeatPull.ClassifyText(unit);
-    texts[unit] = text;
-    return text;
-end });
+--- For an alias or the pointed frame standing on `token`. With something after the alias
+--- (`tanktarget`) the unit is no longer the one the token names, and is asked as a fixed one.
+local function ClassifyTextAt(alias, suffix, token)
+    if (suffix ~= "") then
+        return BeatPull.ClassifyText(token .. suffix);
+    end
+    local template = DebindPrivate.ClassifyPieces(alias);
+    local parts = { template[1] };
+    for k = 2, #template, 2 do
+        parts[#parts + 1] = "@" .. token .. template[k].text .. template[k + 1];
+    end
+    return table.concat(parts);
+end
+
+--- What a slot asks while it stands on the unit `name` (`Rebuild.WatchList`'s `classify` and
+--- `words`), kept by `name` on the slot.
+local function SlotTexts(slot, token)
+    local name = token .. slot.suffix;
+    local list = slot.texts[name];
+    if (not list) then
+        list = {};
+        if (slot.classify) then
+            list[1] = ClassifyTextAt(slot.unit, slot.suffix, token);
+        end
+        for _, word in ipairs(slot.words) do
+            list[#list + 1] = "[@" .. name .. "," .. word .. "]";
+        end
+        slot.texts[name] = list;
+    end
+    return list;
+end
 
 --- The registered frame the cursor is on, as its own `OnEnter` and `OnLeave` said
 --- (`FrameRegistry.lua`, `ReassembleBody`). The restricted side keeps its own (`States.unitframe`)
@@ -93,8 +120,7 @@ end
 ---
 --- **Read here and not through `SecureButton_GetModifiedAttribute`**: 12.1 answers a secret for
 --- some frames' attributes, and that function's own test on one raises for a caller like us.
-local function PointedUnit()
-    local frame = pointed;
+local function ReadUnit(frame)
     -- A few frames up is as far as anything hands a unit down; the count only ends a loop of parents.
     for _ = 1, 4 do
         if (not frame) then
@@ -112,9 +138,22 @@ local function PointedUnit()
     return nil;
 end
 
+--- **Under `pcall`**, for the reason `SetPropagateOne` gives (`FrameRegistry.lua`): on 12.1 a frame
+--- we registered can come to raise on a call from us. Unguarded, that would be an error on every
+--- rendered frame the cursor stays there, and a rebuild cut short in `Apply`. A frame that cannot
+--- be read has no unit to ask about.
+local function PointedUnit()
+    if (not pointed) then
+        return nil;
+    end
+    local ok, unit = pcall(ReadUnit, pointed);
+    return ok and unit or nil;
+end
+
 --- What `Rebuild.WatchList` listed, and each one's answer on the last tick.
 local texts, answers, textCount = {}, {}, 0;
---- The units whose token moves, each `{ unit = , suffix = , token = , answer = }`.
+--- The units whose token moves, each `Rebuild.WatchList`'s entry with `token`, the answers on the
+--- last tick and `texts` (`SlotTexts`).
 local slots, slotCount = {}, 0;
 
 --- Asks everything listed. True where an answer differs from the last tick's.
@@ -135,13 +174,20 @@ local function Ask()
         else
             token = PointedUnit();
         end
-        local answer;
-        if (token) then
-            answer = SecureCmdOptionParse(classifyTexts[token .. slot.suffix]);
-        end
-        if (token ~= slot.token or answer ~= slot.answer) then
-            slot.token, slot.answer = token, answer;
+        if (token ~= slot.token) then
+            slot.token = token;
+            wipe(slot.answers);
             moved = true;
+        end
+        if (token) then
+            local asked, slotAnswers = SlotTexts(slot, token), slot.answers;
+            for k = 1, #asked do
+                local answer = SecureCmdOptionParse(asked[k]);
+                if (answer ~= slotAnswers[k]) then
+                    slotAnswers[k] = answer;
+                    moved = true;
+                end
+            end
         end
     end
     return moved;
@@ -168,7 +214,6 @@ function BeatPull.Apply(watch)
     wipe(texts);
     wipe(answers);
     wipe(slots);
-    wipe(classifyTexts);
     textCount, slotCount = 0, 0;
     if (watch) then
         textCount, slotCount = #watch.texts, #watch.units;
@@ -176,7 +221,11 @@ function BeatPull.Apply(watch)
             texts[i] = watch.texts[i];
         end
         for i = 1, slotCount do
-            slots[i] = { unit = watch.units[i].unit, suffix = watch.units[i].suffix };
+            local unit = watch.units[i];
+            slots[i] = {
+                unit = unit.unit, suffix = unit.suffix, classify = unit.classify, words = unit.words,
+                answers = {}, texts = {},
+            };
         end
         -- The rebuild's own pass has just judged this world, so its answers are the ones to start
         -- from: left unasked, the first tick would differ on every one and pull for nothing.
