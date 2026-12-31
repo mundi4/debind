@@ -3447,6 +3447,44 @@ return function(DebindPrivate, _, ctx)
         assert(ok, err);
     end);
 
+    --- DebindStorage reads its saved table off disk when it loads, which may be sessions after the
+    --- profile was planted, and a table put there earlier is written over. **A profile planted without
+    --- the command leaves the snapshots alone**, since nobody was asked about them.
+    test("the seed for Storage is planted as Storage loads, and only when it was asked for", function()
+        local savedVars, savedStorage = _G.DebindVars, _G.DebindStorageVars;
+        local function Session(pending, saved, carried)
+            local bench, loader, Unload = LoadBenchForSeed();
+            local ok, err = pcall(function()
+                local settings = bench.Settings("devSeed");
+                settings.pending, settings.pendingStorage = pending, carried;
+                local onDisk = { entries = {} };
+                _G.DebindVars, _G.DebindStorageVars = saved, nil;
+                loader:GetScript("OnEvent")(loader, "ADDON_LOADED", "Debind");
+                check(_G.DebindStorageVars == nil, "Storage was planted before its own table was read");
+                carried = settings.pendingStorage;
+                _G.DebindStorageVars = onDisk;
+                loader:GetScript("OnEvent")(loader, "ADDON_LOADED", "DebindStorage");
+                check(settings.pendingStorage == nil, "the request outlived the planting");
+                pending = _G.DebindStorageVars ~= onDisk and _G.DebindStorageVars or nil;
+            end);
+            Unload();
+            assert(ok, err);
+            return pending, carried;
+        end
+        local ok, err = pcall(function()
+            local current = Constants.DB_VERSION;
+            local planted, carried = Session(current, { dbver = current });
+            check(planted and #planted.entries > 0, "the command planted no snapshot");
+            check(carried == current, "the request does not wait for a later session");
+            check(Session(nil, { dbver = current }, carried), "a request from an earlier session was dropped");
+            check(not Session(nil, nil), "planted with nothing saved and nobody asking");
+            check(not Session(nil, { dbver = current + 1 }), "planted over a newer profile with nobody asking");
+            check(not Session(5, { dbver = current }, current), "a seed with no snapshots planted some");
+        end);
+        _G.DebindVars, _G.DebindStorageVars = savedVars, savedStorage;
+        assert(ok, err);
+    end);
+
     --- **The request is saved only once the confirmation is accepted**, since what it costs on the
     --- next login is whatever the client had; and a `dbver` with no seed is refused at the prompt
     --- rather than read back at load time, where it would raise inside `InitDB`.

@@ -631,7 +631,45 @@ end;
 ---
 --- The seed above with its step taken: the state driver period it stored at 0 is the option that
 --- took the period's place, turned on.
+---
+--- **And what is worth trying in 4.3** (`Prints` and what stands beside those rows), which no step
+--- made. Each row is named for what a press of it has to do, and a macro prints that name, so the chat
+--- says which one ran. A type drawn under the client's own name (a binding command, a key given back, a
+--- slot) shows no stored one, and the row beside it on the key says it.
 SEEDS[9] = function(guid)
+    local CLASS = Constants.PLAYER_CLASS;
+
+    --- A row that prints its own name. `key` and `seq` are nil for one with no key.
+    local function Prints(key, seq, name, fields)
+        local action = {
+            type = Constants.MACROTEXT, icon = QUESTION_MARK_ICON,
+            value = format("/script print(\"%s\")", name), name = name,
+            key = key, seq = seq,
+        };
+        for field, value in pairs(fields or {}) do
+            action[field] = value;
+        end
+        return action;
+    end
+
+    local function Manual(resetValue)
+        return { mode = Constants.SWITCH_MODES.MANUAL, resetValue = resetValue };
+    end
+
+    --- **All five layers on one key, whatever specialization the character is in**, numbered from the one
+    --- that runs first. Turning one off lets the next one run.
+    local classLayers = { [0] = { Prints("CTRL-F1", 1, "4 Class: prints if 1-3 are off") } };
+    local characterLayers = { [0] = { Prints("CTRL-F1", 1, "2 Character: prints if 1 is off") } };
+    --- One Switch answered on four of them. The character's is the one in effect, so it is on.
+    local classSwitches = { [0] = { ["$layers"] = Manual(false) } };
+    for spec = 1, C_SpecializationInfo.GetNumSpecializationsForClassID((select(3, UnitClass("player")))) or 0 do
+        classLayers[spec] = { Prints("CTRL-F1", 1, "3 Class spec: prints if 1-2 are off") };
+        characterLayers[spec] = { Prints("CTRL-F1", 1, "1 Character spec: this one prints") };
+        classSwitches[spec] = { ["$layers"] = { mode = Constants.SWITCH_MODES.EXPR, expr = "[combat]" } };
+    end
+    classSwitches[1] = classSwitches[1] or {};
+    classSwitches[1]["$state1"] = Manual(false);
+
     --- The same rows as the seed above, written out again for the reason that one gives.
     local function UnitCondition(seq, name, condition)
         return {
@@ -653,11 +691,98 @@ SEEDS[9] = function(guid)
 
     return {
         dbver = 9,
+        nextArrivalID = 3,
+
+        --- What came from Storage and waits: on a key in use, on none, and one asking for a Switch only
+        --- the snapshot below holds (`STORAGE_SEEDS`).
+        pendingActions = {
+            [guid] = {
+                account = {
+                    GENERAL = {
+                        [0] = {
+                            Prints("CTRL-F3", 1, "Accept me: prints instead",
+                                { arrivalID = 1, conditions = { combat = false } }),
+                            Prints(nil, nil, "Accept me, then give me a key", { arrivalID = 1 }),
+                            Prints("CTRL-F4", 1, "Add its Switch from Storage",
+                                { arrivalID = 2, conditions = { ["$from_snapshot"] = true } }),
+                        },
+                    },
+                },
+            },
+        },
 
         layers = {
+            [guid] = { [CLASS] = characterLayers },
             account = {
+                [CLASS] = classLayers,
                 GENERAL = {
                     [0] = {
+                        --- Keys the driver moves ahead of the press, on the two changes only its poll sees:
+                        --- a unit dying and the cursor leaving one. F12 because a key given back shows
+                        --- only where the game has something on it, and there it opens the backpack.
+                        { type = Constants.COMMAND, value = "TOGGLEWORLDMAP", key = "SHIFT-F1", seq = 1,
+                            conditions = { units = { target = { exists = true, dead = true } } } },
+                        Prints("SHIFT-F1", 2, "Prints. Target dead: map opens"),
+                        { type = Constants.GIVEBACK, key = "F12", seq = 1,
+                            conditions = { units = { mouseover = { exists = true } } } },
+                        Prints("F12", 2, "Prints. Pointing at a unit: bag"),
+
+                        --- Hover Cast's three values, the default being every row that names none.
+                        { type = Constants.MACROTEXT, icon = QUESTION_MARK_ICON,
+                            value = "/target [@@]", name = "Pointing at a unit: targets it",
+                            key = "SHIFT-F2", seq = 1,
+                            casting = { hoverCast = "cast", hoverCastMode = "mouseover", normalCast = false } },
+                        Prints("SHIFT-F2", 2, "Not pointing: prints"),
+                        Prints("SHIFT-F3", 1, "Not pointing: this one prints",
+                            { casting = { hoverCast = "skip", hoverCastMode = "mouseover" } }),
+                        Prints("SHIFT-F3", 2, "Pointing at a unit: this prints"),
+                        Prints("ALT-BUTTON2", 1, "On a unit frame: its own menu",
+                            { casting = { hoverCast = "skip", hoverCastMode = "unitframe" } }),
+
+                        { type = Constants.MACROTEXT, icon = QUESTION_MARK_ICON,
+                            value = "/target [@@]", name = "No friend targeted: targets you",
+                            key = "SHIFT-F4", seq = 1,
+                            casting = { fallbackToSelf = true },
+                            conditions = { units = { ["@"] = { exists = true,
+                                reaction = Constants.REACTION_HELP } } } },
+                        --- What a conversion to macro text has to leave its Resolved Unit condition on.
+                        { type = Constants.USESLOT, value = 14, unit = "target", key = "SHIFT-F5", seq = 1,
+                            conditions = { units = { ["@"] = { exists = true,
+                                reaction = Constants.REACTION_HELP } } } },
+
+                        { type = Constants.SETSWITCH_TOGGLE, value = "$burst", key = "SHIFT-F6", seq = 1 },
+                        Prints("SHIFT-F7", 1, "$burst is on: prints", { conditions = { ["$burst"] = true } }),
+                        Prints("SHIFT-F7", 2, "$burst is off: prints", { conditions = { ["$burst"] = false } }),
+                        --- The one place `$clicked` is named, so nothing else has the driver know it.
+                        { type = Constants.MACROTEXT, icon = QUESTION_MARK_ICON,
+                            value = "/click DebindSwitch $clicked-toggle", name = "1st press: $clicked goes off",
+                            key = "SHIFT-F8", seq = 1 },
+                        Prints("SHIFT-F9", 1, "$layers is on: this prints", { conditions = { ["$layers"] = true } }),
+                        Prints("SHIFT-F9", 2, "$layers is off: this prints", { conditions = { ["$layers"] = false } }),
+                        --- Two that come to ask opposite things of one Switch: by a merge, and by a rename
+                        --- onto a name nothing defines, which marks the row before it as well.
+                        Prints("SHIFT-F10", 1, "Merge $hold into $burst: marked",
+                            { conditions = { ["$burst"] = true, ["$hold"] = false } }),
+                        Prints("SHIFT-F10", 2, "Rename $old to $gone: warns",
+                            { conditions = { ["$old"] = true, ["$gone"] = false } }),
+
+                        Prints("SHIFT-F11", 1, "Edit me: prints what you save"),
+                        --- The colour is the reader's own, typed into the name.
+                        { type = Constants.MACROTEXT, icon = QUESTION_MARK_ICON,
+                            value = "/script print(\"orange\")", name = "|cffff8000This name stays orange|r",
+                            key = "SHIFT-F12", seq = 1 },
+
+                        Prints("CTRL-F1", 1, "5 Account: prints if 1-4 are off"),
+                        Prints("CTRL-F2", 1, "Prints until you Run it later"),
+                        Prints("CTRL-F2", 2, "Never runs until it is first"),
+                        Prints("CTRL-F2", 3, "Turned off", { disabled = true }),
+                        Prints("CTRL-F2", 4, "Needs checking: skips all",
+                            { casting = { hoverCast = "skip", normalCast = false } }),
+                        Prints("CTRL-F3", 1, "Yours: prints until you accept"),
+
+                        Prints(nil, nil, "No key: give me one"),
+                        Prints(nil, nil, "No key either"),
+
                         UnitCondition(1, "exists", { exists = true }),
                         UnitCondition(2, "axis only", { exists = true,
                             reaction = Constants.REACTION_HELP }),
@@ -709,20 +834,98 @@ SEEDS[9] = function(guid)
             updateKeysEveryFrame = true,
         },
 
+        --- `$gone` and `$from_snapshot`, which rows above ask for, are defined nowhere here.
         switches = {
+            [guid] = { [CLASS] = { [0] = { ["$layers"] = Manual(true) } } },
             account = {
+                [CLASS] = classSwitches,
                 GENERAL = {
                     [0] = {
-                        ["$state1"] = { mode = Constants.SWITCH_MODES.MANUAL, resetValue = true },
+                        ["$state1"] = Manual(true),
                         ["$state2"] = { mode = Constants.SWITCH_MODES.EXPR, expr = "[combat]" },
-                        ["$state3"] = { mode = Constants.SWITCH_MODES.MANUAL },
+                        ["$state3"] = Manual(),
+                        ["$burst"] = Manual(false),
+                        ["$hold"] = Manual(false),
+                        ["$old"] = Manual(false),
+                        ["$clicked"] = Manual(true),
+                        ["$layers"] = Manual(false),
                     },
                 },
-                [Constants.PLAYER_CLASS] = {
-                    [1] = {
-                        ["$state1"] = { mode = Constants.SWITCH_MODES.MANUAL, resetValue = false },
+            },
+        },
+    };
+end;
+
+
+--- What `DebindStorageVars` holds beside a seed, by the same `dbver`. A version with none leaves Storage
+--- as it is.
+local STORAGE_SEEDS = {};
+
+STORAGE_SEEDS[9] = function(guid)
+    local CLASS = Constants.PLAYER_CLASS;
+
+    local function Prints(key, name, conditions)
+        return {
+            type = Constants.MACROTEXT, icon = QUESTION_MARK_ICON,
+            value = format("/script print(\"%s\")", name), name = name,
+            key = key, seq = 1, conditions = conditions,
+        };
+    end
+
+    return {
+        version = 2,
+        nextID = 4,
+        entries = {
+            --- A snapshot of an account, with a Switch the profile above lacks and one setting it lacks
+            --- of a Switch it has.
+            {
+                id = 1, received = 1790000000, receivedFrom = "profile",
+                payload = {
+                    v = 3, dbver = 9, created = 1790000000, gameType = Constants.GAME_TYPE,
+                    name = "Holds $from_snapshot",
+                    layers = {
+                        account = { GENERAL = { [0] = {
+                            Prints("CTRL-F4", "$from_snapshot is on: prints", { ["$from_snapshot"] = true }),
+                        } } },
+                        [guid] = { [CLASS] = { [0] = { Prints("CTRL-F5", "From the character's layer") } } },
+                    },
+                    switches = {
+                        account = {
+                            GENERAL = { [0] = {
+                                ["$from_snapshot"] = { mode = Constants.SWITCH_MODES.MANUAL, resetValue = true },
+                                ["$burst"] = { mode = Constants.SWITCH_MODES.MANUAL, resetValue = false },
+                            } },
+                            [CLASS] = { [0] = {
+                                ["$from_snapshot"] = { mode = Constants.SWITCH_MODES.EXPR, expr = "[nocombat]" },
+                                ["$burst"] = { mode = Constants.SWITCH_MODES.EXPR, expr = "[combat]" },
+                            } },
+                        },
+                    },
+                    characters = { [guid] = { class = CLASS } },
+                    options = { updateKeysEveryFrame = true },
+                },
+            },
+            --- One from a share code, carrying a Switch none of its actions uses. Its colour is the
+            --- sender's, and the list shows it as plain text.
+            {
+                id = 2, received = 1790100000, receivedFrom = "string",
+                payload = {
+                    v = 3, dbver = 9, created = 1790050000, gameType = Constants.GAME_TYPE,
+                    name = "|cffff0000Not in red|r",
+                    layers = {
+                        account = { GENERAL = { [0] = { Prints("CTRL-F5", "From a share code") } } },
+                    },
+                    switches = {
+                        account = { GENERAL = { [0] = {
+                            ["$spare"] = { mode = Constants.SWITCH_MODES.MANUAL, resetValue = false },
+                        } } },
                     },
                 },
+            },
+            --- One nothing can read, for want of a `dbver`. All that is left to do with it is delete it.
+            {
+                id = 3, received = 1790200000, receivedFrom = "string",
+                payload = { v = 3, name = "Broken: can only be deleted", layers = {} },
             },
         },
     };
@@ -771,6 +974,7 @@ local function ApplyDevSeed()
         -- would kill every login after it too.
         dbver = settings.pending;
         settings.pending = nil;
+        settings.pendingStorage = STORAGE_SEEDS[dbver] and dbver or nil;
         reason = format("asked for, dbver %d", dbver);
     elseif (db.dbver == nil) then
         reason = "nothing saved yet";
@@ -782,6 +986,22 @@ local function ApplyDevSeed()
 
     _G.DebindVars = MakeSeed(dbver or Constants.DB_VERSION);
     DebindPrivate.DisplayMessage(format("Development seed planted (%s).", reason));
+end
+
+--- The Storage half, run from `ADDON_LOADED` for DebindStorage. **That addon loads on demand**, when a
+--- window first needs it, and its saved table comes off disk only then: one put in place beside the
+--- profile would be written over. So the request waits on disk (`pendingStorage`), for a later session
+--- if no window opens in this one.
+---
+--- **Only the command asks for it.** A profile planted because nothing usable was saved leaves the
+--- reader's snapshots alone.
+local function ApplyStorageSeed()
+    local settings = Bench.Settings("devSeed");
+    local build = STORAGE_SEEDS[settings.pendingStorage];
+    settings.pendingStorage = nil;
+    if (build) then
+        _G.DebindStorageVars = build(UnitGUID("player"));
+    end
 end
 
 --- The `dbver`s this file has a builder for, low to high, as text for a message.
@@ -829,7 +1049,8 @@ local function HandleDevSeedCommand(rest)
     end
 
     StaticPopup_ShowCustomGenericConfirmation({
-        text = format("Replace this account's Debind settings with the development seed for dbver %d?|n|nWhat is there now is deleted and cannot be brought back.", dbver),
+        text = format("Replace this account's Debind settings%s with the development seed for dbver %d?|n|nWhat is there now is deleted and cannot be brought back.",
+            STORAGE_SEEDS[dbver] and " and everything in Storage" or "", dbver),
         callback = function()
             Bench.Settings("devSeed").pending = dbver;
             ReloadUI();
@@ -855,15 +1076,20 @@ Bench.AddCommand("seed", "replace this account's Debind settings with the develo
 local loader = CreateFrame("Frame");
 loader:RegisterEvent("ADDON_LOADED");
 loader:SetScript("OnEvent", function(self, _, addonName)
+    if (addonName == "DebindStorage") then
+        self:UnregisterEvent("ADDON_LOADED");
+        ApplyStorageSeed();
+        return;
+    end
     if (addonName ~= "Debind") then
         return;
     end
-    self:UnregisterEvent("ADDON_LOADED");
 
     -- Absent in a packaged Debind, which hands the bench nothing (`Debind/DebindBench.lua`): no
     -- profile of a build like that is this seed's to replace.
     DebindPrivate = Bench.debind;
     if (not DebindPrivate) then
+        self:UnregisterEvent("ADDON_LOADED");
         return;
     end
     Constants = DebindPrivate.Constants;
