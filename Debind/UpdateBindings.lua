@@ -270,10 +270,13 @@ end
 ---
 --- The order here is the order they are applied in. It is written out rather than walked out of a
 --- table, so what a rebuild emits does not depend on `pairs`.
-local function CollectDriverEvents(events)
+local function CollectDriverEvents(events, pulls)
     local function want(name, register)
         events[#events + 1] = { name = name, register = register and true or false };
     end
+
+    -- What the watcher raises to pull a pass in (`BeatPull.lua`).
+    want(DebindPrivate.BeatPull.EVENT, pulls);
 
     local judged, units = {}, {};
     for _, item in pairs(DebindPrivate.JudgmentItems) do
@@ -386,7 +389,7 @@ local function BuildBindingPlan(ctx)
     --- **None at 0**: the manager's events come off when 0 is written, and one registered here would
     --- be taken off again as it lands (`StateDriverPeriod.lua`).
     if (plan.updatetime ~= 0) then
-        CollectDriverEvents(plan.events);
+        CollectDriverEvents(plan.events, plan.watch ~= nil);
     end
 
     return plan;
@@ -586,6 +589,8 @@ local function ApplyBindingPlan(plan)
         end
         _beatRegistered = beat;
     end
+    -- After the driver above, which is what shows the manager (`BeatPull.Apply`).
+    DebindPrivate.BeatPull.Apply(plan.watch);
 
     ApplyGiveBack(driver, plan.giveBack);
 end

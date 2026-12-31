@@ -1887,6 +1887,12 @@ local function FillJudgePlan(plan)
     --- on a wake of ours, so a profile reading nothing else needs no beat.
     plan.beats = plan.judges and _judgeBeats;
     plan.updatetime = _judgeUpdatetime;
+    --- What the watcher asks on every frame to pull the beat in (`Rebuild.WatchList`), nil where it
+    --- does not run. The event the pull raises goes on the manager with it (`CollectDriverEvents`).
+    plan.watch = nil;
+    if (plan.beats and DebindPrivate.BeatPull.Enabled()) then
+        plan.watch = Rebuild.WatchList(_judgmentColumns, _switches);
+    end
     plan.judgePass = _judgePassBody;
     plan.judgeWakes = _judgeWakeBodies;
     plan.judgeWatchCheck = _judgeWatchCheckBody;

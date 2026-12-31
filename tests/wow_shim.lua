@@ -133,6 +133,8 @@ function M.resetWorld(client)
     M.world.inCombat = false;
     M.world.specIndex = nil;
     M.world.group = nil;
+    M.world.conditionals = nil;
+    M.world.spellLoadEventSilent = nil;
     M.world.modifiedClicks.SELFCAST = "CTRL";
     M.world.modifiedClicks.FOCUSCAST = "ALT";
     M.world.client = client;
@@ -761,7 +763,14 @@ function M.install()
     --- a rebuild hands this global (`KeyRecords.lua` settles a fixed `known` here); the
     --- restricted environment has its own reader with the whole grammar (`tests/restricted.lua`).
     --- Everything else keeps answering the empty string, which is a match.
+    ---
+    --- **A spec that stood an interpreter up can hand this its reader** (`M.world.conditionals`,
+    --- `Interp:parse`), so that what the insecure side reads of the world is what the restricted
+    --- side reads of it. The beat's watcher needs that: it asks out here what the beat asks in there.
     _G.SecureCmdOptionParse = function(expr)
+        if (M.world.conditionals) then
+            return M.world.conditionals(expr);
+        end
         local argument = expr and expr:match("^%[known:(.+)%]$");
         if (argument) then
             local spellID = tonumber(argument);
@@ -1531,6 +1540,14 @@ function M.install()
         end,
         IsSpellDataCached = function(spellID)
             return M.world.spells[spellID] ~= nil and not M.world.uncachedSpells[spellID];
+        end,
+        --- **The event is raised before the call returns, for a spell already loaded too**
+        --- (measured 2026-12-31 on both clients, every one of 5241 and 4788 calls).
+        --- `world.spellLoadEventSilent` is a client that stopped doing so.
+        RequestLoadSpellData = function(spellID)
+            if (not M.world.spellLoadEventSilent) then
+                frames.fireEvent("SPELL_DATA_LOAD_RESULT", spellID, true);
+            end
         end,
     };
     --- Both clients have it (the camelot probe found it). Nothing to suggest, which is what a

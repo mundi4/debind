@@ -627,6 +627,14 @@ end
 --- answers the wrapper when there is one.
 local _actsOnEveryEdge = setmetatable({}, { __mode = "k" });
 
+--- What tells the insecure side which frame the cursor is on (`BeatPull.lua`), by script, and the
+--- frames that carry each. A hook cannot be taken off, so it goes on once.
+local MOTION_HOOKS = {
+	OnEnter = function(frame) DebindPrivate.BeatPull.OnFrameEnter(frame); end,
+	OnLeave = function(frame) DebindPrivate.BeatPull.OnFrameLeave(frame); end,
+};
+local _motionHooked = setmetatable({}, { __mode = "k" });
+
 --- Takes the wrappers another addon put on this script off, puts every one of them back where it
 --- was, and lays ours on top.
 ---
@@ -669,6 +677,25 @@ local function ReassembleBody(button, script, pre, post)
 	-- pass that went all the way down stands.
 	if (script == "OnClick" and not metOurs) then
 		_actsOnEveryEdge[button] = IsUnitButtonTemplate(button) or nil;
+	end
+
+	-- **Hooked only here, with every wrapper off the script**, so the hook is on the frame's own
+	-- handler. A wrapper keeps what `GetScript` answered when it went on, calls that, and puts that
+	-- back with `SetScript` when it comes off (`SecureHandlers.lua`, `SaveWrapHandler`,
+	-- `RestoreWrapHandler`): a hook under them all is part of what each one found, and a hook put
+	-- on over one is gone the first time this pass takes that one off. That `GetScript` answers a
+	-- handler together with its hooks is the client's doing, and the kit holds it (`Pull.lua`).
+	local hook = MOTION_HOOKS[script];
+	if (hook and not metOurs) then
+		local hooked = _motionHooked[button];
+		if (not hooked) then
+			hooked = {};
+			_motionHooked[button] = hooked;
+		end
+		if (not hooked[script]) then
+			hooked[script] = true;
+			button:HookScript(script, hook);
+		end
 	end
 
 	for i = taken, 1, -1 do

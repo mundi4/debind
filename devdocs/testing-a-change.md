@@ -37,7 +37,7 @@ What stands in for the client is three things:
 | | |
 |---|---|
 | `tests/wow_shim.lua` | the value-returning queries, answered out of `shim.world` — spells, mounts, units, the game's own binding table. A spec puts a world up rather than swapping a function out |
-| `tests/wow_frames.lua` | the frame shell, a recorder that keeps **everything** the addon hands to the secure side in order, the override bindings in force, the timer queue, and `fireEvent` to deliver a client event |
+| `tests/wow_frames.lua` | the frame shell, a recorder that keeps **everything** the addon hands to the secure side in order, the override bindings in force, the timer queue, `fireEvent` to deliver a client event, and `runFrame` to run one rendered frame: every `OnUpdate` in the client's order, the state driver manager's with Blizzard's timer |
 | `tests/restricted.lua` | the restricted environment. It replays that recording, so the tables the click path reads are the ones the game would have built, and then runs `EVAL_SNIPPET` — which is how "which action does this key fire" has a headless answer at all |
 
 **A global the shim never defined is a failed run, not a quiet nil.** `wow_shim.lua` puts an
@@ -370,6 +370,13 @@ nothing and the assertion reads a feature as broken. A macro's `/click` is secur
 such a body does with its button is asked headless instead, by running the body through
 `restricted.lua` (`clickswitch_spec.lua`). Writing an attribute is different: `_onattributechanged`
 does run for a `SetAttribute` from the kit, which is what the switch toggle test stands on.
+
+**Taint is out of the kit's reach.** Tainted secure state shows only as a protected write refused
+under a fight's lockdown, and the kit does not run in a fight. That a restricted body ran proves
+nothing either way: `OnAttributeChanged` starts secure whoever wrote the attribute. So no case
+claims that a path is untainted (the pass `BeatPull.lua` pulls in is the standing example: its
+cases in `Kit/Cases/Pull.lua` hold the frame the pass runs in, and say nothing of taint). That is
+measured by hand, in a fight, and the measurement is written where the code relies on it.
 
 **Assert the negative too.** Set the condition, check the effect appears; then unset it and check
 it goes away. Without the second half the test also passes on something that was true the whole

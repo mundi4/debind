@@ -3043,6 +3043,22 @@ return function(DebindPrivate, _, ctx)
         frame:Apply(Row({ mode = MODES.IGNORE, held = true }));
         check(Texts(GameTooltip.lines):find(L["STORAGE_SWITCH_ROW_HELD"], 1, true), "the tooltip under the cursor was not redrawn");
         frame:OnLeave();
+        -- A character of another realm: the row leaves the realm out and the tooltip's title has it.
+        local CellLabel = DebindUI.LayerNames.CellLabel;
+        local function Away(realm)
+            return Row({ scope = "character", class = "DRUID", spec = 1, ownerName = "Mate", ownerRealm = realm, ownerKey = "k" });
+        end
+        local function Title()
+            return GameTooltip.lines[1].text;
+        end
+        frame:Apply(Away("Elsewhere"));
+        check(frame.Name.text == CellLabel("character", "DRUID", 1, "Mate"), "the row: " .. tostring(frame.Name.text));
+        frame:OnEnter();
+        check(Title() == CellLabel("character", "DRUID", 1, "Mate-Elsewhere"), "the title: " .. tostring(Title()));
+        -- The same name on another realm reads alike on the row, and the title follows it.
+        frame:Apply(Away("Faraway"));
+        check(Title() == CellLabel("character", "DRUID", 1, "Mate-Faraway"), "the title after: " .. tostring(Title()));
+        frame:OnLeave();
     end);
 
     --- The name window as EntryText.xml lays it out, boxes that keep their text and their focus.
