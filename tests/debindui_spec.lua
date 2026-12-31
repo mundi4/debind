@@ -1817,7 +1817,7 @@ return function(DebindPrivate, _, ctx)
 
     -- What the tooltip says of where an action is: whether its layer is off-spec and which
     -- specialization's it is, and on the key list, which mixes layers, the layer itself. The instruction
-    -- lines name the presses each list takes: the left click, on both.
+    -- lines name the presses each list takes: the key list's left click goes to the action's layer.
     test("a row carries its layer for the tooltip, and each list the instruction lines of the presses it takes", function()
         shim.world.specIndex = 2;
         local ok, err = pcall(function()
@@ -1843,7 +1843,7 @@ return function(DebindPrivate, _, ctx)
                 "the key list's off-spec row: " .. tostring(keyRow.layerID) .. " " .. tostring(keyRow.offSpec) .. " " .. tostring(keyRow.spec));
             keyRow = keyList.Row(keyList.built.itemData[general]);
             check(keyRow.layerID == 1 and keyRow.offSpec == false, "the key list's general row: " .. tostring(keyRow.layerID));
-            check(#keyRow.instructionKeys == 2 and keyRow.instructionKeys[1] == "LINE_TOOLTIP_INSTRUCTION_MESSAGE1"
+            check(#keyRow.instructionKeys == 2 and keyRow.instructionKeys[1] == "ORDER_LINE_TOOLTIP_INSTRUCTION_GOTO"
                 and keyRow.instructionKeys[2] == "LINE_TOOLTIP_INSTRUCTION_MESSAGE2",
                 "the key list's instruction lines: " .. table.concat(keyRow.instructionKeys, " "));
         end);

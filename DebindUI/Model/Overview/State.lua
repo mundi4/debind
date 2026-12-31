@@ -86,9 +86,10 @@ function Overview.ForgetGoneRequests(model)
 end
 
 -- The instruction lines of an action row's tooltip name the presses its list takes (handlers.PressRow):
--- the left click picks and the right click opens the menu. A line names only a press that does something.
+-- the left click picks, and in the key list goes to the action's layer as well; the right click opens the
+-- menu. A line names only a press that does something.
 local LAYER_LIST_INSTRUCTIONS = { "LINE_TOOLTIP_INSTRUCTION_MESSAGE1", "LINE_TOOLTIP_INSTRUCTION_MESSAGE2" };
-local KEY_LIST_INSTRUCTIONS = { "LINE_TOOLTIP_INSTRUCTION_MESSAGE1", "LINE_TOOLTIP_INSTRUCTION_MESSAGE2" };
+local KEY_LIST_INSTRUCTIONS = { "ORDER_LINE_TOOLTIP_INSTRUCTION_GOTO", "LINE_TOOLTIP_INSTRUCTION_MESSAGE2" };
 local BIND_MODE_INSTRUCTIONS = { "LINE_TOOLTIP_INSTRUCTION_BIND" };
 
 -- What one action's row shows, in either column, picked by Selection.Held's. Asked only for the rows on

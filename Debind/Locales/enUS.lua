@@ -673,7 +673,7 @@ L["KEY_GROUP_CONFLICT_UNBIND_DESC"] = "All of them, not just the ones you can se
 --- (`KEY_HEADER_SET_KEY_DESC`). One set, one way of naming it per screen.
 L["KEY_HEADER_TOOLTIP_INSTRUCTION"] = "Right-click for what can be done to everything under this heading."
 --- The heading's other gesture line. **"select" and "under this heading" are both already on this
---- screen**: the first is how the row's tooltip names the same click
+--- screen**: the first is how the layer list's row tooltip names the same click
 --- (`LINE_TOOLTIP_INSTRUCTION_MESSAGE1`), the second is how the line above names the same set. One
 --- act and one set, one wording each per screen.
 L["KEY_HEADER_TOOLTIP_SELECT"] = "Left-click to select everything under this heading."
@@ -811,8 +811,9 @@ L["LINE_TOOLTIP_IMPORTED"] = "Came in from a snapshot. It reaches no key until y
 -- have to copy the button's name (BIND_MODE) and would name a button that is not there once it is renamed.
 --
 -- The modifiers stay in this line and get none of their own: they are the rest of what the left click does
--- and not another gesture. **No other place in the window tells of picking several**, so taking them out of
--- this sentence leaves CTRL-click and SHIFT-click told nowhere.
+-- and not another gesture. **No other place in the window tells of picking several** but the key list's own
+-- line (`ORDER_LINE_TOOLTIP_INSTRUCTION_GOTO`), so taking them out of the two leaves CTRL-click and
+-- SHIFT-click told nowhere.
 L["LINE_TOOLTIP_INSTRUCTION_MESSAGE1"] = "Left-click to select this action. Hold CTRL or SHIFT while clicking to select more than one."
 -- In bind mode, pointing at the row shows this alone in place of the two lines above
 -- (`DebindLayerRowMixin:OnEnter`). **It has to say something other than BIND_MODE_OVERLAY**, which
