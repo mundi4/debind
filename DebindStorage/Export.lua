@@ -505,26 +505,37 @@ local KNOWN_ADDONS = {
 --- Whether `payload` is another addon's data. **The one place that asks**, for the share button (the entry
 --- records' `foreign`) and `ExportPayload` alike.
 function DebindStorage.IsForeignPayload(payload)
-    return luatype(payload) == "table" and payload.fromAddon ~= nil;
+    return payload.fromAddon ~= nil;
 end
 
 --- The latest moment a `created` may name, 31 Dec 3000: where the Windows client's `date` stops
 --- answering (`_localtime64`). Past it `date` returns nil, and the row that prints the time indexes it.
 local MAX_CREATED = 32535215999;
 
---- Drops a `META_FIELDS` value of the wrong type, in place. **The field goes and the string stays**:
---- none of these says anything about the actions, so a bad one is no reason to refuse them. A number
---- is kept only above zero and up to `MAX_CREATED`: NaN, zero, the negatives and what is past it (the
---- infinities included) are not a time `date` can print, and a row that prints the time cannot take its
---- nil. Only what would raise is dropped here: a fraction `date` takes as it is, and a time that prints
---- oddly is the sender's.
+--- Is `value` a moment `date` can print? Above zero and up to `MAX_CREATED`: NaN, zero, the negatives and
+--- what is past it (the infinities included) are not, and a row that prints the time cannot take its nil.
+--- Only what would raise is turned down: a fraction `date` takes as it is, and a time that prints oddly is
+--- the sender's.
+function DebindStorage.IsPrintableTime(value)
+    return luatype(value) == "number" and value == value and value > 0 and value <= MAX_CREATED;
+end
+
+--- What `payload` holds under `field`, one of `META_FIELDS`, or nil for a value of the wrong type. **Asked by
+--- what draws a row too** (`RecordOfEntry`): a payload `BringPayloadForward` refuses keeps the values it came
+--- with, and its row is drawn all the same.
+function DebindStorage.MetaOf(payload, field)
+    local value, want = payload[field], META_FIELDS[field];
+    if (want == "number") then
+        return DebindStorage.IsPrintableTime(value) and value or nil;
+    end
+    return luatype(value) == want and value or nil;
+end
+
+--- Drops a `META_FIELDS` value of the wrong type (`MetaOf`), in place. **The field goes and the string
+--- stays**: none of these says anything about the actions, so a bad one is no reason to refuse them.
 local function DropBadMeta(payload)
-    for field, want in pairs(META_FIELDS) do
-        local value = payload[field];
-        if (value ~= nil and (luatype(value) ~= want
-                or (want == "number" and (value ~= value or value <= 0 or value > MAX_CREATED)))) then
-            payload[field] = nil;
-        end
+    for field in pairs(META_FIELDS) do
+        payload[field] = DebindStorage.MetaOf(payload, field);
     end
     if (payload.fromAddon ~= nil and not KNOWN_ADDONS[payload.fromAddon]) then
         payload.fromAddon = nil;

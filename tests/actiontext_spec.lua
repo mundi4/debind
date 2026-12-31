@@ -84,6 +84,12 @@ return function(DebindPrivate, _, ctx)
         check(sentence == want, "the sentence is " .. sentence);
     end);
 
+    test("the name in any other sentence is text too", function()
+        local code = Constants.BINDING_ISSUE_MISSING_MACRO;
+        local sentence = ActionText.IssueSentence(code, "|cffff0000x|r");
+        check(sentence == format(DebindPrivate.L["BINDING_ERROR_" .. code], "||cffff0000x||r"), "the sentence is " .. sentence);
+    end);
+
     -- **A code whose name is the same every time is told it where the caller has none**, so a row that
     -- raises it prints the sentence and never the `%s` in it.
     test("a code with a name of its own prints no %s without one", function()

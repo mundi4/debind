@@ -155,7 +155,7 @@ return function(DebindPrivate, _, ctx)
             "ResolveSwitchAnswer", "GetSwitchLayerKey", "GetSwitchValue", "CountSwitchReferences", "CountSwitchOverrides",
             "RenameSwitch", "MergeSwitch", "CountActionsAwaitingSwitch", "CountMergeOpposites", "CountRenameOpposites",
             "SwitchesCallingInExpression", "GetRenameRefusal", "GetMergeRefusal", "DeleteSwitch", "GetSwitchAnswerAt", "SameSwitchAnswer", "SetSwitchAnswer",
-            "SetSwitchExpression", "RemoveSwitchOverride", "GetUndefinedSwitchInExpr", "PlainText", "PlainSwitchName", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
+            "SetSwitchExpression", "RemoveSwitchOverride", "GetUndefinedSwitchInExpr", "PlainText", "PlainActionText", "PlainSwitchName", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
             "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
             "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen",
             "PinnedSpellOf", "UndefinedSwitchNames" };

@@ -618,7 +618,8 @@ function ActionTooltip.Lines(action, opts)
 	-- is the answer.
 	if (conditions.known) then
 		Label(L["CONDITION_KNOWN"]);
-		local text = conditions.known == true and L["CONDITION_KNOWN_YES"] or format(L["CONDITION_KNOWN_VALUE"], conditions.known);
+		local text = conditions.known == true and L["CONDITION_KNOWN_YES"] or format(L["CONDITION_KNOWN_VALUE"],
+			Core.PlainActionText(tostring(conditions.known)));
 		Value(text, hasIssues and GetIssue("known") or nil);
 	end
 
