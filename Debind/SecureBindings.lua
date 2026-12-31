@@ -1614,15 +1614,12 @@ local EVAL_SNIPPET = [==[
 	end
 ]==];
 
---- 클릭 시점 평가. `DefaultClickFrame`의 OnClick을 감싼다.
+--- **`OnClick` and not `PreClick`, here and on `DefaultClickFrame`.** A wrapper holds only the script it
+--- was put on (`SaveWrapHandler` in `SecureHandlers.lua`), so a button renamed under `PreClick` never
+--- reaches the handler that runs the action. The body runs, the log shows it, and nothing goes out.
 ---
---- **`PreClick`이 아니라 `OnClick`이다.** 래퍼는 자기가 감싼 스크립트만 붙들고 있어서
---- (`SecureHandlers.lua`의 `SaveWrapHandler`), PreClick에 걸면 바꾼 버튼 이름이 실제로
---- 액션을 실행하는 `SecureActionButton_OnClick`까지 전달되지 않는다. 스니펫은 돌고 로그도
---- 나오는데 액션만 아무것도 안 나가서 증상이 조용하다.
----
---- 반환값이 버튼 이름을 대신하고, 게임은 그 이름으로 `*type-<이름>` 등을 조회한다.
---- 액션 속성은 `SetBindingAttributes`가 이미 버튼 이름별로 구워둔 그대로 쓴다.
+--- What it answers with stands in for the button's name, and the game looks up `*type-<name>` and the
+--- rest by it. The action attributes are the ones `SetBindingAttributes` baked per button name.
 ---
 --- What a registered unit frame runs on its own OnClick, so a click-cast decision is made while
 --- the frame is still underneath us.
@@ -1641,6 +1638,18 @@ local EVAL_SNIPPET = [==[
 --- The name it answers with is `debind1`, which pairs with the fixed `*type-debind1` /
 --- `*clickbutton-debind1` put on the frame at registration. It is a suffix nobody else uses, so
 --- unlike the old routing this leaves the frame's own `type1`/`type2` untouched.
+---
+--- **On a frame whose handler is `SecureActionButton_OnClick`, a click cast is lost where the reader's
+--- edge is not the handler's.** That handler acts on one edge, picked by the frame's `useOnKeyDown` and,
+--- without one, the game's `ActionButtonUseKeyDown`, and drops our `debind1` on the other. Left so on
+--- purpose: every unit frame addon whose templates were read ends in `SecureUnitButtonTemplate`, whose
+--- handler acts on every edge. `ClickCastUnitTemplate` used alone would be such a frame.
+---   - **The way to take if one turns up** is to act on the edge the handler picks, on the frames marked
+---     as having it. It lengthens this body for every click, and the cast is then not on the edge the
+---     reader chose.
+---   - Turning `useOnKeyDown` to our edge around the click would keep the reader's choice, and write to
+---     another addon's frame twice per cast, in combat too, running its `OnAttributeChanged` each time.
+---   - Writing `useOnKeyDown` once, at registration, would move the frame's own action to our edge.
 ---
 --- Nothing is stored anywhere the frame can see; the winner is handed to the wrapper on our own
 --- button through the restricted environment both share.
