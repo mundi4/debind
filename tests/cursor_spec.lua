@@ -1,6 +1,6 @@
 -- What the cursor holds, read as the entry a drop makes an action of (`DebindUI/Frames/Cursor.lua`). The cursor
 -- is `shim.world.cursor`, the values `GetCursorInfo` returns. Which frame receives the drop and the glow are the
--- game kit's. No WoW client needed.
+-- client's to show and are not asked. No WoW client needed.
 
 return function(DebindPrivate, _, ctx)
     local Constants = DebindPrivate.Constants;

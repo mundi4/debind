@@ -47,6 +47,5 @@ Model/EntryText.lua
 Model/BindMode.lua
 Model/Root.lua
 Model/Inputs.lua
-DebindBench.lua
 DebindUI.xml
 Main.lua

@@ -1,9 +1,7 @@
 local _, Bench = ...;
 
---- **The in-game test kit**: this file's helpers, the cases under `Cases/`, and the runner. A case is
---- here only because the client alone can answer it: the real restricted environment, Blizzard's
---- frames, dialogs and state driver manager, another addon, client data. Everything a
---- headless spec can ask is asked there instead (`testing-a-change.md`).
+--- **The in-game test kit**: this file's helpers, the cases under `Cases/`, and the runner. What gets a
+--- case in is in `testing-a-change.md`, section 3.
 ---
 --- **Only against a DEBUG Debind.** The cases call hooks a release build does not carry
 --- (`EvalClickTimeKey`, `EvalClickCastFrame`, `JudgeWatchCheck`, `EmittedRecords`); against anything
@@ -42,9 +40,16 @@ Kit.testOrder = {};
 --- reason skips it), `timeout` in seconds, and `keys`, the keys whose answer the case reads
 --- (`StartCase`).
 ---
+--- **`oncePerBuild`: a pass is kept and the case is not run again on the same game build**
+--- (`Runner.lua`, `KeptAnswer`). Only for a case with none of our code in its path, all of which are in
+--- `Cases/Client.lua` (`check-kit-files.js`): one that goes through our code would go on reading as
+--- passed after a change of ours broke it. `dataStamp()` beside it answers a value worked out from the
+--- ids the case takes out of a table of ours, and a pass kept under another value is not used.
+---
 --- **Any other option is refused**: a misspelled `keys` would declare nothing, and the case would
 --- start with its key never asked about.
-local CASE_OPTIONS = { description = true, run = true, applies = true, timeout = true, keys = true };
+local CASE_OPTIONS = { description = true, run = true, applies = true, timeout = true, keys = true,
+    oncePerBuild = true, dataStamp = true };
 
 function Kit.RegisterTest(name, opts)
     if (Kit.tests[name]) then
@@ -63,6 +68,9 @@ function Kit.RegisterTest(name, opts)
         if (not valid) then
             error(format("kit case %s: keys is a list of key names", name), 2);
         end
+    end
+    if (opts.dataStamp ~= nil and not (opts.oncePerBuild and type(opts.dataStamp) == "function")) then
+        error(format("kit case %s: dataStamp is a function, and only beside oncePerBuild", name), 2);
     end
     Kit.tests[name] = opts;
     Kit.testOrder[#Kit.testOrder + 1] = name;
@@ -138,8 +146,7 @@ local function NewRunProfile()
     return db;
 end
 
---- **One per run, not per isolation**: a case that lifts isolation and puts it back finds what it
---- planted, and nothing one run leaves in it reaches the next (`StartRunProfile`).
+--- One per run: nothing one run leaves in it reaches the next (`StartRunProfile`).
 local runProfile;
 
 --- A fresh profile for the run about to start. The runner's, ahead of its first `SetIsolated(true)`.
@@ -164,23 +171,10 @@ function Kit.GetTestLayer()
     return DebindPrivate.GetProfileLayer(1);
 end
 
---- **The run's layer of a specialization the character is not in**: the all-layers walk yields it,
---- the live walk does not. nil for a class with no other specialization, which no overview of it
---- draws either.
-function Kit.GetOffSpecLayer()
-    AssertIsolated("GetOffSpecLayer");
-    local count, current = DebindPrivate.CharacterSpecLayers();
-    for spec = 1, count do
-        if (spec ~= current) then
-            return DebindPrivate.GetProfileLayer(DebindPrivate.GetLayerID(spec, false));
-        end
-    end
-end
-
 --- **Nothing here writes to the game's binding table, and nothing may**: `SettingsPanelMixin:OnHide`
 --- calls `SaveBindings` unconditionally, so any change the kit made there would be saved over the
---- tester's own by a case that closes the settings panel (`testing-a-change.md`, "What a run does to
---- the session").
+--- tester's own the next time that panel closes (`testing-a-change.md`, "What a run does to the
+--- session").
 ---
 --- **So a case that reads what a key answers declares the keys it binds (`keys` on `RegisterTest`),
 --- reads only those through `KeyAnswer`, and fails where anything else holds them**: the runner asks
@@ -191,7 +185,7 @@ end
 --- (`handing-the-rest-of-a-key-to-the-game.md`, section 6-5), and a self or focus chord is left to
 --- whatever a press of it lands on. On a key nothing else holds, the answer is Debind's alone.
 ---
---- **Fails, not skips**: the kit already skips cases for what a tester may not have, such as Clique,
+--- **Fails, not skips**: the kit already skips cases for what a tester may not have, such as cast keys,
 --- and a skip goes unseen among those. A test key is something the tester can free.
 ---
 --- `TEST_KEYS` are the keys such a case binds. `BACKSPACE` is bound to nothing in any modifier
@@ -280,7 +274,7 @@ function Kit.KeyAnswer(key)
 end
 
 --- The state driver period a run goes by: the default unless a case chooses one. **A table**, because
---- `Cases/Beat.lua` writes `chosen` and hangs its helpers on it, and `Cases/Bench.lua` reads `real`.
+--- `Cases/Beat.lua` writes `chosen` and hangs its helpers on it.
 Kit.PeriodKit = {};
 local PeriodKit = Kit.PeriodKit;
 
@@ -312,10 +306,8 @@ end
 --- none of them meets the reader's during a run. It calls the two a load calls
 --- (`BindDerivedTables`, `LoadProfile`) and sends the profile signal, as a write does (`UseProfile`).
 ---
---- **The runner isolates a run and lifts it at the end. A case that lifts it registers the teardown
---- that puts it back after every other teardown of its own**: teardowns run newest first
---- (`RunTeardowns`), so isolation is back before any other of them runs, and one that writes the
---- run's profile can assert it (`HoldUnmatchedKeys`).
+--- **The runner isolates a run and lifts it at the end, and no case lifts it**: a teardown that writes
+--- the run's profile asserts it (`HoldUnmatchedKeys`).
 ---
 --- **Lifting it gives the reader's profile back as a load would, not as it stood**: the switches'
 --- values are worked out again from the definitions. That is not put right: a session the kit has
@@ -383,8 +375,7 @@ function Kit.Write(write)
 end
 
 --- The layer hands out the order number. Without one every action on a condition carries a nil `seq`
---- and the order a case expects moves with the sort. Open to cases so that one can plant into a run
---- layer other than the general one (`Kit.GetOffSpecLayer()`).
+--- and the order a case expects moves with the sort.
 function Kit.PlantIn(layer, action)
     Kit.Write(function()
         layer:Insert(NestConditions(action));
@@ -423,8 +414,8 @@ function Kit.ApplyBindings()
 end
 
 --- `giveBackWhenNoActionRuns` off for one case, in the run's options. The teardown runs isolated
---- (`SetIsolated` says why), so it writes the options in use and asserts that rather than holding
---- on to the run's table: one that ran lifted is a case breaking that order, and is told so.
+--- (`SetIsolated`), so it writes the options in use and asserts that rather than holding on to the
+--- run's table.
 function Kit.HoldUnmatchedKeys()
     AssertIsolated("HoldUnmatchedKeys");
     Kit.Write(function()
@@ -492,20 +483,6 @@ function Kit.PlaceWithoutTwins(key, index)
         end
     end
     return place;
-end
-
---- The values on a key in `KeyMap` order, without twins. Asked of `KeyMap` rather than of the
---- drawing, so a record the solver dropped is not in it.
-function Kit.KeyMapOrder(key)
-    local bindings = Kit.GetKeyBindingsWithoutTwins(key);
-    if (not bindings) then
-        return "<none>";
-    end
-    local out = {};
-    for i = 1, #bindings do
-        out[#out + 1] = tostring(bindings[i].value);
-    end
-    return table.concat(out, " ");
 end
 
 --- The `KeyMap` index an emitted record stands for, or `"block"`. **Read off `EmittedRecords`**, not
@@ -973,14 +950,6 @@ function Kit.MakeTestUnitFrame(unit)
         frame:Hide();
     end);
     return frame, name;
-end
-
---- A frame under a name no earlier run used, for cases whose name has to match a pattern: the
---- registration one run measured stays on a reused frame.
-function Kit.FreshNamedFrame(prefix)
-    frameCount = frameCount + 1;
-    local name = prefix .. frameCount;
-    return CreateFrame("Button", name, UIParent, "SecureUnitButtonTemplate"), name;
 end
 
 --- **`RegisterFrame` refuses quietly** and records the refusal so the next attempt refuses too;

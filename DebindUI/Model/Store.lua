@@ -184,6 +184,11 @@ end
 -- draw may count on another having run first: which runs first is the order the frames were shown in.
 -- A parent shows and hides its children and leaves what they draw to them.
 --
+-- **The client runs a child's OnShow and OnHide inside the parent's Show and Hide** (measured 2026-10-20 on
+-- 12.1.5, 70448), so a panel the window's draw shows is subscribed before that draw returns and drawn in the
+-- same step. A parent that shows itself again in its own OnHide leaves the child's OnHide and OnShow
+-- alternating and ending shown, never two of one kind in a row, which is what the two errors here rest on.
+--
 -- The errors here and in Unsubscribe are raised before anything is changed, so the client guarding
 -- OnShow and OnHide leaves the store as it was, and the error handler shows the first one.
 function Store:Subscribe(subscriber, nodes, render)

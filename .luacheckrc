@@ -437,35 +437,19 @@ read_globals = {
 
 -- **The in-game kit reaches client API Debind itself never calls.** Listed above, Debind could start
 -- calling them with nothing said, so they are allowed for the kit alone.
---
--- **And it writes what nothing else may**: a case stands in for parts of the window it drives
--- (`WindowV2.lua`), and marks Blizzard's player frame as one to leave where it is (`ClickCast.lua`).
 files["!!DebindBench/Kit"] = {
-	globals = { "DebindUIWindow" },
 	read_globals = {
-		-- Whether the balloon at the gear was closed: put back as it was after the case that closes it.
-		DebindUIVars2 = { other_fields = true, fields = { tipsSeen = { read_only = false, other_fields = true } } },
-		PlayerFrame = { other_fields = true, fields = { debindTestLeaveAlone = { read_only = false } } },
 		"CreateMacro",
 		"date",
 		"DeleteMacro",
-		"FrameUtil",
 		"GetActionInfo",
 		"GetBuildInfo",
 		"GetCursorPosition",
 		"GetMacroIndexByName",
 		"HasExtraActionBar",
-		-- The client's shared help plate balloon and the text its (?) carries: what the plate cases assert we leave alone.
-		"HelpPlateTooltip",
 		"issecurevariable",
-		"MAIN_HELP_BUTTON_TOOLTIP",
-		"Menu",
-		"MenuInputContext",
+		"PlayerFrame",
 		"SecureCmdItemParse",
-		"seterrorhandler",
-		"Settings",
-		"StaticPopup_EscapePressed",
-		"StaticPopup_Visible",
 		"UnitWatchRegistered",
 	},
 }

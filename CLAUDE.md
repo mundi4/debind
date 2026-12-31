@@ -75,18 +75,19 @@ the checks that bake a snippet body run `Snippets.lua` under the same 5.1 the ga
 in; `main` is the main worktree). Argument forms and the rest of the local setup are in
 `devdocs/dev-setup.md`.
 
-Read `devdocs/testing-a-change.md` **before** deciding how to verify a change. The checks
-cannot see the game: UI and in-game behaviour is only verified by `/debbench test`, and secure-snippet
-failures are silent.
+Read `devdocs/testing-a-change.md` **before** deciding how to verify a change. The checks cannot see
+the game, and secure-snippet failures are silent: `/debbench test` is for what breaks there without
+anybody noticing.
 
-**`/debbench test` reaches most of what the game does, so do not hand me a test it could run.** Code
-that can regress gets registered there. A procedure written out in chat is carried out once and
-is gone by the next change; a test in the kit is there for every one after it.
+**A case in the kit needs a reason to come in: nobody would notice the break by using the addon, and
+no headless spec can see it.** Without both it is not written, and its absence needs no excuse.
+`testing-a-change.md` §3 says where every other question goes. **Do not hand me a procedure to carry
+out in its place**: what shows in use I will see in use.
 
-**Registering the test is the whole of your job.** There is exactly one moment to mention
-`/debbench test`: **once, in conversation, when the implementation is finished** and the kit is the next
-thing that would run. Say it there and let it go. **An employee has no such moment**: its report says
-which cases it registered, and nothing about running them.
+**Where a change adds or changes a case, registering it is the whole of your job.** There is exactly
+one moment to mention `/debbench test`: **once, in conversation, when the implementation is finished**
+and the kit is the next thing that would run. Say it there and let it go. **An employee has no such
+moment**: its report names the cases it added, and says nothing about running them.
 
 **Never leave it anywhere.** Not in a document, not in a status header, not as an open item or a
 blocker or a remaining task, not in a commit message, not in a report or a comment on a ticket, not
@@ -271,7 +272,7 @@ carries:
 
 - **For each new test, that you saw it fail against the unfixed code.**
 - **For each fix, the cause, and the other places the same mistake reaches.**
-- **Which in-game cases you registered**, where the change can regress in the game.
+- **Which in-game cases you added, each with its reason to come in.** Nothing when there are none.
 - **The last line of the check run** the `testing` skill named for the change.
 - **The issue number of each defect you left.** It names tickets for nothing else.
 

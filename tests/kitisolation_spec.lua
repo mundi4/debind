@@ -3,8 +3,8 @@
 -- what it lets a reader of the profile see, the new window included, that the reader's saved profile
 -- comes out of a run as it went in.
 --
--- The window is the store the kit reaches as `DebindUIWindow.store`, with one subscriber standing for
--- its panels; the tests run the flush themselves where the tick would.
+-- The window is its store, with one subscriber standing for its panels; the tests run the flush
+-- themselves where the tick would.
 
 return function(DebindPrivate, _, ctx)
     local Copies = require("copies")(DebindPrivate);

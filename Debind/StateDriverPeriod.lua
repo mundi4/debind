@@ -254,7 +254,8 @@ function StateDriverPeriod.Apply(wanted)
         -- **The flag first**: the wrap would keep the period written next from landing. Where the
         -- wrap stopped a foreign 0.2, the attribute already reads 0.2 while the manager runs on 0,
         -- so this write is of the value already there; a wrapped `OnAttributeChanged` still runs on
-        -- such a write ("Unchanged attribute writes still raise a wrapped handler" in the kit).
+        -- such a write ("Client: unchanged attribute writes still raise a wrapped handler" in
+        -- the kit).
         zeroedByUs = false;
         revertPending = false;
         SecureHandlerExecute(DebindPrivate.BindingDriver, "ZeroedByUs = false");

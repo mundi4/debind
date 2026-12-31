@@ -12,65 +12,12 @@ local Fail = Kit.Fail
 local AddTeardown = Kit.AddTeardown
 local InsertAction = Kit.InsertAction
 local ApplyBindings = Kit.ApplyBindings
-local IsOurClick = Kit.IsOurClick
 local GetNthBinding = Kit.GetNthBinding
 local GetKeyBindingsWithoutTwins = Kit.GetKeyBindingsWithoutTwins
 local SetMockModifiedClick = Kit.SetMockModifiedClick
 local probeReports = Kit.probeReports
 local EnableProbes = Kit.EnableProbes
 local EvalClickTimeKey = Kit.EvalClickTimeKey
-
--- **A chord another addon holds with an override is left to it** (`handing-the-rest-of-a-key-to-the-game.md`
--- 2-4). The decision is headless (`tests/castchord_spec.lua` N7a); what is left for the client is
--- that `GetBindingAction(key, true)` reports somebody else's override at all, which is the one
--- thing the decision reads.
-RegisterTest("Cast chord: another addon's override on it is left to that addon", {
-    description = "With an override of another owner on the focus chord, the rebuild does not bind that chord",
-    -- **The focus modifier the rebuild binds with**, which is the game's only where the settings screen
-    -- has the Focus Cast Key on (`CastKeyModifiers`).
-    applies = function()
-        local _, focusMod = DebindPrivate.CastKeyModifiers()
-        if not focusMod then
-            return false, "no Focus Cast Key: off in the settings screen, or not ALT, CTRL or SHIFT in the game"
-        end
-        return true
-    end,
-    keys = { Kit.TEST_KEYS[1] },
-    run = function()
-        local KEY = Kit.TEST_KEYS[1]
-
-        if InCombatLockdown() then
-            return Fail("a rebuild is refused in combat, so nothing would be bound")
-        end
-
-        local _, focusMod = DebindPrivate.CastKeyModifiers()
-        local chord = Kit.ChordOf(KEY, focusMod)
-        local target = _G.DebindTestOverrideTarget or CreateFrame("Button", "DebindTestOverrideTarget")
-        local owner = CreateFrame("Frame")
-        AddTeardown(function()
-            ClearOverrideBindings(owner)
-        end)
-
-        InsertAction({ type = Constants.SPELL, value = 585, key = KEY })
-        ApplyBindings()
-        local free, taken = Kit.CastChordsFree(KEY, { focusMod })
-        if not free then return Fail(taken) end
-        local bound = Kit.KeyAnswer(chord)
-        if not IsOurClick(bound) then
-            return Fail(format("with nothing else on it %s answers %q, it should be our button",
-                chord, bound))
-        end
-
-        SetOverrideBindingClick(owner, false, chord, target:GetName())
-        ApplyBindings()
-        bound = Kit.KeyAnswer(chord)
-        if bound ~= "CLICK " .. target:GetName() .. ":LeftButton" then
-            return Fail(format("with another owner's override %s answers %q", chord, bound))
-        end
-
-        return Pass(format("%s was ours alone and left to the other owner's override", chord))
-    end,
-})
 
 local function CastKeysInForce()
     local selfMod, focusMod = DebindPrivate.CastKeyModifiers()
@@ -81,7 +28,8 @@ end
 -- (`picking-the-cast-tier-like-an-action-button.md` §2). Every combination is headless
 -- (`castchord_spec.lua`); a test cannot hold a key, so the Self Cast Key is made to show through
 -- `PROBE.IsModifiedClick`, and what is left for the client is that its own `IsModifiedClick` and
--- the branch reading it run in the real restricted environment.
+-- the branch reading it run in the real restricted environment. Refused there, the key does nothing,
+-- and nothing raises.
 RegisterTest("Cast tier: a Self Cast Key on the bare key picks the self twin", {
     description = "With the Self Cast Key showing, a key with a self twin sends it and a key without one sends nothing",
     applies = function()
@@ -160,7 +108,7 @@ end
 -- **The action button action works its slot out in the client** (`dropping-the-game-fallback.md`
 -- §4). The page table is headless (`tests/actionbutton_spec.lua`); what is left for the client is
 -- that the snippet compiles against the real bar functions and lands on the slot the bar controller
--- would pick.
+-- would pick. A wrong page shows only while that bar is up, as another action going out.
 RegisterTest("Action button: the press writes the slot the bar shows", {
     description = "An action button action writes *action- with the slot its bar button would fire",
     run = function()
@@ -227,91 +175,12 @@ RegisterTest("Action button: the press writes the slot the bar shows", {
     end,
 })
 
---- The first action button command whose shown slot holds a flyout this character knows, and that
---- flyout's id. The tester's bars are read and never written, so a board with none has no case.
-local function FindShownFlyoutSlot()
-    local commands = {}
-    for command, info in pairs(Constants.ACTION_BUTTON_COMMANDS) do
-        if not info.pet and not info.stance and not info.extra then
-            commands[#commands + 1] = command
-        end
-    end
-    table.sort(commands)
-    for _, command in ipairs(commands) do
-        local kind, flyoutID = GetActionInfo(ShownActionSlot(command))
-        if kind == "flyout" and select(4, GetFlyoutInfo(flyoutID)) then
-            return command, flyoutID
-        end
-    end
-end
-
--- **A flyout slot opens our own flyout.** Which button a press names is headless
--- (`tests/actionbutton_spec.lua`); what is left for the client is that the restricted
--- `GetActionInfo` hands the flyout's id over, that the real spellbook walk gave that flyout an
--- opener, and that the press answers with the button clicking it. Opening the flyout is the opener's
--- `_onclick`, which a click from the kit never runs.
-RegisterTest("Action button: a flyout slot answers with our flyout's opener", {
-    description = "An action button action on a slot holding a flyout answers with the click frame button that clicks that flyout's opener",
-    applies = function()
-        if not FindShownFlyoutSlot() then
-            return false, "no slot the bars show holds a flyout this character knows"
-        end
-        return true
-    end,
-    run = function()
-        local KEY = "CTRL-ALT-F9"
-
-        if InCombatLockdown() then
-            return Fail("a rebuild is refused in combat, so nothing would be bound")
-        end
-        local command, flyoutID = FindShownFlyoutSlot()
-        if not command then
-            return Fail("the flyout slot went away before the run")
-        end
-
-        local driver = DebindPrivate.BindingDriver
-        AddTeardown(function()
-            driver.DebindTestFlyoutAnswer = nil
-        end)
-
-        InsertAction({ type = Constants.ACTIONBUTTON, value = command, key = KEY })
-        ApplyBindings()
-
-        local button = DebindPrivate.ClickTimeKeys and DebindPrivate.ClickTimeKeys[KEY]
-        if not button then
-            return Fail(command .. " has no button on its key")
-        end
-        local opener = DebindPrivate.GetFlyoutOpener(flyoutID)
-        if not opener then
-            return Fail(format("flyout %d is known but has no opener", flyoutID))
-        end
-
-        -- **The name the press answers with**, which `EvalClickTimeKey` drops.
-        local answer
-        driver.DebindTestFlyoutAnswer = function(_, name)
-            answer = name
-        end
-        SecureHandlerExecute(driver, format([[
-            self:CallMethod("DebindTestFlyoutAnswer", self:RunAttribute("EvalClickTimeKey", %q))
-        ]], button))
-
-        local clickFrame = DebindPrivate.DefaultClickFrame
-        local clicks = answer and clickFrame:GetAttribute("*type-" .. answer) == "click"
-            and clickFrame:GetAttribute("*clickbutton-" .. answer)
-        if clicks ~= opener then
-            return Fail(format("%s on flyout %d answered %s, which clicks %s", command, flyoutID,
-                tostring(answer), tostring(clicks and (clicks:GetName() or clicks))))
-        end
-        return Pass(format("%s answers with flyout %d's opener", command, flyoutID))
-    end,
-})
-
 -- **In a pet battle the main bar's buttons press the battle's.** Which button a press names is
 -- headless (`tests/actionbutton_spec.lua`); what is left for the client is that the real battle
 -- frames go onto the click frame from insecure code, that their names reach the restricted
--- environment, and that the press reads the pushed battle there and answers with one of them. A
--- battle cannot be opened on demand, so the stamp is called and the battle pushed the way the
--- events do both.
+-- environment, and that the press reads the pushed battle there and answers with one of them. Broken,
+-- it is only in a battle that the keys are dead, which nobody plays to check a change. A battle
+-- cannot be opened on demand, so the stamp is called and the battle pushed the way the events do both.
 RegisterTest("Action button: a pushed pet battle hands the press to the battle's button", {
     description = "The pet battle buttons are stamped onto the click frame, and in a pushed battle ACTIONBUTTON4 answers with the switch button's name",
     applies = function()

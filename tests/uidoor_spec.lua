@@ -5,7 +5,6 @@
 return function(DebindPrivate, _, ctx)
     local Constants = DebindPrivate.Constants;
     local UI = DebindPrivate.UIDoor;
-    local LoadBench = dofile(ctx.root .. "/benchaddon.lua");
 
     local T = { passed = 0, failures = {} };
 
@@ -824,33 +823,6 @@ return function(DebindPrivate, _, ctx)
         _G.C_AddOns.GetAddOnEnableState = keptAsk;
         check(on == true and asked[1] == "DebindStorage" and theCharacter == ME, "asked of " .. tostring(theCharacter) .. ", not this character");
         check(off == false and some == false, "answers: " .. tostring(off) .. ", " .. tostring(some));
-    end);
-
-    -- What the kit reads of DebindUI reaches it through the bench (`DebindUI/DebindBench.lua`), which only
-    -- a working tree has. The door stays out of it: the kit gets the parts it uses and nothing else.
-    test("the bench is handed the parts of DebindUI the kit reads, and a released build hands it none", function()
-        local bench, _, Forget = LoadBench(ctx);
-        _G.DebindBench = bench;
-        local ui;
-        local ok, err = pcall(function() ui = ctx.LoadDebindUI(DebindPrivate); end);
-        _G.DebindBench = nil;
-        Forget();
-        check(ok, tostring(err));
-        if (ctx.shipped) then
-            check(bench.debindUI == nil, "a released build handed the bench parts of DebindUI");
-            return;
-        end
-        local parts = bench.debindUI;
-        check(type(parts) == "table", "the bench was handed nothing of DebindUI");
-        check(parts.Overview ~= nil and parts.Overview == ui.Overview, "Overview is not DebindUI's");
-        check(parts.ItemList ~= nil and parts.ItemList == ui.ItemList, "ItemList is not DebindUI's");
-        check(parts.Settings ~= nil and parts.Settings == ui.Settings, "Settings is not DebindUI's");
-        local names = {};
-        for name in pairs(parts) do
-            names[#names + 1] = name;
-        end
-        table.sort(names);
-        check(table.concat(names, " ") == "ItemList Overview Settings", "the bench was handed: " .. table.concat(names, " "));
     end);
     return T;
 end

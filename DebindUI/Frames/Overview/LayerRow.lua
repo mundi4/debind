@@ -28,7 +28,7 @@ end
 -- It names the target and nothing else: a problem with the target is the mark's to tell, and a colour
 -- here would make one word answer two questions.
 local function TargetText(row)
-	local unit = row.action and row.action.unit;
+	local unit = row.action.unit;
 	if (unit == nil) then
 		return "";
 	end
@@ -43,7 +43,7 @@ end
 -- a kept nil would hide the arrival that redraws the row (Templates.lua's Load). Written only when it
 -- differs from the last. action.value is a number or a name for an item (SanitizeAction).
 local function QualityAtlas(action)
-	if (action == nil or action.type ~= DebindUI.Core.Constants.ITEM or not C_TradeSkillUI.GetItemReagentQualityInfo) then
+	if (action.type ~= DebindUI.Core.Constants.ITEM or not C_TradeSkillUI.GetItemReagentQualityInfo) then
 		return nil;
 	end
 	local info = C_TradeSkillUI.GetItemReagentQualityInfo(action.value);

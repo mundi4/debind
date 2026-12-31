@@ -275,18 +275,6 @@ AttachClickCastFrames();
 
 DebindPrivate.AttachClickCastFrames = AttachClickCastFrames;
 
---- 남이 이름을 들고 있으면 그 표, 이름이 우리 것이면 nil.
----
---- **모양으로는 못 가른다.** 밖에서 보이는 것은 메타테이블뿐인데, `__index`를 다는 프록시가
---- 우리만이 아니다. EllesmereUI의 엔진은 자기 `registeredFrames`에서 답하는 `__index`를 달고,
---- Clique가 깔린 판에서도 저장된 설정이 켜져 있으면 그 프록시가 Clique의 표 위에 앉는다
---- (`how-unit-frames-reach-us.md`의 EllesmereUI 절). 그래서 그 모양을 우리 것이라고
---- 읽으면 남의 프록시를 우리 것으로 세는데, 실제로 `/debtest`가 그렇게 읽고 실패를 냈다.
---- 신원은 이 안에서만 답할 수 있어서 문을 하나 낸다.
-function DebindPrivate.ClickCastTableHolder()
-    return holder;
-end
-
 ---------------------------------------------------------------------------
 -- The header door, while Clique is holding it
 ---------------------------------------------------------------------------

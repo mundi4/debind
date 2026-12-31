@@ -178,16 +178,6 @@ return function(DebindPrivate, _, ctx)
         end);
     end);
 
-    test("a removed section is gone", function()
-        WithBench(function(bench)
-            bench.AddSection({ key = "benchwindowSpec", title = "spec", text = function() return ""; end });
-            check(bench.Section("benchwindowSpec"), "the section was never added");
-            bench.RemoveSection("benchwindowSpec");
-            check(bench.Section("benchwindowSpec") == nil, "the section is still there");
-            check(bench.Section("rebuild"), "removing one section took another with it");
-        end);
-    end);
-
     test("nothing is built while the window is closed", function()
         WithBench(function(bench)
             local mark = frames.mark();

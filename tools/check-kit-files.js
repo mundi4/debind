@@ -19,6 +19,11 @@
 // `GetBindingByKey` itself, and no kit file but the harness names them.
 // A key nothing checked answers with whatever the tester or another addon put there, and the case's
 // verdict then depends on whose client it runs on (`Harness.lua`, `TEST_KEYS`).
+//
+// So is a fourth: only `Cases/Client.lua` marks a case `oncePerBuild`. A pass of one is kept until the
+// game's build changes, so on a case with our code in its path it would go on reading as passed after a
+// change of ours broke it. No check can tell what a case's path holds; one file for them all makes the
+// question come up where a case is written.
 
 const fs = require("fs");
 const path = require("path");
@@ -65,6 +70,13 @@ for (const file of kitFiles) {
         }
     }
 
+    if (file !== "Kit/Cases/Client.lua" && file.startsWith("Kit/Cases/")) {
+        for (const m of code.matchAll(/\boncePerBuild\b/g)) {
+            const line = code.slice(0, m.index).split("\n").length;
+            problems.push(`${file}:${line}: marks a case oncePerBuild; only Kit/Cases/Client.lua does, for the cases with none of our code in their path.`);
+        }
+    }
+
     const here = new Set();
     for (const m of code.matchAll(/^[ \t]*(?:function[ \t]+Kit\.(\w+)|Kit\.(\w+)[ \t]*=[^=])/gm)) {
         here.add(m[1] || m[2]);
@@ -87,4 +99,4 @@ if (problems.length > 0) {
     }
     process.exit(1);
 }
-console.log(`All ${kitFiles.length} kit files are in the TOC, every name read off Kit was put there first, and no case reads a key past Kit.KeyAnswer.`);
+console.log(`All ${kitFiles.length} kit files are in the TOC, every name read off Kit was put there first, no case reads a key past Kit.KeyAnswer, and only Client.lua keeps a pass for the build.`);

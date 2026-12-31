@@ -8,7 +8,7 @@ change spans layers, land a check in each.
 |---|---|---|---|
 | `specs` (and the slow `judgment`, `solver`) | headless, no client, **both shapes** | **the whole pipeline** — solving, ordering, derivations, migration, what a rebuild decides, what it emits, which record a press picks, and **what a key ends up bound to** | the sandbox itself, taint, combat lockdown, Blizzard's own registries and state driver, a real frame under a real cursor |
 | `static`, `lint`, `snippets` | headless | Lua and XML syntax, lint, locale parity, the shim's client strings against the client's, snippet syntax, **the exact bytes every snippet bakes to** | whether any of it behaves |
-| `/debbench test` | in the game | the real restricted environment: snippets compiling, attributes wiring, event ordering, the client's own frames, dialogs and menus | nothing that needs a second player or a real fight |
+| `/debbench test` | in the game | the real restricted environment: snippets compiling, attributes wiring, event ordering | nothing that needs a second player or a real fight |
 
 `npm run check -- <names>` runs the first two, the names the change needs; which those are is the
 `testing` skill's "Which checks to run". It does **not** run the third, and it never will.
@@ -152,27 +152,27 @@ Needs `Constants.DEBUG` on. The kit reaches Debind through the bench's bridge (`
 the cases call hooks only a DEBUG build carries (`EvalClickTimeKey`, `EvalClickCastFrame`,
 `JudgeWatchCheck`, `EmittedRecords`); without them the kit says so once at login and stays off.
 
-**Removing a case takes a reason, and four reasons are enough** (owner, 2026-10-13): nothing a
-change could break in silence; a window or dropdown merely opening, which shows the moment anyone
-uses it; whether something looks right; what the code already states. **And anything a headless spec
-can ask is asked there, not here**, even where both layers once asked it on purpose: a question
-asked in two layers has to be kept in step twice, and this one runs only when a person runs it.
+**A case needs a reason to come in, and there is one: a change of ours could break it, nobody would
+notice by using the addon, and no headless spec can see it.** Write that reason above the case.
+Without it the case is not written, and "no kit case" needs no excuse in a report. In doubt, it stays
+out.
 
-**What belongs here is what needs the game.** Twenty-nine cases came down to `tests/` when the
-harness learned to read the emitters and run the restricted environment; five more on 2026-08-23
-when `GetBindingAction` learned to answer, and three that day when `ActionDisplay.lua` and
-`ActionTooltip.lua` joined the load list. Every one of them was a question about a value. What
-stayed asks something a client alone can answer, and **each of those carries a line above it saying
-so** — a test still here without one is a test nobody has re-read.
+| What the question is about | Where it goes |
+|---|---|
+| Anything a headless spec can answer | a spec, if one is worth having; never the kit as well |
+| The client alone, none of our code in the path, and we rely on the answer | `Kit/Cases/Client.lua`, marked `oncePerBuild` |
+| The client alone, to be learned once | a throwaway addon, deleted when it has answered |
+| Our code, broken by a change of ours, unnoticed in use, out of every spec's sight | the kit, every run |
+| Anything that shows as soon as the thing is used: a window opens, a button works, a text fits, a look | no test |
 
-**An event handler needs the login fired first.** Everything but `ADDON_LOADED` and `PLAYER_LOGIN`
-is registered inside `Events.PLAYER_LOGIN`, so `frames.fireEvent("PLAYER_LOGIN")` comes before
-`frames.fireEvent(whatever)`.
+A case costs every change after it: it has to be kept true, and it runs only when a person runs it.
+So one that fails over itself is first asked whether it belongs here, and only then put right.
 
-**A line saying so is not proof that it is still true.** The five that came down last were all
-carrying confident ones, and four of those named a file the harness had started loading a year
-before. So when the line names something the harness cannot do, read `tests/run.lua`'s list and
-`wow_frames.lua` before you believe it — that boundary has moved twice and will move again.
+**A reason that names something the harness cannot do is not proof that it still cannot.** Read
+`tests/run.lua`'s list and `wow_frames.lua` before you believe one: that boundary has moved before
+and will move again. And an event handler does run headless, once the login has been fired: everything
+but `ADDON_LOADED` and `PLAYER_LOGIN` is registered inside `Events.PLAYER_LOGIN`, so
+`frames.fireEvent("PLAYER_LOGIN")` comes before `frames.fireEvent(whatever)`.
 
 ```
 /debbench test        the list window. Everything a run needs is in it:
@@ -183,8 +183,8 @@ before. So when the line names something the harness cannot do, read `tests/run.
 
 **No case crosses a reload.** A session where the kit has run is not one anybody plays on, so
 nothing a run leaves behind in the session is put back: a reload is how to start again.
-The last report, and a run that the session ended under, live in `DebindBench_testRun`;
-`/debbench forget testRun` empties it.
+The last report, a run that the session ended under, and the passes kept for the build live in
+`DebindBench_testRun`; `/debbench forget testRun` empties it.
 
 ### What a run does to the session
 
@@ -218,9 +218,9 @@ a test key during the case.
 
 **That rule is written in blood.** The kit used to unbind every key at the start of a run and put
 them back with `LoadBindings`, on the grounds that nothing writes bindings to disk until somebody
-calls `SaveBindings`. `SettingsPanelMixin:OnHide` calls it unconditionally, so the settings panel
-tests — which open that panel and close it — wrote the emptied set over a tester's real one, and
-the restore afterwards faithfully read the emptied set back. **A test may not write to any table
+calls `SaveBindings`. `SettingsPanelMixin:OnHide` calls it unconditionally, so tests that
+opened that panel and closed it wrote the emptied set over a tester's real one, and the restore
+afterwards faithfully read the emptied set back. **A test may not write to any table
 that is the game's, and the settings panel is a reminder that closing a window can write one for
 you** (2026-09-08).
 
@@ -251,18 +251,18 @@ is put on `Kit`. `tools/check-kit-files.js` (`static`) fails on a file the TOC d
 `Kit` that nothing put there. Everything in a case is English, its `description` included.
 
 ```lua
+-- What change breaks it, why nobody would notice, and why no spec sees it.
 RegisterTest("what it checks", {
     description = "One line on what it checks",
-    run = function(phase)
-        InsertAction({ type = Constants.SPELL, value = 585, key = "CTRL-SHIFT-F9", combat = true })
+    keys = { Kit.TEST_KEYS[1] },
+    run = function()
+        InsertAction({ type = Constants.SPELL, value = 585, key = Kit.TEST_KEYS[1] })
+
+        -- No wait: a forced rebuild runs its snippets before it returns. See "Waiting" below.
         ApplyBindings()
 
-        -- No wait: `SetMockState` ends in a rebuild, and a rebuild runs its snippets before it
-        -- returns. See "Waiting" below.
-        SetMockState("combat", true)
-
-        local bound = GetBindingAction("CTRL-SHIFT-F9", true) or ""
-        if bound:sub(1, 6) ~= "CLICK " then
+        local bound = Kit.KeyAnswer(Kit.TEST_KEYS[1])
+        if not Kit.IsOurClick(bound) then
             return Fail(format("got %q", bound))
         end
         return Pass(bound)
@@ -272,6 +272,18 @@ RegisterTest("what it checks", {
 
 `Pass` and `Fail` take only what the case saw. The runner names the case by its registration and
 writes the verdict and the time beside it, in the window and in the report.
+
+**A case about the client alone goes in `Kit/Cases/Client.lua` with `oncePerBuild = true`.** Its answer
+moves with the game's build and with nothing of ours, so its pass is kept and the case is not run again
+until the build changes. The report writes it as `KEPT`, with when it was asked and what it said, and
+the tally counts it apart. A failure, an error and a skip are not kept. No case that goes through our
+code may carry the mark, since it would go on reading as passed after a change of ours broke it:
+`check-kit-files.js` refuses it in every other file, and what a case in that one calls is for whoever
+writes it to see to.
+
+A case there that takes its ids from a table of ours gives `dataStamp` as well, a function answering a
+value worked out from those ids. A pass kept under another value is not used, so changing the table
+asks again. **Changing the case's own body does not**: run `/debbench forget testRun` after that.
 
 ### What the kit gives you
 
@@ -290,17 +302,15 @@ writes the verdict and the time beside it, in the window and in the report.
 | `SetMockModifiedClick(name)` | every press answers `IsModifiedClick(name)` true, as with that cast key held. `EnableProbes()` first |
 | `ReadRoleMap(unit)` + `WaitForRoleMap()` | the restricted side's role map: whether it stands at all, the unit's role, how many it holds |
 | `ReadSecureState(name)` / `ReadSecureUnit(alias)` | a switch as `States` holds it, an alias as `UnitAliasMap` holds it — asked of the restricted side, not of a mirror |
-| `PlantIn(layer, action)` | `InsertAction` into a run layer of the case's choosing, such as `GetOffSpecLayer()`: another specialization's, which the all-layers walk yields and the live walk does not, nil for a class with no other specialization |
 | `HoldUnmatchedKeys()` | `giveBackWhenNoActionRuns` off for one case, without writing the saved option |
 | `PeriodKit.chosen` | the state driver period this run goes by; the default unless a case sets it |
 | `applies = function() ... end` | asked by the runner just before the test; return `false, why` and it is **skipped with that reason** instead of run |
 
-`applies` exists for the tests about another addon's frames. Those can assert nothing on a board
-that does not have it, and a test written to go green anyway is a test that goes green on the day
-it should not — so they skip, and the skip says which addon was missing. **It is asked at run time
-and not at load time**, because what it depends on is whether that addon's frames are up, and the
-kit loads before the login that builds them.
-
+`applies` exists for a case that can assert nothing where it stands: one on a tester with no cast key
+set, one about data only camelot has. A test written to go green anyway is a test that goes green on
+the day it should not — so it skips, and the skip says what was missing. **It is asked at run time and
+not at load time**, because what it depends on is the character and its settings, and the kit loads
+before the login that brings them.
 
 A test that legitimately takes a while — sweeping a cross product drives a rebuild at every point
 — raises its own ceiling with `timeout = <seconds>` in the registration. The
@@ -352,13 +362,6 @@ which binding the snippet chose. A test that reads back the value it injected pr
 `States` and `UnitAliasMap` themselves; `DebindPrivate.Units` is a copy kept up to date by a
 report, and a copy that held a value the restricted side had dropped would read as a pass. Hover
 has no copy at all any more — `SetUnit` stopped reporting it on 2026-08-22.
-
-**Move a widget the way a hand moves it.** `EditBox:SetText()` puts the string in and does **not**
-run `OnTextChanged`, which is where the window does the work. The macro editor lights [Cancel] there
-and the search box sets the search term there, so two tests that typed with `SetText` measured
-nothing and reported a bug the addon did not have. Set the text, then run that widget's own script.
-Fail when there is no script to run: skipping it quietly means the day the XML wiring goes missing,
-those tests pass (`TypeInto` in `Kit/Harness.lua`).
 
 **A `Click()` from the kit never runs a secure handler's body.** The kit is addon code, so the
 click is tainted, and `CallRestrictedClosure` refuses it ("Cannot call restricted closure from

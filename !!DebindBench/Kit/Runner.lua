@@ -2,9 +2,10 @@ local _, Bench = ...;
 local Kit = Bench.Kit;
 
 --- **Records hold what a run reported, settings what the next session reads.** `last` and
---- `lastFailures` are the report. `pending` (the run in flight) and `autorun` (a run asked to start
---- after [Reload, then run]) are neither a choice nor an observation; they sit under settings because
---- they have to survive the session and must not be handed out by the copy button with the report.
+--- `lastFailures` are the report, `client` what the client answered on this build (`ClientAnswers`).
+--- `pending` (the run in flight) and `autorun` (a run asked to start after [Reload, then run]) are
+--- neither a choice nor an observation; they sit under settings because they have to survive the session
+--- and must not be handed out by the copy button with the report.
 Bench.Saves("testRun");
 
 local DebindPrivate;
@@ -13,8 +14,9 @@ local inert = "the kit starts at login";
 
 local tests, testOrder = Kit.tests, Kit.testOrder;
 
---- Verdicts by case name: `{ status = "pass"|"fail"|"error"|"skip", detail =, ms = }`. The window,
+--- Verdicts by case name: `{ status = "pass"|"fail"|"error"|"skip"|"kept", detail =, ms = }`. The window,
 --- the tally and the report are all made from this, so they agree before, during and after a run.
+--- `kept` is a pass of an earlier run, which this one did not ask for again (`KeptAnswer`).
 local results = {};
 local run;
 
@@ -60,10 +62,42 @@ local function Duration(ms)
     return format("%.1f s", ms / 1000);
 end
 
-local STATUS_WORD = { pass = "PASS", fail = "FAIL", error = "ERROR", skip = "SKIP" };
+--- What the client answered on the build it is now, by case name: `{ said =, at =, stamp = }`. **Another
+--- build empties it**, so a case never reads as answered by a client that is gone. `/debbench forget
+--- testRun` is how to ask everything again by hand, after changing a case's body for one.
+local function ClientAnswers()
+    local build = select(2, GetBuildInfo());
+    local client = Report().client;
+    if (not client or client.build ~= build) then
+        client = { build = build, answers = {} };
+        Report().client = client;
+    end
+    return client.answers;
+end
+
+--- The pass kept for a case marked `oncePerBuild`, or nil where it has to be asked: no pass on this build,
+--- or one given to other ids than its table holds now.
+local function KeptAnswer(name, test)
+    local answer = test.oncePerBuild and ClientAnswers()[name];
+    if (answer and answer.stamp == (test.dataStamp and test.dataStamp())) then
+        return answer;
+    end
+    return nil;
+end
+
+--- **Passes alone are kept**: a failure is asked again on every run until it is put right.
+local function KeepAnswer(name, test, said)
+    ClientAnswers()[name] = {
+        said = said ~= nil and Plain(said) or nil,
+        at = run.began,
+        stamp = test.dataStamp and test.dataStamp(),
+    };
+end
+
+local STATUS_WORD = { pass = "PASS", fail = "FAIL", error = "ERROR", skip = "SKIP", kept = "KEPT" };
 
 local function Counts(source)
-    local counts = { pass = 0, fail = 0, error = 0, skip = 0, ms = 0 };
+    local counts = { pass = 0, fail = 0, error = 0, skip = 0, kept = 0, ms = 0 };
     for _, name in ipairs(testOrder) do
         local result = source[name];
         if (result) then
@@ -71,12 +105,12 @@ local function Counts(source)
             counts.ms = counts.ms + (result.ms or 0);
         end
     end
-    counts.left = #testOrder - counts.pass - counts.fail - counts.error - counts.skip;
+    counts.left = #testOrder - counts.pass - counts.fail - counts.error - counts.skip - counts.kept;
     return counts;
 end
 
---- "88 cases: 85 passed, 1 failed, 2 skipped, 41.3 s in the cases". Zero counts are left out: the
---- absence of "failed" is the report.
+--- "39 cases: 27 passed, 1 failed, 2 skipped, 9 kept from this build, 41.3 s in the cases". Zero counts
+--- are left out: the absence of "failed" is the report.
 local function TallyLine(counts)
     local parts = { format("%d passed", counts.pass) };
     local function Add(count, word)
@@ -87,6 +121,7 @@ local function TallyLine(counts)
     Add(counts.fail, "failed");
     Add(counts.error, "errors");
     Add(counts.skip, "skipped");
+    Add(counts.kept, "kept from this build");
     Add(counts.left, "not run");
     return format("%d cases: %s, %s in the cases", #testOrder, table.concat(parts, ", "), Duration(counts.ms));
 end
@@ -157,8 +192,9 @@ local function NextCase()
     Persist();
 end
 
-local function Skip(name, why)
-    Record(name, "skip", why);
+--- On to the next case from one that was not started, so there is nothing to tear down.
+local function PassOver(name, status, why)
+    Record(name, status, why);
     run.index = run.index + 1;
     Persist();
 end
@@ -190,9 +226,22 @@ local function Step()
         run.started = nil;
         Window.SetActive(name);
 
-        -- **Asked now, not at load**: what it depends on is whether another addon's frames are up,
-        -- and the kit loads before the login that builds them. A skip and not a pass: a case about
-        -- another addon has nothing to assert without it.
+        -- Ahead of `applies`: what this character cannot be asked, an earlier run may have answered.
+        local looked, kept = pcall(KeptAnswer, name, test);
+        if (not looked) then
+            Record(name, "error", "dataStamp raised: " .. tostring(kept));
+            NextCase();
+            return true;
+        end
+        if (kept) then
+            PassOver(name, "kept", format("asked %s on build %s: %s", tostring(kept.at),
+                tostring((select(2, GetBuildInfo()))), kept.said or "passed"));
+            return true;
+        end
+
+        -- **Asked now, not at load**: what it depends on can be the character, its book or its settings,
+        -- and the kit loads before the login that brings them. A skip and not a pass: the case has
+        -- nothing to assert here.
         if (test.applies) then
             -- Raised here, it would leave the runner on this case and raise again every frame.
             local asked, ok, why = pcall(test.applies);
@@ -202,7 +251,7 @@ local function Step()
                 return true;
             end
             if (not ok) then
-                Skip(name, why or "does not apply here");
+                PassOver(name, "skip", why or "does not apply here");
                 return true;
             end
         end
@@ -227,7 +276,15 @@ local function Step()
     if (not ok) then
         Record(run.name, "error", a);
     elseif (coroutine.status(run.co) == "dead") then
-        Record(run.name, a and "pass" or "fail", b);
+        local status, detail = a and "pass" or "fail", b;
+        if (a and tests[run.name].oncePerBuild) then
+            -- Raised here, it would leave the runner on this case and raise again every frame.
+            local stored, err = pcall(KeepAnswer, run.name, tests[run.name], detail);
+            if (not stored) then
+                status, detail = "error", "dataStamp raised: " .. tostring(err);
+            end
+        end
+        Record(run.name, status, detail);
     else
         run.wait = tonumber(a) or 0;
         return false;
@@ -349,12 +406,13 @@ local STATUS_ATLAS = {
 };
 local STATUS_DOT = {
     skip = { 0.45, 0.45, 0.45 },
+    kept = { 0.35, 0.55, 0.35 },
     pending = { 0.30, 0.30, 0.30 },
     active = { 1.00, 0.82, 0.20 },
 };
 --- The word after a case's name, and the colour of what the case said after it.
-local STATUS_COLOR = { pass = "ff00ff00", fail = "ffff4444", error = "ffff8800", skip = "ff888888" };
-local DETAIL_COLOR = { pass = "ff888888", fail = "ffff8888", error = "ffff8888", skip = "ff888888" };
+local STATUS_COLOR = { pass = "ff00ff00", fail = "ffff4444", error = "ffff8800", skip = "ff888888", kept = "ff88bb88" };
+local DETAIL_COLOR = { pass = "ff888888", fail = "ffff8888", error = "ffff8888", skip = "ff888888", kept = "ff888888" };
 
 local ROW_HEIGHT = 28;
 local ROW_WIDTH = 590;
@@ -383,6 +441,9 @@ local function PaintTally()
     end
     if (counts.skip > 0) then
         parts[#parts + 1] = format("|cff888888Skip %d|r", counts.skip);
+    end
+    if (counts.kept > 0) then
+        parts[#parts + 1] = format("|cff88bb88Kept %d|r", counts.kept);
     end
     if (counts.left > 0) then
         parts[#parts + 1] = format("|cff666666Left %d|r", counts.left);
