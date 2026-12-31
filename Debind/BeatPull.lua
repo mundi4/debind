@@ -100,10 +100,10 @@ end
 --- makes (`unitGroupCell` in `JudgeLoop.lua`). A unit that is not there answers both false, which
 --- is the cell the beat writes for it.
 ---
---- **A secret answer counts as false, and must not pull.** It says the watcher cannot tell, not
---- that the unit left: the restricted side may be reading a value this side is refused. Taken for
---- a move it would pull on every frame the secrecy lasts, so the move is left to the manager's own
---- pass, a period later at most.
+--- **A secret answer counts as false.** It says the watcher cannot tell, not that the unit left:
+--- the restricted side may be reading a value this side is refused. So a pull comes once where
+--- the secrecy starts and once where it ends, and none between: what moves under it is left to
+--- the manager's own pass, a period later at most.
 local function GroupOf(unit)
     return (PlainOrNil(UnitPlayerOrPetInRaid(unit)) and 2 or 0) + (PlainOrNil(UnitPlayerOrPetInParty(unit)) and 1 or 0);
 end
@@ -159,15 +159,17 @@ end
 --- **A unit that is not there is no unit**, as the beat and the press read the frame
 --- (`READ_UNITFRAME_SNIPPET`): they drop the frame's type and role with it, so a frame that keeps
 --- its token while its unit goes (`targettarget`) moves their cells with the token standing.
+--- Only a plain false is that: a secret answer says this side cannot tell, and the token stays
+--- so that what can still be asked of the unit is.
 local function PointedUnit()
     if (not pointed) then
         return nil;
     end
     local ok, unit = pcall(ReadUnit, pointed);
-    if (ok and unit and PlainOrNil(UnitExists(unit))) then
-        return unit;
+    if (not ok or not unit or PlainOrNil(UnitExists(unit)) == false) then
+        return nil;
     end
-    return nil;
+    return unit;
 end
 
 --- What `Rebuild.WatchList` listed, and each one's answer on the last tick.

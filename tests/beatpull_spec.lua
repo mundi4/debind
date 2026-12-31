@@ -572,6 +572,32 @@ return function(DebindPrivate)
         check(ok, "reading the pointed frame raised: " .. tostring(err));
     end);
 
+    -- A secret says this side cannot tell whether the unit is there, and the restricted side may
+    -- still read it as there: the token stays, so what can be asked of the unit still is.
+    test("a pointed frame's unit is dropped for a plain false and kept for a secret", function()
+        Bind({ action({}) });
+        shim.world.units.party1 = { id = "p1", reaction = "help" };
+        local SECRET = {};
+        local exists, secret = _G.UnitExists, rawget(_G, "issecretvalue");
+        BeatPull.OnFrameEnter(groupFrame);
+        BeatPull.Apply({ texts = {}, grouped = {}, units = {
+            { unit = "unitframe", suffix = "", classify = false, grouped = false, words = {} },
+        } });
+        local ok, err = pcall(function()
+            check(BeatPull.Ask() == false, "a tick with nothing moved says something moved");
+            _G.issecretvalue = function(value) return value == SECRET; end
+            _G.UnitExists = function() return SECRET; end
+            check(BeatPull.Ask() == false, "a secret answer dropped the frame's unit");
+            _G.UnitExists = function() return false; end
+            check(BeatPull.Ask() == true, "the unit going away with its token standing was not seen");
+        end);
+        _G.UnitExists = exists;
+        _G.issecretvalue = secret;
+        BeatPull.Apply(nil);
+        BeatPull.OnFrameLeave(groupFrame);
+        check(ok, err);
+    end);
+
     ---------------------------------------------------------------------------
     -- The watcher held against the beat
     ---------------------------------------------------------------------------
@@ -648,6 +674,7 @@ return function(DebindPrivate)
                 Field(token .. " goes away", Units, token, nil);
             end
             Field(token .. " dies", Unit, "dead", true);
+            Field(token .. " becomes a ghost", Unit, "ghost", true);
             Field(token .. " turns hostile", Unit, "reaction", "harm");
             Field(token .. " turns neutral", Unit, "reaction", "other");
             Field(token .. " comes into the party", Unit, "inParty", true);
@@ -658,6 +685,7 @@ return function(DebindPrivate)
             "mounted", "indoors", "outdoors", "flyable", "advflyable", "flying", "channeling" }) do
             Field(word, State, word, true);
         end
+        Field("a pet battle", State, "petbattle", true);
         Flip("a possession", function()
             interp.state.vehiclebar, interp.state.possessbar = true, true;
             return function() interp.state.vehiclebar, interp.state.possessbar = false, false; end
@@ -692,13 +720,16 @@ return function(DebindPrivate)
         end);
 
         --- The changes an event on the manager announces, which the watcher leaves to it
-        --- (`ANNOUNCED` in `WatchList.lua`), and the two words left to the zone events (`TOO_DEAR`).
+        --- (`ANNOUNCED` in `WatchList.lua`), the two words left to the zone events (`TOO_DEAR`), and
+        --- the pet battle, which the beat does not measure: its cell is pushed where it starts and
+        --- ends.
         local ANNOUNCED_FLIPS = {
             ["stealth"] = "UPDATE_STEALTH", ["form 1"] = "UPDATE_SHAPESHIFT_FORM",
             ["bonus bar 1"] = "UPDATE_BONUS_ACTIONBAR", ["bonus bar 5"] = "UPDATE_BONUS_ACTIONBAR",
             ["a party"] = "GROUP_ROSTER_UPDATE", ["a raid"] = "GROUP_ROSTER_UPDATE",
             ["bar page 2"] = "ACTIONBAR_PAGE_CHANGED", ["shift held"] = "MODIFIER_STATE_CHANGED",
             ["flyable"] = "the zone events", ["advflyable"] = "the zone events",
+            ["a pet battle"] = "SetPetBattle",
         };
 
         --- Every unit there and alive, with `reaction` towards the player.
