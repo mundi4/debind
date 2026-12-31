@@ -10,6 +10,7 @@
 - custom-target
 - switches
 - switch-on-or-off
+- storage
 - missing-switch
 - custom-macro
 

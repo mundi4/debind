@@ -230,7 +230,8 @@ end
 function DebindUIStorageHeaderMixin:Apply()
 end
 
-DebindUIStoragePanelMixin = {};
+-- The page the panel's help portrait opens, and the one it is lit for (Window.lua's Apply).
+DebindUIStoragePanelMixin = { helpTopic = "storage" };
 
 -- The rows that are no snapshot: the live row and the heading.
 local function TemplateOfRow(item)
@@ -266,6 +267,7 @@ function DebindUIStoragePanelMixin:OnLoad()
 	self:InitSwitchDetail();
 	self:InitPreviewTabs();
 	self:InitCreatePortrait();
+	self:InitHelpPortrait();
 end
 
 -- The tabs over the right column as the client's tab strip, told the tab by the draw as the Switches panel's are
@@ -574,6 +576,21 @@ function DebindUIStoragePanelMixin:InitCreatePortrait()
 		GameTooltip_SetTitle(GameTooltip, L["STORAGE_CREATE"]);
 		GameTooltip_AddNormalLine(GameTooltip, L["STORAGE_CREATE_TOOLTIP"]);
 		GameTooltip_AddInstructionLine(GameTooltip, L["STORAGE_CREATE_INSTRUCTION"]);
+		GameTooltip:Show();
+	end);
+	portrait:SetScript("OnLeave", GameTooltip_Hide);
+end
+
+function DebindUIStoragePanelMixin:InitHelpPortrait()
+	local L = DebindUI.Core.L;
+	local portrait = self.PortraitRow.HelpPortrait;
+	portrait:SetScript("OnClick", function()
+		self.store:Dispatch({ type = "ToggleHelp", name = self.helpTopic });
+	end);
+	portrait:SetScript("OnEnter", function(button)
+		GameTooltip:SetOwner(button, "ANCHOR_BOTTOM");
+		GameTooltip_SetTitle(GameTooltip, L["HELP_TOPICS"]);
+		GameTooltip_AddNormalLine(GameTooltip, L["HELP_PORTRAIT_DESC"]);
 		GameTooltip:Show();
 	end);
 	portrait:SetScript("OnLeave", GameTooltip_Hide);

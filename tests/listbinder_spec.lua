@@ -1073,6 +1073,10 @@ return function(DebindPrivate, _, ctx)
         function switchesFrame.PortraitRow.HelpPortrait:SetSelectedState(pressed) self.pressed = pressed; end
         function switchesFrame:Bind(store) self.boundTo = store; end
         local storageFrame = Panel();
+        storageFrame.helpTopic = "storage";
+        storageFrame.PortraitRow = Panel();
+        storageFrame.PortraitRow.HelpPortrait = newFrame("Button");
+        function storageFrame.PortraitRow.HelpPortrait:SetSelectedState(pressed) self.pressed = pressed; end
         function storageFrame:Bind(store) self.boundTo = store; end
         local settingsFrame = Panel();
         function settingsFrame:Bind(store) self.boundTo = store; end
@@ -1744,6 +1748,10 @@ return function(DebindPrivate, _, ctx)
         store:Flush();
         check(frame.Switches.PortraitRow.HelpPortrait.pressed == true, "the help portrait of the Switches panel is not lit for its page");
         check(frame.Overview.PortraitRow.HelpPortrait.pressed == false, "the overview's help portrait is lit for the Switches page");
+        check(frame.Storage.PortraitRow.HelpPortrait.pressed == false, "the help portrait of the Storage panel is lit for the Switches page");
+        store:Dispatch({ type = "ShowHelp", name = "storage" });
+        store:Flush();
+        check(frame.Storage.PortraitRow.HelpPortrait.pressed == true, "the help portrait of the Storage panel is not lit for its page");
     end);
 
     -- The gear is on the window and not on a panel, and no tab stands for what it opens.
@@ -1972,10 +1980,21 @@ return function(DebindPrivate, _, ctx)
         local switchDetail = Column();
         switchDetail.HelpLink = SettingsFrames.NewHelpLink();
         local panel = Mixin({ List = Column(), Detail = DetailColumn(), SwitchDetail = switchDetail, PreviewTabs = TabSystem(),
-            scripts = {}, PortraitRow = { CreatePortrait = portrait } }, DebindUIStoragePanelMixin);
+            scripts = {}, PortraitRow = { CreatePortrait = portrait, HelpPortrait = shim.frames.newFrame("Button") } }, DebindUIStoragePanelMixin);
         function panel:SetScript(name, fn) self.scripts[name] = fn; end
         return panel;
     end
+
+    test("the Storage panel's help portrait opens the storage page", function()
+        EmptyProfile();
+        local panel = StoragePanelFrame();
+        local dispatched = {};
+        panel.store = { Dispatch = function(_, command) dispatched[#dispatched + 1] = command; end };
+        panel:OnLoad();
+        local portrait = panel.PortraitRow.HelpPortrait;
+        portrait:GetScript("OnClick")(portrait);
+        check(Sent(dispatched) == "ToggleHelp" and dispatched[1].name == "storage", "sent " .. Sent(dispatched));
+    end);
 
     test("the Storage panel draws the live row, the heading and the snapshots while it shows, and a press reaches the store as a pick", function()
         EmptyProfile();

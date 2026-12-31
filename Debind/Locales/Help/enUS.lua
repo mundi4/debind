@@ -123,6 +123,8 @@ An action on any other mouse button, or on a left or right click with a modifier
 
 With a unit picked under |cnBLUE_FONT_COLOR:Target|r, an action goes to that unit on a frame click instead, whichever mouse button it is on.
 
+If the clicked unit does not meet the action's |cnBLUE_FONT_COLOR:Resolved Unit|r condition, what happens is what |cnGREEN_FONT_COLOR:|Hdebind:help:targeting|h[Which unit is an action used on?]|h|r says for a unit you point at, except that an action on a left or right click with no modifier is not tried on your target.
+
 If the action that runs on a unit frame click is |cnBLUE_FONT_COLOR:Give Key Back|r, the click goes to the frame. With |cnBLUE_FONT_COLOR:Nothing|r or |cnBLUE_FONT_COLOR:WoW Binding|r, nothing happens: |cnBLUE_FONT_COLOR:WoW Binding|r's command does not run and the frame gets no click. If no action runs, the click goes to the frame.
 
 The |cnBLUE_FONT_COLOR:Self Cast Key|r and |cnBLUE_FONT_COLOR:Focus Cast Key|r rows are not read on a unit frame click. Holding either key there makes an ordinary modified click, which runs whatever you bound to that combination, under that action's own |cnBLUE_FONT_COLOR:Cast Options|r.
@@ -133,6 +135,8 @@ What each row of |cnBLUE_FONT_COLOR:Cast Options|r does is in |cnGREEN_FONT_COLO
 L["HELP_CUSTOM_MACRO_TITLE"] = "Writing a Custom Macro"
 L["HELP_CUSTOM_MACRO_BODY"] = [==[
 Anything a macro in the game's own list holds, and two things it cannot: the units below, and your Switches.
+
+Only |cnBLUE_FONT_COLOR:Save|r keeps what you write. Pressing Escape, closing the window, picking another action or going to another tab drops it without asking.
 
 Write a unit after @, where you would name any other unit.
 
@@ -269,9 +273,34 @@ Give each action only the conditions it needs. Every condition you set under |cn
 
 Both actions go on the same key. Which one is reached first is in |cnGREEN_FONT_COLOR:|Hdebind:help:ordering|h[When a key holds more than one action]|h|r. The harmful one goes above: under |cnBLUE_FONT_COLOR:Units|r in its right-click menu, set |cnBLUE_FONT_COLOR:Resolved Unit|r to |cnBLUE_FONT_COLOR:When the unit exists|r and leave only |cnBLUE_FONT_COLOR:Enemy|r ticked. The helpful one goes below it with no |cnBLUE_FONT_COLOR:Resolved Unit|r condition at all. The press then attacks an enemy and heals a friend. With nothing targeted the game places the cast, which is how Auto Self Cast puts a helpful spell on you.
 
+# One heal for whoever you point at, your target, or you
+
+This takes one action. In its right-click menu, set |cnBLUE_FONT_COLOR:Hover Cast|r under |cnBLUE_FONT_COLOR:Cast Options|r to |cnBLUE_FONT_COLOR:Cast on the unit you point at|r. Then, under |cnBLUE_FONT_COLOR:Units|r, set |cnBLUE_FONT_COLOR:Resolved Unit|r to |cnBLUE_FONT_COLOR:When the unit exists|r, leave only |cnBLUE_FONT_COLOR:Friendly|r ticked, set |cnBLUE_FONT_COLOR:Alive or Dead|r to |cnBLUE_FONT_COLOR:Alive|r, and tick |cnBLUE_FONT_COLOR:Otherwise, cast on yourself|r. The heal goes to the living friend you point at. With none there it goes to your target, and to you if your target is not a living friend either.
+
+Unless you hold the Focus Cast Key, this action runs on every press, so an action below it on the key does not.
+
 # You may not need a Custom Macro
 
-Conditions and a few actions on one key cover most of what a macro would, and the one above is an example. Writing one for what they leave out is in |cnGREEN_FONT_COLOR:|Hdebind:help:custom-macro|h[Writing a Custom Macro]|h|r.
+Conditions and a few actions on one key cover most of what a macro would, and the two above are examples. Writing one for what they leave out is in |cnGREEN_FONT_COLOR:|Hdebind:help:custom-macro|h[Writing a Custom Macro]|h|r.
+]==]
+
+L["HELP_STORAGE_TITLE"] = "What is Storage for?"
+L["HELP_STORAGE_BODY"] = [==[
+Storage is for copying actions: to another of your characters, to another player, or into a snapshot you keep. Pick a row on the left and untick what you do not want on the right. Then press |cnBLUE_FONT_COLOR:Add to my bindings|r to bring the ticked actions to this character, or |cnBLUE_FONT_COLOR:Create share code|r to give them to somebody.
+
+|cnBLUE_FONT_COLOR:This Account|r holds the actions of all your characters as they are now, so taking one from another character or making a share code needs no snapshot. A snapshot stays as it was when it was made.
+
+Everything starts out ticked. Adding does not replace or remove anything, so an action you already have comes in a second time. To take just one, untick the box over the list first and then tick that action.
+
+What you add stands in the |cnBLUE_FONT_COLOR:Overview|r tab as pending, and does nothing until you press |cnBLUE_FONT_COLOR:Accept|r on it there.
+
+Only actions from |cnBLUE_FONT_COLOR:General|r, from your class and from one character of your class, which you pick after pressing the button, can be added; those of other classes are left out. To take a macro from another class, right-click it, pick |cnBLUE_FONT_COLOR:View macro text|r, and copy the text into a |cnBLUE_FONT_COLOR:Custom Macro|r of your own.
+
+|cnHIGHLIGHT_FONT_COLOR:For a backup,|r press the plus button at the top and pick |cnBLUE_FONT_COLOR:From This Account|r. To go back to it later, make another snapshot of how things are now, delete the actions you want to replace, and then add the backup. That brings back |cnBLUE_FONT_COLOR:General|r, your class and one character. On another character, add the backup again with everything already back unticked, or it comes in twice. Debind's settings are not brought back.
+
+|cnHIGHLIGHT_FONT_COLOR:To use a share code|r somebody gave you, press the plus button, pick |cnBLUE_FONT_COLOR:From Share Code|r and paste it in. If you make one with an action ticked that belongs to a single character, and not to |cnBLUE_FONT_COLOR:General|r or a class, the code also holds that character's name and realm.
+
+Adding an action does not bring the Switches it uses; see |cnGREEN_FONT_COLOR:|Hdebind:help:missing-switch|h[What if I don't have the Switch an action uses?]|h|r.
 ]==]
 
 L["HELP_SWITCH_ON_OR_OFF_TITLE"] = "Why is my Switch on or off?"
@@ -319,17 +348,22 @@ L["HELP_TARGETING_BODY"] = [==[
 Where an action goes is settled in this order, and the first that applies decides:
 
 1. |cnHIGHLIGHT_FONT_COLOR:The unit you picked|r under |cnBLUE_FONT_COLOR:Target|r. Nothing you hold or point at moves it. While that unit is not there the press stops with this action, and no other action on the key is tried; to pass it on, add |cnBLUE_FONT_COLOR:When the unit exists|r for that unit under |cnBLUE_FONT_COLOR:Units|r.
-2. |cnHIGHLIGHT_FONT_COLOR:The key you hold.|r The Self Cast Key sends the action to you and the Focus Cast Key to your focus, unless the action's |cnBLUE_FONT_COLOR:Cast Options|r say otherwise. With no focus set, a Focus Cast Key press stops with an action whose |cnBLUE_FONT_COLOR:Focus Cast Key|r row is on |cnBLUE_FONT_COLOR:Cast on your focus|r, where a new action starts, and no other action on the key is tried. A key turned off in Debind's settings counts as not held.
+2. |cnHIGHLIGHT_FONT_COLOR:The key you hold.|r The Self Cast Key sends the action to you and the Focus Cast Key to your focus, unless the action's |cnBLUE_FONT_COLOR:Cast Options|r say otherwise. With no focus set, an action sent to your focus still uses up the press, and no other action on the key is tried, unless the action has a |cnBLUE_FONT_COLOR:Resolved Unit|r condition. A key turned off in Debind's settings counts as not held.
 3. |cnHIGHLIGHT_FONT_COLOR:The unit you point at|r, for an action set to |cnBLUE_FONT_COLOR:Cast on the unit you point at|r under |cnBLUE_FONT_COLOR:Hover Cast|r in its |cnBLUE_FONT_COLOR:Cast Options|r. A new action is not, and pointing at a unit does not move it. Which units count is the |cnBLUE_FONT_COLOR:Hover Cast|r mode, in Debind's settings or on the action. The game's own Mouseover Cast does not apply to Debind keys.
-4. |cnHIGHLIGHT_FONT_COLOR:None of these.|r The game places the cast as it does on an action bar, ignoring Mouseover Cast.
+4. |cnHIGHLIGHT_FONT_COLOR:None of these.|r The action goes to its usual target, which is your current target. The game places the cast as it does on an action bar, ignoring Mouseover Cast.
+
+Auto Self Cast is a setting of the game's own, and it works for a Debind key as it does for an action bar button: a helpful spell is cast on you when your target does not suit it. While it is on, a heal with no conditions needs nothing more to land on you. The |cnBLUE_FONT_COLOR:Auto Self Cast|r row under |cnBLUE_FONT_COLOR:Cast Options|r sets it for one action.
+
+The |cnBLUE_FONT_COLOR:Resolved Unit|r condition under |cnBLUE_FONT_COLOR:Units|r asks about the unit this order arrives at. An action whose unit does not meet it is skipped, so Auto Self Cast does nothing for it, and the key runs the next action on it. With no unit picked under |cnBLUE_FONT_COLOR:Target|r, two settings change that:
+
+- |cnBLUE_FONT_COLOR:Cast on the unit you point at|r: if the unit you point at does not meet the condition, the action is tried on its usual target before it is skipped, unless |cnBLUE_FONT_COLOR:Normal Cast|r is unticked.
+- |cnBLUE_FONT_COLOR:Otherwise, cast on yourself|r, the last box under |cnBLUE_FONT_COLOR:Resolved Unit|r: the action goes to you instead of being skipped. Tick it on a heal that has a condition and should still land on you. The box does nothing on a press where a held key sends the action to you or your focus.
+
+Debind does not check whether a spell suits a unit, so when it matters, put a condition on it.
 
 |cnBLUE_FONT_COLOR:Unit Frame|r under |cnBLUE_FONT_COLOR:Target|r is narrower than |cnBLUE_FONT_COLOR:Mouseover|r: only the unit on a unit frame Debind works on, whether that frame belongs to the game or to a unit frame addon, and never a nameplate or a unit in the world. Which frames those are is set under |cnBLUE_FONT_COLOR:Unit Frame Support|r in Debind's settings.
 
-Auto Self Cast is the game's own, and a Debind key goes out with it as an action bar button does. The |cnBLUE_FONT_COLOR:Auto Self Cast|r row under |cnBLUE_FONT_COLOR:Cast Options|r sets it for one action.
-
 In the game's own settings the unit under your cursor comes before the key you hold. In Debind the key comes first.
-
-The |cnBLUE_FONT_COLOR:Resolved Unit|r condition under |cnBLUE_FONT_COLOR:Units|r asks about the unit this order arrives at. Debind does not check whether a spell suits that unit, so when it matters, put a condition on it.
 
 What each action does on a held key or a pointed unit is set under |cnBLUE_FONT_COLOR:Cast Options|r in its right-click menu, explained in |cnGREEN_FONT_COLOR:|Hdebind:help:cast-options|h[What do Cast Options do?]|h|r.
 ]==]

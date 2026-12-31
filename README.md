@@ -44,7 +44,7 @@ So the binds have to be layered, and one key has to be able to mean more than on
 
 **A layer holds only the keys you put in it — never a whole keyboard.** So the question is asked one key at a time: for *this* key, which rows have something to say?
 
-The narrowest row that **fits** wins. A row whose conditions don't hold has nothing to say this time, so the key carries on to the next row that does, and if none of them do, by default it does whatever it would do without Debind. Nothing is switched off on the way: the rows below are still answering for every other key.
+The narrowest row that **fits** wins, though a row with conditions is tried before one without. A row whose conditions don't hold has nothing to say this time, so the key carries on to the next row that does. If none of them do, the press does nothing, unless you set such keys to go back to whatever WoW has on them. Nothing is switched off on the way: the rows below are still answering for every other key.
 
 Say `R` is Rebirth, in Account / Class. Every druid you have presses `R` for a battle rez, and so does the next one you roll. Then Balance wants `R` for Starfall — put Starfall in Account / Specialization and you're done. **The narrow layer takes over there, the broad one keeps everything else.** Balance gets Starfall, every other druid still gets Rebirth. You didn't copy Rebirth anywhere, you didn't delete it, and it's still in one place when you want to change it.
 
@@ -112,7 +112,7 @@ A switch can also drive itself from a macro conditional: hand it `[@tank,exists]
 
 ## When a key holds several actions
 
-Debind checks them in order and runs the first one that fits. If none of them fit, the key goes back to whatever WoW has bound to it — or does nothing, if you'd rather. That's one setting.
+Debind checks them in order and runs the first one that fits. If none of them fit, the press does nothing — or the key goes back to whatever WoW has bound to it, if you'd rather. That's one setting.
 
 Two things decide that order before you do, and they're the same idea — the narrower case is checked first:
 
@@ -133,7 +133,7 @@ Each action can go to the unit you point at, on a unit frame or, if you'd rather
 
 ![The Hovering Over Unit Frame submenu: hovered or not, which reactions, and which kinds of frame count.](https://raw.githubusercontent.com/mundi4/debind/main/docs/screenshots/click-casting.png)
 
-Debind works on unit frames whoever draws them. An addon that supports Clique registers with Debind the same way it registers with Clique; one that keeps its frames for its own hover casting is found anyway, and Debind works there without stopping anything that addon does. Clique itself can be installed and running at the same time, and both engines work on the frame — where you have bound the same key in both, Debind's is what fires. Debind can also stay off any of those frames, if you'd rather.
+Debind works on unit frames whoever draws them. An addon that supports Clique registers with Debind the same way it registers with Clique; one that keeps its frames for its own hover casting is found too, if it is one Debind knows, and Debind works there without stopping anything that addon does. Clique itself can be installed and running at the same time, and both engines work on the frame — where you have bound the same key in both, Debind's is what fires. Debind can also stay off any of those frames, if you'd rather.
 
 ## Getting started
 
@@ -141,7 +141,7 @@ Debind works on unit frames whoever draws them. An addon that supports Clique re
 
 ## A few things worth knowing
 
-**It writes nowhere but its own settings file.** Not your keybindings, not a CVar. Pull it out and there's nothing to undo and nothing to hunt down in the console afterwards.
+**It writes nowhere but its own settings file.** Not your keybindings. Of the game's own settings it touches four, all about casting, like Auto Self Cast, and only for an action where you set them: they change for that press and are put back. Pull it out and there's nothing to undo and nothing to hunt down in the console afterwards.
 
 **You don't have to move everything into it.** Movement, the UI toggles, screenshot, bags — none of that has ever needed to differ by character, and mine are still in WoW's own window. The keys worth moving are the ones you'd otherwise keep in sync across characters by hand, or the ones you want behaving differently depending on what's going on. And if one character really does want a different bag key, that one key goes in that character's layer and no other character changes.
 
