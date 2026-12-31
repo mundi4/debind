@@ -187,6 +187,11 @@ end
 ---
 --- The third return is for a place that shows the type on its own, where "Wrath (Spell)" would say
 --- "Spell" twice. It is `"?"` for a name that did not resolve.
+---
+--- **A stored text that stands in for a name goes through `PlainActionText`**, since the action may have come
+--- in somebody else's string. A `name` is the exception: it can be what the reader typed for their own macro,
+--- colours included, and nothing on the action says whose it is, so one that came in is made plain where it
+--- enters (`SanitizePayload`).
 function DebindPrivate.NameAndIconForAction(action)
 	local type = action.type;
 	local value = action.value;
@@ -200,7 +205,7 @@ function DebindPrivate.NameAndIconForAction(action)
 			value = DebindPrivate.ResolveBaseSpell(value, action.resolvedSpellID) or value;
 		end
 		if (luatype(value) == "string") then
-			actionName = value;
+			actionName = DebindPrivate.PlainActionText(value);
 		else
 			local baseSpellID = C_SpellBook.FindBaseSpellByID(value) or value;
 			local overrideID = C_SpellBook.FindSpellOverrideByID(baseSpellID) or baseSpellID;
@@ -209,7 +214,8 @@ function DebindPrivate.NameAndIconForAction(action)
 		-- **A held rank is named the way the button casts it** (`Healing Touch(Rank 1)`).
 		local pinnedSpell = DebindPrivate.PinnedSpellOf(action);
 		if (pinnedSpell ~= nil and actionName) then
-			actionName = DebindPrivate.PinnedCastName(pinnedSpell) or actionName;
+			actionName = luatype(pinnedSpell) == "string" and DebindPrivate.PlainActionText(pinnedSpell)
+				or DebindPrivate.PinnedCastName(pinnedSpell) or actionName;
 		end
 	elseif (type == Constants.MACRO) then
 		local macroName;
@@ -220,7 +226,7 @@ function DebindPrivate.NameAndIconForAction(action)
 			macroName, actionIcon = GetMacroInfo(value);
 		end
 		if (not macroName) then
-			macroName = value;
+			macroName = luatype(value) == "string" and DebindPrivate.PlainActionText(value) or value;
 			actionIcon = QUESTION_MARK_ICON_NUM;
 		end
 		actionName = macroName;
@@ -235,7 +241,7 @@ function DebindPrivate.NameAndIconForAction(action)
 		local icon = C_Item.GetItemIconByID(value);
 		-- A stored name the cache has not seen yet is named as itself.
 		if (luatype(value) == "string") then
-			name = name or value;
+			name = name or DebindPrivate.PlainActionText(value);
 		end
 		actionName = name;
 		actionIcon = icon;
@@ -276,10 +282,10 @@ function DebindPrivate.NameAndIconForAction(action)
 		actionIcon = 254885;
 		skipTypeName = true;
 	elseif (type == Constants.COMMAND) then
-		actionName = _G["BINDING_NAME_" .. value] or value;
+		actionName = _G["BINDING_NAME_" .. value] or DebindPrivate.PlainActionText(value);
 		actionIcon = 136235;
 	elseif (type == Constants.ACTIONBUTTON) then
-		actionName = _G["BINDING_NAME_" .. value] or value;
+		actionName = _G["BINDING_NAME_" .. value] or DebindPrivate.PlainActionText(value);
 		skipTypeName = true;
 		actionIcon = 6383527;
 	elseif (type == Constants.TARGET) then

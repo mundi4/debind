@@ -385,12 +385,19 @@ end
 --- (`sanitizing-actions-with-one-function.md` §2-2). The preview, the counts, the switch rows and a
 --- string made again all read the stored payload as it is, and check nothing again.
 ---
+--- **An action's `name` that somebody else wrote is made plain here** (`PlainActionText`), and nowhere later:
+--- once the action is in the profile nothing says whose the name is, and one the reader typed is drawn with
+--- the colours they gave it. So a snapshot read off this account keeps its names (`receivedFrom`, the row's),
+--- or adding it back would take them from the reader. A payload with no `receivedFrom` counts as somebody
+--- else's.
+---
 --- **An arrival number is taken off first, as `BuildAction` does.** No wire carries one, and
 --- `SanitizeAction` reads a broken one as "remove this action", which is the profile's answer for
 --- a badge and not the payload's.
 ---
 --- Run only on a payload `BringPayloadForward` has raised: the fields mean what this version says.
-function DebindStorage.SanitizePayload(payload)
+function DebindStorage.SanitizePayload(payload, receivedFrom)
+    local ownNames = receivedFrom == RECEIVED_FROM_PROFILE and not DebindStorage.IsForeignPayload(payload);
     DebindStorage.ForEachPayloadLayer(payload, function(_, _, _, _, list)
         for _, action in pairs(list) do
             if (luatype(action) == "table") then
@@ -398,6 +405,11 @@ function DebindStorage.SanitizePayload(payload)
             end
         end
         DebindPrivate.SanitizeActionList(list);
+        if (not ownNames) then
+            for _, action in ipairs(list) do
+                action.name = action.name and DebindPrivate.PlainActionText(action.name);
+            end
+        end
     end);
     SanitizePayloadSwitches(payload);
     PruneCharacters(payload);
@@ -430,6 +442,35 @@ end
 -- Stored entries
 -- ---------------------------------------------------------------------------------------------
 
+--- The payload table of `entry`, or nil where what is stored there is none: a file edited by hand, or a row a
+--- development build left when an entry kept its string. **The one place that is asked** for whatever reads an
+--- entry without opening it (`GetEntryPayload`): the row and its counts are drawn for such an entry too, since
+--- the delete on the row is how it leaves.
+function DebindStorage.StoredPayload(entry)
+    return luatype(entry.payload) == "table" and entry.payload or nil;
+end
+
+--- The rows made fit to list, before anything reads one. **What is no table is no entry** and goes. An `id`
+--- that is no number is replaced, since the list sorts by it and the delete names the row by it. So is a
+--- `received` the row could not print, by now: it is the first time the row was seen here.
+local function RepairEntryRows(vars)
+    local entries = vars.entries;
+    for i = #entries, 1, -1 do
+        if (luatype(entries[i]) ~= "table") then
+            tremove(entries, i);
+        end
+    end
+    for _, entry in ipairs(entries) do
+        if (luatype(entry.id) ~= "number" or entry.id ~= entry.id) then
+            entry.id = vars.nextID;
+            vars.nextID = vars.nextID + 1;
+        end
+        if (not DebindStorage.IsPrintableTime(entry.received)) then
+            entry.received = time();
+        end
+    end
+end
+
 --- `DebindStorageVars`, made if it is not there yet.
 ---
 --- Built on demand rather than from an `ADDON_LOADED` handler. Nothing in this addon runs before
@@ -450,9 +491,9 @@ end
 --- included.
 local broughtForward;
 
-local function BringEntryForward(payload)
-    if (DebindStorage.BringPayloadForward(payload)) then
-        DebindStorage.SanitizePayload(payload);
+local function BringEntryForward(entry)
+    if (DebindStorage.BringPayloadForward(entry.payload)) then
+        DebindStorage.SanitizePayload(entry.payload, entry.receivedFrom);
     end
 end
 
@@ -466,13 +507,17 @@ local function Vars()
     vars.nextID = vars.nextID or 1;
     -- A table with no version is one this call just made, or one nothing was ever stored in.
     vars.version = vars.version or ENTRY_VERSION;
+    if (broughtForward ~= vars) then
+        RepairEntryRows(vars);
+    end
     -- **What a version 1 row can hold is what 3.3 to 4.1 wrote, and nothing else is asked.** Every one
     -- of them stored a decoded table as `payload`, and none of them wrote `name` or `created` into
     -- it: the name lived on the row and nothing stamped a time. A row breaking either is one somebody
-    -- edited by hand.
+    -- edited by hand. One with no table to write into still gives up its own fields, and gets an empty one
+    -- that is not kept.
     if (vars.version < 2) then
         for _, entry in ipairs(vars.entries) do
-            local payload = entry.payload;
+            local payload = DebindStorage.StoredPayload(entry) or {};
             payload.name = entry.name;
             entry.name = nil;
 
@@ -501,7 +546,7 @@ local function Vars()
     if (broughtForward ~= vars) then
         broughtForward = vars;
         for _, entry in ipairs(vars.entries) do
-            pcall(BringEntryForward, entry.payload);
+            pcall(BringEntryForward, entry);
         end
     end
 
@@ -530,10 +575,9 @@ local reportedUnreadable = setmetatable({}, { __mode = "k" });
 --- something to refuse. **Everything that reads a payload for its contents comes through here**, so
 --- past this line it is one of ours.
 ---
---- One caller reads `entry.payload` without asking: `CountEntry`. It counts for the entry's row
---- rather than acting on the entry, and that row has to be drawable for an entry this refuses --
---- deleting it is the only thing left to do with it. So it guards the one field it touches and reads
---- nothing else.
+--- What draws the entry's row, or edits the entry, reads the payload without asking, through
+--- `StoredPayload`: that row has to be drawable for an entry this refuses -- deleting it is the only thing
+--- left to do with it -- so each of them takes a field for what it is only once it has asked its type.
 ---
 --- **The payload version is asked first, and it is asked for the same reason.** `ImportEntry` asks it of a
 --- string through `DecodeExportString`; this asks it of a payload that has been sitting in
@@ -555,7 +599,7 @@ function DebindStorage.GetEntryPayload(entry)
             return nil, "IMPOSSIBLE_PAYLOAD";
         end
 
-        DebindStorage.SanitizePayload(payload);
+        DebindStorage.SanitizePayload(payload, entry.receivedFrom);
         return payload;
     end, function(err)
         if (not reportedUnreadable[entry]) then
@@ -581,16 +625,18 @@ end
 --- key at all is in nobody's, and adds to the total but to no group.
 function DebindStorage.CountEntry(entry)
     local groupCount, actionCount = 0, 0;
-    if (not entry.payload) then
+    local payload = DebindStorage.StoredPayload(entry);
+    if (not payload) then
         return groupCount, actionCount;
     end
 
     local seenKeys = {};
-    DebindStorage.ForEachPayloadLayer(entry.payload, function(list)
+    DebindStorage.ForEachPayloadLayer(payload, function(list)
         for _, action in ipairs(list) do
             actionCount = actionCount + 1;
             local key = action.key;
-            if (key ~= nil and not seenKeys[key]) then
+            -- NaN is no table key, and a payload this version cannot raise has not been sanitized.
+            if (key ~= nil and key == key and not seenKeys[key]) then
                 seenKeys[key] = true;
                 groupCount = groupCount + 1;
             end
@@ -620,10 +666,6 @@ end
 ---                which is two characters, or a class layer that is not the one character's class.
 function DebindStorage.DescribePayload(payload)
     local out = { actions = 0, general = false, classes = {}, characters = {}, anonymous = false };
-    if (luatype(payload) ~= "table") then
-        return out;
-    end
-
     local key, sameKey = nil, true;
     local classSeen, characterSeen = {}, {};
     DebindStorage.ForEachPayloadLayer(payload, function(list, owner, class)
@@ -707,7 +749,7 @@ local function StoreEntry(payload, receivedFrom)
     local entry = {};
 
     -- Every way in comes past the ladder or builds at this version, the conversions included.
-    DebindStorage.SanitizePayload(payload);
+    DebindStorage.SanitizePayload(payload, receivedFrom);
 
     entry.id = vars.nextID;
     entry.receivedFrom = receivedFrom;
@@ -787,8 +829,8 @@ end
 --- field of each, in the payload, so the next string made from this row carries what the reader
 --- wrote. Received is the reader's copy from the moment it arrives.
 function DebindStorage.SetEntryText(entry, name, description)
-    local payload = entry and entry.payload;
-    if (luatype(payload) ~= "table") then
+    local payload = entry and DebindStorage.StoredPayload(entry);
+    if (not payload) then
         return false;
     end
     local function Clean(text)
@@ -857,8 +899,8 @@ end
 --- Switches tab brings them from here whether or not an action of the entry still names them. What a
 --- string takes of them is settled as it is made (`FilterPayload`).
 function DebindStorage.RemoveEntryActions(entry, actions)
-    local payload = entry and entry.payload;
-    if (luatype(payload) ~= "table" or luatype(actions) ~= "table") then
+    local payload = entry and DebindStorage.StoredPayload(entry);
+    if (not payload or luatype(actions) ~= "table") then
         return 0;
     end
 

@@ -1460,6 +1460,11 @@ return function(DebindPrivate, _, ctx)
             local ided = GroupOf(idCopy, L["CONDITION_KNOWN"]);
             check(KnownLabels(ided) == "774,Rejuvenation,Germination", "an id is not told from the name of the same spell: " .. KnownLabels(ided));
             check(ided.children[3].holds(idCopy) and not ided.children[4].holds(idCopy), "the id row does not hold alone");
+            local marked = Load({ Spell(774, "F4", 1, { conditions = { known = "|cffff0000x" } }) });
+            local markedCopy = CopyOf(marked[1]);
+            local text = GroupOf(markedCopy, L["CONDITION_KNOWN"]);
+            check(KnownLabels(text) == "||cffff0000x,Rejuvenation,Germination" and text.children[3].holds(markedCopy),
+                "a name out of a shared string is markup, or its row does not hold: " .. KnownLabels(text));
             local yes = GroupOf(asking, L["CONDITION_KNOWN"]);
             check(KnownLabels(yes) == L["CONDITION_KNOWN_YES"] .. ",Rejuvenation,Germination" and yes.children[3].holds(asking),
                 "the true is not told: " .. KnownLabels(yes));

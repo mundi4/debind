@@ -940,6 +940,119 @@ return function(DebindPrivate, DebindStorage)
         CheckSanitized(payload, "opened");
     end);
 
+    ---------------------------------------------------------------------------
+    -- A name somebody else wrote
+    ---------------------------------------------------------------------------
+
+    local MARKED, PLAIN = "|cffff0000Fire|r", "||cffff0000Fire||r";
+
+    --- A general cell with one custom macro of that name.
+    local function NamedPayload()
+        return Payload({ { scope = "general", count = 0, junk = { type = Constants.MACROTEXT, value = "/say |cffff0000x",
+            name = MARKED, key = "F", seq = 1 } } });
+    end
+
+    local function MacroOf(payload)
+        return payload.layers.account.GENERAL[0][1];
+    end
+
+    test("a name in a share code is text from the moment it is stored, and nothing else of the action moves", function()
+        ResetEntries();
+        STORED[GOOD] = NamedPayload();
+        local entry = DebindStorage.ImportEntry(GOOD);
+        local action = MacroOf(entry.payload);
+        check(action.name == PLAIN, "stored as " .. tostring(action.name));
+        check(action.value == "/say |cffff0000x" and action.type == Constants.MACROTEXT and action.key == "F", "the action moved");
+
+        ResetProfile();
+        local payload = DebindStorage.GetEntryPayload(entry);
+        local placed, _, actions = DebindStorage.CommitPayload(payload);
+        check(placed == 1 and actions[1].name == PLAIN and actions[1].value == "/say |cffff0000x",
+            "added as " .. tostring(placed) .. ", " .. tostring(actions and actions[1].name));
+    end);
+
+    -- An entry an earlier version stored holds the name as it came.
+    test("the names of an entry stored before are made text when the entries are read", function()
+        ResetEntries();
+        _G.DebindStorageVars = { version = 2, nextID = 2, entries = {
+            { id = 1, received = 100, receivedFrom = "string", payload = NamedPayload() },
+        } };
+        check(MacroOf(DebindStorage.GetEntries()[1].payload).name == PLAIN, "still markup");
+    end);
+
+    test("a snapshot of this account keeps the names the reader typed, and one of another addon does not", function()
+        ResetEntries();
+        local foreign = NamedPayload();
+        foreign.fromAddon = "clique";
+        check(MacroOf(DebindStorage.StorePayload(foreign).payload).name == PLAIN, "another addon's name is markup");
+
+        _G.DebindVars = { dbver = Constants.DB_VERSION, characters = { [GUID] = {} }, migrated = {}, layers = {
+            account = { GENERAL = { [0] = { { type = Constants.MACROTEXT, value = "/say x", name = MARKED, key = "F", seq = 1 } } } },
+            [GUID] = { [CLASS] = {} },
+        } };
+        DebindPrivate.InitDB();
+        local entry = DebindStorage.CreateEntry();
+        check(MacroOf(entry.payload).name == MARKED, "stored as " .. tostring(MacroOf(entry.payload).name));
+        check(MacroOf(DebindStorage.GetEntryPayload(entry)).name == MARKED, "read as " .. tostring(MacroOf(entry.payload).name));
+        ResetProfile();
+    end);
+
+    ---------------------------------------------------------------------------
+    -- An entry with something broken in it
+    ---------------------------------------------------------------------------
+
+    -- The delete is the only way such an entry leaves, so the list it is pressed in has to come.
+    test("a broken entry is listed beside the others and can be deleted", function()
+        local door = DebindPrivate.UIDoor;
+        local function TooNew(fields)
+            local payload = Payload({ { scope = "general", key = "F" } });
+            payload.v = 99999;
+            for name, value in pairs(fields) do
+                payload[name] = value;
+            end
+            return payload;
+        end
+        local noKey = TooNew({});
+        noKey.layers.account.GENERAL[0][1].key = 0 / 0;
+        local broken = {
+            { "no payload", nil }, { "a number", 5 }, { "a boolean", true }, { "a string", "DEB1:x" },
+            { "nothing but junk", { layers = 1, switches = 1, characters = 1 } },
+            { "fields of the wrong type", TooNew({ characters = "x", name = 5, description = {}, fromAddon = {}, created = "x" }) },
+            { "a time no date is", TooNew({ created = 1e300 }) },
+            { "a key that is no number", noKey },
+        };
+        for version = 1, 2 do
+            for _, case in ipairs(broken) do
+                local what = case[1] .. " in version " .. version;
+                ResetEntries();
+                _G.DebindStorageVars = { version = version, nextID = 3, entries = {
+                    { id = 1, received = 100, payload = Payload({ { scope = "general", key = "F" } }) },
+                    { id = 2, received = 200, payload = case[2] },
+                } };
+                local ok, records = pcall(door.GetStoreEntries);
+                check(ok, what .. " raised: " .. tostring(records));
+                check(#records == 2 and records[1].id == 2 and records[2].actions == 1, what .. ": the list is not whole");
+                check(records[1].name == nil and records[1].created == nil, what .. ": a field of the wrong type came through");
+                check(records[1].editable == (type(case[2]) == "table"), what .. ": editable " .. tostring(records[1].editable));
+                local _, reason = door.GetStoreBuckets(2);
+                check(reason ~= nil, what .. ": opening it gives no reason");
+                check(door.DeleteStoreEntry(2) and #door.GetStoreEntries() == 1, what .. ": it cannot be deleted");
+            end
+        end
+    end);
+
+    test("a row that is no entry goes, and one with no id or time of its own is given them", function()
+        ResetEntries();
+        _G.DebindStorageVars = { version = 2, nextID = 5, entries = {
+            "x", { received = "x", payload = GOOD_PAYLOAD }, { id = 4, received = 100, payload = GOOD_PAYLOAD },
+        } };
+        local records = DebindPrivate.UIDoor.GetStoreEntries();
+        check(#records == 2, #records .. " rows");
+        check(records[1].id == 5 and _G.DebindStorageVars.nextID == 6, "the id given is " .. tostring(records[1].id));
+        check(records[1].received == time(), "received " .. tostring(records[1].received));
+        check(DebindPrivate.UIDoor.DeleteStoreEntry(5), "it cannot be deleted");
+    end);
+
     DebindStorage.DecodeExportString = realDecode;
 
     return T;

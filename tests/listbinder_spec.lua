@@ -2142,6 +2142,31 @@ return function(DebindPrivate, _, ctx)
         panel.scripts.OnHide();
     end);
 
+    -- Typed into, the text would be dropped: an entry with no payload has nowhere to keep it.
+    test("the name of a snapshot with nothing in it cannot be edited", function()
+        EmptyProfile();
+        _G.DebindStorageVars = nil;
+        local entry = DebindPrivate.Store.CreateAccountEntry();
+        entry.payload = nil;
+        local panel = StoragePanelFrame();
+        panel:OnLoad();
+        local store = DebindUI.NewStore();
+        panel:Bind(store);
+        panel.scripts.OnShow();
+        store:Flush();
+        local row = panel.List.ContentArea.ScrollBox.frames[3];
+        local menus = #shim.world.menus;
+        row.onPress(row:GetElementData(), { button = "RightButton" });
+        store:Flush();
+        check(#shim.world.menus == menus + 1, "the menu did not open");
+        local menu = shim.world.menus[#shim.world.menus];
+        local item = menu:Rows()[1];
+        check(not item:IsEnabled(), "its name can be edited");
+        menu:Hover(item);
+        check(Texts(GameTooltip.lines):find(DebindPrivate.L["STORAGE_ENTRY_UNREADABLE"], 1, true), "the grey item does not say why");
+        panel.scripts.OnHide();
+    end);
+
     test("the live row hands on the button it was clicked with", function()
         local pressed;
         local frame = Mixin({

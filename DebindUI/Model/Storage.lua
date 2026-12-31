@@ -240,16 +240,24 @@ function Storage.ListView(model)
 		end,
 		emptyText = #built.elements == 2 and DebindUI.Core.L["IMPORT_DRAWER_EMPTY"] or nil,
 		menuRequest = model.state.storage.menuRequest,
-		Menu = Storage.EntryMenu,
+		-- Asked when the menu opens, of the model as it stands then.
+		Menu = function(request)
+			return Storage.EntryMenu(model, request);
+		end,
 		reveal = model.state.storage.reveal,
 	};
 end
 
 -- What a left row's menu offers, each item with the reason it is grey, nil where it can be used. The live row has
 -- the snapshot's items, grey (`showing-live-bindings-in-storage.md` 2-5): it has no name or description to edit.
-function Storage.EntryMenu(request)
+-- Nor has a damaged snapshot with nowhere to keep them, where the text typed would be dropped in silence.
+function Storage.EntryMenu(model, request)
 	if (request.key == Storage.LIVE) then
 		return { edit = { reason = DebindUI.Core.L["STORAGE_ENTRY_EDIT_NOT_ON_LIVE"] } };
+	end
+	local record = model.storageEntries(model).byId[request.key];
+	if (record ~= nil and not record.editable) then
+		return { edit = { reason = DebindUI.Core.L["STORAGE_ENTRY_UNREADABLE"] } };
 	end
 	return { edit = { command = { type = "OpenEntryText", id = request.key } } };
 end
