@@ -149,7 +149,7 @@ Debind works on unit frames whoever draws them. An addon that supports Clique re
 
 **Macros are still good.** If one macro solves your problem, write the macro — it's less machinery and it doesn't depend on me. This is for when the list stops being one macro.
 
-**English, 한국어, Русский.** The Russian translation is ZamestoTV's.
+**English, 한국어, Русский, 简体中文.** The Russian translation is ZamestoTV's, and the Simplified Chinese one is cbldfypd2's.
 
 **Not for Classic.** One client is enough to keep up with.
 

@@ -5,6 +5,7 @@
 ## Author: mundi4
 ## Contributors:
 ##   ZamestoTV – Russian localization (ruRU)
+##   cbldfypd2 - Simplified Chinese localization (zhCN)
 ## IconTexture: 133015
 ## Group: Debind
 ## SavedVariables: DebindVars, DebindUIVars

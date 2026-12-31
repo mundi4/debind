@@ -36,7 +36,7 @@
 
 **Debind is marked as up to date for 12.1.7 and 12.2.0.** The boss frames that come with 12.2.0 take click casting and Hover Cast, including one that appears during a fight.
 
-**Debind is available in Simplified Chinese.**
+**Debind is available in Simplified Chinese.** The translation is by cbldfypd2.
 
 **A share code made by 4.3 cannot be pasted into 4.2 or earlier**, which answer that it was made by a newer version of Debind. Share codes made by earlier versions still paste into 4.3.
 
