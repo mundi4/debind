@@ -249,6 +249,26 @@ return function(DebindPrivate)
             "their global landed in the driver's environment");
     end);
 
+    --- **A wrap is two things at once: a report, and the moment the name door first meets the
+    --- frame** (`TakeNamedFrame`). Registering has then already reassembled every script, with the
+    --- body this wrap brought picked up on the way. A second pass over `OnLeave` would find our own
+    --- header on top and nothing above it, and taking that for "no leave body left" drops the body.
+    test("a frame their wrap itself registers keeps the leave body it brought", function()
+        local i = Bind();
+        resetLog();
+        local frame = frames.newFrame("Button", "ElvUF_ReassembleFirstWrap", nil, "SecureUnitButtonTemplate");
+        frame:SetAttribute("unit", "party1");
+        check(DebindPrivate.ccframes[frame] == nil, "the premise is gone: the frame was ours before any wrap");
+
+        theyWrap(frame, "OnLeave", say("L"));
+        check(type(DebindPrivate.ccframes[frame]) == "table", "the name door did not take the frame");
+
+        i:hoverEnter(frame);
+        i:hoverLeave(frame);
+        check(theirLog() == "L", ("their leave body left %q"):format(tostring(theirLog())));
+        check(hovered() == nil, "the cursor left and the slot still holds " .. tostring(hovered()));
+    end);
+
     ---------------------------------------------------------------------------
     -- What gets replayed, and in what order
     ---------------------------------------------------------------------------

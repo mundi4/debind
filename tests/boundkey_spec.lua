@@ -188,6 +188,23 @@ return function(DebindPrivate, _, ctx)
         check(not Fires("F1"), "an undefined name made the expression true");
     end);
 
+    -- **The same for a condition on the name itself.** An action that waits for a switch nobody made
+    -- has no answer to wait for; its condition dropped, it would go out on every press.
+    --
+    -- **The definition is taken away under a key that fires**, so what stops it is the name going.
+    pressTest("an action conditioned on a switch nothing defines fires nothing", function()
+        Bind({ spell({ key = "F1", conditions = { ["$state1"] = true } }) }, {
+            ["$state1"] = { mode = MODES.MANUAL, resetValue = true },
+        });
+        check(Fires("F1"), "the switch is on and the key is dead, so the half below proves nothing");
+
+        WriteSwitches(function()
+            DebindPrivate.Switches["$state1"] = nil;
+        end);
+        Rebuild();
+        check(not Fires("F1"), "the condition went with the switch and the action fires on every press");
+    end);
+
     ---------------------------------------------------------------------------
     -- Ignoring a switch
     ---------------------------------------------------------------------------
@@ -272,8 +289,7 @@ return function(DebindPrivate, _, ctx)
     -- that is simply always on.
     --
     -- ⚠ **Whether the layer key carries the real `UnitGUID` is asked nowhere.** The GUID here is the
-    -- shim's own invention, so this file can only agree with itself about it, and the kit case that
-    -- asked read back the key it had joined itself.
+    -- shim's own invention, so this file can only agree with itself about it.
     pressTest("an override's answer reaches the key, and comes off again", function()
         Bind({ spell({ key = "F1", conditions = { ["$ovr"] = true } }) }, {
             ["$ovr"] = { mode = MODES.MANUAL, resetValue = false },
@@ -368,8 +384,8 @@ return function(DebindPrivate, _, ctx)
     -- and never logged in hears none of them -- which is the shape every spec here ran in until the
     -- harness could deliver an event at all.
     --
-    -- ⚠ **What stays in the in-game kit**: that the client sends `UPDATE_MACROS` when a macro is made.
-    -- The store is the harness's here and the event is sent by hand, so what this holds is that the
+    -- **That the client sends `UPDATE_MACROS` when a macro is made is the in-game kit's** ("Client: making
+    -- a macro sends UPDATE_MACROS"). The store is the harness's here and the event is sent by hand, so what this holds is that the
     -- handler is listening and rebuilds -- not that anything ever calls it.
     pressTest("the store moving under a key revives it, once the event arrives", function()
         shim.world.macros["Revive"] = nil;

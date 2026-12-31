@@ -1,7 +1,7 @@
 -- What a drop on the layer list does to the model (`DebindUI/Model/Overview/State.lua`, DropAction): which layer
 -- the thing on the cursor goes to, what the drop leaves picked and shown, when it is refused, and the request to
 -- empty the cursor it makes (`DebindUI/Model/Window.lua`, clearCursor) and the ESC rung that makes the same one.
--- Reading the cursor and the glow are Frames', and the game kit holds them. No WoW client needed.
+-- Reading the cursor (`cursor_spec`) and the glow are Frames'. No WoW client needed.
 
 return function(DebindPrivate, _, ctx)
     local Constants = DebindPrivate.Constants;

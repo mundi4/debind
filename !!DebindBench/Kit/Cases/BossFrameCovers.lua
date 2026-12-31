@@ -17,8 +17,9 @@ local AddTeardown = Kit.AddTeardown
 -----------------------------------------------------------
 
 -- The rules are `tests/bosscovers_spec.lua`'s, over a sandbox of our own. What only the client shows is
--- here: that its sandbox lets the sweep do what it does, that its state driver wakes the sweep again, and
--- what it tells a frame that comes and goes under a still pointer.
+-- here: that its sandbox lets the sweep do what it does, and that its state driver wakes the sweep again.
+-- Both run in a boss fight alone and raise nothing when refused: a frame without a cover, or a boss that is
+-- gone and still in the hover slot, reads there as a click that missed.
 --
 -- **The container is the kit's own**: anything of ours touching the real one would taint its pool. So
 -- nothing here sees the client make a frame, nor the lockdown, nor a click, which has to be a real one.
@@ -177,44 +178,5 @@ RegisterTest("Boss frame covers: a frame the pointer is not on leaves the hover 
             return Fail("the slot still holds a frame the pointer is not on")
         end
         return Pass("the slot let go")
-    end,
-})
-
--- Why the slot has to be emptied by hand (`BOSS_WATCH_SNIPPET`): the client's wrapper runs our enter and
--- leave bodies only where `motion` is true. Were it true here, the emptying would be work for nothing.
-RegisterTest("Boss frame covers: a frame under a still pointer comes and goes without motion", {
-    description = "OnEnter and OnLeave say motion=false for a frame shown and hidden under a pointer that does not move",
-    run = function()
-        local entered, left
-        local frame = CreateFrame("Frame", nil, UIParent)
-        frame:SetAllPoints(UIParent)
-        frame:SetFrameStrata("TOOLTIP")
-        frame:SetFrameLevel(9000)
-        frame:Hide()
-        frame:EnableMouse(true)
-        frame:SetMouseClickEnabled(false)
-        frame:SetScript("OnEnter", function(_, motion) entered = { motion = motion } end)
-        frame:SetScript("OnLeave", function(_, motion) left = { motion = motion } end)
-        AddTeardown(function() frame:Hide() end)
-
-        local x, y = GetCursorPosition()
-        frame:Show()
-        WaitUntil(function() return entered end, 1)
-        frame:Hide()
-        WaitUntil(function() return left end, 1)
-
-        local nowX, nowY = GetCursorPosition()
-        if x ~= nowX or y ~= nowY then
-            return Fail("the pointer moved during the case: leave it still inside the game window")
-        end
-        if not entered or not left then
-            return Fail(format("enter %s, leave %s: leave the pointer inside the game window",
-                entered and "came" or "did not come", left and "came" or "did not come"))
-        end
-        if entered.motion or left.motion then
-            return Fail(format("enter said motion=%s and leave motion=%s, both should be false",
-                tostring(entered.motion), tostring(left.motion)))
-        end
-        return Pass("both came with motion=false")
     end,
 })

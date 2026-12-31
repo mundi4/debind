@@ -256,24 +256,6 @@ function DebindPrivate.InstalledKnownPacks()
     return packs;
 end
 
---@debug@
---- **A row the test kit adds and takes back.** The pack switch is a gate every registration
---- passes, and a case about it that needed one of these packs installed could only ever run on a
---- board that has it. Returns the call that takes the row off again.
-function DebindPrivate.AddKnownPackFrameRow(pattern, addon, frameType)
-    local row = { pattern, addon, frameType };
-    KNOWN_PACK_FRAMES[#KNOWN_PACK_FRAMES + 1] = row;
-    return function()
-        for i = #KNOWN_PACK_FRAMES, 1, -1 do
-            if (KNOWN_PACK_FRAMES[i] == row) then
-                tremove(KNOWN_PACK_FRAMES, i);
-                return;
-            end
-        end
-    end;
-end
---@end-debug@
-
 local function NameOf(frame)
     return frame:GetName();
 end

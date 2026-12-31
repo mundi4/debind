@@ -154,8 +154,8 @@ v2의 창은 DEBUG 빌드에서만 열린다(`Debind/Public.lua`의 `ToggleUI`).
       바꾸는 일이고, 문서는 비용을 먼저 재고 정하자고 했다.
 - **그 밖의 결함**은 작업 hub의 이슈가 든다. 새로 찾은 것도 거기 적고, 여기에는 옮겨 적지 않는다. `need-fixing.md`는 닫혔다.
 - **`holding-the-once-a-frame-store-findings.md`의 보류와 지켜볼 것**: 계기가 오면 고친다. [확인] 대부분 그대로다.
-  - 보류: DEBUG에서 `Dispatch`마다 `debugstack`, 세션 첫 `/deb`이 한 프레임 늦게 그려짐, 창이 닫혀도 틱이 돎, 킷의 클라이언트 재는 케이스가 주석
-    처리됨(클라이언트 판이 바뀔 때만 도는 장치를 짓고 옮긴다), `Overview.Picked`가 `pairs`로 당김.
+  - 보류: DEBUG에서 `Dispatch`마다 `debugstack`, 세션 첫 `/deb`이 한 프레임 늦게 그려짐, 창이 닫혀도 틱이 돎, `Overview.Picked`가
+    `pairs`로 당김.
   - 지켜볼 것: 핸들러가 실패하면 스토어가 멈춤, 게임 메뉴 길로 닫힐 때 모델은 열림인데 창은 숨음(ESC 길은 고쳐짐), `closeAt == GetTime()` 비교,
     이름·아이콘 이벤트를 내용으로 거르지 않음, 물음표 매크로 아이콘이 조건에 따라 바뀔 수 있음, 이름으로 저장된 아이템은 캐시를 따라가지 않음,
     불러오기에 실패한 행을 다시 묻지 않음, 다른 창의 쓸어 내기가 두 목록을 다 다시 그림, 한 flush의 N번 쓰기가 `ForgetGone`을 N번, 층 목록을 그리면
@@ -182,8 +182,7 @@ v2의 창은 DEBUG 빌드에서만 열린다(`Debind/Public.lua`의 `ToggleUI`).
 - **한글 IME**: 조합 중 `OnTextChanged`, 조합 중 `SetText`/`ClearFocus`/포커스 이동. 저장소의 아무것도 잰 적 없다. `SetText`가
   `OnTextChanged`를 내는지는 CF-47과 코드 주석 둘이 엇갈린다. 저장소 탭 붙여넣기 칸과 스위치 설정 칸이 닿는다.
 - **비용**: 게임에서 잰 시간이 하나도 없다(헤드리스 값만 있다). 오버뷰 짓기, 메뉴, 카탈로그, 공유 코드 만들기, 저장소 미리보기, 스위치 가져오기 짓기,
-  입력이 얼마나 자주 바뀌나. 처음 창을 열 때 모든 액션의 사본을 만드는 비용(`giving-the-ui-copies-of-actions.md` 7절)도. 저장소 키 보기는 킷 케이스가
-  하나 있다(100ms).
+  입력이 얼마나 자주 바뀌나. 처음 창을 열 때 모든 액션의 사본을 만드는 비용(`giving-the-ui-copies-of-actions.md` 7절)도.
 - **블리자드 위젯**: 주인 프레임이 숨을 때 메뉴, `Refresh` 답이 행을 다시 짓지 않는가(소스만 읽음), 겹친 팝업 둘 중 위, 남은 툴팁,
   Settings 템플릿의 콜백 순서, `StaticPopupSpecial` 창의 ESC, 행 프레임이 풀로 돌아갈 때 메뉴가 닫히나, 메뉴 콜백 안의 쓰기가 오염을 남기나.
 - **전투 중 DebindUI 싣기**(`fitting` Q10)와 **전투 중 `LoadAddOn`으로 저장소 싣기**. [확인] `ToggleUI`에 전투 검사가 없다.

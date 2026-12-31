@@ -1,7 +1,7 @@
 -- The help plate's model (`DebindUI/Model/Window.lua`): when the reader has asked for it, which plate stands
 -- for that asking, and what ESC and a close do to it. It is driven the way the frames drive it, by commands
 -- to a store, and read as the window's draw reads it (`Views.Window.View`). The frames are not here: laying
--- the plate over the columns is Frames/HelpPlate.lua's, and the game kit holds it. No WoW client needed.
+-- the plate over the columns is Frames/HelpPlate.lua's. No WoW client needed.
 
 return function(DebindPrivate, _, ctx)
     local Constants = DebindPrivate.Constants;

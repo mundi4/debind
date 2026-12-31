@@ -1,8 +1,7 @@
 -- The new window's frame side that runs without the game (`DebindUI/Frames/`): the binder that keeps a
 -- ScrollBox's one DataProvider in step with a built list, and the layer row that applies what it is
 -- handed and hands on its press. The provider is Blizzard's own (`blizzard/DataProvider.lua`); the ScrollBox is a stand-in
--- (`Box` below) that lays out and keeps frames by the rules of Blizzard's, read from its source. The
--- in-game kit holds the real one to the same answer ("UI v2: the layer list keeps a row's frame...").
+-- (`Box` below) that lays out and keeps frames by the rules of Blizzard's, read from its source.
 
 return function(DebindPrivate, _, ctx)
     local DebindUI = ctx.LoadDebindUI(DebindPrivate);
@@ -5252,16 +5251,6 @@ return function(DebindPrivate, _, ctx)
         check(frame.Marks.Conditional.action == arcane and GameTooltip.shown, "the mark was not given the new action");
         frame:Apply(LayerRowOfCopy(arcane, {}));
         check(not GameTooltip.shown, "a mark that went down left its tooltip up");
-    end);
-
-    -- The action row takes a row with no action (the kit drives the real templates with such rows), and
-    -- the layer row says nothing of an action it was not given.
-    test("a layer row given no action draws its name and says nothing of the target or the quality", function()
-        local frame = LayerRowFrame();
-        frame:Apply({ name = "x", icon = 134400 });
-        check(frame.Name.text == "x", "the name: " .. tostring(frame.Name.text));
-        check(frame.InfoText.text == "" and frame.BindingText.text == "" and frame.Quality == nil,
-            "a target, a key or a mark with no action behind it");
     end);
 
     test("a layer row writes nothing when it is applied again with what it shows", function()

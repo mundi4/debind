@@ -81,7 +81,7 @@ function HelpPlate.WireButton(button, getStore)
 	end);
 	button:SetScript("OnEnter", function()
 		-- No fallback to MAIN_HELP_BUTTON_TOOLTIP: the text is the template's KeyValue, and one that went missing is
-		-- to show up in the kit (the balloon case compares it) and not be papered over here.
+		-- not to be papered over here.
 		ShowTooltip(button, button.mainHelpPlateButtonTooltipText, "RIGHT");
 	end);
 	button:SetScript("OnLeave", HideTooltip);

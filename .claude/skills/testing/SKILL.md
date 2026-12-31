@@ -10,14 +10,16 @@ The short version, so you know whether you need the full document:
 - **Three layers see different things.** The headless specs (`specs`, pure logic), the static checks
   (`static`, `lint`, `snippets`, which includes the snippet golden), and `/debbench test` (in the
   game, the only layer that sees the restricted environment). Pick the cheapest layer that could
-  catch the mistake you are capable of making here.
+  catch the mistake you are capable of making here. The kit takes a case only where nobody would
+  notice the break by using the addon and no spec can see it.
 - **Passing checks are not "it works."** They cannot see the game.
 - **Failures in the secure layer are quiet.** A snippet that fails to compile does not error - it
   never attaches, and one key stops working.
 
 The full document covers how to add a headless spec, the two golden rules for probes, the in-game
-kit's API (`Wait`, `AddTeardown`, `SetMockState`, `CreateTestUnitFrame`, `PressKey`/`LastWinner`),
-why waiting is not optional, and the rules that came from real failures.
+kit's API (`WaitUntil`, `AddTeardown`, `SetMockState`, `CreateTestUnitFrame`,
+`EvalClickTimeKey`/`LastWinner`),
+when a case has to wait, and the rules that came from real failures.
 
 ## Which checks to run
 

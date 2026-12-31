@@ -1,7 +1,7 @@
 local _, Bench = ...;
 
 --- **One window, one section per feature.** A feature registers its section with `AddSection` and
---- the window never names a feature; `RemoveSection(key)` takes one out again. A section is
+--- the window never names a feature. A section is
 ---
 ---   key       the feature's record (`Bench.Records(key)`). The section draws from that table and
 ---             nothing else, which is what a session reads from the saved variables after a
@@ -30,8 +30,7 @@ local BODY_WIDTH = WIDTH - 2 * PAD - 30;
 local window;
 
 --- Each `every` section's ticker, by key. **They stand only while the window is open**, so a
---- closed window costs nothing; a section added or removed while it is open gets or loses its own
---- on the spot.
+--- closed window costs nothing; a section added while it is open gets its own on the spot.
 local tickers = {};
 
 local function StartTicker(section)
@@ -130,24 +129,6 @@ local function Layout()
         end
     end
     window.content:SetHeight(math.max(y, 1));
-end
-
---- Takes a section out of the window. Its frames are hidden rather than freed, since the client
---- never frees a frame.
-function Bench.RemoveSection(key)
-    for i = #sections, 1, -1 do
-        if (sections[i].key == key) then
-            tremove(sections, i);
-        end
-    end
-    StopTicker(key);
-    reported[key] = nil;
-    local holder = window and window.holders[key];
-    if (holder) then
-        holder:Hide();
-        window.holders[key] = nil;
-        Layout();
-    end
 end
 
 local function DrawSection(section)

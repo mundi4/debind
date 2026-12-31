@@ -371,8 +371,8 @@ end
 --- skipped, as `next` over the live table skips it.
 ---
 --- **A function that raises is reported and the caller goes on**, which is what `securecallfunction`
---- does with it in the game; the in-game kit holds the game to that ("Signals: a send goes on past a
---- listener that raises").
+--- does with it in the game: measured there on a registry built as `Signals.lua` builds the core's, a
+--- send went on past a listener that raised, and the error reached the error handler.
 local walksOf = setmetatable({}, { __mode = "k" });
 
 local function secureexecuterange(tbl, func, ...)

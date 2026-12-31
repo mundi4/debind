@@ -451,7 +451,9 @@ Its container is a stand-in that hands frames out the way the client's code read
 What only the game can answer: whether the holder machinery attaches to the real Clique proxy,
 whether the `export_register` hook actually fires, whether the frames Clique holds carry our wiring
 as well, whether `hooksecurefunc` on HealBot's own function takes at all on a board that has it, and
-whether the sandbox lets the watch cover a frame, wake itself and empty the hover slot. Those are in the in-game kit (`!!DebindBench/Kit/`, `/debbench test`).
+whether the sandbox lets the watch cover a frame, wake itself and empty the hover slot. The in-game kit
+(`!!DebindBench/Kit/`, `/debbench test`) asks the last of these, the covers. The others are asked by no
+case: where one of them fails, click casting is dead on that addon's frames, and whoever uses them sees it.
 
 The kit has no way to the client's own container, since making it create a frame would taint its pool. So
 no case sees a cover land on a real boss frame, nor under the lockdown, nor take a click: that has to come
