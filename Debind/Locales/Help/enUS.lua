@@ -22,8 +22,43 @@ Good to know:
 - |cnHIGHLIGHT_FONT_COLOR:One key ignores the cast key.|r If a self cast or focus cast works on every key but one, look for a binding on the cast key together with that key, such as ALT-X, in the game's Keybindings, in another addon or in Debind. With ALT as your Self Cast Key, anything bound to ALT-X runs when you press X with ALT held.
 ]==]
 
-L["HELP_CHANGELOG_TITLE"] = "What's New in 4.2"
+L["HELP_CHANGELOG_TITLE"] = "What's New in 4.3"
 L["HELP_CHANGELOG_BODY"] = [==[
+# A Custom Macro is saved only when you press Save
+
+Only |cnBLUE_FONT_COLOR:Save|r keeps what you change in a Custom Macro, its name and icon included. In 4.2 closing the window or pressing Escape saved the text; now that drops your changes without asking, and so does picking another action or going to another tab. More is in |cnGREEN_FONT_COLOR:|Hdebind:help:custom-macro|h[Writing a Custom Macro]|h|r.
+
+# Keys set in Bind Mode apply when you press Done
+
+In 4.2 each key applied as soon as you pressed it. Now none of them applies until you press |cnBLUE_FONT_COLOR:Done|r, and closing the window before that leaves your keys as they were.
+
+# State Driver Interval is now Update Keys Every Frame
+
+The State Driver Interval slider is now a checkbox, |cnBLUE_FONT_COLOR:Update Keys Every Frame|r, under |cnBLUE_FONT_COLOR:Miscellaneous|r in Debind's settings. It starts ticked if you had the slider at 0, and unticked at any other value. It is for keys that, under conditions, are given back to WoW or run a |cnBLUE_FONT_COLOR:WoW Binding|r: while it is unticked, some changes, such as a unit dying or leaving your mouse, can take up to 0.2 seconds to reach them. If you had lowered the slider to shorten that delay, tick it.
+
+# Fixed: clicks on the game's raid frames could stop working in a fight
+
+When the unit on one of the game's own raid or raid-style party frames changed during a fight, Debind's actions stopped running on clicks on that frame until the fight ended. It happened with clicks set to cast as the button goes down, and it is fixed.
+
+# Accepting and reordering moved to the right-click menu
+
+In the |cnBLUE_FONT_COLOR:Overview|r tab, the accept button and the up and down arrows are gone from the rows. |cnBLUE_FONT_COLOR:Accept|r, |cnBLUE_FONT_COLOR:Run sooner|r and |cnBLUE_FONT_COLOR:Run later|r are in an action's right-click menu instead. Actions you add from the |cnBLUE_FONT_COLOR:Storage|r tab now always wait as pending until you accept them; to accept several at once, select them first.
+
+# Storage shows your account without a snapshot
+
+|cnBLUE_FONT_COLOR:This Account|r, at the top of the list in the |cnBLUE_FONT_COLOR:Storage|r tab, holds the actions of all your characters as they are now. You can add actions from it to this character, or make a share code, without making a snapshot first. More is in |cnGREEN_FONT_COLOR:|Hdebind:help:storage|h[What is Storage for?]|h|r.
+
+# An action can be cast on you when its unit does not meet the condition
+
+Tick |cnBLUE_FONT_COLOR:Otherwise, cast on yourself|r, the last box under |cnBLUE_FONT_COLOR:Resolved Unit|r, and the action is cast on you instead of being skipped when its unit does not meet that condition. The box has no effect in some cases; they are listed in |cnGREEN_FONT_COLOR:|Hdebind:help:targeting|h[Which unit is an action used on?]|h|r.
+
+# The next release will not read settings and share codes from old versions
+
+- |cnHIGHLIGHT_FONT_COLOR:Settings saved by 3.0 or earlier|r will no longer be brought over. If you ever used 3.0 or earlier, log in once on this version to each character you have not played since you updated from it; if you started with 3.1 or later, there is nothing to do.
+- |cnHIGHLIGHT_FONT_COLOR:Share codes made by 4.1.2 or earlier|r, which begin with DEB1:, will stop working, and so will Clique codes that begin with CL01:. Paste the ones you want to keep into |cnBLUE_FONT_COLOR:Storage|r now, or have them made again with the current version of the addon they came from; snapshots already in |cnBLUE_FONT_COLOR:Storage|r and codes made by 4.2 or later keep working.
+
+# What's New in 4.2
+
 # Fixed: custom targets on party members on Forever
 
 On World of Warcraft: Forever, setting a party member as a custom target said in chat that it was set, but it did not take. This is fixed.

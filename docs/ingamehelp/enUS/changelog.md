@@ -29,6 +29,55 @@ What that costs is a number that goes stale on its own, so raising it is on the 
 -->
 
 <!--
+**The order is by what the reader can lose** (2026-12-31). A macro body typed and closed is gone, and in 4.2 the same key press kept it, so it comes first.
+
+**The macro section covers a macro being converted too, without saying so.** `PendingWrite` in `DebindUI/Model/EditMacro.lua` is the one write, and a new macro or a conversion is not made before it either. A reader who loses one of those has lost less than a body.
+
+**The delay is the option's own sentence** (`UPDATE_KEYS_EVERY_FRAME_DESC`), and the section says how the box starts because the migration keeps only a slider at exactly 0 (`MigrateOptionValues`). A reader who had it at 0.05 starts unticked, which is what the last sentence is for. State Driver Interval is plain text, since it is no longer on screen.
+
+**The unit frame fix names the game's frames only.** It is `CompactUnitFrame_SetUnit` that registers a frame for the release alone when its unit changes, through `SecureUnitButton_OnLoad`, and in 4.2 putting that back waited for the end of the fight (`OnFrameClickInputChanged`).
+
+**The window was rebuilt and the page does not say so** (2026-12-31, owner: do not advertise it). The tabs and the gear were in 4.2 as well. What is here is what a 4.2 reader looks for and does not find.
+
+**The last section is about the next release and says so in its heading** (2026-12-31, owner). It names no version number. Settings are brought over by `Legacy.lua`, one character at a time at its login; the `DEB1:` and `CL01:` codes are the ones that need the two libraries (`DecodeLibsBody`, `DecodeCliqueString`). A snapshot is stored unpacked, so what is in *Storage* does not need them.
+-->
+
+# What's New in 4.3
+
+# A Custom Macro is saved only when you press Save
+
+Only *Save* keeps what you change in a Custom Macro, its name and icon included. In 4.2 closing the window or pressing Escape saved the text; now that drops your changes without asking, and so does picking another action or going to another tab. More is in [](custom-macro.md).
+
+# Keys set in Bind Mode apply when you press Done
+
+In 4.2 each key applied as soon as you pressed it. Now none of them applies until you press *Done*, and closing the window before that leaves your keys as they were.
+
+# State Driver Interval is now Update Keys Every Frame
+
+The State Driver Interval slider is now a checkbox, *Update Keys Every Frame*, under *Miscellaneous* in Debind's settings. It starts ticked if you had the slider at 0, and unticked at any other value. It is for keys that, under conditions, are given back to WoW or run a *WoW Binding*: while it is unticked, some changes, such as a unit dying or leaving your mouse, can take up to 0.2 seconds to reach them. If you had lowered the slider to shorten that delay, tick it.
+
+# Fixed: clicks on the game's raid frames could stop working in a fight
+
+When the unit on one of the game's own raid or raid-style party frames changed during a fight, Debind's actions stopped running on clicks on that frame until the fight ended. It happened with clicks set to cast as the button goes down, and it is fixed.
+
+# Accepting and reordering moved to the right-click menu
+
+In the *Overview* tab, the accept button and the up and down arrows are gone from the rows. *Accept*, *Run sooner* and *Run later* are in an action's right-click menu instead. Actions you add from the *Storage* tab now always wait as pending until you accept them; to accept several at once, select them first.
+
+# Storage shows your account without a snapshot
+
+*This Account*, at the top of the list in the *Storage* tab, holds the actions of all your characters as they are now. You can add actions from it to this character, or make a share code, without making a snapshot first. More is in [](storage.md).
+
+# An action can be cast on you when its unit does not meet the condition
+
+Tick *Otherwise, cast on yourself*, the last box under *Resolved Unit*, and the action is cast on you instead of being skipped when its unit does not meet that condition. The box has no effect in some cases; they are listed in [](targeting.md).
+
+# The next release will not read settings and share codes from old versions
+
+- **Settings saved by 3.0 or earlier** will no longer be brought over. If you ever used 3.0 or earlier, log in once on this version to each character you have not played since you updated from it; if you started with 3.1 or later, there is nothing to do.
+- **Share codes made by 4.1.2 or earlier**, which begin with DEB1:, will stop working, and so will Clique codes that begin with CL01:. Paste the ones you want to keep into *Storage* now, or have them made again with the current version of the addon they came from; snapshots already in *Storage* and codes made by 4.2 or later keep working.
+
+<!--
 **4.2, not 4.1.3** (2026-10-10, owner). Every 4.1.x before it was one fix; this one changes what existing keys do.
 
 **Custom targets on party members failed in 4.1.2** (2026-10-11, owner). Camelot's `FULL_PLAYER_NAME` is "%s %s", and a party's header compares the "-" join (`HeaderNameList` in `UnitWatch.lua`); a raid's roster answers the space one, so raids were not affected.

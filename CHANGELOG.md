@@ -1,3 +1,45 @@
+# 4.3
+
+**A Custom Macro is saved only when you press Save**, its name and icon included. In 4.2 closing the window or pressing Escape saved the text. Now any way out of the window but Save drops your changes without asking: Escape, Cancel, picking another action, going to another tab or closing Debind. A new macro is not made, and an action being converted to macro text is not converted, until you press Save. A note at the button says so while there is something to lose.
+
+**Keys set in Bind Mode apply when you press Done.** In 4.2 each key applied as soon as you pressed it, and closing the window kept it. Now none of them applies until you press Done, and closing the window before that leaves your keys as they were.
+
+**State Driver Interval is now Update Keys Every Frame.** The slider that 4.2 added is gone, and one checkbox under Miscellaneous in Debind's settings took its place. A key that is given back, or runs a WoW Binding, only in some situations is rebound when the state it depends on changes, and some changes are noticed with a delay of up to 0.2 seconds, such as a unit dying or leaving your mouse. With the box ticked, Debind checks for those changes every frame. It no longer lowers the interval of Blizzard's state driver, which other addons use too. The box starts ticked if you had the slider at 0, and unticked at any other value.
+
+**Clicks on the game's raid frames no longer stop working in a fight.** With clicks set to cast as the button goes down, Debind's actions stopped running on clicks on a raid or raid-style party frame of the game's own from the moment the unit on it changed during a fight until the fight ended.
+
+**A click left to a unit frame runs the frame's own action once.** On the game's unit frames it ran both as the button went down and as it came up.
+
+**A key no longer stays on a unit that has gone from under a cursor that did not move.** This was a key that is given back, or runs a WoW Binding, only while you point at a unit frame's unit; it followed only once you moved the cursor.
+
+**A change made in the same moment a fight starts takes effect at once.** It could wait for the end of the fight before.
+
+**Accepting and reordering moved to the right-click menu.** In the Overview tab, the accept button and the up and down arrows are gone from the rows; Accept, Run sooner and Run later are in an action's right-click menu instead. The button that counted pending actions, with its accept all and reject all, and Add and accept in the Storage tab are gone too: what you add from Storage always waits as pending. To accept several at once, select them and right-click.
+
+**A few things in the window start afresh once**: where the window stands, how its lists are sorted and how the Storage tab was set to show its list. The filters of Add an action are no longer remembered from one session to the next. A left click on an action in the left list of the Overview tab now only selects it. /deb settings opens Debind's settings.
+
+**The Storage tab shows your account without a snapshot.** This Account, at the top of the list, holds the actions of all your characters as they are now. You can add actions from it to this character, or make a share code, without making a snapshot first. It changes as your account does, so it is no backup; a snapshot is.
+
+**An action can be cast on you when its unit does not meet the condition.** Tick Otherwise, cast on yourself, the last box under Resolved Unit, and the action is cast on you instead of being skipped when its unit does not meet that condition. It does nothing with a unit picked under Target, or while a held key sends the action to you or your focus.
+
+**Switches come out of a snapshot whole.** Add this Switch brings in one you do not have with all its settings, and Add... brings in a single setting for one you do have. A snapshot of the account holds every Switch, and a share code can carry Switches none of its actions use. When an action asks for a Switch you do not have, its right-click menu leads to the snapshot that holds it.
+
+**Merging or renaming a Switch no longer makes an action run when it should not.** Where that would leave one action asking for the same Switch to be both on and off, 4.2 dropped one of the two, so the action ran more often. Now both are kept and the action is marked. A Switch cannot be merged into one whose own macro conditional uses it.
+
+**Converting an action to macro text leaves its Resolved Unit conditions as they are.** They used to be moved onto the unit written in the macro. Macros you already have are not touched.
+
+**A Switch that only a /click DebindSwitch line in a Custom Macro uses now answers the first press** when it is on, and it goes along with the macro into snapshots and share codes.
+
+**Spells with the same name are told apart again on 12.1.7**, and Spell Rank no longer shows on the current game, which has no ranks to pick.
+
+**Debind is marked as up to date for 12.1.7 and 12.2.0.** The boss frames that come with 12.2.0 take click casting and Hover Cast, including one that appears during a fight.
+
+**Debind is available in Simplified Chinese.**
+
+**A share code made by 4.3 cannot be pasted into 4.2 or earlier**, which answer that it was made by a newer version of Debind. Share codes made by earlier versions still paste into 4.3.
+
+**The next release drops two things.** Settings saved by 3.0 or earlier will no longer be brought over, and the Debind Migration addon goes with that. Each character's own settings come over the first time that character logs in, so if you ever used 3.0 or earlier, log in once on this version, with Debind Migration enabled, to each character you have not played since you updated from it. If you started with 3.1 or later, there is nothing to do. Share codes made by 4.1.2 or earlier, which begin with DEB1:, will stop working, and so will Clique codes that begin with CL01:. Paste the ones you want to keep into Storage now, where they stay as snapshots, or have them made again with the current version of the addon they came from. Snapshots already in Storage and codes made by 4.2 or later keep working.
+
 # 4.2
 
 **On World of Warcraft: Forever, a party member set as a custom target now takes.** Until now chat said it was set, but it was not.
