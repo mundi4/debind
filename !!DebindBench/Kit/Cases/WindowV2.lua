@@ -1597,6 +1597,118 @@ RegisterTest("UI v2: the (i) of the macro window stands on the label's line and 
     end,
 })
 
+--- Opens the macro window over a macro holding `body`, and answers it with its [Save] and the balloon there.
+local function OpenMacroWindow(body)
+    OpenV2()
+    local store = DebindUIWindow.store
+    AddTeardown(function()
+        Kit.CleanupActions()
+        store:Dispatch({ type = "CancelEditMacro" })
+    end)
+    local action = Kit.InsertAction({ type = Constants.MACROTEXT, value = body })
+    store:Dispatch({ type = "PickActions", actions = { DebindPrivate.CopyOfAction(action) } })
+    Settled()
+    store:Dispatch({ type = "OpenEditMacro" })
+    Settled()
+    local window = DebindUIEditMacro
+    if not (window:IsShown() and window.BodyView:IsShown()) then
+        error("the macro window is not up on its text", 0)
+    end
+    return window, window.BodyView.SaveButton, window.BodyView.SaveButton.Tip, store
+end
+
+--- Needs the game: a real edit box, whose cursor and focus a draw could move, and the balloon's real box.
+RegisterTest("UI v2: the balloon at [Save] stands while the macro is not saved and leaves the typing alone", {
+    description = "Typing brings it up under [Save] clear of the text and [Cancel], with the cursor and the focus where they were; taken back it goes; the name and icon view has none",
+    run = function()
+        local window, save, tip, store = OpenMacroWindow("/say one")
+        local box = window.BodyView.Editor.EditBox
+        AddTeardown(function() box:ClearFocus() end)
+        if tip:IsVisible() then
+            return Fail("it stands over a macro nobody changed")
+        end
+        box:SetFocus()
+        box:SetCursorPosition(4)
+        box:Insert("x")
+        -- Text put in by a call is not the user's to the client, so the box's own script is run as a hand's.
+        local typed = box:GetScript("OnTextChanged")
+        if not typed then
+            return Fail("the box has no OnTextChanged to run")
+        end
+        typed(box, true)
+        Settled()
+        if not tip:IsVisible() then
+            return Fail("it does not stand over a changed text")
+        end
+        if not box:HasFocus() or box:GetCursorPosition() ~= 5 or box:GetText() ~= "/sayx one" then
+            return Fail(format("the box holds %q with the cursor at %d, focus %s", box:GetText(), box:GetCursorPosition(), tostring(box:HasFocus())))
+        end
+        local arrowX, saveX = tip.Arrow:GetCenter(), save:GetCenter()
+        if math.abs(arrowX - saveX) > 2 then
+            return Fail(format("the arrow is at %.1f and [Save] at %.1f", arrowX, saveX))
+        end
+        if tip:GetTop() > window:GetBottom() then
+            return Fail(format("it reaches %.1f into the window", tip:GetTop() - window:GetBottom()))
+        end
+        if tip.OkayButton:IsShown() then
+            return Fail("it has a button to close it")
+        end
+        if tip.Text:GetTop() > tip:GetTop() or tip.Text:GetBottom() < tip:GetBottom() then
+            return Fail("the text runs out of the box")
+        end
+        store:Dispatch({ type = "ChangeEditMacroNameIcon" })
+        Settled()
+        if tip:IsVisible() then
+            return Fail("it stands over the name and icon view")
+        end
+        store:Dispatch({ type = "CancelEditMacroNameIcon" })
+        Settled()
+        if not tip:IsVisible() then
+            return Fail("it did not come back with the text")
+        end
+        store:Dispatch({ type = "EditMacroBody", text = "/say one" })
+        Settled()
+        if tip:IsVisible() then
+            return Fail("it stands over a text put back as it was")
+        end
+        return Pass("up while changed, under [Save], and the typing left alone")
+    end,
+})
+
+--- Needs the game: the client's clamping of the main window, and of the macro window beside it.
+RegisterTest("UI v2: [Save] and its balloon are on the screen wherever the main window is put", {
+    description = "With the main window pushed past each corner and to the middle, the macro window's [Save] and the whole balloon stay on the screen",
+    run = function()
+        local window, save, tip, store = OpenMacroWindow("/say one")
+        local main = DebindUIWindow
+        local left, top = main:GetLeft(), main:GetTop()
+        AddTeardown(function()
+            main:ClearAllPoints()
+            main:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+        end)
+        store:Dispatch({ type = "EditMacroBody", text = "/say two" })
+        Settled()
+        for _, place in ipairs({ "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT", "CENTER" }) do
+            local x = place:find("LEFT") and -100 or place:find("RIGHT") and 100 or 0
+            local y = place:find("BOTTOM") and -100 or place:find("TOP") and 100 or 0
+            main:ClearAllPoints()
+            main:SetPoint(place, UIParent, place, x, y)
+            window:UpdateSide()
+            for name, frame in pairs({ ["[Save]"] = save, ["the balloon"] = tip }) do
+                if not frame:IsVisible() then
+                    return Fail(name .. " is not shown")
+                end
+                if frame:GetLeft() < -1 or frame:GetRight() > UIParent:GetWidth() + 1
+                    or frame:GetBottom() < -1 or frame:GetTop() > UIParent:GetHeight() + 1 then
+                    return Fail(format("%s, main window at %s: %.0f..%.0f by %.0f..%.0f on a screen of %.0f by %.0f", name, place,
+                        frame:GetLeft(), frame:GetRight(), frame:GetBottom(), frame:GetTop(), UIParent:GetWidth(), UIParent:GetHeight()))
+                end
+            end
+        end
+        return Pass("on the screen from every corner and the middle")
+    end,
+})
+
 --- Needs the game: the portrait is a texture of the client's frame, which nothing else reads back.
 RegisterTest("UI v2: the main window and the catalog wear the addon's icon as their portrait", {
     description = "Both PortraitFrameTemplate windows hold Constants.ADDON_ICON in their portrait once opened",

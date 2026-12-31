@@ -14,8 +14,11 @@
 		popup that v1 opened over it (IconSelectorPopupFrameTemplate, 525 x 495, with the numbers of its
 		XML). ContentArea is moved to v1's 14 from the border in OnLoad, which is where the body view's
 		numbers (DebindMacroFrame's Editor at 819e2ce) are measured from; the picker's are from the frame.
+
+		Clamped for a screen with room for it on neither side of the main window (UpdateSide): it then stands
+		partly over that window. Unclamped it ran off the edge, and [Save] with it.
 	-->
-	<Frame name="DebindUIEditMacro" inherits="DebindUIDialogTemplate" mixin="DebindUIEditMacroMixin">
+	<Frame name="DebindUIEditMacro" inherits="DebindUIDialogTemplate" clampedToScreen="true" mixin="DebindUIEditMacroMixin">
 		<Size x="338" y="410"/>
 		<Frames>
 			<Frame parentKey="BodyView" setAllPoints="true">
@@ -66,6 +69,20 @@
 						<Anchors>
 							<Anchor point="BOTTOMRIGHT" relativeKey="$parent.$parent.ContentArea" relativePoint="BOTTOMRIGHT" x="0" y="0"/>
 						</Anchors>
+						<Frames>
+							<!--
+								Stands while [Save] has something to write (EditMacro.View's `unsaved`). It hangs below the
+								window, its arrow at the button's middle, so it covers neither the text nor [Cancel]. There is
+								always room there: the main window is 620 tall and clamped to the screen, and this one, 410
+								tall, hangs from the same top. A child of the button, so the name and icon view, which has no
+								[Save], has no balloon either.
+							-->
+							<Frame parentKey="Tip" inherits="DebindUIBalloonTemplate">
+								<Anchors>
+									<Anchor point="TOPRIGHT" relativePoint="BOTTOMRIGHT" x="-10" y="-20"/>
+								</Anchors>
+							</Frame>
+						</Frames>
 					</Button>
 				</Frames>
 				<Layers>
