@@ -215,10 +215,13 @@ local scriptRegionMethods = {};
 local frameMethods = extending(scriptRegionMethods);
 local regionMethods = extending(scriptRegionMethods);
 local buttonMethods = extending(frameMethods);
+local checkButtonMethods = extending(buttonMethods);
+function checkButtonMethods:SetChecked(checked) self.__checked = checked and true or false; end
+function checkButtonMethods:GetChecked() return self.__checked == true; end
 local WIDGET_METHODS = {
     Frame = frameMethods,
     Button = buttonMethods,
-    CheckButton = extending(buttonMethods),
+    CheckButton = checkButtonMethods,
     EditBox = extending(frameMethods),
     ScrollFrame = extending(frameMethods),
     Texture = extending(regionMethods),

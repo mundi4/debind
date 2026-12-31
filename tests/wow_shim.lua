@@ -1837,6 +1837,9 @@ function M.install()
     _G.SAVE = "Save";
     -- The delete question's first button (`Frames/StaticPopups.lua`), read as the file loads.
     _G.DELETE = "Delete";
+    -- The button and the box of the tail notice (`Frames/StaticPopups.lua`).
+    _G.OKAY = "Okay";
+    _G.CONFIRM_POPUP_DONT_SHOW_AGAIN = "Don't show this again";
     -- The macro window's icon filter (`Frames/EditMacro.lua`), read as the file loads.
     _G.ICON_FILTER_ALL = "All Icons";
     _G.ICON_FILTER_ITEM = "Items";

@@ -250,8 +250,32 @@ local function DeleteSwitchText(switch)
 	return text;
 end
 
--- The kinds with an answer for each of several buttons: the dialog each is drawn by, and what the dialog
--- is shown with (the buttons' answers are added by ShowChoice).
+-- "Don't show this again" as the client's BankCleanUpConfirmationPopup has it (BankFrame.xml), its box the
+-- client's art template: a static popup has no checkbox of its own, and takes a frame to put under its text.
+local dontShowAgain;
+
+local function DontShowAgain()
+	if (dontShowAgain == nil) then
+		local row = CreateFrame("Frame");
+		row:SetSize(300, 23);
+		local label = row:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall");
+		label:SetPoint("CENTER");
+		label:SetText(CONFIRM_POPUP_DONT_SHOW_AGAIN);
+		row.box = CreateFrame("CheckButton", nil, row, "MinimalCheckboxArtTemplate");
+		row.box:SetSize(24, 23);
+		row.box:SetPoint("RIGHT", label, "LEFT", -3, 0);
+		row.box:SetScript("OnClick", function(box)
+			PlaySound(box:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON
+				or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF);
+		end);
+		dontShowAgain = row;
+	end
+	dontShowAgain.box:SetChecked(false);
+	return dontShowAgain;
+end
+
+-- The kinds drawn by a dialog of this file: the dialog each is drawn by, and what the dialog is shown with
+-- (the buttons' answers are added by ShowChoice). `insertedFrame` is handed to the client with it.
 local CHOICES = {
 	keyConflict = {
 		dialog = "DEBIND_KEY_CONFLICT",
@@ -268,6 +292,17 @@ local CHOICES = {
 		dialog = "DEBIND_SWITCH_DELETE",
 		data = function(view)
 			return { text = DeleteSwitchText(view.switch), canMerge = #view.switch.others > 0 };
+		end,
+	},
+	tailNotice = {
+		dialog = "DEBIND_TAIL_NOTICE",
+		data = function()
+			local row = DontShowAgain();
+			return {
+				text = format(L["TAIL_NOTICE"], AUTO_SELF_CAST_KEY_TEXT, FOCUS_CAST_KEY_TEXT),
+				insertedFrame = row,
+				checkbox = row.box,
+			};
 		end,
 	},
 };
@@ -361,6 +396,23 @@ StaticPopupDialogs["DEBIND_SWITCH_DELETE"] = {
 	whileDead = 1,
 	multiple = 1,
 	wide = 1,
+};
+
+-- [Okay] alone, over the box of DontShowAgain. Escape is the hide, which answers nothing.
+StaticPopupDialogs["DEBIND_TAIL_NOTICE"] = {
+	text = "",
+	button1 = OKAY,
+	OnShow = function(dialog, data)
+		dialog:SetFormattedText("%s", data.text);
+	end,
+	OnAccept = function(_, data)
+		data.answer(data.checkbox:GetChecked() and "remember" or "accept");
+	end,
+	hideOnEscape = 1,
+	timeout = 0,
+	whileDead = 1,
+	wide = 1,
+	wideText = 1,
 };
 
 -- The spell id the box holds, and the client's info for it when it names one.
@@ -496,7 +548,7 @@ local function ShowChoice(view)
 	data.answer = function(answer)
 		send({ type = "AnswerPopup", id = id, answer = answer });
 	end;
-	return StaticPopup_Show(choice.dialog, nil, nil, data, nil, ClosedSender(id)), choice.dialog, data;
+	return StaticPopup_Show(choice.dialog, nil, nil, data, data.insertedFrame, ClosedSender(id)), choice.dialog, data;
 end
 
 local function ShowConfirm(view)

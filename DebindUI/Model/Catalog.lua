@@ -485,6 +485,8 @@ Catalog.handlers = {
 		if (not entry) then
 			return;
 		end
-		DebindUI.Overview.AddAction(model, Sources.EntryOf(entry), command.layerID or model.state.overview.layer);
+		local made = Sources.EntryOf(entry);
+		DebindUI.Overview.AddAction(model, made, command.layerID or model.state.overview.layer);
+		DebindUI.StaticPopup.TellOfKeyGivenToGame(model, made.type);
 	end),
 };
