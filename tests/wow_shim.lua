@@ -1758,6 +1758,8 @@ function M.install()
     _G.SHIFT_KEY = "SHIFT key";
     _G.NONE_KEY = "None";
     _G.BACK = "Back";
+    --- The window's title names the settings screen with it (`DebindUI/Frames/Window.lua`).
+    _G.SETTINGS = "Settings";
     _G.RELOADUI = "Reload UI";
     _G.SETTINGS_DEFAULTS = "Defaults";
     _G.CONFIRM_RESET_SETTINGS = "Do you want to reset all settings to their defaults? This will immediately apply all settings.";

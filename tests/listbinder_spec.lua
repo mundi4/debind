@@ -1119,7 +1119,7 @@ return function(DebindPrivate, _, ctx)
         function frame.CombatNotice:SetText(text) self.text = text; end
         function frame.CombatNotice:SetShown(shown) self.shown = shown; end
         function frame:GetName() return "DebindUIWindow"; end
-        function frame:SetTitle() end
+        function frame:SetTitle(title) self.title = title; end
         function frame:SetPortraitToAsset(texture) self.portrait = texture; end
         function frame:RegisterForDrag(button) self.dragButton = button; end
         function frame:IsShown() return visible; end
@@ -1751,6 +1751,30 @@ return function(DebindPrivate, _, ctx)
         store:Dispatch({ type = "ShowHelp", name = "storage" });
         store:Flush();
         check(frame.Storage.PortraitRow.HelpPortrait.pressed == true, "the help portrait of the Storage panel is not lit for its page");
+    end);
+
+    test("the window's title carries the version and names the panel in view", function()
+        EmptyProfile();
+        local frame = WindowFrame();
+        local realLabel = DebindPrivate.GetVersionLabel;
+        DebindPrivate.GetVersionLabel = function() return "v9"; end;
+        local ok, err = pcall(function()
+            frame:OnLoad();
+            local store = DebindUI.NewStore();
+            frame:Bind(store);
+            local function Title(command, panel)
+                store:Dispatch(command);
+                store:Flush();
+                local expected = DebindPrivate.L["ADDON_NAME"] .. " |cff9d9d9dv9|r - " .. panel;
+                check(frame.title == expected, "the title says " .. tostring(frame.title) .. ", not " .. expected);
+            end
+            Title({ type = "ToggleWindow" }, DebindPrivate.L["OVERVIEW"]);
+            Title({ type = "SelectPanel", panel = "switches" }, DebindPrivate.L["SWITCHES"]);
+            Title({ type = "ToggleSettings" }, SETTINGS);
+            Title({ type = "ToggleSettings" }, DebindPrivate.L["SWITCHES"]);
+        end);
+        DebindPrivate.GetVersionLabel = realLabel;
+        check(ok, err);
     end);
 
     -- The gear is on the window and not on a panel, and no tab stands for what it opens.

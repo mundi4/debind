@@ -93,7 +93,6 @@ end
 
 function DebindUIWindowMixin:OnLoad()
 	local L = DebindUI.Core.L;
-	self:SetTitle(C_AddOns.GetAddOnMetadata("DebindUI", "Title"));
 	self:SetPortraitToAsset(DebindUI.Core.Constants.ADDON_ICON);
 	tinsert(UISpecialFrames, self:GetName());
 	self.CloseButton:SetScript("OnClick", function()
@@ -394,11 +393,17 @@ function DebindUIWindowMixin:Apply(view)
 		for key, frame in pairs(self.panelFrames) do
 			frame:SetShown(key == view.panel);
 		end
+		-- The settings screen is no panel of Window.PANELS and is named with the client's own word.
+		local name = SETTINGS;
 		for i, panel in ipairs(DebindUI.Window.PANELS) do
 			if (panel.key == view.panel) then
 				PanelTemplates_SetTab(self.PanelTabs, i);
+				name = DebindUI.Core.L[panel.title];
 			end
 		end
+		-- The version is for a bug report to carry.
+		self:SetTitle(format("%s |cff9d9d9d%s|r - %s", DebindUI.Core.L["ADDON_NAME"], DebindUI.Core.GetVersionLabel(),
+			name));
 	end
 	bindPortrait:EnableGamePadButton(view.bindMode == true);
 	self.Overview.ResultPanel.BindOverlay:SetShown(view.bindMode == true);
