@@ -217,6 +217,47 @@ return function(DebindPrivate, _, ctx)
         end);
     end);
 
+    --- What the tabs say, as "account character | side side ...", each a count and, while something narrows,
+    --- "+" where the search finds one of them and "-" where it finds none. The side tabs are the standing
+    --- layer tab's, top to bottom.
+    local function Counts(store)
+        local view = DebindUI.Views.LayerTabs.View(store.model);
+        local function Said(entry)
+            return entry.count .. (entry.found == nil and "" or entry.found and "+" or "-");
+        end
+        local tabs, sides = {}, {};
+        for i, entry in ipairs(view.tabs) do
+            tabs[i] = Said(entry);
+        end
+        for i, entry in ipairs(view.sideTabs) do
+            sides[i] = Said(entry);
+        end
+        return table.concat(tabs, " ") .. " | " .. table.concat(sides, " ");
+    end
+
+    -- The second specialization is played, so its side tab stands ahead of the first's.
+    test("with nothing narrowed a tab counts every action of its layer, and a layer tab every layer under it", function()
+        Done(function()
+            local store = Open({ Spell(9001, "F1", 1), Spell(9002), Spell(9003, "F3", 1, { arrivalID = 5 }) },
+                { Spell(9002, "F1", 1), Spell(9004, "F2", 1, { disabled = true }) }, { Spell(9003, "F1", 1) });
+            check(Counts(store) == "6 0 | 3 2 0 1 0 0", Counts(store));
+            DebindPrivate.GetProfileLayer(7):Insert(Spell(9001, "F4", 1));
+            DebindPrivate.ProfileWritten(DebindPrivate.ActionsWritten({}));
+            Send(store, { type = "ProfileChanged" });
+            check(Counts(store) == "6 1 | 3 2 0 1 0 0", "after a write to the character's layer: " .. Counts(store));
+        end);
+    end);
+
+    test("a search counts the actions that stand, and tells a layer it finds something in from a key neighbour's", function()
+        Done(function()
+            local store = Open({ Spell(9001, "F1", 1), Spell(9004, "F2", 1) }, { Spell(9002, "F1", 1) }, { Spell(9003, "F3", 1) });
+            Search(store, "fireball");
+            check(Counts(store) == "2+ 0- | 1+ 1- 0- 0- 0- 0-", Counts(store));
+            Search(store, "");
+            check(Counts(store) == "4 0 | 2 1 0 1 0 0", "the search emptied: " .. Counts(store));
+        end);
+    end);
+
     test("an action with no key stands for itself: the search and the filters take it out one by one", function()
         Done(function()
             local store = Open({ Spell(9001, nil, nil), Spell(9002, nil, nil) });

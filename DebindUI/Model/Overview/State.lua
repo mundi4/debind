@@ -396,6 +396,32 @@ Overview.layerListSource = {
 	end,
 };
 
+-- How many actions the key list stands of each layer, { [layerID] = { count, found } }, a layer it stands
+-- none of left out: `found` is whether the search finds one of them, which a layer whose actions only stand
+-- with a key neighbour has not. Counted off the key list, which is what decides which actions stand, in the
+-- one walk over it. That build is the only input: it is a new table whenever the search, a filter, the
+-- specialization or a name the search reads moved (KeyListInputs).
+Overview.layerCountsSource = {
+	name = "layerCounts",
+	inputs = function(model)
+		return model.lists.keyList(model);
+	end,
+	build = function(model)
+		local narrowing = Narrowing.Of(model.state.overview);
+		local counts = {};
+		for copy in pairs(model.lists.keyList(model).held) do
+			local layer = counts[copy.layerID];
+			if (layer == nil) then
+				layer = { count = 0, found = false };
+				counts[copy.layerID] = layer;
+			end
+			layer.count = layer.count + 1;
+			layer.found = layer.found or narrowing == nil or not narrowing.Miss(copy);
+		end
+		return counts;
+	end,
+};
+
 -- The windows that stand over the selection, each closed when the set of picks becomes another one. A
 -- change that leaves the same set (a press on the only pick, current and the anchor moving) closes none:
 -- the window is still over what its reader chose. Each says whether it stands over the selection now
@@ -556,9 +582,36 @@ function Overview.SideTabs(tab, chosen)
 	return sideTabs;
 end
 
+local NO_ACTIONS = { count = 0, found = false };
+
+-- `tabs` are the two layer tabs, `sideTabs` the standing one's. Each has the count of the actions that stand
+-- in its layer, a layer tab the sum of the side tabs' under it, and while something narrows, `found`: whether
+-- the search finds one of those. nil while nothing does, when there is nothing to tell a layer by.
 function Overview.LayerTabsView(model)
-	local tab, side = Overview.Tabs(model.state.overview.layer);
-	return { layerTab = tab, sideTabs = Overview.SideTabs(tab, side) };
+	local overview = model.state.overview;
+	local layerTab, chosen = Overview.Tabs(overview.layer);
+	local counts, narrowed = model.layerCounts(model, true), Narrowing.IsNarrowed(overview);
+	local view = { layerTab = layerTab, tabs = {} };
+	for tab = 1, 2 do
+		local sideTabs = Overview.SideTabs(tab, chosen);
+		local sum, found = 0, false;
+		for _, entry in ipairs(sideTabs) do
+			local layer = counts[Overview.LayerAt(tab, entry.side)] or NO_ACTIONS;
+			entry.count = layer.count;
+			if (narrowed) then
+				entry.found = layer.found;
+			end
+			sum, found = sum + layer.count, found or layer.found;
+		end
+		view.tabs[tab] = { count = sum };
+		if (narrowed) then
+			view.tabs[tab].found = found;
+		end
+		if (tab == layerTab) then
+			view.sideTabs = sideTabs;
+		end
+	end
+	return view;
 end
 
 -- A list's menu request, for the list that holds the row it names, and the function that works out the

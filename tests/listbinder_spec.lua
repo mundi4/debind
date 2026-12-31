@@ -971,6 +971,7 @@ return function(DebindPrivate, _, ctx)
         function button:GetID() return self.id; end
         function button:SetScript(name, fn) self.scripts[name] = fn; end
         function button:SetText(text) self.text = text; end
+        button.Count = shim.frames.newFrame("FontString");
         function button:SetNormalTexture(texture) self.texture = texture; end
         function button:GetNormalTexture()
             return { SetDesaturated = function(_, desaturated) button.desaturated = desaturated; end };
@@ -4099,15 +4100,16 @@ return function(DebindPrivate, _, ctx)
     local function SideTabsView(layerTab, ...)
         local sideTabs = {};
         for i, entry in ipairs({ ... }) do
-            sideTabs[i] = { side = entry[1], offSpec = entry[2] or false, checked = entry[3] or false };
+            sideTabs[i] = { side = entry[1], offSpec = entry[2] or false, checked = entry[3] or false, count = 0 };
         end
-        return { layerTab = layerTab, sideTabs = sideTabs };
+        return { layerTab = layerTab, tabs = { { count = 12 }, { count = 3 } }, sideTabs = sideTabs };
     end
 
     test("the layer tabs are named the account and the character, and a press on one dispatches its tab with one sound", function()
         local panel, dispatched, sounds = LayerPanel();
-        check(panel.Tabs[1].text == DebindPrivate.L["SHARED_BINDINGS"], "tab 1 reads " .. tostring(panel.Tabs[1].text));
-        check(panel.Tabs[2].text == DebindPrivate.GetUnitFullName("player"), "tab 2 reads " .. tostring(panel.Tabs[2].text));
+        DebindUI.LayerTabs.Apply(panel, SideTabsView(1, { 1, false, true }));
+        check(panel.Tabs[1].text == DebindPrivate.L["SHARED_BINDINGS"] .. " (12)", "tab 1 reads " .. tostring(panel.Tabs[1].text));
+        check(panel.Tabs[2].text == DebindPrivate.GetUnitFullName("player") .. " (3)", "tab 2 reads " .. tostring(panel.Tabs[2].text));
         panel.Tabs[2]:Click();
         check(#dispatched == 1 and dispatched[1].type == "PickLayerTab" and dispatched[1].tab == 2,
             "the press dispatched " .. #dispatched .. " commands");

@@ -1,8 +1,8 @@
 local _, DebindUI = ...;
 
 -- The layer tabs under the layer list, the side tabs beside it and the layer's name over it. Which tab
--- is chosen, which side tabs stand and in what order is the model's (Overview.LayerTabsView); the
--- words and pictures are the client's, asked where they are drawn.
+-- is chosen, which side tabs stand, in what order and with what count is the model's
+-- (Overview.LayerTabsView); the words and pictures are the client's, asked where they are drawn.
 local LayerTabs = {};
 DebindUI.LayerTabs = LayerTabs;
 
@@ -62,7 +62,6 @@ end
 -- for (Window.lua), target being { tab = id } or { side = id }.
 function LayerTabs.Init(layerPanel, dispatch, drop)
 	for _, tab in ipairs(layerPanel.Tabs) do
-		tab:SetText(LayerNames.TabLabel(tab:GetID()));
 		-- A click and a drop on a tab end on the same layer, whichever runs first: the press moves to the tab's
 		-- layer, a drop after it finds that tab standing, and a drop before it has moved there already.
 		tab:SetScript("OnClick", function()
@@ -110,9 +109,49 @@ local function SameSideTabs(a, b)
 	return true;
 end
 
+-- Whether a tab is to draw another count than it does, keeping the one it is handed.
+local function CountMoved(tab, entry)
+	if (tab.count == entry.count and tab.found == entry.found) then
+		return false;
+	end
+	tab.count, tab.found = entry.count, entry.found;
+	return true;
+end
+
+-- While something narrows the lists the number is how many of the layer's actions still stand, and its
+-- colour says so: green where the search finds one of them, grey where none stands or they stand only with a
+-- key neighbour it finds. Compared apart from the layout (SameSideTabs), which a count moving alone does not
+-- touch.
+local function DrawCounts(layerPanel, view)
+	for id, entry in ipairs(view.tabs) do
+		local tab = layerPanel.Tabs[id];
+		if (CountMoved(tab, entry)) then
+			-- The tab's text is one string, so only a colour code colours the number alone.
+			local text = "(" .. entry.count .. ")";
+			if (entry.found ~= nil) then
+				text = (entry.found and GREEN_FONT_COLOR or DISABLED_FONT_COLOR):WrapTextInColorCode(text);
+			end
+			tab:SetText(LayerNames.TabLabel(id) .. " " .. text);
+			PanelTemplates_TabResize(tab, 0);
+		end
+	end
+	for _, entry in ipairs(view.sideTabs) do
+		local sideTab = layerPanel.SideTabs[entry.side];
+		if (CountMoved(sideTab, entry)) then
+			local color = HIGHLIGHT_FONT_COLOR;
+			if (entry.found ~= nil) then
+				color = entry.found and GREEN_FONT_COLOR or DISABLED_FONT_COLOR;
+			end
+			sideTab.Count:SetText(entry.count);
+			sideTab.Count:SetTextColor(color:GetRGB());
+		end
+	end
+end
+
 -- view is Overview.LayerTabsView's. A tab never passed to PanelTemplates_SetTab draws its active and
 -- inactive art on top of each other.
 function LayerTabs.Apply(layerPanel, view)
+	DrawCounts(layerPanel, view);
 	local tabMoved = view.layerTab ~= layerPanel.layerTab;
 	if (tabMoved) then
 		layerPanel.layerTab = view.layerTab;
