@@ -269,7 +269,7 @@ function StorageDetail.RowView(model, detail, buckets, groups, elementData)
 		return { kind = "row", id = row.id };
 	end
 	local Core = DebindUI.Core;
-	local name, icon = Core.NameAndIconForAction(copy);
+	local name, icon = DebindUI.MacroIcons.NameAndIcon(copy);
 	local ticks = model.state.storage.ticks;
 	local byKey = groups.view == "key";
 	return {

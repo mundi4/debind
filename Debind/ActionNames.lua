@@ -232,8 +232,8 @@ function DebindPrivate.NameAndIconForAction(action)
 		actionName = macroName;
 	elseif (type == Constants.MACROTEXT) then
 		-- **The stored icon, the question mark included.** That one asks whoever draws to work the
-		-- icon out of the body (`QUESTION_MARK_ICON`), which takes a macro slot, and the label is
-		-- all the core asks of this.
+		-- icon out of the body (`QUESTION_MARK_ICON`): the label is all the core asks of this, and
+		-- a search or a sort over every action would read bodies nobody draws.
 		actionName = action.name;
 		actionIcon = action.icon
 	elseif (type == Constants.ITEM) then

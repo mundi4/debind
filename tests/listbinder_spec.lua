@@ -1466,6 +1466,21 @@ return function(DebindPrivate, _, ctx)
         check(ok, err);
     end);
 
+    test("a close of the window has the names the macro bodies chose forgotten, and a draw while it is up does not", function()
+        local real, asked = DebindUI.MacroIcons.Forget, 0;
+        DebindUI.MacroIcons.Forget = function() asked = asked + 1; end;
+        local ok, err = pcall(function()
+            local frame = WindowFrame();
+            frame:Apply(WindowView(true));
+            frame:Apply(WindowView(true));
+            check(asked == 0, "forgotten while the window is up");
+            frame:Apply(WindowView(false));
+            check(asked == 1, "forgotten " .. asked .. " times by the close");
+        end);
+        DebindUI.MacroIcons.Forget = real;
+        check(ok, err);
+    end);
+
     -- Neither is a close, and a name that moves while the UI is hidden has to be drawn when it comes back.
     test("another window's sweep and a hidden UIParent leave the window listening", function()
         local realGetTime = _G.GetTime;

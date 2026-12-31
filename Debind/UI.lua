@@ -82,6 +82,23 @@ for _, name in ipairs({ "UpdateActions", "DeleteActions", "MoveActions", "CopyAc
     end
 end
 
+--- `text`, what stands after a macro line's command, with every `$` switch condition taken out: the client
+--- does not know them. A string and not `ParseMacroText`'s pieces, which are the table the core keeps for the
+--- body.
+function UI.WithoutSwitchConditions(text)
+    local fragments, args = DebindPrivate.ParseMacroText(text);
+    if (not args) then
+        return fragments;
+    end
+    local out = {};
+    for i = 1, #fragments do
+        -- An even slot is an argument's (`ParseMacroText`).
+        local arg = args[i / 2];
+        out[i] = arg and arg.type == UI.Constants.MACROTEXT_ARG_SWITCH and "" or fragments[i];
+    end
+    return table.concat(out);
+end
+
 --- A sub-table of the core is built here with what the window asks of it, never handed over: the
 --- core's own would bring everything else in it along.
 UI.Client = {

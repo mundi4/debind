@@ -281,6 +281,7 @@ local specs = {
     -- New Switch asks whether a snapshot holds the name, which loads the store (`Public.lua`).
     { name = "staticpopups", path = root .. "/staticpopups_spec.lua", cliqueFake = true },
     { name = "keyassign", path = root .. "/keyassign_spec.lua" },
+    { name = "macroicons", path = root .. "/macroicons_spec.lua" },
     { name = "bindmode", path = root .. "/bindmode_spec.lua" },
     { name = "cleanup", path = root .. "/cleanup_spec.lua" },
     { name = "editmacro", path = root .. "/editmacro_spec.lua" },
