@@ -1354,11 +1354,12 @@ L["SWITCH_CREATE_BUTTON"] = "New Switch"
 L["SWITCH_CREATE_BUTTON_INSTRUCTION"] = "Click and it asks what to call it."
 L["SWITCH_CREATE_DESC"] = "Makes a Switch and puts it on this action straight away."
 L["SWITCH_CREATE_PROMPT"] = "What should the new Switch be called?\nLowercase English letters, numbers and |cnHIGHLIGHT_FONT_COLOR:_|r. The |cnHIGHLIGHT_FONT_COLOR:$|r in front is added for you."
--- **The two refusals a typed name gets, and they are about the name rather than about which box
--- it was typed into.** Renaming and creating both hand them back (`RenameSwitch`, `CreateSwitch`),
--- which is why they are not called SWITCH_RENAME_ERROR_* any more.
+-- **The refusals a typed name gets for itself, whichever box it was typed into.** Renaming and creating both
+-- hand them back (`RenameSwitch`, `CreateSwitch`), so they are not called SWITCH_RENAME_ERROR_*.
 L["SWITCH_NAME_ERROR_INVALID"] = "A Switch name can hold only lowercase English letters, numbers and |cnHIGHLIGHT_FONT_COLOR:_|r."
 L["SWITCH_NAME_ERROR_TAKEN"] = "There is already a Switch by that name."
+-- Only the rename box takes such a name, where it opened on one as long. %d is the most letters.
+L["SWITCH_NAME_ERROR_TOO_LONG"] = "A Switch name can have at most %d characters after the $."
 -- The [Set Switch] menu on an on/off/toggle action: which switch the key works, and what it does
 -- to it. **The verbs are worded as what the key does, not as what the switch is.** "On" beside a
 -- list of switches reads as the switch's own value, which is the one thing this menu cannot set.
@@ -1408,10 +1409,9 @@ L["SWITCH_OPPOSITES_ACTIONS_AND_SWITCHES"] = "%1$s and the Switches %2$s ask for
 L["SWITCH_MERGE_ACCEPT"] = "Merge"
 -- Why a target in the merge list is grey. %s is the Switch that would go.
 L["SWITCH_MERGE_USES_THIS"] = "Its macro conditional uses %s."
--- Chat, where a rename or a merge would lengthen another Switch's macro conditional past what its box holds. %1$s is
--- that Switch, %2$d the limit.
-L["SWITCH_RENAME_ERROR_EXPR_TOO_LONG"] = "With that name the macro conditional of %1$s would be longer than %2$d letters. Shorten the name or that macro conditional."
-L["SWITCH_MERGE_ERROR_EXPR_TOO_LONG"] = "After the merge the macro conditional of %1$s would be longer than %2$d letters. Shorten it first."
+-- Chat, where a rename would make a Switch's own macro conditional refer to the Switch itself. %1$s is the Switch,
+-- %2$s the name typed.
+L["SWITCH_RENAME_ERROR_CALLS_NAME"] = "The macro conditional of %1$s already uses the name %2$s, so after the rename it would refer to itself. Take %2$s out of it first, or pick another name."
 -- Asked before a Switch is made under a name that actions already use. %1$s is `COUNT_ACTIONS`, %2$s the name. The
 -- first is for a name a snapshot holds: %3$s is how a new Switch starts and %4$s the Storage tab's name. The second is
 -- for every other: nobody need have sent those actions, and there is nothing in Storage to point at.
@@ -2657,6 +2657,9 @@ L["IMPORT_FAILED_TOO_NEW"] = "That share code was made by a newer version of Deb
 L["IMPORT_FAILED_TOO_OLD"] = "That share code was made by a version of Debind too old for this one to read.|n|nNothing you can do here changes that. The code still works in the version it came from."
 -- "Ask for it again" is gone: a Clique code is as often the reader's own, copied out of Clique.
 L["IMPORT_FAILED_DAMAGED"] = "That share code could not be read. It was most likely copied only part of the way - copy the whole thing and paste it again."
+-- In place of the rows of a stored snapshot that cannot be read. The row stands in the list like any other, and
+-- removing it is the one thing left to do with it.
+L["STORAGE_ENTRY_UNREADABLE"] = "This snapshot could not be read. You can still delete it."
 L["IMPORT_FAILED_LIBS_MISSING"] = "Debind Storage could not load the libraries it reads share codes with. Downloading Debind again puts them back."
 -- The tooltip of the Storage tab while `DebindStorage` is not switched on, the tab being dark. **What is
 -- missing is what this tab reads, not the tab**: the tab is Debind's own, and `Debind Storage`

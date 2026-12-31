@@ -1907,6 +1907,32 @@ return function(DebindPrivate, _, ctx)
         check(Child(group, "burst").holds(CopyOf(first[1])), "the row is not the one held");
     end);
 
+    --- A shared string can put any text behind the `$`. **Only the label is made safe to draw**: what a press
+    --- finds, writes or compares is the name the action holds.
+    test("a switch's name is text on every row that names it, and the row still stands for the name the action holds", function()
+        local raw, plain = "$|cffff0000x|r", "$||cffff0000x||r";
+        local first = Load({
+            Spell(1, "F1", 1, { conditions = { [raw] = true } }),
+            SwitchAction(Constants.SETSWITCH_ON, raw, "F2", 1),
+            SwitchAction(Constants.SETSWITCH_ON, "$other", "F3", 1),
+        });
+        local copies = CopiesOf(first);
+
+        local nodes = Build({ copies[1] }, ROW);
+        local find = Node(nodes, format(L["SWITCH_FIND_IN_STORAGE"], plain, L["STORAGE_TITLE"]));
+        check(find.findSwitch == raw, "the way to Storage looks for " .. tostring(find.findSwitch));
+        local condition = Child(Node(nodes, L["CONDITION_SWITCHES"]), plain);
+        check(condition.children[1].kind == "title" and condition.children[1].label == plain,
+            "the submenu is headed " .. tostring(condition.children[1].label));
+        check(condition.children[3].holds(copies[1]) and not condition.children[4].holds(copies[1]), "its rows read another name");
+
+        local row = Child(Node(Build({ copies[2] }, ROW), ENTRY), plain);
+        check(row.holds(copies[2]) and not row.holds(copies[3]), "the picker's row is not the one held");
+        check(row.tooltip[1].text == format(L["BINDING_ERROR_UNDEFINED_SWITCH"], plain), "its problem reads " .. row.tooltip[1].text);
+        Press(row, { copies[3] });
+        check(first[3].value == raw, "the press wrote " .. tostring(first[3].value));
+    end);
+
     test("a switch row names the switch on every action and keeps each action's verb, in one write", function()
         local first = Load({ SwitchAction(Constants.SETSWITCH_ON, "$a", "F1", 1), SwitchAction(Constants.SETSWITCH_TOGGLE, nil, "F2", 1) });
         check(DebindPrivate.CreateSwitch("$a"), "setup");

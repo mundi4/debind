@@ -3287,6 +3287,87 @@ return function(DebindPrivate, _, ctx)
         return bench, loader, Unload;
     end
 
+    --- **What the load takes out for its shape (`RepairStoredShapes`) is nothing any build wrote.** Asked of
+    --- each version's seed as the ladder leaves it, and of the current one as it stands.
+    test("no profile a build wrote loses anything to the shape repair", function()
+        local bench, loader, Unload = LoadBenchForSeed();
+        local function Lost(what, db)
+            local before = CopyTable(db);
+            DebindPrivate.RepairStoredShapes(db);
+            return not same(db, before) and what or nil;
+        end
+        local ok, err = pcall(function()
+            local lost = {};
+            for dbver = 5, Constants.DB_VERSION do
+                bench.Settings("devSeed").pending = dbver;
+                loader:GetScript("OnEvent")(loader, "ADDON_LOADED", "Debind");
+                local db = _G.DebindVars;
+                check(db.dbver == dbver, "no seed was planted for dbver " .. dbver);
+                check(DebindPrivate.TryMigrateDB(db), "the ladder failed from " .. dbver);
+                check(next(db.switches.account.GENERAL[0]) ~= nil, "the seed holds no switch at " .. dbver);
+                lost[#lost + 1] = Lost("dbver " .. dbver, db);
+            end
+
+            -- Version 7 filed overrides under a string naming the layer, and an alt with no entry waits
+            -- under `"*"`.
+            local at7 = ProfileAt7();
+            at7.switches = { ["$state1"] = { mode = "manual", overrides = {
+                ["DRUID:0"] = { mode = "ignore" }, ["PRIEST:5"] = { mode = "expr", expr = "[combat]" },
+                [ALT .. ":2"] = { mode = "manual", resetValue = true },
+                ["Player-1-0UNKNOWN:1"] = { mode = "expr", expr = "[$state1]" },
+            } } };
+            at7.characters[ALT].CustomTargets = { custom1 = "focus" };
+            check(DebindPrivate.TryMigrateDB(at7), "the ladder failed on the overrides");
+            check(at7.switches["Player-1-0UNKNOWN"]["*"][1]["$state1"], "no row waits for its class");
+            lost[#lost + 1] = Lost("overrides from 7", at7);
+
+            -- Everything version 8 stores in the three tables. A class of the other client, a specialization
+            -- this one has no layer for, a name longer than its box or not of its pattern and an expression
+            -- past the box are all somebody's.
+            local long = "[" .. ("combat,"):rep(30) .. "$state1]";
+            lost[#lost + 1] = Lost("dbver 8 in full", {
+                dbver = 8,
+                switches = {
+                    account = {
+                        GENERAL = { [0] = {
+                            ["$state1"] = { mode = "manual", resetValue = false },
+                            ["$" .. ("a"):rep(40)] = { mode = "expr", expr = long },
+                            ["$with space"] = { mode = "ignore" },
+                            ["$empty"] = {},
+                        } },
+                        EVOKER = { [0] = { ["$state1"] = { mode = "ignore", expr = long } }, [5] = {} },
+                    },
+                    [ALT] = { ["*"] = { [0] = { ["$state1"] = { mode = "manual" } } },
+                        PRIEST = { [3] = { ["$state1"] = { mode = "expr", expr = "" } } } },
+                },
+                states = {
+                    [ALT] = { switches = { ["$state1"] = true, ["$gone"] = false } },
+                    [GUID] = { CustomTargets = { custom1 = "focus" } },
+                    ["Player-1-0EMPTY"] = {},
+                },
+                pendingActions = {
+                    [ALT] = {
+                        account = { GENERAL = { [0] = { { type = "spell", value = 1 } } }, EVOKER = { [3] = {} } },
+                        character = { [0] = {}, [5] = { { type = "spell", value = 2 } } },
+                    },
+                    [GUID] = { account = {} },
+                },
+            });
+            check(#lost == 0, "the repair took something out of: " .. table.concat(lost, ", "));
+        end);
+        Unload();
+        assert(ok, err);
+    end);
+
+    -- The repair runs on what the ladder hands over, so a profile the session stands down over keeps
+    -- whatever is wrong with it for the build that can read it.
+    test("a profile that is stood down over is not repaired", function()
+        local newer = { dbver = Constants.DB_VERSION + 1, switches = { [ALT] = 5 }, states = 5 };
+        InitWith(newer);
+        check(_G.DebindVars == newer and newer.switches[ALT] == 5 and newer.states == 5,
+            "a newer build's profile was written to");
+    end);
+
     test("every development seed rides the ladder to the end", function()
         local bench, loader, Unload = LoadBenchForSeed();
         local function plant(dbver)

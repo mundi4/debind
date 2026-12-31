@@ -90,11 +90,11 @@ end
 -- carries it to the frames.
 local function NewSwitch(name, put)
 	local Core = DebindUI.Core;
-	local made, nameOrWhy = Core.CreateSwitch(name);
+	local made, nameOrWhy, limit = Core.CreateSwitch(name);
 	if (made) then
 		put(nameOrWhy);
 	else
-		Core.DisplayMessage(Core.L[nameOrWhy]);
+		DebindUI.Switches.SayRefusal(nameOrWhy, limit);
 	end
 	return made, nameOrWhy;
 end

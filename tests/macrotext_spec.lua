@@ -468,6 +468,66 @@ return function(DebindPrivate)
         check(fromButton:find("[<$self>]", 1, true), "read from a button it came out " .. fromButton);
     end);
 
+    local function expectRename(text, expected)
+        local got = DebindPrivate.RenameSwitchInMacroText(text, "$a", "$b");
+        check(got == expected, format("%q\n     expected %q\n     got      %q", text, expected, got));
+    end
+
+    -- A rename used to rewrite any `[...]` it found, so what the player says in chat changed with it.
+    test("a rename leaves a bracket that is no condition as it was typed", function()
+        for _, text in ipairs({
+            "/say done [$a] ok",
+            "/cast [mod] Foo [$a]",
+            "/cast Foo [$a]; Bar",
+            "#showtooltip [$a] Foo",
+            "say [$a]",
+        }) do
+            expectRename(text, text);
+        end
+    end);
+
+    test("a rename reaches every condition position and keeps the spacing around it", function()
+        expectRename("/cast [$a] Foo", "/cast [$b] Foo");
+        expectRename("/cast[no$a]Foo", "/cast[no$b]Foo");
+        expectRename("  /cast  [ mod , $a ]  [no$a]  Foo ;  [$a] Bar ; Baz",
+            "  /cast  [ mod , $b ]  [no$b]  Foo ;  [$b] Bar ; Baz");
+        expectRename("[$a] 1; 0", "[$b] 1; 0");
+        expectRename("/say [$a] is [$a]\n/cast [$a] Foo\n", "/say [$b] is [$a]\n/cast [$b] Foo\n");
+        expectRename("/cast [$ab,@$a] Foo; [$a", "/cast [$ab,@$a] Foo; [$a");
+    end);
+
+    test("a rename reads a group's tokens as the parser does, a stray bracket included", function()
+        expectArgs("/cast [[$a] Foo", { "$a" });
+        expectRename("/cast [[$a] Foo", "/cast [[$b] Foo");
+        expectRename("/cast [mod[no$a,$c] Foo", "/cast [mod[no$b,$c] Foo");
+    end);
+
+    test("a group that already asks the new name keeps one term, and both where they are opposite", function()
+        expectRename("/cast [$a,$b,mod] Foo", "/cast [$b,mod] Foo");
+        expectRename("/cast [mod, $b, $a] Foo", "/cast [mod, $b] Foo");
+        expectRename("/cast [$a,no$b] Foo", "/cast [$a,no$b] Foo");
+    end);
+
+    -- What a press reads and what a rename writes are one rule: a name moves exactly where it is read.
+    test("a rename moves every name the parser reads and no other", function()
+        local heads = { "", "/cast ", "/cast", "#showtooltip ", "/say x ", " " };
+        local groups = { "[$a]", "[ no$a ]", "[mod,$a]", "[[$a]", "[$a][$a]", "[$a] [mod]" };
+        local tails = { "", " Foo", " Foo [$a]", " Foo;[$a] Bar", ";\n/use [$a] 13" };
+        for _, head in ipairs(heads) do
+            for _, group in ipairs(groups) do
+                for _, tail in ipairs(tails) do
+                    local text = head .. group .. tail;
+                    local renamed = DebindPrivate.RenameSwitchInMacroText(text, "$a", "$b");
+                    local before = table.concat(argNames(text), " ");
+                    check(table.concat(argNames(renamed), " ") == (before:gsub("%$a", "$b")),
+                        format("%q came out as %q", text, renamed));
+                    check(select(2, renamed:gsub("%$b", "")) == #argNames(text),
+                        format("%q was rewritten past its conditions: %q", text, renamed));
+                end
+            end
+        end
+    end);
+
     test("unitsOnly면 커스텀 상태를 무시한다", function()
         local _, args = ParseMacroText("/cast [@tank,$state1] Foo", true);
         check(args and #args == 1, "인자 수가 " .. tostring(args and #args));

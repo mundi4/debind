@@ -567,6 +567,7 @@ return function(DebindPrivate, _, ctx)
         for _, name in ipairs({ "$a", "$b", "$c" }) do
             DebindPrivate.CreateSwitch(name);
         end
+        DebindPrivate.SetSwitchAnswer("$c", nil, MODES.EXPR);
         DebindPrivate.SetSwitchExpression("$c", nil, "[$a]");
         Start();
         Send({ type = "AskDeleteSwitch", name = "$a" });
@@ -647,6 +648,11 @@ return function(DebindPrivate, _, ctx)
         check(#said == 1 and said[1]:find(format(DebindPrivate.L["SWITCH_NOT_IN_STORAGE"], "$gone"), 1, true),
             "said " .. table.concat(said, " | "));
         check(store.model.state.window.panel == "overview" and store.model.state.storage.selected == nil, "the window moved");
+        said = Said(function()
+            Send({ type = "FindSwitchInStorage", name = "$|cffff0000x|r" });
+        end);
+        check(#said == 1 and said[1]:find(format(DebindPrivate.L["SWITCH_NOT_IN_STORAGE"], "$||cffff0000x||r"), 1, true),
+            "a name with markup in it is said as " .. table.concat(said, " | "));
     end);
 
     test("a rename the core refuses is told, writes nothing, and the pick stays", function()
@@ -663,27 +669,59 @@ return function(DebindPrivate, _, ctx)
         check(AllNames() == "$a,$b" and Picked() == "$a", "something moved: " .. AllNames() .. ", " .. tostring(Picked()));
     end);
 
-    test("a rename and a merge refused over an expression's length are told with the switch and the limit, and the pick stays", function()
+    -- Asked first, a yes was answered with the refusal.
+    test("a rename the core would refuse is told and not asked about, though actions use the name", function()
         local L = DebindPrivate.L;
-        Load();
-        for _, name in ipairs({ "$a", "$c", "$longer" }) do
+        Load({ Spell(1, "F1", { ["$a"] = true, ["$b"] = false }), Spell(2, "F2", { ["$a"] = true, ["$calls"] = false }) });
+        for _, name in ipairs({ "$a", "$b" }) do
             DebindPrivate.CreateSwitch(name);
         end
-        DebindPrivate.SetSwitchExpression("$c", nil, "[$a]" .. string.rep("x", 96));
+        DebindPrivate.SetSwitchExpression("$a", nil, "[$calls]");
         Start();
         Send({ type = "PickSwitch", name = "$a" });
-        Send({ type = "AskRenameSwitch", name = "$a" });
+        for typed, want in pairs({
+            b = L["SWITCH_NAME_ERROR_TAKEN"],
+            calls = format(L["SWITCH_RENAME_ERROR_CALLS_NAME"], "$a", "$calls"),
+            ["not one"] = L["SWITCH_NAME_ERROR_INVALID"],
+            [string.rep("n", 32)] = format(L["SWITCH_NAME_ERROR_TOO_LONG"], 31),
+        }) do
+            Send({ type = "AskRenameSwitch", name = "$a" });
+            local said = Said(function()
+                Answer(StaticPopup.ACCEPT, typed);
+            end);
+            check(store.model.state.staticPopup.kind == nil, typed .. ": asked " .. tostring(store.model.state.staticPopup.kind));
+            check(#said == 1 and said[1]:find(want, 1, true), typed .. ": said " .. table.concat(said, " | "));
+        end
+        check(AllNames() == "$a,$b" and Picked() == "$a", "something moved: " .. AllNames() .. ", " .. tostring(Picked()));
+    end);
+
+    test("a new switch under a name too long is told with the limit", function()
+        Load();
+        Start();
+        Send({ type = "AskNewSwitch" });
         local said = Said(function()
-            Answer(StaticPopup.ACCEPT, "longest");
+            Answer(StaticPopup.ACCEPT, string.rep("n", 32));
         end);
-        check(#said == 1 and said[1]:find(format(L["SWITCH_RENAME_ERROR_EXPR_TOO_LONG"], "$c", 100), 1, true),
-            "the rename said " .. table.concat(said, " | "));
-        said = Said(function()
-            Merge("$a", "$longer");
-        end);
-        check(#said == 1 and said[1]:find(format(L["SWITCH_MERGE_ERROR_EXPR_TOO_LONG"], "$c", 100), 1, true),
-            "the merge said " .. table.concat(said, " | "));
-        check(AllNames() == "$a,$c,$longer" and Picked() == "$a", "something moved: " .. AllNames() .. ", " .. tostring(Picked()));
+        check(#said == 1 and said[1]:find(format(DebindPrivate.L["SWITCH_NAME_ERROR_TOO_LONG"], 31), 1, true), "said " .. table.concat(said, " | "));
+        check(AllNames() == "", "made " .. AllNames());
+    end);
+
+    -- Greyed or refused, it was over a text the reader cannot see.
+    test("a merge into a switch that only keeps an expression calling the other is offered, asked and done", function()
+        Load();
+        for _, name in ipairs({ "$a", "$b" }) do
+            DebindPrivate.CreateSwitch(name);
+        end
+        DebindPrivate.SetSwitchExpression("$b", nil, "[$a]" .. string.rep("x", 200));
+        DebindPrivate.SetSwitchAnswer("$b", nil, MODES.MANUAL);
+        Start();
+        Send({ type = "AskDeleteSwitch", name = "$a" });
+        Answer("merge");
+        check(not store.model.state.switches.mergeRequest.uses["$b"], "$b is greyed");
+        Send({ type = "AskMergeSwitch", name = "$a", into = "$b" });
+        check(store.model.state.staticPopup.kind == "mergeSwitch", "nothing was asked");
+        Answer(StaticPopup.ACCEPT);
+        check(AllNames() == "$b", "after yes: " .. AllNames());
     end);
 
     -- 54: the next name in name order was picked, which is another row than the one that came up in its place.

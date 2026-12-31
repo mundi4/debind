@@ -335,6 +335,63 @@ function DebindPrivate.MacroTextEntryOf(action)
     return Convert(action);
 end
 
+--- What `EachPiece` cuts a macro body into. The two that are neither a group nor plain text are apart
+--- because `ParseMacroText` normalizes the whitespace in them.
+local PIECE_TEXT = 1;
+--- The inside of one `[...]` in a condition position, without its brackets.
+local PIECE_GROUP = 2;
+--- What a clause runs once its groups end, up to the `;` or the end of the line.
+local PIECE_BODY = 3;
+--- The whitespace ahead of a group.
+local PIECE_GAP = 4;
+
+--- Hands `fn` the pieces of a macro body in order, each with its kind. Put together again, with the
+--- brackets back around each `PIECE_GROUP`, they are `str`.
+---
+--- **The one place that decides which brackets are conditions.** `ParseMacroText` reads through it and
+--- `RenameSwitchInMacroText` writes through it, so a rename reaches exactly the names a press reads: a
+--- `[...]` further into a clause (`/say done [$burst] ok`) is text to both.
+local function EachPiece(str, fn)
+    local lines = { strsplit("\n", str) };
+    for lineNum = 1, #lines do
+        local line = lines[lineNum];
+        if (lineNum > 1) then
+            fn("\n", PIECE_TEXT);
+        end
+
+        -- `[` is kept out of the command's name, and the whitespace after it is optional, so that
+        -- `/cast[@tank]` is read too.
+        local slashcmd, idx = strmatch(line, "^(%s*/[^%s%[]+%s*)()");
+        if (slashcmd) then
+            fn(slashcmd, PIECE_TEXT);
+        else
+            idx = 1;
+        end
+
+        while (idx) do
+            local gap, group, afterGroup = strmatch(line, "^(%s*)%[([^%]]*)%]()", idx);
+            if (not group) then
+                fn(strsub(line, idx), PIECE_TEXT);
+                break;
+            end
+            fn(gap, PIECE_GAP);
+            fn(group, PIECE_GROUP);
+            idx = afterGroup;
+
+            -- A group right after a group goes on with the same clause's conditions (an OR).
+            if (not strmatch(line, "^%s*%[", idx)) then
+                local body, afterBody = strmatch(line, "^([^%;]*)()", idx);
+                fn(body, PIECE_BODY);
+                if (strsub(line, afterBody, afterBody) ~= ";") then
+                    break;
+                end
+                fn(";", PIECE_TEXT);
+                idx = afterBody + 1;
+            end
+        end
+    end
+end
+
 do
     local UNIT_SUFFIXES = {
         target = true,
@@ -449,50 +506,17 @@ do
             _fragments = {};
             _args = {};
 
-            local lines = { strsplit("\n", str) };
-
-            for lineNum, line in ipairs(lines) do
-                if (lineNum > 1) then
-                    appendStr("\n");
+            EachPiece(str, function(piece, kind)
+                if (kind == PIECE_GROUP) then
+                    appendStr("[");
+                    parseOptions(unitsOnly, strsplit("[,]", piece));
+                    appendStr("]");
+                elseif (kind == PIECE_BODY) then
+                    appendStr(strtrim(piece));
+                elseif (kind ~= PIECE_GAP) then
+                    appendStr(piece);
                 end
-
-                -- 명령 이름에서 `[`를 빼야 `/cast[@tank]`처럼 공백 없이 붙은 형태가
-                -- 걸린다. 뒤 공백도 `%s*` -- 있어도 되고 없어도 된다.
-                local slashcmd, idx = strmatch(line, "^(%s*/[^%s%[]+%s*)()");
-                if (slashcmd) then
-                    appendStr(slashcmd);
-                else
-                    idx = 1;
-                end
-
-                while (idx) do
-                    local s1, nextIndex = strmatch(line, "^%s*%[([^%]]*)%]()", idx);
-                    if (s1) then
-                        appendStr("[")
-                        parseOptions(unitsOnly, strsplit("[,]", s1));
-                        appendStr("]");
-                        idx = nextIndex;
-
-                        -- 대괄호 그룹이 곧바로 이어지면 같은 절의 조건이 계속되는 것(OR).
-                        -- 여기서 멈추면 두 번째 이후 그룹의 @특수유닛/$상태가 통째로
-                        -- 리터럴로 새어나간다.
-                        if (not strmatch(line, "^%s*%[", idx)) then
-                            local body, afterBody = strmatch(line, "^([^%;]*)()", idx);
-                            appendStr(strtrim(body));
-
-                            if (strsub(line, afterBody, afterBody) == ";") then
-                                appendStr(";");
-                                idx = afterBody + 1;
-                            else
-                                break;
-                            end
-                        end
-                    else
-                        appendStr(strsub(line, idx))
-                        break;
-                    end
-                end
-            end
+            end);
 
             -- Odd slots are text, even slots are argument slots. What sits in an even slot is
             -- **the source token itself** (`tank` for `@tank`, `no$state1`), and the restricted
@@ -526,8 +550,6 @@ end
 
 
 do
-    local _renameFrom, _renameTo;
-
     --- The switch one condition token names, and its `no` prefix.
     local function switchToken(token)
         local trimmed = strtrim(token);
@@ -539,50 +561,56 @@ do
         return trimmed, prefix;
     end
 
-    --- One condition group, with every token naming `_renameFrom` renamed. nil leaves it alone.
+    --- The inside of one condition group, with every token naming `from` renamed to `to`.
     ---
-    --- **In a group that already names `_renameTo`, a token asking the same value goes** instead of
-    --- standing there twice, **and one asking the opposite value stays under the old name.** The group
-    --- can never be true with both, and taking the token out would make it true more often than what the
-    --- reader wrote. Nothing defines the old name once the rename or the merge is done, so the action is
-    --- marked (`BINDING_ISSUE_UNDEFINED_SWITCH`) and the reader finds it.
-    local function renameGroup(body)
-        if (not strfind(body, "$", 1, true)) then
-            return nil;
+    --- **In a group that already names `to`, a token asking the same value goes** instead of standing
+    --- there twice, **and one asking the opposite value stays under the old name.** The group can never
+    --- be true with both, and taking the token out would make it true more often than what the reader
+    --- wrote. Nothing defines the old name once the rename or the merge is done, so the action is marked
+    --- (`BINDING_ISSUE_UNDEFINED_SWITCH`) and the reader finds it.
+    ---
+    --- `[` parts tokens as `,` does, because `ParseMacroText` splits a group on both: `[[$burst]` reads
+    --- `$burst`.
+    local function renameInGroup(body, from, to)
+        if (not strfind(body, from, 1, true)) then
+            return body;
         end
 
-        local touched = false;
-        local tokens = { strsplit(",", body) };
-        -- The prefixes `_renameTo` stands with in this group.
+        -- `separators[i]` is what stands ahead of `tokens[i]`.
+        local tokens, separators = {}, { "" };
+        local idx = 1;
+        while (idx) do
+            local token, separator, nextIndex = strmatch(body, "^([^%[,]*)([%[,]?)()", idx);
+            tokens[#tokens + 1] = token;
+            if (separator == "") then
+                break;
+            end
+            separators[#tokens + 1] = separator;
+            idx = nextIndex;
+        end
+
+        -- The prefixes `to` stands with in this group.
         local held = {};
         for i = 1, #tokens do
             local name, prefix = switchToken(tokens[i]);
-            if (name == _renameTo) then
+            if (name == to) then
                 held[prefix] = true;
             end
         end
-        local kept = {};
+
+        local out = {};
         for i = 1, #tokens do
             local token = tokens[i];
             local name, prefix = switchToken(token);
-            if (name ~= _renameFrom) then
-                kept[#kept + 1] = token;
-            elseif (held[prefix]) then
-                touched = true;
-            elseif (next(held) ~= nil) then
-                kept[#kept + 1] = token;
-            else
-                touched = true;
+            if (name == from and next(held) == nil) then
                 -- The spacing around the token is the user's and is kept. Only the name moves.
-                kept[#kept + 1] = (strmatch(token, "^%s*") or "") .. prefix .. _renameTo
-                    .. (strmatch(token, "%s*$") or "");
+                token = (strmatch(token, "^%s*") or "") .. prefix .. to .. (strmatch(token, "%s*$") or "");
+            end
+            if (name ~= from or not held[prefix]) then
+                out[#out + 1] = (#out > 0 and separators[i] or "") .. token;
             end
         end
-
-        if (not touched) then
-            return nil;
-        end
-        return "[" .. table.concat(kept, ",") .. "]";
+        return table.concat(out);
     end
 
     --- Every `/click DebindSwitch <button>` in a body, button by button. `fn` is handed the raw
@@ -653,7 +681,7 @@ do
     end
 
     --- The same macro text with every `[$from]`, `[no$from]` and `/click DebindSwitch <from>`
-    --- renamed to `to`. A group that names both already is `renameGroup`'s to settle, and what comes
+    --- renamed to `to`. A group that names both already is `renameInGroup`'s to settle, and what comes
     --- back may still name `from`.
     ---
     --- **Whole tokens, never substrings.** A plain `gsub` on the name would also rewrite `$burstx`
@@ -661,10 +689,10 @@ do
     --- this touches that was not exactly this switch is a macro they have to find and fix without
     --- being told it changed.
     ---
-    --- **Inside `[...]`, and after the frame name, and nowhere else.** The first because
-    --- `/say [$burst]` outside a condition position is text. The second is a position too - what follows `DebindSwitch` is
-    --- read as a switch by the handler on the other end, so a name there is as much a reference as
-    --- one in a condition.
+    --- **In a group `EachPiece` answers, and after the frame name, and nowhere else.** The first
+    --- because a `[$burst]` anywhere else is text. The second is a position too: what follows
+    --- `DebindSwitch` is read as a switch by the handler on the other end, so a name there is as much
+    --- a reference as one in a condition.
     ---
     --- Renaming a switch has to rewrite five kinds of reference and this is the one that cannot be
     --- done by moving a key: a condition, an on/off/toggle target and another switch's expression
@@ -675,8 +703,14 @@ do
             return str;
         end
         if (strfind(str, from, 1, true)) then
-            _renameFrom, _renameTo = from, to;
-            str = (str:gsub("%[([^%[%]]*)%]", renameGroup));
+            local out = {};
+            EachPiece(str, function(piece, kind)
+                if (kind == PIECE_GROUP) then
+                    piece = "[" .. renameInGroup(piece, from, to) .. "]";
+                end
+                out[#out + 1] = piece;
+            end);
+            str = table.concat(out);
         end
         -- **Asked separately, because the number shorthand carries no `$` to find.**
         -- `/click DebindSwitch 1` names `$state1` without those seven characters appearing in the

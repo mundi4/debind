@@ -492,7 +492,8 @@ function Constants.IsSwitchName(name)
 end
 
 --- The most letters a switch's name may hold after its `$`: the boxes a name is typed in take no more
---- (`StaticPopups.lua`), and a row under a longer one is dropped from a payload (`SanitizePayload`).
+--- (`StaticPopups.lua`), but for the one that opens on a longer name a profile holds already. A row under a
+--- longer one is dropped from a payload (`SanitizePayload`).
 Constants.MAX_SWITCH_NAME_LETTERS = 31;
 
 --- Is this a name a switch may be given? **Stricter than `IsSwitchName`**, which asks what a stored
@@ -505,36 +506,43 @@ Constants.MAX_SWITCH_NAME_LETTERS = 31;
 --- never type where the list tells them to (section 6-B of `redesigning-custom-states.md`).
 function Constants.IsValidSwitchName(name)
     -- Bytes are letters here: the pattern takes ASCII alone.
-    return type(name) == "string" and strmatch(name, "^%$[a-zA-Z0-9_]+$") ~= nil
-        and #name - 1 <= Constants.MAX_SWITCH_NAME_LETTERS;
+    return Constants.HasSwitchNameLetters(name) and #name - 1 <= Constants.MAX_SWITCH_NAME_LETTERS;
 end
 
---- The most letters a switch's expression may hold: the Switches tab's box takes no more
---- (`SetMaxLetters`), so a longer one would be cut in that box and the cut text written back when
---- the focus leaves it.
+--- `IsValidSwitchName` but for the length.
+function Constants.HasSwitchNameLetters(name)
+    return type(name) == "string" and strmatch(name, "^%$[a-zA-Z0-9_]+$") ~= nil;
+end
+
+--- The most letters the Switches tab's box takes for a switch's expression, typed there. **A limit on
+--- typing and not on what a row may hold**: a rename lengthens the expressions that call the switch, a shared
+--- string carries its sender's, and nothing that reads one stops at a length.
 Constants.MAX_SWITCH_EXPR_LETTERS = 100;
 
 --- The letters of an expression, **counted as the box counts them**, `||` as one: the Switches tab's
 --- box is set to count no invisible letters (`InitExprBox`), and such a box counts the `||` a typed `|`
---- becomes as one letter. Counted as two, a full box with a `|` in it would be refused. It is also the
---- more lenient count, so an expression any of our boxes stored fits whichever way that box counted.
+--- becomes as one letter. Counted as two, a full box with a `|` in it would be refused.
 function Constants.CountSwitchExpressionLetters(expr)
     return strlenutf8((expr:gsub("||", "|")));
 end
 
+--- The letters the box may hold when it opens on `stored` (nil for none), which are also the most a commit
+--- out of it is taken with (`CommitSwitchExpr`). **Never fewer than `stored` has**: the box cuts a longer text
+--- as it is put in (`SetText`), and writes back what it holds when the focus leaves it, so a reader who only
+--- clicked in and out would lose the end of it.
+function Constants.SwitchExpressionLetterLimit(stored)
+    return math.max(Constants.MAX_SWITCH_EXPR_LETTERS, stored and Constants.CountSwitchExpressionLetters(stored) or 0);
+end
+
 --- Is this an expression a switch row may hold? Asked at the two doors an expression comes in by:
 --- the Switches tab's box stores no other (`CommitSwitchExpr`), and a payload row holding another
---- is dropped (`SanitizePayload`). Behind them only the letters are asked again, where a rename or a
---- merge would lengthen a stored one (`PlanExpressionRenames`).
+--- is dropped (`SanitizePayload`). The box asks its letters besides (`SwitchExpressionLetterLimit`).
 ---
 --- **A `|` has to come doubled, not be absent.** A lone one is the client's markup (the row's tooltip
 --- draws the expression as it is); `||` draws as one `|`. Our box hands a typed `|` back as `||`, so
 --- refusing every `|` would refuse what the box itself wrote and drop it again from a string we made.
 function Constants.IsValidSwitchExpression(expr)
-    if (type(expr) ~= "string" or strfind(expr, "%c")) then
-        return false;
-    end
-    return Constants.CountSwitchExpressionLetters(expr) <= Constants.MAX_SWITCH_EXPR_LETTERS
+    return type(expr) == "string" and not strfind(expr, "%c")
         and not strfind((expr:gsub("||", "")), "|", 1, true);
 end
 

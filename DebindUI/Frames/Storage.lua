@@ -413,8 +413,10 @@ end
 -- [Add...]'s list (StorageSwitches.RowMenu): a layer per line in the Switches panel's names, the one that decides
 -- the switch here in blue, as that panel's list draws it. After each name, what a press does to that layer. **A layer
 -- that already holds the row is grey and says so on its own line, not in a tooltip** (owner,
--- `importing-switches-row-by-row.md` 2-2): the eye looking down the list for a place reads the line. Then the row's
--- macro conditional, grey with its reason in the tooltip as the Actions tab's "View macro text" is.
+-- `importing-switches-row-by-row.md` 2-2): the eye looking down the list for a place reads the line. **A macro
+-- conditional a press would replace is in the line's tooltip**: a menu is as wide as its widest line, and a
+-- conditional has no length limit once stored. Then the row's own macro conditional, grey with its reason in the
+-- tooltip as the Actions tab's "View macro text" is.
 function DebindUIStoragePanelMixin:OpenSwitchMenu(owner, menu)
 	local L = DebindUI.Core.L;
 	local LayerNames = DebindUI.LayerNames;
@@ -431,7 +433,7 @@ function DebindUIStoragePanelMixin:OpenSwitchMenu(owner, menu)
 			does = L["STORAGE_SWITCH_SAME"];
 		elseif (layer.holds) then
 			does = format(L["STORAGE_SWITCH_REPLACES"],
-				DebindUI.ActionText.DescribeSwitchRow(layer.holds.mode, layer.holds.resetValue, layer.holds.expr));
+				DebindUI.ActionText.DescribeSwitchRow(layer.holds.mode, layer.holds.resetValue));
 		elseif (layer.fills) then
 			does = L["STORAGE_SWITCH_FILLS"];
 		end
@@ -439,6 +441,11 @@ function DebindUIStoragePanelMixin:OpenSwitchMenu(owner, menu)
 			label = label .. " " .. GRAY_FONT_COLOR:WrapTextInColorCode(does);
 		end
 		nodes[i] = self:MenuItem(label, layer);
+		local replacedExpr = layer.holds
+			and select(3, DebindUI.ActionText.SwitchRowParts(layer.holds.mode, layer.holds.resetValue, layer.holds.expr));
+		if (replacedExpr) then
+			nodes[i].tooltip = { { kind = "normal", text = replacedExpr, wrap = true } };
+		end
 		if (layer.same) then
 			nodes[i].enabled = function()
 				return false;

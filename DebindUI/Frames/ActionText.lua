@@ -69,13 +69,17 @@ local ISSUE_FIXED_NAMES = {
 };
 
 -- The sentence an issue code prints. **One place, because the tooltip and the menu both print it**:
--- left to each, a code with a `%s` prints the `%s` on whichever one was not told.
+-- left to each, a code with a `%s` prints the `%s` on whichever one was not told. A switch's `name` comes as the
+-- action holds it and is made safe to draw here (Core.PlainSwitchName).
 function ActionText.IssueSentence(code, name)
 	-- **`rawget` first, plain indexing second.** A code with a string of its own is the exception,
 	-- and asking for one that is not there has to miss rather than answer with the locale table's
 	-- stand-in for a missing key.
 	local text = rawget(L, code) or L["BINDING_ERROR_" .. code];
 	if (name ~= nil) then
+		if (code == Constants.BINDING_ISSUE_UNDEFINED_SWITCH) then
+			name = Core.PlainSwitchName(name);
+		end
 		return format(text, name);
 	end
 	local fixed = ISSUE_FIXED_NAMES[code];

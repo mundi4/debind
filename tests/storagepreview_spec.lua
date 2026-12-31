@@ -894,6 +894,44 @@ return function(DebindPrivate, DebindStorage, ctx)
         check(#read == 1 and read[1] ~= older.payload, "read " .. #read .. " snapshots that read well");
     end);
 
+    -- The raise took the Actions tab and the Switches tab down with it, and came back at every draw.
+    test("a snapshot whose read raises answers a reason at every door, and is reported once", function()
+        local shim = require("wow_shim");
+        for _, broken in ipairs({ "BringPayloadForward", "PayloadIsImpossible", "SanitizePayload" }) do
+            ResetProfile();
+            local damaged = SnapshotOfAccount();
+            local healthy = SnapshotOfAccount();
+            local real = DebindStorage[broken];
+            DebindStorage[broken] = function(payload, ...)
+                if (payload == damaged.payload) then
+                    error("damaged entry");
+                end
+                return real(payload, ...);
+            end;
+            local before = #shim.world.reportedErrors;
+            local ok, err = pcall(function()
+                for _ = 1, 2 do
+                    for door, answer in pairs({
+                        buckets = { UI.GetStoreBuckets(damaged.id) },
+                        switches = { UI.GetStoreSwitchSources(damaged.id) },
+                        payload = { DebindStorage.GetEntryPayload(damaged) },
+                    }) do
+                        check(answer[1] == nil and answer[2] == "UNREADABLE", door .. " answered " .. tostring(answer[2]));
+                    end
+                    check(#DebindStorage.PreviewAwaitedSwitches(damaged.id) == 0, "awaited switches were named");
+                    check(UI.GetStoreBuckets(healthy.id) ~= nil, "the snapshot beside it went too");
+                end
+            end);
+            DebindStorage[broken] = real;
+            local reported = #shim.world.reportedErrors - before;
+            while (#shim.world.reportedErrors > before) do
+                table.remove(shim.world.reportedErrors);
+            end
+            check(ok, broken .. ": " .. tostring(err));
+            check(reported == 1, broken .. ": reported " .. reported .. " times");
+        end
+    end);
+
     --- The names of the switches a payload holds a row of, sorted and joined.
     local function SwitchesOf(payload)
         local seen, names = {}, {};

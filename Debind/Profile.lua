@@ -901,10 +901,16 @@ end
 ---
 --- Takes the account table rather than reading `DebindPrivate.db`, because the migration walks
 --- this on a profile that is not attached yet.
+---
+--- **A list or an action that is no table is passed over.** Only a hand makes one, and no login has
+--- sanitized another character's list (`SanitizeUnloadedLayers`), so one would raise out of a rename or a
+--- delete of every switch.
 local function ForEachStoredAction(db, fn, charLayers)
     ForEachStoredList(db, function(list)
-        for i = 1, #list do
-            fn(list[i]);
+        for i = 1, luatype(list) == "table" and #list or 0 do
+            if (luatype(list[i]) == "table") then
+                fn(list[i]);
+            end
         end
     end, charLayers);
 end
@@ -916,12 +922,17 @@ end
 --- this one's cells for a layer this client does not load. A switch is account-wide and a pending
 --- action names it like any other (`importing-switches-apart-from-actions.md` 2-2), so a rename has
 --- to reach a share whose character is not logged in.
+---
+--- **An action that is no table is passed over**, as in `ForEachStoredAction`. Every table above it is
+--- one by now (`RepairStoredShapes`).
 local function ForEachPendingAction(db, fn)
     local function walkSpecs(specTbl, guid)
         for spec = 0, MAX_STORED_SPEC do
             local list = specTbl[spec];
             for i = 1, #(list or {}) do
-                fn(list[i], guid);
+                if (luatype(list[i]) == "table") then
+                    fn(list[i], guid);
+                end
             end
         end
     end
@@ -1235,6 +1246,88 @@ local function ForEachState(fn)
         end
     end
     fn(mine);
+end
+
+--- Drops from `tbl` whatever is no table, and whatever stands under a key `isKey` refuses.
+local function KeepTables(tbl, isKey)
+    for key, value in pairs(tbl) do
+        if (luatype(value) ~= "table" or not isKey(key)) then
+            tbl[key] = nil;
+        end
+    end
+end
+
+local function IsString(key)
+    return luatype(key) == "string";
+end
+
+local function IsNumber(key)
+    return luatype(key) == "number";
+end
+
+--- The kind of value each field of a switch row holds. Every one of them may be missing, and a row without it
+--- is one the readers know: the default answer, the value the character left, no expression yet.
+local SWITCH_ROW_KINDS = { mode = "string", resetValue = "boolean", expr = "string" };
+
+--- Takes out of `db.switches`, `db.states` and `db.pendingActions` what is not of the shape every walk
+--- of them reads: a table that is none, a key of the wrong kind, and a switch row's field of the wrong kind.
+--- **No build has written one**, so only a hand makes it, and one raises out of the load itself
+--- (`PruneSwitchCells`), out of every rebuild (`ApplySwitchResets`, `BuildSwitchesSnippet`), and out of every
+--- rename, delete and look at the account after it.
+---
+--- **Repaired here, once, rather than asked by each walk**: the one walk that forgets to ask stops the
+--- whole addon for that account.
+---
+--- **Only the shape is judged.** An address no layer of this client has, a class still waited for
+--- (`UNKNOWN_CLASS`), a name or an expression longer than its box takes: every build reads those, and
+--- another client may have written them. They stay.
+function DebindPrivate.RepairStoredShapes(db)
+    for _, field in ipairs({ "switches", "states", "pendingActions" }) do
+        if (luatype(db[field]) ~= "table") then
+            db[field] = nil;
+        end
+    end
+
+    KeepTables(db.switches or {}, IsString);
+    for _, classes in pairs(db.switches or {}) do
+        KeepTables(classes, IsString);
+        for _, specs in pairs(classes) do
+            KeepTables(specs, IsNumber);
+            for _, cell in pairs(specs) do
+                KeepTables(cell, Constants.IsSwitchName);
+                for _, row in pairs(cell) do
+                    for field, kind in pairs(SWITCH_ROW_KINDS) do
+                        if (luatype(row[field]) ~= kind) then
+                            row[field] = nil;
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    KeepTables(db.states or {}, IsString);
+    for _, state in pairs(db.states or {}) do
+        for _, field in ipairs({ "switches", "CustomTargets" }) do
+            if (luatype(state[field]) ~= "table") then
+                state[field] = nil;
+            end
+        end
+    end
+
+    KeepTables(db.pendingActions or {}, IsString);
+    for _, share in pairs(db.pendingActions or {}) do
+        for _, field in ipairs({ ACCOUNT_OWNER, "character" }) do
+            if (luatype(share[field]) ~= "table") then
+                share[field] = nil;
+            end
+        end
+        KeepTables(share[ACCOUNT_OWNER] or {}, IsString);
+        for _, specTbl in pairs(share[ACCOUNT_OWNER] or {}) do
+            KeepTables(specTbl, IsNumber);
+        end
+        KeepTables(share.character or {}, IsNumber);
+    end
 end
 
 --- Drops every empty table under `switches` that is not the root, so a cell whose last row went
@@ -1660,10 +1753,27 @@ local function MoveAppliedAnswer(oldName, newName)
     _switchValues[oldName] = nil;
 end
 
---- Makes a switch under this name. Answers `true` **and the name it was filed under**, or `false`
---- and a locale key saying why it refused. The refusal half is the contract `RenameSwitch` has, and
---- for the same reason: both are a reader typing a name into a box, and the sentence they get back
---- has to be about the name they typed.
+--- Why no switch can be given the name typed: a locale key and what that text is formatted with, or nil
+--- where one can. `CreateSwitch` and `RenameSwitch` refuse by it.
+---
+--- **A name that is only too long is told so.** The boxes stop at the limit, except the one that opened on
+--- a longer name a profile holds already (`IsValidSwitchName`), and there the letters used are all allowed.
+local function NewNameRefusal(name)
+    if (not Constants.IsValidSwitchName(name)) then
+        if (Constants.HasSwitchNameLetters(name)) then
+            return "SWITCH_NAME_ERROR_TOO_LONG", Constants.MAX_SWITCH_NAME_LETTERS;
+        end
+        return "SWITCH_NAME_ERROR_INVALID";
+    end
+    if (DebindPrivate.Switches[strlower(name)]) then
+        return "SWITCH_NAME_ERROR_TAKEN";
+    end
+end
+
+--- Makes a switch under this name. Answers `true` **and the name it was filed under**, or `false`,
+--- a locale key saying why it refused and what that text is formatted with. The refusal half is the
+--- contract `RenameSwitch` has, and for the same reason: both are a reader typing a name into a box, and
+--- the sentence they get back has to be about the name they typed.
 ---
 --- **The name comes back because it is not always the one that went in.** The case is folded here,
 --- and a caller that makes a switch in order to point something at it - a condition, an on/off/toggle
@@ -1696,13 +1806,11 @@ end
 --- What a body typed as `[$ZZZ]` cannot do is quietly find `$zzz`: an unfolded name nothing defines
 --- is marked (`BINDING_ISSUE_UNDEFINED_SWITCH`).
 function DebindPrivate.CreateSwitch(name)
-    if (not Constants.IsValidSwitchName(name)) then
-        return false, "SWITCH_NAME_ERROR_INVALID";
+    local why, limit = NewNameRefusal(name);
+    if (why) then
+        return false, why, limit;
     end
     name = strlower(name);
-    if (DebindPrivate.Switches[name]) then
-        return false, "SWITCH_NAME_ERROR_TAKEN";
-    end
 
     DebindPrivate.Switches[name] = CopyTable(SWITCH_DEFAULTS);
     DebindPrivate.ProfileWritten(Constants.REBUILD.SWITCHES);
@@ -2105,10 +2213,13 @@ function DebindPrivate.CollectSwitchUsage()
         end);
     end
 
+    -- What is no table is passed over, as in `ForEachStoredAction`.
     local function walkLayer(layerTbl, layerID, kind, key)
-        for i = 1, #(layerTbl or {}) do
+        for i = 1, luatype(layerTbl) == "table" and #layerTbl or 0 do
             local action = layerTbl[i];
-            if (not action.arrivalID) then
+            if (luatype(action) ~= "table") then
+                -- Nothing to count.
+            elseif (not action.arrivalID) then
                 addAction(action, layerID, kind, key);
             elseif (layerID) then
                 forEachPendingName(action, function(entry)
@@ -2122,45 +2233,21 @@ function DebindPrivate.CollectSwitchUsage()
     local charLayers = DebindPrivate.db.charLayers;
     local playerGUID = DebindPrivate.playerGUID;
 
-    -- The walks below go to `MAX_STORED_SPEC` for the tallies. A spec past `MAX_SPEC` has no layer
-    -- this character can open, so `LayerIDAt` answers nil for it and it is counted, not listed.
-    local function walkCharacter(guid, classes)
-        local mine = guid == playerGUID;
-        for _, specTbl in pairs(classes) do
-            for spec = 0, MAX_STORED_SPEC do
-                walkLayer(specTbl[spec], mine and LayerIDAt(spec, true) or nil, "characters", guid);
-            end
-        end
-    end
-
-    -- **This character's layers may not be in the account table yet**, since they are attached
-    -- only once they hold something (`AttachCharacterTables`). Left out, the layers on screen right now would
-    -- be the ones missing from the list.
-    local attached = false;
-    for owner, classes in pairs(db.layers or {}) do
-        if (owner == ACCOUNT_OWNER) then
-            for classKey, specTbl in pairs(classes) do
-                if (classKey == "GENERAL") then
-                    walkLayer(specTbl[0], GENERAL_LAYER_ID, "general");
-                else
-                    -- **The layer ID is the only thing `mine` decides.** Which tally the rows land
-                    -- in is the class either way: this character's own class layers are the
-                    -- class's rows.
-                    local mine = classKey == Constants.PLAYER_CLASS;
-                    for spec = 0, MAX_STORED_SPEC do
-                        walkLayer(specTbl[spec], mine and LayerIDAt(spec, false) or nil,
-                            "classes", classKey);
-                    end
-                end
-            end
+    -- The walk goes to `MAX_STORED_SPEC` for the tallies. A spec past `MAX_SPEC` has no layer this
+    -- character can open, so `LayerIDAt` answers nil for it and it is counted, not listed.
+    --
+    -- **The layer ID is the only thing being this character's decides.** Which tally the rows land in is the
+    -- owner's or the class's either way: this character's own class layers are the class's rows.
+    ForEachStoredList(db, function(list, owner, class, spec)
+        if (owner ~= ACCOUNT_OWNER) then
+            walkLayer(list, owner == playerGUID and LayerIDAt(spec, true) or nil, "characters", owner);
+        elseif (class == "GENERAL") then
+            walkLayer(list, GENERAL_LAYER_ID, "general");
         else
-            attached = attached or classes == charLayers;
-            walkCharacter(owner, classes);
+            walkLayer(list, class == Constants.PLAYER_CLASS and LayerIDAt(spec, false) or nil,
+                "classes", class);
         end
-    end
-    if (charLayers and not attached) then
-        walkCharacter(playerGUID, charLayers);
-    end
+    end, charLayers, playerGUID);
 
     ForEachPendingAction(db, function(action)
         forEachPendingName(action, function(entry)
@@ -2217,7 +2304,7 @@ function DebindPrivate.CollectSwitchUsage()
 end
 
 --- `RenameSwitchInMacroText`, and whether what comes out still reads `oldName`: a bracket that asks
---- the opposite of `newName` keeps both (`renameGroup`, `MacroText.lua`). Read with the grammar that
+--- the opposite of `newName` keeps both (`renameInGroup`, `MacroText.lua`). Read with the grammar that
 --- marks the text, not taken from the rewrite.
 local function RenameSwitchInText(text, oldName, newName)
     local renamed, leavesTerm = DebindPrivate.RenameSwitchInMacroText(text, oldName, newName), false;
@@ -2236,7 +2323,7 @@ end
 ---
 --- Answers whether the condition key moves, the value the action comes out with, and whether a term is
 --- left on `oldName`: a place that already asks the opposite of `newName` keeps both, for the reason
---- `renameGroup` (`MacroText.lua`) gives. One that asks the same of both comes out with one term.
+--- `renameInGroup` (`MacroText.lua`) gives. One that asks the same of both comes out with one term.
 local function PlanSwitchRename(action, oldName, newName)
     local conditions = action.conditions or {};
     local held, already = conditions[oldName], conditions[newName];
@@ -2327,41 +2414,37 @@ local function ForEachSwitchRow(fn)
 end
 
 --- What naming `oldName` `newName` makes of every row's expression, with nothing written yet: a list of
---- `{ row, expr }`, the switch whose expression would come out longer than its box holds (nil for none),
---- which is a rename to refuse, and the set of switches whose expression keeps `oldName` because it asks
---- opposite things of the two. **The write goes by this list** (`WriteExpressionRenames`), so the rows
---- judged and the rows written are one walk's.
+--- `{ row, expr }`, and the set of switches whose expression keeps `oldName` because it asks opposite
+--- things of the two. **The write goes by this list** (`WriteExpressionRenames`), so the rows judged and
+--- the rows written are one walk's.
 ---
 --- **Only an expression that is the row's answer is in that set**: a row keeps the one it held under an
 --- answer it left, which decides nothing and is not marked.
 ---
 --- `leaving` is a switch about to be deleted with its rows, which are neither judged nor written.
 ---
---- **An expression past the limit already is refused only when it would grow**: a profile can hold one
---- (the dbver 7 step lengthened some), and refused whatever the new name, its switches could not be
---- renamed at all. The lowest name of several, as `GetUndefinedSwitchCondition` answers.
+--- **`newName`'s own rows are not written.** A merge comes here with some only where they stand on another
+--- answer (`GetMergeRefusal`). Rewritten, such an expression would call its own switch, which reads as on
+--- (`EmitMacroTextArg`) the day the reader goes back to that answer, with nothing marked. Left on `oldName`,
+--- it is marked then.
+---
+--- **How long an expression comes out is not asked.** Nothing that reads one stops at a length, and the box
+--- it is edited in opens wide enough for it (`SwitchExpressionLetterLimit`).
 local function PlanExpressionRenames(oldName, newName, leaving)
-    local plan, tooLong, opposed = {}, nil, {};
+    local plan, opposed = {}, {};
     ForEachSwitchRow(function(name, row)
-        if (name == leaving or luatype(row.expr) ~= "string") then
+        if (name == leaving or name == newName or row.expr == nil) then
             return;
         end
         local expr, leavesTerm = RenameSwitchInText(row.expr, oldName, newName);
         if (leavesTerm and row.mode == Constants.SWITCH_MODES.EXPR) then
             opposed[name] = true;
         end
-        if (expr == row.expr) then
-            return;
-        end
-        plan[#plan + 1] = { row = row, expr = expr };
-        local letters = Constants.CountSwitchExpressionLetters(expr);
-        if (letters > Constants.MAX_SWITCH_EXPR_LETTERS
-                and letters > Constants.CountSwitchExpressionLetters(row.expr)
-                and (tooLong == nil or name < tooLong)) then
-            tooLong = name;
+        if (expr ~= row.expr) then
+            plan[#plan + 1] = { row = row, expr = expr };
         end
     end);
-    return plan, tooLong, opposed;
+    return plan, opposed;
 end
 
 local function WriteExpressionRenames(plan)
@@ -2370,10 +2453,50 @@ local function WriteExpressionRenames(plan)
     end
 end
 
+--- Whether an expression of the switch `name`, in any row and under any answer, calls `called`.
+local function CallsInAnyRow(name, called)
+    local found = false;
+    ForEachSwitchRow(function(owner, row)
+        if (owner == name and row.expr ~= nil) then
+            ForEachSwitchReadIn(row.expr, function(named)
+                found = found or named == called;
+            end);
+        end
+    end);
+    return found;
+end
+
+--- Why `RenameSwitch` would refuse to name the switch `name` what was typed: a locale key and what that
+--- text is formatted with, or nil where it would take it. **The write refuses by this and by nothing else**,
+--- so a caller that asks the reader something first can ask here before it does.
+---
+--- **A name the switch's own expression already calls is refused, under any answer.** The switch would come
+--- to call itself, which reads as on (`EmitMacroTextArg`), and nothing could mark it: the text is the one the
+--- reader wrote, and the name in it has only now become this switch's. An expression that calls the switch
+--- by the name it has goes on doing so and is not refused.
+function DebindPrivate.GetRenameRefusal(name, typed)
+    if (not DebindPrivate.Switches[name]) then
+        return "SWITCH_RENAME_ERROR_GONE";
+    end
+    -- **Case first, then whether it moved, then shape.** Changing only the case of a name is no move
+    -- to a free name (`CreateSwitch` says why the case is folded at all), and the name a switch has
+    -- already is not a new one: a stored name may be past the limit new ones are held to.
+    local newName = luatype(typed) == "string" and strlower(typed) or typed;
+    if (newName == name) then
+        return nil;
+    end
+    local why, limit = NewNameRefusal(newName);
+    if (why) then
+        return why, limit;
+    end
+    if (CallsInAnyRow(name, newName)) then
+        return "SWITCH_RENAME_ERROR_CALLS_NAME", name, newName;
+    end
+end
+
 --- Renames a switch, **and rewrites every reference to it**. Answers `true` and the name the switch
---- is filed under now (the case is folded, as `CreateSwitch` does), or `false` and a locale key saying
---- why it refused, with nothing written. `SWITCH_RENAME_ERROR_EXPR_TOO_LONG` comes with the switch whose
---- expression it is (`PlanExpressionRenames`).
+--- is filed under now (the case is folded, as `CreateSwitch` does), or `false` and what
+--- `GetRenameRefusal` answers, with nothing written.
 ---
 --- **The rename is the five rewrites.** The definition moving is the easy part; a name is written
 --- down in five other kinds of place, and one missed leaves a condition that never matches or a
@@ -2406,35 +2529,20 @@ end
 --- value from `resetValue`, and rebuilding here would reset a switch the user has on right now as a
 --- side effect of renaming it.
 function DebindPrivate.RenameSwitch(oldName, newName)
-    local definition = DebindPrivate.Switches[oldName];
-    if (not definition) then
-        return false, "SWITCH_RENAME_ERROR_GONE";
+    local why, arg1, arg2 = DebindPrivate.GetRenameRefusal(oldName, newName);
+    if (why) then
+        return false, why, arg1, arg2;
     end
-    -- **Case first, then whether it moved, then shape.** Changing only the case of a name is no move
-    -- to a free name (`CreateSwitch` says why the case is folded at all), and the name a switch has
-    -- already is not a new one: a stored name may be past the limit new ones are held to.
-    if (luatype(newName) == "string") then
-        newName = strlower(newName);
-    end
+    newName = strlower(newName);
     if (newName == oldName) then
         return true, newName;
-    end
-    if (not Constants.IsValidSwitchName(newName)) then
-        return false, "SWITCH_NAME_ERROR_INVALID";
-    end
-    if (DebindPrivate.Switches[newName]) then
-        return false, "SWITCH_NAME_ERROR_TAKEN";
     end
 
     -- **Every row, not only the root's.** A layer override carries an expression of its own,
     -- and one left behind is the quietest failure this function has: the switch computed from
     -- the old name bakes to `known:0` **on that one tab**, so it works everywhere the reader is
     -- likely to look and is false in the one place they set it up for.
-    local expressions, tooLong = PlanExpressionRenames(oldName, newName);
-    if (tooLong ~= nil) then
-        return false, "SWITCH_RENAME_ERROR_EXPR_TOO_LONG", tooLong;
-    end
-
+    local expressions = PlanExpressionRenames(oldName, newName);
     local actionsKind = RenameSwitchEverywhere(oldName, newName);
     WriteExpressionRenames(expressions);
 
@@ -2456,7 +2564,7 @@ function DebindPrivate.RenameSwitch(oldName, newName)
         end
     end);
 
-    DebindPrivate.Switches[newName] = definition;
+    DebindPrivate.Switches[newName] = DebindPrivate.Switches[oldName];
     DebindPrivate.Switches[oldName] = nil;
     MoveAppliedAnswer(oldName, newName);
     DebindPrivate.ProfileWritten(JoinKinds(Constants.REBUILD.SWITCHES, actionsKind));
@@ -2482,6 +2590,22 @@ local function RemoveSwitch(name)
     return true;
 end
 
+--- Why `MergeSwitch` would refuse the two, or nil where it would take them. **The write refuses by this and
+--- by nothing else**, as `RenameSwitch` does by `GetRenameRefusal`:
+---
+---   * `SWITCH_RENAME_ERROR_GONE`: one of the two is not there. The same name given twice has no
+---     other switch to go into and is answered the same
+---   * `SWITCH_MERGE_USES_THIS`: the expression the winner is worked out from calls the loser
+---     (`SwitchesCallingInExpression`)
+function DebindPrivate.GetMergeRefusal(loser, winner)
+    if (loser == winner or not DebindPrivate.Switches[loser] or not DebindPrivate.Switches[winner]) then
+        return "SWITCH_RENAME_ERROR_GONE";
+    end
+    if (DebindPrivate.SwitchesCallingInExpression(loser)[winner]) then
+        return "SWITCH_MERGE_USES_THIS";
+    end
+end
+
 --- Merges `loser` into `winner` and deletes `loser` (`resolving-switches-on-accept.md` 6-6, 6-7).
 ---
 --- **Everything that called `loser` calls `winner`**, in the places `RenameSwitch` rewrites. Where
@@ -2490,32 +2614,21 @@ end
 --- stands marked (`PlanSwitchRename`): with the term gone it would fire where the reader said it must
 --- not (`CountMergeOpposites` answers how many beforehand).
 ---
---- Answers `true`, or `false` and why, with nothing written:
----
----   * `SWITCH_RENAME_ERROR_GONE`: one of the two is not there. The same name given twice has no
----     other switch to go into and is answered the same
----   * `SWITCH_MERGE_USES_THIS`: the winner's own expression calls the loser. Merged, it would call
----     itself, which reads as on (`EmitMacroTextArg`), or a name nothing defines
----     (`SwitchesCallingInExpression` answers these beforehand)
----   * `SWITCH_MERGE_ERROR_EXPR_TOO_LONG`, with the switch whose expression it is
----     (`PlanExpressionRenames`)
+--- Answers `true`, or `false` and what `GetMergeRefusal` answers, with nothing written.
 ---
 --- **The winner's rows stand as they are.** A layer only the loser had a row on is not filled from
 --- it: whoever kept `winner` wants what it does now kept, and filling would change it on that layer
---- (owner). The loser's rows and remembered values go with it (`DeleteSwitch`).
+--- (owner). The loser's rows and remembered values go with it (`DeleteSwitch`). That holds for an
+--- expression one of them keeps under another answer: one that calls the loser goes on naming it
+--- (`PlanExpressionRenames`).
 ---
 --- Pending actions are rewritten too, every character's, for the reason `RenameSwitch` gives.
 function DebindPrivate.MergeSwitch(loser, winner)
-    if (loser == winner or not DebindPrivate.Switches[loser] or not DebindPrivate.Switches[winner]) then
-        return false, "SWITCH_RENAME_ERROR_GONE";
+    local why = DebindPrivate.GetMergeRefusal(loser, winner);
+    if (why) then
+        return false, why;
     end
-    if (DebindPrivate.SwitchesCallingInExpression(loser)[winner]) then
-        return false, "SWITCH_MERGE_USES_THIS";
-    end
-    local expressions, tooLong = PlanExpressionRenames(loser, winner, loser);
-    if (tooLong ~= nil) then
-        return false, "SWITCH_MERGE_ERROR_EXPR_TOO_LONG", tooLong;
-    end
+    local expressions = PlanExpressionRenames(loser, winner, loser);
 
     local actionsKind = RenameSwitchEverywhere(loser, winner);
     WriteExpressionRenames(expressions);
@@ -2524,12 +2637,14 @@ function DebindPrivate.MergeSwitch(loser, winner)
     return true;
 end
 
---- The other switches whose expression calls `name`, in any row, as a set of names: those `name`
---- cannot be merged into (`MergeSwitch`).
+--- The other switches worked out from an expression that calls `name`, in any row, as a set of names:
+--- those `name` cannot be merged into (`GetMergeRefusal`), since the switch would come to call itself. **An
+--- expression a row keeps under another answer is not asked**: it decides nothing, and a target refused over
+--- it would be refused over a text the reader cannot see.
 function DebindPrivate.SwitchesCallingInExpression(name)
     local calling = {};
     ForEachSwitchRow(function(owner, row)
-        if (owner ~= name and luatype(row.expr) == "string") then
+        if (owner ~= name and row.mode == Constants.SWITCH_MODES.EXPR and row.expr ~= nil) then
             ForEachSwitchReadIn(row.expr, function(named)
                 if (named == name) then
                     calling[owner] = true;
@@ -2551,7 +2666,7 @@ local function CountOpposites(oldName, newName, leaving)
             count = count + 1;
         end
     end);
-    local _, _, opposed = PlanExpressionRenames(oldName, newName, leaving);
+    local _, opposed = PlanExpressionRenames(oldName, newName, leaving);
     local names = {};
     for name in pairs(opposed) do
         names[#names + 1] = name;
@@ -2566,16 +2681,12 @@ function DebindPrivate.CountMergeOpposites(loser, winner)
 end
 
 --- `CountOpposites` of renaming the switch `oldName` to the name typed, which is folded as `RenameSwitch`
---- folds it. None where that write would refuse the name, as `CountActionsAwaitingSwitch` answers.
+--- folds it. None where that write would refuse the name or has nothing to move.
 function DebindPrivate.CountRenameOpposites(oldName, typed)
-    if (not Constants.IsValidSwitchName(typed)) then
+    if (DebindPrivate.GetRenameRefusal(oldName, typed) or strlower(typed) == oldName) then
         return 0, {};
     end
-    local newName = strlower(typed);
-    if (DebindPrivate.Switches[newName]) then
-        return 0, {};
-    end
-    return CountOpposites(oldName, newName);
+    return CountOpposites(oldName, strlower(typed));
 end
 
 --- Deletes a switch. **References to it are left where they are.**
@@ -2844,6 +2955,10 @@ function DebindPrivate.InitDB()
         _G.DebindUIVars = uiVars;
         _G.DebindMigrationVars = nil;
     end
+
+    -- After the ladder, which is what makes these shapes, and ahead of everything below, which reads them.
+    -- Not reached by a profile this build stands down over: that one is left as it was found.
+    DebindPrivate.RepairStoredShapes(db);
 
     -- **Lazy creation.** Where there is no entry, state or layers we hand out a **detached** table
     -- rather than putting one in `characters`, `states` or `layers`. Attaching them is

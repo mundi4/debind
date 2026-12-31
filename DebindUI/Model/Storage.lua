@@ -144,17 +144,10 @@ function Storage.PlainCharacter(name, realm, key)
 	return PlainText(name, IDENTITY_MAX_CHARS), PlainText(realm, IDENTITY_MAX_CHARS), PlainText(key, IDENTITY_MAX_CHARS) or "";
 end
 
--- A switch's name as a sentence or a box says it: somebody else's text where it comes out of a snapshot, cut at
--- the core's limit for a name and its `$`, so that a name within the limit comes out whole.
-function Storage.PlainSwitchName(name)
-	local Core = DebindUI.Core;
-	return Core.PlainText(name, Core.Constants.MAX_SWITCH_NAME_LETTERS + 1) or "";
-end
-
 function Storage.PlainSwitchNames(names)
 	local out = {};
 	for i, name in ipairs(names) do
-		out[i] = Storage.PlainSwitchName(name);
+		out[i] = DebindUI.Core.PlainSwitchName(name);
 	end
 	return out;
 end
@@ -424,7 +417,7 @@ Storage.handlers = {
 		end
 		local id = Core.FindStoreSwitchSnapshot(command.name);
 		if (id == nil) then
-			Core.DisplayMessage(string.format(Core.L["SWITCH_NOT_IN_STORAGE"], command.name));
+			Core.DisplayMessage(string.format(Core.L["SWITCH_NOT_IN_STORAGE"], Core.PlainSwitchName(command.name)));
 			return;
 		end
 		DebindUI.Window.SelectPanel(model, "storage");
@@ -455,9 +448,10 @@ Storage.handlers = {
 			end
 			local reason;
 			id, reason = Core.CreateStoreEntryFromClique(command.profile);
-			-- One sentence whatever the reason, and not the column's (StorageDetail.ReasonText), whose sentences are
-			-- about a share code: this path has none. Right while IMPOSSIBLE_PAYLOAD is the only reason StorePayload
-			-- answers (StoreCheckedPayload, DebindStorage/Import.lua); a new reason there needs its own sentence here.
+			-- One sentence whatever the reason, and not StorageDetail's: ReasonText's are about a share code and
+			-- EntryReasonText's about a snapshot in the list, and this path has neither. Right while IMPOSSIBLE_PAYLOAD is
+			-- the only reason StorePayload answers (StoreCheckedPayload, DebindStorage/Import.lua); a new reason there
+			-- needs its own sentence here.
 			if (reason ~= nil) then
 				Core.DisplayMessage(Core.L["STORAGE_CLIQUE_PROFILE_IMPOSSIBLE"], 1, 0, 0);
 			end

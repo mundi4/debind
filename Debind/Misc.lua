@@ -83,6 +83,18 @@ function DebindPrivate.PlainText(text, maxChars, multiline)
     return (text:gsub("|", "||"));
 end
 
+--- A switch's name as anything on screen or in chat says it, through `PlainText`. **An action out of a string
+--- somebody else wrote names a switch by any text at all**: a condition key only has to start with a `$`, and an
+--- on/off/toggle target or the button of a `/click DebindSwitch` line not even that. The condition stays, marked
+--- and stopping the action, since the action without it would run where its sender said it must not; so the name
+--- is drawn, and has to be made safe to draw here.
+---
+--- Cut past what a name may hold, except for a switch this profile has: the reader picks that one by its name.
+function DebindPrivate.PlainSwitchName(name)
+    local maxChars = DebindPrivate.Switches[name] and math.huge or Constants.MAX_SWITCH_NAME_LETTERS + 1;
+    return DebindPrivate.PlainText(name, maxChars) or "";
+end
+
 function DebindPrivate.DisplayMessage(message, r, g, b)
     if (b == nil) then
         local info = ChatTypeInfo["SYSTEM"];

@@ -17,7 +17,7 @@
 -- so the walk has to reach another class and another character; a rename that only fixed the
 -- current character would look right on the screen that ordered it.
 
-return function(DebindPrivate)
+return function(DebindPrivate, _, ctx)
     local Constants = DebindPrivate.Constants;
     local MODES = Constants.SWITCH_MODES;
     -- For `drainTimers`: the mirror the restricted side's report goes through is a `C_Timer.After(0)`
@@ -150,6 +150,73 @@ return function(DebindPrivate)
     local function General(db)
         return db.layers.account.GENERAL[0];
     end
+
+    ---------------------------------------------------------------------------
+    -- A stored table of a shape no build writes
+    ---------------------------------------------------------------------------
+
+    -- One damaged value of another character's raised out of the load, and the addon never started for the
+    -- account. Each goes in on its own, and what stands beside it has to come through.
+    test("a load takes out what is no table or stands under no key we write, and leaves the rest", function()
+        local DAMAGE = {
+            ["switches"] = function(db) db.switches = 5; end,
+            ["an owner"] = function(db) db.switches[ALT] = 5; end,
+            ["an owner's key"] = function(db) db.switches[7] = { PRIEST = {} }; end,
+            ["a class"] = function(db) db.switches[ALT] = { PRIEST = 5 }; end,
+            ["a class's key"] = function(db) db.switches[ALT] = { [7] = { [0] = {} } }; end,
+            ["this character's class"] = function(db) db.switches[ME] = { DRUID = "x" }; end,
+            ["this character's waiting class"] = function(db) db.switches[ME] = { ["*"] = 5 }; end,
+            ["a cell"] = function(db) db.switches[ALT] = { PRIEST = { [0] = 5 } }; end,
+            ["a cell's key"] = function(db) db.switches[ALT] = { PRIEST = { one = {} } }; end,
+            ["the root's class"] = function(db) db.switches.account.GENERAL = 5; end,
+            ["the root"] = function(db) db.switches.account.GENERAL[0] = 5; end,
+            ["a row"] = function(db) db.switches[ALT] = { PRIEST = { [0] = { ["$state1"] = 5 } } }; end,
+            ["a row's name"] = function(db) db.switches[ALT] = { PRIEST = { [0] = { [3] = {} } } }; end,
+            ["a root row"] = function(db) Defs(db)["$broken"] = true; end,
+            ["a root row's name"] = function(db) Defs(db).broken = { mode = MODES.MANUAL }; end,
+            ["an expression"] = function(db) Defs(db)["$state1"] = { mode = MODES.EXPR, expr = {} }; end,
+            ["an answer"] = function(db) Defs(db)["$state1"] = { mode = true }; end,
+            ["an override's answer"] = function(db) db.switches[ME] = { DRUID = { [0] = { ["$state1"] = { mode = {} } } } }; end,
+            ["a starting value"] = function(db) Defs(db)["$state1"] = { mode = MODES.MANUAL, resetValue = {} }; end,
+            ["states"] = function(db) db.states = 5; end,
+            ["a state"] = function(db) db.states["Player-1-0BAD"] = 5; end,
+            ["this character's state"] = function(db) db.states[ME] = 5; end,
+            ["a state's switches"] = function(db) db.states["Player-1-0BAD"] = { switches = 5 }; end,
+            ["this character's switches"] = function(db) db.states[ME] = { switches = 5, CustomTargets = 5 }; end,
+            ["pendingActions"] = function(db) db.pendingActions = 5; end,
+            ["a share"] = function(db) db.pendingActions = { [ALT] = 5 }; end,
+            ["a share's account"] = function(db) db.pendingActions = { [ALT] = { account = 5 } }; end,
+            ["a share's class"] = function(db) db.pendingActions = { [ALT] = { account = { PRIEST = 5 } } }; end,
+            ["a share's list"] = function(db) db.pendingActions = { [ALT] = { character = { [0] = 5 } } }; end,
+            ["a pending action"] = function(db) db.pendingActions = { [ALT] = { character = { [0] = ctx.HandMade({ 5 }) } } }; end,
+            ["another character's action"] = function(db) db.layers[ALT].PRIEST[1] = ctx.HandMade({ 5 }); end,
+        };
+        local wrong = {};
+        for what, damage in pairs(DAMAGE) do
+            local db = Profile();
+            damage(db);
+            -- What the rename goes over has to be there whatever the damage took.
+            local ok, err = pcall(function()
+                db = InitWith(db);
+                if (not Defs(db)["$state1"]) then
+                    DebindPrivate.CreateSwitch("$state1");
+                end
+                check(DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
+                check(type(DebindPrivate.GetSwitchValue("$state1")) == "boolean", "the switch is neither on nor off");
+                DebindPrivate.CollectSwitchUsage();
+                check(DebindPrivate.RenameSwitch("$state1", "$burst"), "the rename was refused");
+                DebindPrivate.DeleteSwitch("$state2");
+                DebindPrivate.CleanUpDB();
+                check(db.layers[ALT].PRIEST[0][1].value == "$burst", "the alt's action was not reached");
+                check(General(db)[1].conditions["$burst"] == true, "the condition was not reached");
+                check(what == "states" or db.states[ALT].switches["$burst"] == true, "the alt's value was not reached");
+            end);
+            if (not ok) then
+                wrong[#wrong + 1] = what .. ": " .. tostring(err);
+            end
+        end
+        check(#wrong == 0, table.concat(wrong, "\n     "));
+    end);
 
     ---------------------------------------------------------------------------
     -- Renaming
@@ -1369,7 +1436,7 @@ return function(DebindPrivate)
     -- The length of a name
     ---------------------------------------------------------------------------
 
-    local MAX_NAME, MAX_EXPR = 31, 100;
+    local MAX_NAME = 31;
 
     --- A name of `letters` letters after the `$`.
     local function NameOf(letters, letter)
@@ -1379,11 +1446,13 @@ return function(DebindPrivate)
     test("a new name holds 31 letters after the $ and no more, made or renamed onto", function()
         local db = InitWith(Profile());
         check(Constants.MAX_SWITCH_NAME_LETTERS == MAX_NAME, "the limit is " .. tostring(Constants.MAX_SWITCH_NAME_LETTERS));
-        local ok, why = DebindPrivate.CreateSwitch(NameOf(MAX_NAME + 1));
-        check(ok == false and why == "SWITCH_NAME_ERROR_INVALID", "one letter too many was made: " .. tostring(why));
+        local ok, why, limit = DebindPrivate.CreateSwitch(NameOf(MAX_NAME + 1));
+        check(ok == false and why == "SWITCH_NAME_ERROR_TOO_LONG" and limit == MAX_NAME, "one letter too many was made: " .. tostring(why));
         check(DebindPrivate.CreateSwitch(NameOf(MAX_NAME)), "a name as long as the limit was refused");
-        ok, why = DebindPrivate.RenameSwitch("$state1", NameOf(MAX_NAME + 1, "m"));
-        check(ok == false and why == "SWITCH_NAME_ERROR_INVALID", "a rename onto one letter too many: " .. tostring(why));
+        ok, why, limit = DebindPrivate.RenameSwitch("$state1", NameOf(MAX_NAME + 1, "m"));
+        check(ok == false and why == "SWITCH_NAME_ERROR_TOO_LONG" and limit == MAX_NAME, "a rename onto one letter too many: " .. tostring(why));
+        ok, why, limit = DebindPrivate.CreateSwitch(NameOf(MAX_NAME) .. " ");
+        check(ok == false and why == "SWITCH_NAME_ERROR_INVALID" and limit == nil, "a letter no name takes was called too long: " .. tostring(why));
         check(Defs(db)["$state1"] ~= nil and General(db)[1].conditions["$state1"] == true, "the refused rename wrote");
         check(DebindPrivate.RenameSwitch("$state1", NameOf(MAX_NAME, "m")), "a rename onto the limit was refused");
     end);
@@ -1445,7 +1514,7 @@ return function(DebindPrivate)
     end);
 
     ---------------------------------------------------------------------------
-    -- An expression past the box's letters
+    -- An expression a rename or a merge lengthens
     ---------------------------------------------------------------------------
 
     --- A table's whole content as one string, to compare a profile before and after a refusal.
@@ -1471,90 +1540,107 @@ return function(DebindPrivate)
         return expr .. string.rep("x", letters - #expr);
     end
 
-    -- Where the row can sit: each is a place the write would rewrite, so each has to refuse.
+    -- Where a row can sit: each is a place the write goes over.
     local ROWS = {
         { "the root", function(db, row) Defs(db)["$state2"] = row; end },
         { "a class's cell", function(db, row) db.switches.account.PRIEST = { [2] = { ["$state2"] = row } }; end },
         { "another character's waiting cell", function(db, row) db.switches[ALT] = { ["*"] = { [1] = { ["$state2"] = row } } }; end },
-        -- The expression of a row that is not worked out now is kept, and is cut in the box just the same.
+        -- The expression of a row that is not worked out now is kept.
         { "a row on another answer", function(db, row) row.mode = MODES.MANUAL; Defs(db)["$state2"] = row; end },
     };
 
+    -- Refused, a switch many expressions call could not be renamed or merged at all, and cut, the end of what the
+    -- reader wrote would be gone.
     for _, case in ipairs({
-        { "rename", "SWITCH_RENAME_ERROR_EXPR_TOO_LONG", function(target) return DebindPrivate.RenameSwitch("$state1", target); end },
-        { "merge", "SWITCH_MERGE_ERROR_EXPR_TOO_LONG", function(target) return DebindPrivate.MergeSwitch("$state1", target); end },
+        { "rename", function(target) return DebindPrivate.RenameSwitch("$state1", target); end },
+        { "merge", function(target) return DebindPrivate.MergeSwitch("$state1", target); end },
     }) do
-        local what, reason, Do = case[1], case[2], case[3];
-        -- Thirteen letters after the `$`, seven more than `$state1` has.
-        local target = NameOf(13);
-        local grows = #target - #"$state1";
-
-        local function Load(place, expr)
-            local db = Profile();
-            place(db, { mode = MODES.EXPR, expr = expr });
-            db = InitWith(db);
-            if (what == "merge") then
-                check(DebindPrivate.CreateSwitch(target), "the setup: the winner was not made");
+        local what, Do = case[1], case[2];
+        test("a " .. what .. " rewrites an expression whole, however long it comes out", function()
+            local target = NameOf(13);
+            for _, row in ipairs(ROWS) do
+                for _, letters in ipairs({ Constants.MAX_SWITCH_EXPR_LETTERS, Constants.MAX_SWITCH_EXPR_LETTERS * 3 }) do
+                    local db = Profile();
+                    local stored = { mode = MODES.EXPR, expr = ExprOf("$state1", letters) };
+                    row[2](db, stored);
+                    InitWith(db);
+                    if (what == "merge") then
+                        check(DebindPrivate.CreateSwitch(target), "the setup: the winner was not made");
+                    end
+                    local ok, why = Do(target);
+                    check(ok, row[1] .. ": refused: " .. tostring(why));
+                    check(stored.expr == "[" .. target .. "]" .. string.rep("x", letters - #"[$state1]"),
+                        row[1] .. ": the expression is " .. stored.expr);
+                end
             end
-            DebindPrivate.db.charState.switches["$state1"] = true;
-            return db;
-        end
-
-        for _, row in ipairs(ROWS) do
-            test("a " .. what .. " that would lengthen an expression past its box writes nothing: " .. row[1], function()
-                local db = Load(row[2], ExprOf("$state1", MAX_EXPR - grows + 1));
-                local before = Dump(db);
-                local ok, why, owner, extra = Do(target);
-                check(ok == false and why == reason, "answered " .. tostring(ok) .. ", " .. tostring(why));
-                check(owner == "$state2" and extra == nil, "the switch named is " .. tostring(owner));
-                check(Dump(db) == before, "the refusal wrote");
-                check(DebindPrivate.db.charState.switches["$state1"] == true, "the refusal moved the value remembered");
-
-                Load(row[2], ExprOf("$state1", MAX_EXPR - grows));
-                check(Do(target), "an expression that comes out as long as the box was refused");
-            end);
-        end
-
-        test("a " .. what .. " counts an expression's || as one letter", function()
-            local db = Load(ROWS[1][2], ExprOf("$state1", MAX_EXPR - grows - 1) .. "||");
-            check(Do(target), "a full box with a | in it was refused");
-            check(Constants.IsValidSwitchExpression(Defs(db)["$state2"].expr), "what came out is not one the doors take");
-        end);
-
-        -- The dbver 7 step left some past the limit. Refused for being there, they would freeze the switch's name.
-        test("a " .. what .. " is not refused over an expression past the limit already that it does not lengthen", function()
-            local db = Profile();
-            Defs(db)["$state2"].expr = ExprOf("$state1", MAX_EXPR + 10);
-            db = InitWith(db);
-            if (what == "merge") then
-                DebindPrivate.CreateSwitch("$a");
-            end
-            check(Do("$a"), "refused");
-            check(#Defs(db)["$state2"].expr == MAX_EXPR + 10 - #"$state1" + #"$a", "the expression was not rewritten");
-        end);
-
-        test("of several expressions a " .. what .. " would lengthen too far, the lowest name is told", function()
-            local db = Profile();
-            local long = ExprOf("$state1", MAX_EXPR);
-            for _, name in ipairs({ "$zz", "$bb", "$mm", "$kk", "$cc" }) do
-                Defs(db)[name] = { mode = MODES.EXPR, expr = long };
-            end
-            InitWith(db);
-            if (what == "merge") then
-                DebindPrivate.CreateSwitch(target);
-            end
-            local _, _, owner = Do(target);
-            check(owner == "$bb", "told " .. tostring(owner));
         end);
     end
 
-    test("an expression of the switch merged away does not stop the merge: it goes with it", function()
+    ---------------------------------------------------------------------------
+    -- A rename onto a name the switch's own expression calls
+    ---------------------------------------------------------------------------
+
+    -- Taken, `$a` computed from `[$b]` becomes `$b` computed from `[$b]`, which reads as on for good with nothing
+    -- marked.
+    test("a rename onto a name the switch's own expression calls is refused, in any row and under any answer, and writes nothing", function()
+        local OWN = {
+            { "the root", function(db, row) Defs(db)["$state1"] = row; end },
+            { "a class's cell", function(db, row) db.switches.account.PRIEST = { [2] = { ["$state1"] = row } }; end },
+            { "another character's waiting cell", function(db, row) db.switches[ALT] = { ["*"] = { [1] = { ["$state1"] = row } } }; end },
+        };
+        for _, place in ipairs(OWN) do
+            for _, mode in ipairs({ MODES.EXPR, MODES.MANUAL, MODES.IGNORE }) do
+                for _, expr in ipairs({ "[$b]", "[no$b]", "[combat][ $state1, $b ] 1" }) do
+                    local db = Profile();
+                    place[2](db, { mode = mode, expr = expr });
+                    db = InitWith(db);
+                    local before = Dump(db);
+                    local ok, why, name, called = DebindPrivate.RenameSwitch("$state1", "$B");
+                    local where = place[1] .. ", " .. mode .. ", " .. expr;
+                    check(ok == false and why == "SWITCH_RENAME_ERROR_CALLS_NAME", where .. ": answered " .. tostring(ok) .. ", " .. tostring(why));
+                    check(name == "$state1" and called == "$b", where .. ": named " .. tostring(name) .. ", " .. tostring(called));
+                    check(Dump(db) == before, where .. ": the refusal wrote");
+                end
+            end
+        end
+    end);
+
+    test("a rename is not refused over an expression that calls the switch itself, another name, or is another switch's", function()
         local db = Profile();
-        Defs(db)["$state1"] = { mode = MODES.EXPR, expr = ExprOf("$state1", MAX_EXPR) };
-        InitWith(db);
-        DebindPrivate.CreateSwitch(NameOf(MAX_NAME));
-        local ok, why = DebindPrivate.MergeSwitch("$state1", NameOf(MAX_NAME));
+        Defs(db)["$state1"] = { mode = MODES.EXPR, expr = "[$state1][$bb] $b" };
+        Defs(db)["$state2"].expr = "[$b]";
+        db = InitWith(db);
+        local ok, why = DebindPrivate.RenameSwitch("$state1", "$b");
         check(ok, "refused: " .. tostring(why));
+        check(Defs(db)["$b"].expr == "[$b][$bb] $b", "the expression is " .. Defs(db)["$b"].expr);
+    end);
+
+    -- The window asks the reader something before it writes, and it asks the core here whether to.
+    test("what the core says it would refuse is what it refuses", function()
+        local function Load()
+            local db = Profile();
+            Defs(db)["$a"] = { mode = MODES.EXPR, expr = "[$calls]" };
+            Defs(db)["$b"] = { mode = MODES.MANUAL, expr = "[$a]" };
+            return InitWith(db);
+        end
+        local names = { "$a", "$A", "$b", "$state1", "$state2", "$calls", "$free", "$not one", "$", NameOf(MAX_NAME + 1), "$nothere" };
+        for _, name in ipairs(names) do
+            for _, other in ipairs(names) do
+                local db = Load();
+                local before = Dump(db);
+                local said = { DebindPrivate.GetRenameRefusal(name, other) };
+                check(Dump(db) == before, "asking wrote");
+                local did = { DebindPrivate.RenameSwitch(name, other) };
+                check(did[1] == (said[1] == nil), name .. " to " .. other .. ": said " .. tostring(said[1]) .. ", did " .. tostring(did[2]));
+                check(did[1] or (did[2] == said[1] and did[3] == said[2] and did[4] == said[3]), name .. " to " .. other .. ": another reason");
+
+                Load();
+                local why = DebindPrivate.GetMergeRefusal(name, other);
+                did = { DebindPrivate.MergeSwitch(name, other) };
+                check(did[1] == (why == nil) and (did[1] or did[2] == why),
+                    name .. " into " .. other .. ": said " .. tostring(why) .. ", did " .. tostring(did[2]));
+            end
+        end
     end);
 
     ---------------------------------------------------------------------------
@@ -1562,10 +1648,11 @@ return function(DebindPrivate)
     ---------------------------------------------------------------------------
 
     test("a merge into a switch whose own expression calls the loser is refused and writes nothing", function()
-        for _, row in ipairs(ROWS) do
+        for i = 1, 3 do
+            local row = ROWS[i];
             local db = Profile();
             row[2](db, { mode = MODES.EXPR, expr = "[combat][no$state1]" });
-            if (row[1] ~= "the root" and row[1] ~= "a row on another answer") then
+            if (row[1] ~= "the root") then
                 Defs(db)["$state2"].expr = "[combat]";
             end
             db = InitWith(db);
@@ -1574,6 +1661,22 @@ return function(DebindPrivate)
             check(ok == false and why == "SWITCH_MERGE_USES_THIS" and extra == nil,
                 row[1] .. ": answered " .. tostring(ok) .. ", " .. tostring(why));
             check(Dump(db) == before, row[1] .. ": the refusal wrote");
+        end
+    end);
+
+    -- The text decides nothing where it stands. Rewritten, it would call its own switch and read as on the day the
+    -- reader goes back to that answer; left, it names a switch that is gone, and is marked then.
+    test("a merge into a switch that only keeps an expression calling the loser goes through and leaves that text", function()
+        for _, mode in ipairs({ MODES.MANUAL, MODES.IGNORE }) do
+            local db = Profile();
+            Defs(db)["$state2"] = { mode = mode, expr = "[combat][no$state1]" };
+            db.switches.account.PRIEST = { [2] = { ["$state2"] = { mode = mode, expr = "[$state1]" } } };
+            db = InitWith(db);
+            local ok, why = DebindPrivate.MergeSwitch("$state1", "$state2");
+            check(ok, "refused: " .. tostring(why));
+            check(Defs(db)["$state2"].expr == "[combat][no$state1]" and db.switches.account.PRIEST[2]["$state2"].expr == "[$state1]",
+                "the kept text became " .. Defs(db)["$state2"].expr);
+            check(DebindPrivate.GetUndefinedSwitchInExpr(Defs(db)["$state2"].expr, "$state2") == "$state1", "it would not be marked");
         end
     end);
 
@@ -1591,6 +1694,7 @@ return function(DebindPrivate)
         Defs(db)["$b"] = { mode = MODES.MANUAL };
         Defs(db)["$c"] = { mode = MODES.MANUAL };
         Defs(db)["$d"] = { mode = MODES.EXPR, expr = "[$state11] $state1" };
+        Defs(db)["$kept"] = { mode = MODES.MANUAL, expr = "[$state1]" };
         db.switches.account.PRIEST = { [2] = { ["$b"] = { mode = MODES.EXPR, expr = "[combat][no$state1]" } } };
         db.switches[ALT] = { ["*"] = { [1] = { ["$c"] = { mode = MODES.EXPR, expr = "[$state1]" } } } };
         InitWith(db);

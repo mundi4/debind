@@ -924,18 +924,11 @@ function DebindStorage.PreviewUnusedSwitches(source, revision, ticked)
 end
 
 --- The switches `source` holds that actions of this profile wait for (`CountActionsAwaitingSwitch`), by name,
---- sorted. Empty for a source that cannot be read, which the question before a delete is still asked of.
----
---- **Under `pcall`, because the delete is how an entry that cannot be read leaves**, so nothing on its way may
---- depend on reading it: a step can raise over stored bytes instead of answering a reason (`Vars` brings each
---- entry forward under its own for the same reason). The raise is still reported, since the step is ours.
+--- sorted. Empty for a source that cannot be read, which the question before a delete is still asked of: the
+--- delete is how such an entry leaves.
 function DebindStorage.PreviewAwaitedSwitches(source)
     local seen, names = {}, {};
-    local ok, payload = pcall(ReadPayload, source);
-    if (not ok) then
-        geterrorhandler()(payload);
-        return names;
-    end
+    local payload = ReadPayload(source);
     if (not payload) then
         return names;
     end
@@ -1039,21 +1032,16 @@ function DebindStorage.PreviewRemove(source, revision, ticked)
 end
 
 --- The id of the newest entry holding a row of the switch `name`, or nil. **By id**, which is the order the
---- window lists entries in. An entry out of another addon holds no switches.
----
---- **Each read under `pcall`**, for the reason `PreviewAwaitedSwitches` gives: one damaged entry would
---- otherwise take the answer for every switch with it. Newest first, so that nothing older than the answer
---- is read.
+--- window lists entries in. An entry out of another addon holds no switches, and one that cannot be read is
+--- passed over. Newest first, so that nothing older than the answer is read.
 function DebindStorage.PreviewSwitchSnapshot(name)
     local entries = { unpack(DebindStorage.GetEntries()) };
     table.sort(entries, function(a, b)
         return a.id > b.id;
     end);
     for _, entry in ipairs(entries) do
-        local ok, payload = pcall(DebindStorage.GetEntryPayload, entry);
-        if (not ok) then
-            geterrorhandler()(payload);
-        elseif (payload and not DebindStorage.IsForeignPayload(payload)) then
+        local payload = DebindStorage.GetEntryPayload(entry);
+        if (payload and not DebindStorage.IsForeignPayload(payload)) then
             local holds = false;
             DebindStorage.ForEachPayloadSwitchRow(payload, function(_, held)
                 holds = holds or held == name;

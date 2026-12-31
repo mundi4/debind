@@ -2517,6 +2517,19 @@ return function(DebindPrivate, _, ctx)
             format(L["STORAGE_SWITCH_REPLACES"], DebindUI.ActionText.DescribeSwitchRow(MODES.IGNORE)));
         check(other:TextOf(first) == replaces and first:IsEnabled(),
             "General, which decides and does not hold the row: " .. tostring(other:TextOf(first)));
+        -- A macro conditional there: the menu is as wide as its widest line, so the line names the answer alone.
+        local long = "[combat]" .. string.rep("[mod:shift,combat]", 20) .. "[stealth]";
+        DebindPrivate.SetSwitchAnswer("$burst", nil, MODES.EXPR);
+        check(DebindPrivate.SetSwitchExpression("$burst", nil, long), "setup: the conditional was refused");
+        store:Flush();
+        local _, over = Open(rows["$burst"]);
+        first = over:Rows()[1];
+        replaces = BLUE_FONT_COLOR:WrapTextInColorCode(general) .. " " .. GRAY_FONT_COLOR:WrapTextInColorCode(
+            format(L["STORAGE_SWITCH_REPLACES"], L["SWITCH_MODE_MACRO_CONDITIONAL"]));
+        check(over:TextOf(first) == replaces and first:IsEnabled(),
+            "General, which decides by a macro conditional: " .. tostring(over:TextOf(first)));
+        over:Hover(first);
+        check(Texts(GameTooltip.lines):find(long, 1, true), "the conditional is not whole in the tooltip: " .. Texts(GameTooltip.lines));
         for i = #dispatched, 1, -1 do
             dispatched[i] = nil;
         end

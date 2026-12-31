@@ -1132,6 +1132,44 @@ return function(DebindPrivate, DebindStorage, ctx)
         end);
     end);
 
+    -- The reader has no share code here to copy again, which is what the paste box tells them.
+    test("a damaged snapshot says so on both tabs, says nothing of a share code, and can be deleted", function()
+        LoadWide();
+        local L = DebindPrivate.L;
+        for _, damage in ipairs({ "raises", "is refused" }) do
+            local entry = DebindStorage.CreateAccountEntry();
+            local before = #shim.world.reportedErrors;
+            local door = damage == "raises" and "BringPayloadForward" or "PayloadIsImpossible";
+            local real = DebindStorage[door];
+            DebindStorage[door] = function(payload)
+                if (payload == entry.payload) then
+                    if (damage == "raises") then
+                        error("a step raised");
+                    end
+                    return true;
+                end
+                return real(payload);
+            end;
+            Start();
+            local ok, err = pcall(WithInputs, function()
+                Send({ type = "PickStorageRow", item = entry.id });
+                check(DetailOf().emptyText == L["STORAGE_ENTRY_UNREADABLE"], "the Actions tab says " .. tostring(DetailOf().emptyText));
+                check(TickCount() == 0 and not DetailOf().add.enabled and not DetailOf().share.enabled, "something can be done with it");
+                Send({ type = "PickStoragePreviewTab", tab = "switches" });
+                local switches = Views.Storage.View(store.model).switches;
+                check(switches.emptyText == L["STORAGE_ENTRY_UNREADABLE"], "the Switches tab says " .. tostring(switches.emptyText));
+                Send({ type = "AskDeleteStoreEntry", id = entry.id });
+                Send({ type = "AnswerPopup", id = Popup().id, answer = DebindUI.StaticPopup.ACCEPT });
+                check(DebindStorage.GetEntry(entry.id) == nil, "the entry stayed");
+            end);
+            DebindStorage[door] = real;
+            while (#shim.world.reportedErrors > before) do
+                table.remove(shim.world.reportedErrors);
+            end
+            check(ok, "a read that " .. damage .. ": " .. tostring(err));
+        end
+    end);
+
     -- Drawn through the model: the General cell of a snapshot is an unloaded cell, and it is of no class, so its
     -- tooltip names the spells as played.
     test("the tooltip of a snapshot's General row reads it as played, not as the class GENERAL", function()

@@ -67,6 +67,32 @@ return function(DebindPrivate)
         check(not long:find("\n", 1, true), "the name broke onto a second line");
     end);
 
+    --- An on/off/toggle action out of somebody else's string holds any text as its target.
+    test("the switch an on/off/toggle action names is text in the action's name", function()
+        for _, actionType in ipairs({ Constants.SETSWITCH_ON, Constants.SETSWITCH_OFF, Constants.SETSWITCH_TOGGLE }) do
+            local loaded = Load({ { type = actionType, value = "$|cffff0000x|r", key = "F1", seq = 1 } })[1];
+            local name = DebindPrivate.NameAndIconForAction(loaded);
+            check(name == LLL["TYPE_" .. actionType:upper()]:format("$||cffff0000x||r"), actionType .. " is named " .. tostring(name));
+        end
+    end);
+
+    test("a switch's name is cut past what a name may hold, and never where the profile has the switch", function()
+        Load({});
+        local Plain = DebindPrivate.PlainSwitchName;
+        local fits = "$" .. string.rep("a", Constants.MAX_SWITCH_NAME_LETTERS);
+        check(Plain(fits) == fits, "a name within the limit came out as " .. Plain(fits));
+        check(Plain(fits .. "a") == fits .. "...", "a longer one came out as " .. Plain(fits .. "a"));
+        -- A cut made after the doubling could split a pair and leave one mark live.
+        local markup = "$" .. string.rep("|", 60);
+        check(Plain(markup) == "$" .. string.rep("||", Constants.MAX_SWITCH_NAME_LETTERS) .. "...", "marks came out as " .. Plain(markup));
+
+        local stored = "$" .. string.rep("b", 60);
+        _G.DebindVars.switches = { account = { GENERAL = { [0] = { [stored] = { mode = DebindPrivate.SWITCH_DEFAULTS.mode } } } } };
+        DebindPrivate.InitDB();
+        check(Plain(stored) == stored, "a switch the profile has was cut to " .. Plain(stored));
+        check(Plain(stored .. "c") ~= stored .. "c", "one it does not have was not cut");
+    end);
+
     --- **Every type has a row**, `false` included: a window registers what the table names and
     --- nothing else, so a type missing from it would have its names never followed, with nothing to say so.
     test("every action type says which events move its name and icon, and no other type is named", function()

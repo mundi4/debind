@@ -786,6 +786,20 @@ return function(DebindPrivate, _, ctx)
         check(Exists("$blaze") and not Exists("$burst"), "the switch was not renamed");
     end);
 
+    -- A name made before the limit was, or carried in by hand. SetText cuts at the box's letters.
+    test("the box Rename opens on a longer name takes it whole", function()
+        Load();
+        for _, name in ipairs({ "$" .. string.rep("n", 40), "$\234\176\128" .. string.rep("n", 39) }) do
+            DebindPrivate.Switches[name] = { mode = Constants.SWITCH_MODES.MANUAL };
+            store:Dispatch({ type = "AskRenameSwitch", name = name });
+            store:Flush();
+            local dialog = OnlyOne("GENERIC_INPUT_BOX");
+            check(dialog.data.maxLetters == 40, "the box takes " .. tostring(dialog.data.maxLetters));
+            check(dialog:GetEditBox():GetText() == name:sub(2), "the box opened with " .. dialog:GetEditBox():GetText());
+            Cancel(dialog);
+        end
+    end);
+
     test("the delete question is one window of Delete, Merge into... and Cancel, in the sentence's words", function()
         Load({ Spell(1, "F1", 1, Naming("$a")) });
         DebindPrivate.CreateSwitch("$a");

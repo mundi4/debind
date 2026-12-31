@@ -679,7 +679,7 @@ function ActionTooltip.Lines(action, opts)
 	end
 	table.sort(switches);
 	for i = 1, #switches do
-		Label(switches[i]);
+		Label(Core.PlainSwitchName(switches[i]));
 		Value(conditions[switches[i]] == true and L["CONDITION_SWITCH_YES"] or L["CONDITION_SWITCH_NO"]);
 	end
 

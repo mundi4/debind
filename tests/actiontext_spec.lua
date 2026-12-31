@@ -75,6 +75,15 @@ return function(DebindPrivate, _, ctx)
         check(sentence:find("DebindNoSuchMacro", 1, true), "the sentence is " .. sentence);
     end);
 
+    test("a switch's name in a sentence is text, whatever a shared string put in it", function()
+        _G.DebindVars = { dbver = Constants.DB_VERSION, layers = {}, characters = {}, migrated = {}, switches = {} };
+        DebindPrivate.InitDB();
+        local code = Constants.BINDING_ISSUE_UNDEFINED_SWITCH;
+        local sentence = ActionText.IssueSentence(code, "$|cffff0000x|r|TInterface\\x:99|t");
+        local want = format(DebindPrivate.L["BINDING_ERROR_" .. code], "$||cffff0000x||r||TInterface\\x:99||t");
+        check(sentence == want, "the sentence is " .. sentence);
+    end);
+
     -- **A code whose name is the same every time is told it where the caller has none**, so a row that
     -- raises it prints the sentence and never the `%s` in it.
     test("a code with a name of its own prints no %s without one", function()

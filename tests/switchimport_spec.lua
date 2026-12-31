@@ -85,10 +85,6 @@ return function(DebindPrivate, DebindStorage)
     -- The payload's switches through `SanitizePayload` (`importing-switches-row-by-row.md` 2-5)
     ---------------------------------------------------------------------------
 
-    local MAX_LETTERS = Constants.MAX_SWITCH_EXPR_LETTERS;
-    -- One letter of three bytes, so that a count of bytes and a count of letters part.
-    local WIDE_LETTER = "\234\176\128";
-
     --- `payload` sanitized, and its row `name` at `owner, class, spec`, or nil.
     local function SanitizedRow(payload, owner, class, spec, name)
         DebindStorage.SanitizePayload(payload);
@@ -195,28 +191,16 @@ return function(DebindPrivate, DebindStorage)
         end
     end);
 
-    -- The Switches tab's box holds `MAX_SWITCH_EXPR_LETTERS`, and a longer expression would be cut there and written
-    -- back cut.
-    test("an expression past the box's letters drops its row, counted in letters and not bytes", function()
-        check(SanitizedRow(OneRow(Row(MODES.EXPR, nil, string.rep("a", MAX_LETTERS + 1))), "account", "GENERAL", 0, "$a") == nil,
-            "an expression one letter too long stood");
-        local full = string.rep("a", MAX_LETTERS);
-        local row = SanitizedRow(OneRow(Row(MODES.EXPR, nil, full)), "account", "GENERAL", 0, "$a");
-        check(row and row.expr == full, "an expression as long as the box went");
-        local wide = string.rep(WIDE_LETTER, MAX_LETTERS);
-        row = SanitizedRow(OneRow(Row(MODES.EXPR, nil, wide)), "account", "GENERAL", 0, "$a");
-        check(row and row.expr == wide, "a full box of three-byte letters went");
-        check(SanitizedRow(OneRow(Row(MODES.EXPR, nil, wide .. WIDE_LETTER)), "account", "GENERAL", 0, "$a") == nil,
-            "three-byte letters past the box stood");
-    end);
-
-    -- The box hands a typed "|" back as "||" and counts it as one letter, so a full box holds more bytes than letters.
-    test("a doubled | is one letter, as the box counts it", function()
-        local full = string.rep("||", 60) .. string.rep("a", MAX_LETTERS - 60);
-        local row = SanitizedRow(OneRow(Row(MODES.EXPR, nil, full)), "account", "GENERAL", 0, "$a");
-        check(row and row.expr == full, "a full box with sixty | typed into it went");
-        check(SanitizedRow(OneRow(Row(MODES.EXPR, nil, full .. "||")), "account", "GENERAL", 0, "$a") == nil,
-            "one | past a full box stood");
+    -- A rename lengthens the expressions that call the switch, so an honest sender has one past what the box lets be
+    -- typed, and nothing told the reader of the row that was dropped.
+    test("an expression of any length is kept whole, under any answer", function()
+        for _, letters in ipairs({ Constants.MAX_SWITCH_EXPR_LETTERS + 1, 2000 }) do
+            local long = "[$a]" .. string.rep("x", letters - 4);
+            for _, mode in ipairs({ MODES.EXPR, MODES.MANUAL }) do
+                local row = SanitizedRow(OneRow(Row(mode, nil, long)), "account", "GENERAL", 0, "$a");
+                check(row and row.expr == long, letters .. " letters under " .. mode .. " went");
+            end
+        end
     end);
 
     test("an expression with a control character or of another type drops its row", function()
@@ -490,15 +474,15 @@ return function(DebindPrivate, DebindStorage)
     -- the answer written and the expression not, the layer computed from what it held before.
     test("a row the doors did not see is written whole, answer and expression", function()
         ResetProfile();
-        local long = "[combat]" .. string.rep(",nostealth", 15);
+        local odd = "[combat]|";
         local db = DebindPrivate.db.global;
         db.layers.account.GENERAL[0] = { { type = Constants.SPELL, value = 1, key = "A", seq = 1, conditions = { ["$burst"] = true } } };
-        db.switches.account[CLASS][2] = { ["$burst"] = Row(MODES.EXPR, nil, long) };
+        db.switches.account[CLASS][2] = { ["$burst"] = Row(MODES.EXPR, nil, odd) };
         DebindPrivate.InitDB();
-        check(not Constants.IsValidSwitchExpression(long), "the setup: the expression is one the doors drop");
+        check(not Constants.IsValidSwitchExpression(odd), "the setup: the expression is one the doors drop");
         local Write = Writer(Constants.STORE_LIVE_SOURCE);
         Write("$burst", "account:" .. CLASS .. ":2", CHAR0);
-        check(At("$burst", CHAR0) == MODES.EXPR .. "/nil/" .. long, "the layer holds " .. At("$burst", CHAR0));
+        check(At("$burst", CHAR0) == MODES.EXPR .. "/nil/" .. odd, "the layer holds " .. At("$burst", CHAR0));
     end);
 
     -- Nothing undoes the write, so what it went over is said while it is still known.
@@ -852,11 +836,19 @@ return function(DebindPrivate, DebindStorage)
             check(Everything() == before, what .. " left " .. Everything());
             check(DebindPrivate.profileSerial == serial, what .. " was announced");
         end
-        -- A cell the profile cannot hold a row in, which only a hand makes: it raises where the cells are made.
+    end);
+
+    -- Only a hand makes one, and the load takes it out, so the row coming in finds a place to stand.
+    test("a row goes in where the stored cell was no table", function()
         ResetProfile();
         DebindPrivate.db.global.switches[MAGE] = { MAGE = "broken" };
-        check(not pcall(DebindPrivate.ImportSwitches, { Good(), At0("$new", MAGE, "MAGE", 0) }), "a broken cell was written in");
-        check(DebindPrivate.Switches["$new"] == nil, "the switch stands without the row that raised");
+        DebindPrivate.InitDB();
+        DebindPrivate.ImportSwitches({
+            { name = "$new", owner = "account", class = "GENERAL", spec = 0, row = Row(MODES.MANUAL, true) },
+            { name = "$new", owner = MAGE, class = "MAGE", spec = 0, row = Row(MODES.IGNORE) },
+        });
+        check(DebindPrivate.Switches["$new"] ~= nil, "the switch did not come in");
+        check(DebindPrivate.db.global.switches[MAGE].MAGE[0]["$new"] ~= nil, "the row did not go in");
     end);
 
     ---------------------------------------------------------------------------
