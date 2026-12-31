@@ -1654,7 +1654,8 @@ Groups.SpellRank = ForRows(function(actions)
 		end
 	end
 	if (held ~= nil) then
-		ranks[#ranks + 1] = { id = held, subtext = type(held) == "string" and held or C_Spell.GetSpellSubtext(held) };
+		ranks[#ranks + 1] = { id = held,
+			subtext = type(held) == "string" and Core.PlainActionText(held) or C_Spell.GetSpellSubtext(held) };
 	end
 	-- The client answers "" for a spell whose text it has not loaded, and a radio with no words on it
 	-- says nothing about which rank it pins.

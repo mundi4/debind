@@ -980,6 +980,18 @@ return function(DebindPrivate, DebindStorage)
         check(MacroOf(DebindStorage.GetEntries()[1].payload).name == PLAIN, "still markup");
     end);
 
+    -- 4.1 stored whatever `source` a string held, and wrote none but Clique's itself.
+    test("a 4.1 row with a source nobody writes came in a share code, and its names are made text", function()
+        ResetEntries();
+        _G.DebindStorageVars = { version = 1, nextID = 2, entries = { { id = 1, received = 100, payload = {
+            v = 2, dbver = Constants.DB_VERSION, source = "x",
+            shared = { GENERAL = { { type = Constants.MACROTEXT, value = "/say x", name = MARKED, key = "F", seq = 1 } } },
+        } } } };
+        local entry = DebindStorage.GetEntries()[1];
+        check(entry.receivedFrom == "string", "received from " .. tostring(entry.receivedFrom));
+        check(MacroOf(entry.payload).name == PLAIN, "stored as " .. tostring(MacroOf(entry.payload).name));
+    end);
+
     test("a snapshot of this account keeps the names the reader typed, and one of another addon does not", function()
         ResetEntries();
         local foreign = NamedPayload();
@@ -1051,6 +1063,30 @@ return function(DebindPrivate, DebindStorage)
         check(records[1].id == 5 and _G.DebindStorageVars.nextID == 6, "the id given is " .. tostring(records[1].id));
         check(records[1].received == time(), "received " .. tostring(records[1].received));
         check(DebindPrivate.UIDoor.DeleteStoreEntry(5), "it cannot be deleted");
+    end);
+
+    -- The delete takes the first row with the id, so two rows on one id would lose the wrong one.
+    test("no two rows stay on one id, whatever became of the count new ones are given from", function()
+        for _, count in ipairs({ "none", "x", 0 / 0, 1 }) do
+            local what = "nextID " .. tostring(count);
+            ResetEntries();
+            local vars = { version = 2, nextID = count, entries = {
+                { received = 100, payload = GOOD_PAYLOAD }, { id = 1, received = 200, payload = GOOD_PAYLOAD },
+                { id = 1, received = 300, payload = GOOD_PAYLOAD },
+            } };
+            if (count == "none") then
+                vars.nextID = nil;
+            end
+            _G.DebindStorageVars = vars;
+            local ok, raised = pcall(DebindStorage.GetEntries);
+            check(ok, what .. " raised: " .. tostring(raised));
+            check(DebindStorage.StorePayload(CopyTable(GOOD_PAYLOAD)), what .. ": refused");
+            local seen = {};
+            for _, entry in ipairs(vars.entries) do
+                check(not seen[entry.id], what .. ": two rows are " .. tostring(entry.id));
+                seen[entry.id] = true;
+            end
+        end
     end);
 
     DebindStorage.DecodeExportString = realDecode;

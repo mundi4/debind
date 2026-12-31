@@ -450,9 +450,15 @@ function DebindStorage.StoredPayload(entry)
     return luatype(entry.payload) == "table" and entry.payload or nil;
 end
 
+--- NaN and the infinities are numbers too, and `n - n` is 0 for neither.
+local function IsFinite(n)
+    return luatype(n) == "number" and n - n == 0;
+end
+
 --- The rows made fit to list, before anything reads one. **What is no table is no entry** and goes. An `id`
---- that is no number is replaced, since the list sorts by it and the delete names the row by it. So is a
---- `received` the row could not print, by now: it is the first time the row was seen here.
+--- that is no number, or that a row before it has, is replaced: the list sorts by it, and the delete takes
+--- the first row that answers to it. `nextID` goes past every id kept, or the next one given out could be
+--- another row's. A `received` the row could not print becomes now, the first time the row was seen here.
 local function RepairEntryRows(vars)
     local entries = vars.entries;
     for i = #entries, 1, -1 do
@@ -460,15 +466,25 @@ local function RepairEntryRows(vars)
             tremove(entries, i);
         end
     end
+    local nextID, taken = IsFinite(vars.nextID) and vars.nextID or 1, {};
     for _, entry in ipairs(entries) do
-        if (luatype(entry.id) ~= "number" or entry.id ~= entry.id) then
-            entry.id = vars.nextID;
-            vars.nextID = vars.nextID + 1;
+        if (IsFinite(entry.id) and not taken[entry.id]) then
+            taken[entry.id] = true;
+            nextID = math.max(nextID, entry.id + 1);
+        else
+            entry.id = nil;
+        end
+    end
+    for _, entry in ipairs(entries) do
+        if (entry.id == nil) then
+            entry.id = nextID;
+            nextID = nextID + 1;
         end
         if (not DebindStorage.IsPrintableTime(entry.received)) then
             entry.received = time();
         end
     end
+    vars.nextID = nextID;
 end
 
 --- `DebindStorageVars`, made if it is not there yet.
@@ -504,7 +520,6 @@ local function Vars()
         _G.DebindStorageVars = vars;
     end
     vars.entries = vars.entries or {};
-    vars.nextID = vars.nextID or 1;
     -- A table with no version is one this call just made, or one nothing was ever stored in.
     vars.version = vars.version or ENTRY_VERSION;
     if (broughtForward ~= vars) then
@@ -527,11 +542,13 @@ local function Vars()
             --
             -- **A 4.1 Clique row counts as read off a profile** (owner, 2026-10-03). 4.1 took a
             -- Clique share code in the paste box as well, and nothing on the row says which way one
-            -- came in; nothing reads `receivedFrom` on another addon's row either.
+            -- came in; whose names such a row holds is asked of its `fromAddon` (`SanitizePayload`).
+            -- **Any other `source` came in a share code.** 4.1 wrote none but that one, and stored what a
+            -- string held there without asking.
             if (entry.character ~= nil) then
                 entry.receivedFrom = RECEIVED_FROM_PROFILE;
                 payload.created = entry.received;
-            elseif (payload.source ~= nil) then
+            elseif (payload.source == DebindStorage.FROM_ADDON_CLIQUE) then
                 entry.receivedFrom = RECEIVED_FROM_PROFILE;
             else
                 entry.receivedFrom = RECEIVED_FROM_STRING;

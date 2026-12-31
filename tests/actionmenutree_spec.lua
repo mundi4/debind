@@ -1537,6 +1537,17 @@ return function(DebindPrivate, _, ctx)
         end);
     end);
 
+    -- The text comes with a share code or a Clique binding, so somebody else wrote it.
+    test("a rank held as text is drawn as text and held as it is stored", function()
+        local first = Load({ Spell(774, "F1", 1, { pinnedSpell = "|cffff0000Rank 9|r" }) });
+        WithRanks(function() return {}; end, function()
+            local held = CopyOf(first[1]);
+            local row = GroupOf(held, L["SPELL_RANK"]).children[3];
+            check(row.label == "||cffff0000Rank 9||r", "drawn as " .. tostring(row.label));
+            check(row.holds(held), "the row does not hold the stored text");
+        end);
+    end);
+
     ---------------------------------------------------------------------------
     -- Target, Cast Options, Resurrect Options
     ---------------------------------------------------------------------------
