@@ -392,6 +392,17 @@ local function EachPiece(str, fn)
     end
 end
 
+--- The inside of each `[...]` of `str` that stands in a condition position, in order.
+function DebindPrivate.ConditionGroupsOf(str)
+    local groups = {};
+    EachPiece(str, function(piece, kind)
+        if (kind == PIECE_GROUP) then
+            groups[#groups + 1] = piece;
+        end
+    end);
+    return groups;
+end
+
 do
     local UNIT_SUFFIXES = {
         target = true,

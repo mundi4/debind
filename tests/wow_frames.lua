@@ -128,6 +128,8 @@ function M.reset()
     for key in pairs(overrides) do overrides[key] = nil; end
     for frame in pairs(wrappers) do wrappers[frame] = nil; end
     M.layoutGroupHeader = nil;
+    M.managerPass = nil;
+    M.__clearUpdating();
     -- `SecureStateDriverManager` and the other frames `install` stands up are not cleared here:
     -- `resetWorld` runs `install` again before every spec, so each spec gets new ones.
     M.__clearTimers();
@@ -358,7 +360,61 @@ end
 
 function frameMethods:GetAttribute(name) return self.__attributes[name]; end
 
-function scriptRegionMethods:SetScript(script, handler) self.__scripts[script] = handler; end
+--- The frames that get `OnUpdate`, each in the place it came to get it.
+---
+--- **The order inside a frame is the reverse of that** (measured in the game, 2026-10-10 and
+--- 2026-12-31): a frame that came to get its `OnUpdate` later runs earlier. A frame gets it while it
+--- has the script and is not hidden, and loses its place when either stops holding.
+local updating, updateSeq = {}, 0;
+
+local function settleUpdating(frame)
+    local runs = frame.__scripts.OnUpdate ~= nil and frame.__shown ~= false;
+    if (runs and not frame.__updateSeq) then
+        updateSeq = updateSeq + 1;
+        frame.__updateSeq = updateSeq;
+        updating[#updating + 1] = frame;
+    elseif (not runs and frame.__updateSeq) then
+        frame.__updateSeq = nil;
+        for i = #updating, 1, -1 do
+            if (updating[i] == frame) then
+                table.remove(updating, i);
+            end
+        end
+    end
+end
+
+--- Reached by `M.reset`, which is written above this upvalue.
+function M.__clearUpdating()
+    for i = #updating, 1, -1 do
+        updating[i].__updateSeq = nil;
+        updating[i] = nil;
+    end
+    updateSeq = 0;
+end
+
+--- One rendered frame: every `OnUpdate` once, the frame that came to get it last going first.
+--- **The list is taken before any of it runs**, so a script put on or taken off meanwhile changes
+--- the next frame and not this one.
+function M.runFrame(elapsed)
+    local order = {};
+    for i = 1, #updating do
+        order[i] = updating[i];
+    end
+    table.sort(order, function(a, b) return a.__updateSeq > b.__updateSeq; end);
+    for i = 1, #order do
+        local script = order[i].__scripts.OnUpdate;
+        if (script and order[i].__updateSeq) then
+            script(order[i], elapsed);
+        end
+    end
+end
+
+function scriptRegionMethods:SetScript(script, handler)
+    self.__scripts[script] = handler;
+    if (script == "OnUpdate") then
+        settleUpdating(self);
+    end
+end
 --- **A wrapped script answers its wrapper and never the handler under it**, as the client's does:
 --- `SecureHandlerWrapScript` puts a function of its own on with `SetScript`.
 function scriptRegionMethods:GetScript(script)
@@ -370,9 +426,19 @@ function scriptRegionMethods:GetScript(script)
 end
 --- **A hook runs after the handler already there, with the same arguments**, as the client's does; with
 --- none there it becomes the handler. Answered by `GetScript` as the chain, which is what a spec firing
---- the script needs. Whether the client's `GetScript` hands back the chain or the first handler alone
---- has not been measured.
+--- the script needs, and what a wrapper going on over it finds. The kit holds that against the client
+--- (`!!DebindBench/Kit/Cases/Pull.lua`).
+---
+--- **Over a wrapper it goes with that wrapper**: `SecureHandlerUnwrapScript` puts back with
+--- `SetScript` the handler the wrapper found, which the hook is no part of.
+--- `Interp:runWrapped` runs the ones still standing.
 function scriptRegionMethods:HookScript(script, handler)
+    local chain = M.wrapperChain(self, script);
+    if (chain and chain[1]) then
+        chain[1].hooks = chain[1].hooks or {};
+        table.insert(chain[1].hooks, handler);
+        return;
+    end
     local before = self.__scripts[script];
     if (before == nil) then
         self.__scripts[script] = handler;
@@ -420,14 +486,21 @@ function buttonMethods:Click() end
 function scriptRegionMethods:Show()
     local was = self.__shown;
     self.__shown = true;
+    settleUpdating(self);
     if (not was) then
         M.groupHeaderTouched(self);
     end
 end
-function scriptRegionMethods:Hide() self.__shown = false; end
+function scriptRegionMethods:Hide()
+    self.__shown = false;
+    settleUpdating(self);
+end
 function scriptRegionMethods:IsShown() return self.__shown and true or false; end
 function scriptRegionMethods:IsVisible() return self.__shown and true or false; end
-function scriptRegionMethods:SetShown(shown) self.__shown = shown and true or false; end
+function scriptRegionMethods:SetShown(shown)
+    self.__shown = shown and true or false;
+    settleUpdating(self);
+end
 
 --- **Recorded, unlike a template's own region**: the call is the code's. Its parent is the frame, as
 --- `GetParent` answers in the client.
@@ -495,7 +568,26 @@ function M.install()
     --- Blizzard's own driver frame. The addon only ever registers events on it and sets
     --- `updatetime`, and both of those are answers the golden wants, so the shell records them
     --- like any other frame.
-    _G.SecureStateDriverManager = newFrame("Frame", "SecureStateDriverManager");
+    ---
+    --- **Its timer is transcribed from `SecureStateDriver.lua`**: any event puts it to 0, and an
+    --- `OnUpdate` that finds it run out starts it again from `updatetime` and runs the pass. The
+    --- frame starts hidden and is shown by the first driver or unit watch anyone registers, which is
+    --- where it comes to get its `OnUpdate` (`runFrame`). **What a pass does is the interpreter's**,
+    --- since it writes on protected frames and runs their bodies: a spec sets `M.managerPass`.
+    local manager = newFrame("Frame", "SecureStateDriverManager");
+    _G.SecureStateDriverManager = manager;
+    local timer = 0;
+    manager.__shown = false;
+    manager.__scripts.OnEvent = function() timer = 0; end
+    manager.__scripts.OnUpdate = function(_, elapsed)
+        timer = timer - elapsed;
+        if (timer <= 0) then
+            timer = manager.__attributes.updatetime or 0.2;
+            if (M.managerPass) then
+                M.managerPass();
+            end
+        end
+    end
 
     --- The game menu, hidden, as it is until the player opens it. The window's door will not open over
     --- it (`Public.lua`).
@@ -596,6 +688,7 @@ function M.install()
     _G.RegisterUnitWatch = function(frame, asState)
         unitWatched[frame] = asState and true or false;
         record("RegisterUnitWatch", label(frame));
+        _G.SecureStateDriverManager:Show();
     end
     _G.UnregisterUnitWatch = function(frame)
         unitWatched[frame] = nil;
@@ -604,6 +697,7 @@ function M.install()
     _G.UnitWatchRegistered = function(frame) return unitWatched[frame] ~= nil; end
     _G.RegisterStateDriver = function(frame, state, values)
         record("RegisterStateDriver", label(frame), state, values);
+        _G.SecureStateDriverManager:Show();
     end
     _G.UnregisterStateDriver = function(frame, state)
         record("UnregisterStateDriver", label(frame), state);
@@ -618,6 +712,7 @@ function M.install()
         if (state and values) then
             attributeDrivers[frame] = attributeDrivers[frame] or {};
             attributeDrivers[frame][state] = values;
+            _G.SecureStateDriverManager:Show();
         end
     end
     _G.UnregisterAttributeDriver = function(frame, state)

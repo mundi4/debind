@@ -1,0 +1,508 @@
+-- **The beat pulled into the frame a state moved in, with the manager's period left alone**
+-- (`BeatPull.lua`, `Rebuild.WatchList`).
+--
+-- Three things are asked. What the watcher is told to ask, one case for each kind of thing a
+-- judgment column can read. What the plan wants of the manager. And the loop itself over rendered
+-- frames: `frames.runFrame` runs every `OnUpdate` in the client's order, the shell's manager keeps
+-- Blizzard's timer, and its pass is `Interp:beat()`, so "the key moved in the frame the unit died"
+-- has an answer here.
+--
+-- What is **not** here: whether a pulled pass runs untainted. That shows only as a protected write
+-- refused under a fight's lockdown, and nothing headless has one.
+
+return function(DebindPrivate)
+    local Constants = DebindPrivate.Constants;
+    local shim = require("wow_shim");
+    local frames = require("wow_frames");
+    local restricted = require("restricted");
+
+    local BeatPull = DebindPrivate.BeatPull;
+    local WatchList = DebindPrivate.Rebuild.WatchList;
+    local EXPR, MANUAL = Constants.SWITCH_MODES.EXPR, Constants.SWITCH_MODES.MANUAL;
+
+    local T = { passed = 0, failures = {} };
+
+    local function test(name, fn)
+        local ok, err = pcall(fn);
+        if (ok) then
+            T.passed = T.passed + 1;
+        else
+            T.failures[#T.failures + 1] = name .. ": " .. tostring(err);
+        end
+    end
+
+    local function check(cond, msg)
+        if (not cond) then
+            error(msg or "check failed", 2);
+        end
+    end
+
+    ---------------------------------------------------------------------------
+    -- The watch list
+    ---------------------------------------------------------------------------
+
+    --- Judgment columns by key, as `Judgment.Build` makes them, from `{ kind, arg }` pairs.
+    local function Columns(list)
+        local columns = {};
+        for _, pair in ipairs(list) do
+            local kind, arg = pair[1], pair[2];
+            local key = arg and (kind .. " " .. arg) or kind;
+            columns[key] = { key = key, kind = kind, arg = arg };
+        end
+        return columns;
+    end
+
+    --- What a watch asks, as one string: its texts, then its units.
+    local function Asked(watch)
+        local units = {};
+        for i, unit in ipairs(watch.units) do
+            units[i] = "@" .. unit.unit .. unit.suffix;
+        end
+        return table.concat(watch.texts, " | ") .. " || " .. table.concat(units, " ");
+    end
+
+    local function Classify(...)
+        local texts = {};
+        for i = 1, select("#", ...) do
+            texts[i] = BeatPull.ClassifyText((select(i, ...)));
+        end
+        table.sort(texts);
+        return table.concat(texts, " | ");
+    end
+
+    local SWITCHES = {
+        ["$hand"] = { mode = MANUAL },
+        ["$words"] = { mode = EXPR, expr = "[combat,@focus,harm][mod:shift,swimming][$hand,flyable][no$inner]" },
+        ["$inner"] = { mode = EXPR, expr = "[@tanktarget,dead][nomounted,form:1][$words]" },
+        ["$body"] = { mode = EXPR, expr = "[flying] yes [indoors]; [zzz:1]" },
+        ["$bare"] = { mode = EXPR, expr = "[dead][@unitframe,help]" },
+        ["$written"] = { mode = EXPR, expr = "[target=tank,exists][target=focus,harm]" },
+    };
+
+    -- One case for each row of what a column can read. The expectation is the rule: a word with an
+    -- event on the manager or a wake of ours is not asked, and every other word is.
+    for _, case in ipairs({
+        { what = "the modifiers' kin the manager announces: stealth, the group, the form, the bonus bar",
+            columns = { { "stealth" }, { "groups" }, { "forms" }, { "bonusbars" }, { "skyriding" } },
+            asks = " || " },
+        { what = "a target, a focus and a pet are asked how they are, and never who they are",
+            columns = { { "unit", "target" }, { "unit", "focus" }, { "unitgroup", "pet" } },
+            asks = Classify("target", "focus", "pet") .. " || " },
+        { what = "combat, for the tail of a fight only a pet is still in",
+            columns = { { "combat" } }, asks = "[combat] || " },
+        { what = "a mouseover, which has an event only where one appears",
+            columns = { { "unit", "mouseover" } }, asks = Classify("mouseover") .. " || " },
+        { what = "the pointed frame, by its unit, its type or its role",
+            columns = { { "unit", "unitframe" } }, asks = " || @unitframe" },
+        { what = "the pointed frame's type alone",
+            columns = { { "frameType" } }, asks = " || @unitframe" },
+        { what = "the pointed frame's role alone",
+            columns = { { "role" } }, asks = " || @unitframe" },
+        { what = "flying", columns = { { "flying" } }, asks = "[flying] || " },
+        { what = "flyable and advflyable are left to the zone events and the manager's own pass",
+            columns = { { "flyable" }, { "advflyable" } }, asks = " || " },
+        { what = "mounted, indoors and a known spell",
+            columns = { { "mounted" }, { "indoors" }, { "known", "[known:Some Spell]" } },
+            asks = "[indoors] | [known:Some Spell] | [mounted] || " },
+        { what = "a switch set by hand moves on its own wake",
+            columns = { { "switch", "$hand" } }, asks = " || " },
+        { what = "an alias is asked how its unit is, by its token",
+            columns = { { "unit", "tank" }, { "unitgroup", "healer" } }, asks = " || @healer @tank" },
+        { what = "a replaced bar by its four words, and the pet battle by its own wake",
+            columns = { { "bartakeover" } },
+            asks = "[overridebar] | [possessbar] | [shapeshift] | [vehicleui] || " },
+        { what = "a word the table does not name is asked",
+            columns = { { "extrabar" } }, asks = "[extrabar] || " },
+        { what = "a computed switch by the words of its expression, through the switches it reads",
+            columns = { { "switch", "$words" } },
+            asks = Classify("focus") .. " | [combat] | [mounted] | [swimming] || @tanktarget" },
+        { what = "only a bracket in a condition position is a condition, and an unknown word is asked",
+            columns = { { "switch", "$body" } }, asks = "[flying] | [zzz:1] || " },
+        { what = "a unit word with no unit asks the target, and one on the pointed frame asks the frame",
+            columns = { { "switch", "$bare" } }, asks = Classify("target") .. " || @unitframe" },
+        { what = "a unit after target= is asked as written, an alias's name too",
+            columns = { { "switch", "$written" } }, asks = Classify("focus", "tank") .. " || " },
+    }) do
+        test("the watch list: " .. case.what, function()
+            local asked = Asked(WatchList(Columns(case.columns), SWITCHES));
+            check(asked == case.asks, "asks\n  " .. asked .. "\nnot\n  " .. case.asks);
+        end);
+    end
+
+    -- A Switch's conditional runs to about 1,100 letters, and nothing here may read only its head.
+    test("the watch list reads a long expression to its last group", function()
+        local groups = {};
+        for i = 1, 130 do
+            groups[i] = "[mod:alt]";
+        end
+        groups[#groups + 1] = "[swimming]";
+        local expr = table.concat(groups);
+        check(#expr > 1100, "the expression is only " .. #expr .. " letters");
+        local asked = Asked(WatchList(Columns({ { "switch", "$long" } }), { ["$long"] = { mode = EXPR, expr = expr } }));
+        check(asked == "[swimming] || ", "asks " .. asked);
+    end);
+
+    ---------------------------------------------------------------------------
+    -- The loop, over rendered frames
+    ---------------------------------------------------------------------------
+
+    local GUID = "Player-1-BEATPULL";
+    local interp;
+    local manager = _G.SecureStateDriverManager;
+    local passes = 0;
+
+    -- Registered before the first rebuild, for the reason `eval_spec.lua` gives.
+    local groupFrame = frames.newFrame("Button", nil, nil, "SecureUnitButtonTemplate");
+    DebindPrivate.RegisterFrame(groupFrame, "group");
+    groupFrame:SetAttribute("unit", "party1");
+
+    -- The insecure side reads the world the restricted side reads. Before the first rebuild there is
+    -- no interpreter, and the client's answer for an empty world is the shim's own.
+    shim.world.conditionals = function(expr)
+        if (interp) then
+            return interp:parse(expr);
+        end
+        return "";
+    end
+    frames.managerPass = function()
+        passes = passes + 1;
+        interp:beat();
+    end
+
+    local seq = 0;
+    local function action(t)
+        seq = seq + 1;
+        t.type = t.type or Constants.SPELL;
+        t.value = t.value or (t.type == Constants.SPELL and 774 or nil);
+        t.key = t.key or "F1";
+        t.seq = seq;
+        return t;
+    end
+
+    local function Tail(conditions)
+        return { action({ conditions = conditions }), action({ type = Constants.GIVEBACK }) };
+    end
+
+    local function Bind(actions, period)
+        shim.world.spells[774] = { name = "Rejuvenation" };
+        shim.world.bindings = {};
+        shim.world.spellLoadEventSilent = nil;
+        if (interp) then
+            interp:resetState();
+            interp:clearHoverSlot();
+        end
+        shim.world.units = { player = { id = "me", reaction = "help" } };
+        groupFrame:SetAttribute("unit", "party1");
+        _G.UnitGUID = function() return GUID; end
+        _G.DebindVars = {
+            dbver = Constants.DB_VERSION,
+            options = { stateDriverPeriod = period },
+            layers = { account = { GENERAL = { [0] = actions } } },
+            characters = { [GUID] = { switches = {} } },
+            migrated = {},
+            switches = { account = { GENERAL = { [0] = { ["$s1"] = { mode = MANUAL } } } } },
+        };
+        DebindPrivate.InitDB();
+        local mark = frames.mark();
+        check(DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
+        if (not interp) then
+            interp = restricted.new(DebindPrivate, shim.world);
+        else
+            interp:replay(frames.since(mark));
+        end
+    end
+
+    local function IsOurs(key)
+        return (_G.GetBindingAction(key, true) or ""):sub(1, 6) == "CLICK ";
+    end
+
+    local function Frame()
+        frames.runFrame(0.01);
+    end
+
+    --- Runs frames until the manager's own timer has just run out, so its next pass is a whole
+    --- period of frames away: a key that moves in the one frame after this was not moved by it.
+    local function Settle()
+        for i = 1, 100 do
+            local before = passes;
+            Frame();
+            if (i > 3 and passes > before) then
+                Frame();
+                if (passes == before + 1) then
+                    return;
+                end
+            end
+        end
+        error("the manager's timer never settled", 2);
+    end
+
+    --- One frame, and how many passes ran in it.
+    local function OneFrame()
+        local before = passes;
+        Frame();
+        return passes - before;
+    end
+
+    test("a mouseover going away moves the key in that frame", function()
+        Bind(Tail({ units = { mouseover = { reaction = Constants.REACTION_HELP } } }));
+        check(BeatPull.Running(), "the watcher is not running on the default period");
+        shim.world.units.mouseover = { id = "m", reaction = "help" };
+        Settle();
+        check(IsOurs("F1"), "F1 is not ours with a friendly mouseover -- bad premise");
+        shim.world.units.mouseover = nil;
+        check(OneFrame() == 1, "the frame the mouseover went away in ran no pass");
+        check(not IsOurs("F1"), "F1 is still ours a frame after the mouseover went away");
+        check(OneFrame() == 0, "a frame with nothing moved ran a pass");
+    end);
+
+    test("a unit dying moves the key in that frame", function()
+        Bind(Tail({ units = { target = { dead = false } } }));
+        shim.world.units.target = { id = "t", reaction = "harm" };
+        Settle();
+        check(IsOurs("F1"), "F1 is not ours with a living target -- bad premise");
+        shim.world.units.target.dead = true;
+        check(OneFrame() == 1, "the frame the target died in ran no pass");
+        check(not IsOurs("F1"), "F1 is still ours a frame after the target died");
+    end);
+
+    test("the unit under a still cursor changing or going away moves the key in that frame", function()
+        Bind(Tail({ units = { unitframe = { reaction = Constants.REACTION_HELP } } }));
+        shim.world.units.party1 = { id = "p1", reaction = "help" };
+        shim.world.units.party2 = { id = "p2", reaction = "harm" };
+        interp:hoverEnter(groupFrame);
+        check(BeatPull.Pointed() == groupFrame, "the insecure side does not know the pointed frame");
+        Settle();
+        check(IsOurs("F1"), "F1 is not ours on a friendly frame -- bad premise");
+
+        -- The frame laid out again under the cursor: no enter, no leave.
+        groupFrame:SetAttribute("unit", "party2");
+        check(OneFrame() == 1, "the frame the unit changed in ran no pass");
+        check(not IsOurs("F1"), "F1 is still ours a frame after the frame's unit turned hostile");
+
+        groupFrame:SetAttribute("unit", "party1");
+        check(OneFrame() == 1 and IsOurs("F1"), "the unit changing back did not take F1 in that frame");
+        shim.world.units.party1 = nil;
+        check(OneFrame() == 1, "the frame the unit went away in ran no pass");
+        check(not IsOurs("F1"), "F1 is still ours a frame after the frame's unit went away");
+
+        interp:hoverLeave(groupFrame);
+        check(BeatPull.Pointed() == nil, "the insecure side still holds the frame the cursor left");
+    end);
+
+    -- The restricted side reads the frame's unit through `useparent-unit`, so the watcher has to.
+    test("a frame that takes its unit from its parent is asked by that unit", function()
+        Bind(Tail({ units = { unitframe = { reaction = Constants.REACTION_HELP } } }));
+        local parent = frames.newFrame("Button", nil, nil, "SecureUnitButtonTemplate");
+        parent:SetAttribute("unit", "party3");
+        local child = frames.newFrame("Button", nil, parent, "SecureUnitButtonTemplate");
+        child:SetAttribute("useparent-unit", true);
+        local mark = frames.mark();
+        DebindPrivate.RegisterFrame(child, "group");
+        check(type(DebindPrivate.ccframes[child]) == "table", "the frame was not registered -- bad premise");
+        frames.drainTimers();
+        interp:replay(frames.since(mark));
+
+        shim.world.units.party3 = { id = "p3", reaction = "help" };
+        interp:hoverEnter(child);
+        Settle();
+        check(IsOurs("F1"), "F1 is not ours on a frame whose parent's unit is friendly -- bad premise");
+        shim.world.units.party3.reaction = "harm";
+        check(OneFrame() == 1, "the frame the parent's unit turned hostile in ran no pass");
+        check(not IsOurs("F1"), "F1 is still ours a frame after the parent's unit turned hostile");
+        interp:hoverLeave(child);
+    end);
+
+    -- The word left out of the watch: nothing pulls, and the manager's own pass judges it.
+    test("flyable pulls nothing and is judged by the manager's own pass", function()
+        Bind(Tail({ flyable = true }));
+        Settle();
+        check(not IsOurs("F1"), "F1 is ours where nothing can fly -- bad premise");
+        interp.state.flyable = true;
+        check(OneFrame() == 0, "flyable moving pulled a pass");
+        check(not IsOurs("F1"), "F1 moved in the frame flyable moved");
+        for _ = 1, 25 do
+            Frame();
+        end
+        check(IsOurs("F1"), "the manager's own pass never judged flyable");
+    end);
+
+    -- A client that stops raising the event for a loaded spell: the pull does nothing, and the key
+    -- is where it was before this file, on the manager's own pass.
+    test("with no event raised the key still moves on the manager's own pass", function()
+        Bind(Tail({ units = { mouseover = { reaction = Constants.REACTION_HELP } } }));
+        shim.world.units.mouseover = { id = "m", reaction = "help" };
+        Settle();
+        check(IsOurs("F1"), "F1 is not ours with a friendly mouseover -- bad premise");
+        shim.world.spellLoadEventSilent = true;
+        shim.world.units.mouseover = nil;
+        check(OneFrame() == 0, "a pass ran with no event raised");
+        check(IsOurs("F1"), "F1 moved with no pass");
+        for _ = 1, 25 do
+            Frame();
+        end
+        check(not IsOurs("F1"), "the manager's own pass never let F1 go");
+    end);
+
+    -- **The watcher stands ahead of the manager within a frame only because it came to get its
+    -- `OnUpdate` after the manager was shown.** Taken off and given back, it is ahead again.
+    test("the watcher's pull is answered by the manager's OnUpdate of the same frame after a rebuild with no beat", function()
+        Bind({ action({}) });
+        check(not BeatPull.Running(), "the watcher runs with no beat");
+        Bind(Tail({ units = { mouseover = { reaction = Constants.REACTION_HELP } } }));
+        shim.world.units.mouseover = { id = "m", reaction = "help" };
+        Settle();
+        shim.world.units.mouseover = nil;
+        check(OneFrame() == 1 and not IsOurs("F1"), "the pull was not answered in its own frame");
+    end);
+
+    ---------------------------------------------------------------------------
+    -- Where the watcher runs
+    ---------------------------------------------------------------------------
+
+    test("the pull's event is on the manager only while a rebuild has a beat", function()
+        Bind({ action({ conditions = { ["$s1"] = true } }), action({ type = Constants.GIVEBACK }) });
+        check(not manager:IsEventRegistered(BeatPull.EVENT), "the event is on the manager with nothing measured on the beat");
+        check(not BeatPull.Running(), "the watcher runs with nothing measured on the beat");
+        Bind(Tail({ combat = true }));
+        check(manager:IsEventRegistered(BeatPull.EVENT), "the event is not on the manager with a beat");
+        check(BeatPull.Running(), "the watcher is not running with a beat");
+        Bind({ action({}) });
+        check(not manager:IsEventRegistered(BeatPull.EVENT), "the event stayed on the manager with no tail key");
+        check(not BeatPull.Running(), "the watcher kept running with no tail key");
+    end);
+
+    test("the default period is not written and the manager keeps it", function()
+        local mark = frames.mark();
+        Bind(Tail({ units = { mouseover = {} } }));
+        for _, e in ipairs(frames.since(mark)) do
+            check(not (e.kind == "SetAttribute" and e.target == "SecureStateDriverManager" and e.name == "updatetime"),
+                "the rebuild wrote updatetime " .. tostring(e.body));
+        end
+        check(manager:GetAttribute("updatetime") == nil, "the manager's period is " .. tostring(manager:GetAttribute("updatetime")));
+    end);
+
+    -- Any other period is the period machinery's alone, as before.
+    for _, period in ipairs({ 0, 0.1 }) do
+        test("on a period of " .. period .. " the watcher does not run and nothing pulls", function()
+            Bind(Tail({ units = { mouseover = { reaction = Constants.REACTION_HELP } } }), period);
+            check(not BeatPull.Running(), "the watcher runs");
+            check(not manager:IsEventRegistered(BeatPull.EVENT), "the pull's event is on the manager");
+            check(manager:GetAttribute("updatetime") == period, "the manager runs on " .. tostring(manager:GetAttribute("updatetime")));
+            if (period > 0) then
+                shim.world.units.mouseover = { id = "m", reaction = "help" };
+                Settle();
+                check(IsOurs("F1"), "F1 is not ours with a friendly mouseover -- bad premise");
+                shim.world.units.mouseover = nil;
+                check(OneFrame() == 0 and IsOurs("F1"), "the key moved a frame after, on a period of " .. period);
+            end
+        end);
+    end
+
+    ---------------------------------------------------------------------------
+    -- The watcher's own tick
+    ---------------------------------------------------------------------------
+
+    -- Handed straight to the watcher, with no rebuild: the question is what one tick sees.
+    test("an alias's unit is asked by the token it stands on", function()
+        Bind({ action({}) });
+        shim.world.units.raid1 = { id = "r1", reaction = "help" };
+        shim.world.units.raid2 = { id = "r2", reaction = "help" };
+        local was = DebindPrivate.Units.tank;
+        DebindPrivate.Units.tank = "raid1";
+        BeatPull.Apply({ texts = {}, units = { { unit = "tank", suffix = "" } } });
+        local ok, err = pcall(function()
+            check(BeatPull.Ask() == false, "a tick with nothing moved says something moved");
+            shim.world.units.raid1.dead = true;
+            check(BeatPull.Ask() == true, "the alias's unit dying was not seen");
+            check(BeatPull.Ask() == false, "the same answer moved twice");
+            DebindPrivate.Units.tank = "raid2";
+            check(BeatPull.Ask() == true, "the alias moving to a living unit was not seen");
+            DebindPrivate.Units.tank = nil;
+            check(BeatPull.Ask() == true, "the alias emptying was not seen");
+        end);
+        -- Whatever the checks said: a watcher left running here stands ahead of nothing a later
+        -- case counts on.
+        BeatPull.Apply(nil);
+        DebindPrivate.Units.tank = was;
+        check(ok, err);
+        check(BeatPull.Ask() == false, "a watcher handed nothing still asks");
+    end);
+
+    ---------------------------------------------------------------------------
+    -- The plan
+    ---------------------------------------------------------------------------
+
+    local function PlanFor(actions, period)
+        _G.DebindVars = {
+            dbver = Constants.DB_VERSION,
+            options = { stateDriverPeriod = period },
+            layers = { account = { GENERAL = { [0] = actions } } },
+            characters = { [GUID] = { switches = {} } },
+            migrated = {},
+            switches = { account = { GENERAL = { [0] = { ["$s1"] = { mode = MANUAL } } } } },
+        };
+        DebindPrivate.InitDB();
+        return DebindPrivate.BuildBindingPlan(DebindPrivate.CollectBindingContext());
+    end
+
+    --- true or false as the plan asks for the event to go on or come off, nil where it does not
+    --- name it.
+    local function Registers(plan, name)
+        for i = 1, #plan.events do
+            if (plan.events[i].name == name) then
+                return plan.events[i].register;
+            end
+        end
+        return nil;
+    end
+
+    test("the plan wants the pull only with a beat, on the default period", function()
+        for _, case in ipairs({
+            { what = "a beat on the default period", actions = Tail({ mounted = true }), watch = true, event = true },
+            { what = "no tail key", actions = { action({}) }, watch = false, event = false },
+            { what = "a tail the beat measures nothing for",
+                actions = { action({ conditions = { ["$s1"] = true } }), action({ type = Constants.GIVEBACK }) },
+                watch = false, event = false },
+            { what = "a beat on 0.1", actions = Tail({ mounted = true }), period = 0.1, watch = false, event = false },
+            { what = "a beat on 0", actions = Tail({ mounted = true }), period = 0, watch = false, event = nil },
+        }) do
+            local plan = PlanFor(case.actions, case.period);
+            check((plan.watch ~= nil) == case.watch, case.what .. ": the watch is " .. tostring(plan.watch));
+            check(Registers(plan, BeatPull.EVENT) == case.event,
+                case.what .. ": the event is " .. tostring(Registers(plan, BeatPull.EVENT)));
+        end
+        local plan = PlanFor(Tail({ mounted = true }));
+        check(plan.updatetime == nil, "the plan writes a period of " .. tostring(plan.updatetime));
+        check(Asked(plan.watch) == "[mounted] || ", "the plan's watch asks " .. Asked(plan.watch));
+    end);
+
+    ---------------------------------------------------------------------------
+    -- The hook that tells the insecure side the pointed frame
+    ---------------------------------------------------------------------------
+
+    -- Another addon wrapping over us has every wrapper taken off and put back, ours last. A hook
+    -- sitting over one of those wrappers goes with it.
+    test("the pointed frame is still told after another addon wrapped over us", function()
+        local frame = frames.newFrame("Button", nil, nil, "SecureUnitButtonTemplate");
+        local mark = frames.mark();
+        DebindPrivate.RegisterFrame(frame, "group");
+        check(type(DebindPrivate.ccframes[frame]) == "table", "the frame was not registered -- bad premise");
+        -- Whatever the registration left for the next tick is done before they wrap.
+        frames.drainTimers();
+        interp:replay(frames.since(mark));
+        local theirs = frames.newFrame("Frame", nil, nil, "SecureHandlerBaseTemplate");
+        mark = frames.mark();
+        SecureHandlerWrapScript(frame, "OnEnter", theirs, "-- theirs");
+        SecureHandlerWrapScript(frame, "OnLeave", theirs, "-- theirs");
+        frames.drainTimers();
+        interp:replay(frames.since(mark));
+        check(frames.wrapperChain(frame, "OnEnter")[1].header == DebindPrivate.BindingDriver,
+            "ours is not back on top -- bad premise");
+        interp:hoverEnter(frame);
+        check(BeatPull.Pointed() == frame, "entering the frame told the insecure side nothing");
+        interp:hoverLeave(frame);
+        check(BeatPull.Pointed() == nil, "leaving the frame told the insecure side nothing");
+    end);
+
+    return T;
+end

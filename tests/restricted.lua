@@ -1235,6 +1235,12 @@ function Interp:beat()
     end
 end
 
+--- What the client's own `SecureCmdOptionParse` answers out on the insecure side, read off the same
+--- state the restricted one reads (`wow_shim.lua`, `world.conditionals`).
+function Interp:parse(expr)
+    return parseCondition(self, expr);
+end
+
 --- The keys a restricted body wrote a binding for since the last call, in order, and starts the
 --- list again. **Every write, a write of the value already there included**, which is the half
 --- `bindings` cannot show: a key bound again to what it held reads the same either way.
@@ -1325,10 +1331,19 @@ function Interp:runWrapped(frame, script, ...)
 
     --- **답은 마지막 래퍼가 넘긴 버튼 이름이다.** 게이트가 읽는 것이 그 이름이라, 누름이 어디서
     --- 끝났는지를 묻는 스펙은 그걸 봐야 한다. `nil`은 래퍼가 클릭을 물린 것이다.
+    --- **A motion script's own handler runs under the wrappers, and so do the hooks on it**
+    --- (`HookScript`): the addon hooks a registered frame's enter and leave there. A hook put on over
+    --- a wrapper runs after that wrapper's descent, for as long as the wrapper stands
+    --- (`wow_frames.lua`, `HookScript`).
+    local motion = script == "OnEnter" or script == "OnLeave";
+
     local function descend(i, button, down)
         if (i > n) then
             if (script == "OnClick" and self.gate and frame == self.Private.DefaultClickFrame) then
                 self.gate(button, down);
+            end
+            if (motion and frame.__scripts[script]) then
+                frame.__scripts[script](frame);
             end
             return button;
         end
@@ -1372,6 +1387,9 @@ function Interp:runWrapped(frame, script, ...)
             else
                 self:run(entry.post, handle, "self,message", self:envFor(entry.header), message);
             end
+        end
+        for _, hook in ipairs(motion and entry.hooks or {}) do
+            hook(frame);
         end
 
         return ended;
