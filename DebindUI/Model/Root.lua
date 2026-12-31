@@ -99,7 +99,8 @@ DebindUI.Views = {
 	-- order on screen. A node is a whole field of the state, so a pick, a profile write or a name
 	-- moving draws these too. That costs a few small tables per draw, beside the lists, which those
 	-- same commits draw from the whole state, and LayerTabs.Apply writes nothing when the view comes
-	-- out the same.
+	-- out the same. The counts are taken off the key list's build (Overview.layerCountsSource), and what
+	-- moves that build is in these two nodes.
 	LayerTabs = {
 		nodes = { "overview", "inputs" },
 		View = Overview.LayerTabsView,
@@ -260,6 +261,7 @@ function DebindUI.NewModel()
 		exists = Exists,
 		groupExists = GroupExists,
 		everyAction = Derive.New(Overview.everyActionSource),
+		layerCounts = Derive.New(Overview.layerCountsSource),
 		duplicates = Derive.New(CleanUp.countSource),
 		catalogEntries = catalogEntries,
 		catalogList = Derive.New(Catalog.listSource),

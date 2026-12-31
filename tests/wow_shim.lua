@@ -2493,6 +2493,8 @@ function M.install()
         GetTabByIndex(frame, index).isDisabled = nil;
         PanelTemplates_UpdateTabs(frame);
     end;
+    -- It sets a tab's width from its text's, and there is no layout here for a width to move.
+    _G.PanelTemplates_TabResize = function() end;
     _G.PanelTemplates_SetNumTabs = function(frame, numTabs)
         frame.numTabs = numTabs;
         PanelTemplates_AnchorTabs(frame);
