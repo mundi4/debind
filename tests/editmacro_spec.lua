@@ -488,6 +488,118 @@ return function(DebindPrivate, _, ctx)
     end);
 
     ---------------------------------------------------------------------------
+    -- Whether there is something not saved yet, which the balloon at [Save] says
+    ---------------------------------------------------------------------------
+
+    local function Unsaved()
+        return Views.EditMacro.View(store.model).unsaved;
+    end
+
+    test("unsaved: a changed text says so, and typed back, saved or dropped it does not", function()
+        local stored = Load({ Macro("/cast A", "F1", 1) });
+        Start();
+        Open({ CopyOf(stored[1]) });
+        check(Unsaved() == false, "a window nobody typed in says so");
+        Type("/cast AB");
+        check(Unsaved() == true, "a typed letter does not");
+        Type("/cast A");
+        check(Unsaved() == false, "typed back, it still says so");
+        Type("/cast B");
+        Send({ type = "SaveEditMacro" });
+        check(not Unsaved(), "saved, it still says so");
+        Open({ CopyOf(stored[1]) });
+        check(Unsaved() == false, "opened again on what was saved, it says so");
+        Type("/cast C");
+        Send({ type = "CancelEditMacro" });
+        Open({ CopyOf(stored[1]) });
+        check(Unsaved() == false, "a dropped draft is still told of");
+    end);
+
+    test("unsaved: the name and the icon count once [Okay] took them, and never on the view that has no [Save]", function()
+        local stored = Load({ Macro("/cast A", "F1", 1, { name = "Mine", icon = 135000 }) });
+        Start();
+        local function Change(command)
+            Send({ type = "ChangeEditMacroNameIcon" });
+            Send(command);
+            check(not Unsaved(), "told of on the name and icon view");
+        end
+        Open({ CopyOf(stored[1]) });
+        Change({ type = "EditMacroName", text = "Other" });
+        Send({ type = "CancelEditMacroNameIcon" });
+        check(Unsaved() == false, "a name [Cancel] dropped is told of");
+        Change({ type = "EditMacroName", text = "Other" });
+        Send({ type = "OkayEditMacroNameIcon" });
+        check(Unsaved() == true, "a name [Okay] took is not told of");
+        Change({ type = "EditMacroName", text = "Mine" });
+        Send({ type = "OkayEditMacroNameIcon" });
+        check(Unsaved() == false, "the old name put back is told of");
+        Change({ type = "EditMacroIcon", icon = 136000 });
+        Send({ type = "OkayEditMacroNameIcon" });
+        check(Unsaved() == true, "an icon [Okay] took is not told of");
+        Type("/cast B");
+        Send({ type = "ChangeEditMacroNameIcon" });
+        check(not Unsaved(), "a changed text is told of on the name and icon view");
+    end);
+
+    test("unsaved: a new macro and a conversion say so with nothing typed, and typing cannot take it back", function()
+        RejuvenationWorld();
+        local stored = Load({ Spell(774, "F1", 1) });
+        Start();
+        OpenConvert({ CopyOf(stored[1]) });
+        check(Unsaved() == true, "a conversion nobody saved is not told of");
+        Type("x");
+        Type("/cast Rejuvenation");
+        check(Unsaved() == true, "typed back, the conversion is taken for saved");
+        Send({ type = "CancelEditMacro" });
+        Send({ type = "ToggleCatalog" });
+        Send({ type = "OpenNewMacro" });
+        check(not Unsaved(), "told of on the first view of a new macro");
+        Send({ type = "EditMacroName", text = "Burst" });
+        Send({ type = "OkayEditMacroNameIcon" });
+        check(Unsaved() == true, "a macro that is not made yet is not told of");
+    end);
+
+    -- What it says and what [Save] does are held against each other here, over a write made elsewhere too:
+    -- there the draft, what the window opened on and the macro are three different things.
+    test("unsaved: it says so exactly where [Save] writes", function()
+        RejuvenationWorld();
+        local function Elsewhere(entry)
+            return function(copy)
+                DebindPrivate.ReplaceActions({ { copy = copy, entry = entry } });
+            end
+        end
+        local NEWER = { type = Constants.MACROTEXT, value = "/cast C", props = { name = "Newer" } };
+        local cases = {
+            { "nothing done", "OpenEditMacro", function() end, 0 },
+            { "typed", "OpenEditMacro", function() Type("/cast B"); end, 1 },
+            { "typed and typed back", "OpenEditMacro", function() Type("/cast B"); Type("/cast A"); end, 0 },
+            { "written elsewhere", "OpenEditMacro", Elsewhere(NEWER), 0 },
+            { "typed and written elsewhere", "OpenEditMacro", function(copy) Type("/cast B"); Elsewhere(NEWER)(copy); end, 1 },
+            { "typed over what is no macro now", "OpenEditMacro", function(copy)
+                Type("/cast B");
+                Elsewhere({ type = Constants.SPELL, value = 3 })(copy);
+            end, 0 },
+            { "a conversion", "OpenConvertMacro", function() end, 1 },
+            { "a conversion of what is another spell now", "OpenConvertMacro", Elsewhere({ type = Constants.SPELL, value = 775 }), 0 },
+        };
+        for _, case in ipairs(cases) do
+            local name, open, act, expected = unpack(case);
+            local stored = Load({ open == "OpenConvertMacro" and Spell(774, "F1", 1) or Macro("/cast A", "F1", 1) });
+            Start();
+            local copy = CopyOf(stored[1]);
+            Pick({ copy });
+            Send({ type = open });
+            act(copy);
+            local said = Unsaved();
+            local writes = CountingWrites(function()
+                Send({ type = "SaveEditMacro" });
+            end);
+            check(writes == expected, name .. ": " .. writes .. " writes");
+            check(said == (writes > 0), name .. ": says " .. tostring(said) .. " over " .. writes .. " writes");
+        end
+    end);
+
+    ---------------------------------------------------------------------------
     -- ESC
     ---------------------------------------------------------------------------
 

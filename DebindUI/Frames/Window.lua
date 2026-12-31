@@ -190,6 +190,7 @@ function DebindUIWindowMixin:OnLoad()
 			self.store:Dispatch({ type = "ToggleSettings" });
 		end
 	end);
+	settingsButton.Tip:Init(L["SETTINGS_TIP"], HELP_TIP_BUTTON_GOT_IT);
 	settingsButton.Tip.OkayButton:SetScript("OnClick", function()
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON);
 		self.store:Dispatch({ type = "CloseSettingsTip" });

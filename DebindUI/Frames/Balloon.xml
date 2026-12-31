@@ -1,24 +1,24 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/FrameXML/UI.xsd">
 
-	<Script file="SettingsTip.lua"/>
+	<Script file="Balloon.lua"/>
 
 	<!--
-		The balloon that points at the title bar's gear until the reader closes it, for the reason SettingsTip.lua
-		gives a copy of HelpTipTemplate (Blizzard_SharedXML/HelpTip.xml) and not that template: it wears
-		HelpTipTemplateMixin, which hands the frame back to the client's pool on hide, and this one was never in it.
+		A balloon pointing up at the control it is a child of, for the reason Balloon.lua gives a copy of
+		HelpTipTemplate (Blizzard_SharedXML/HelpTip.xml) and not that template: it wears HelpTipTemplateMixin,
+		which hands the frame back to the client's pool on hide, and this one was never in it.
 
 		The art is the client's (GlowBoxTemplate, GlowBoxArrowTemplate). The arrow is the one pointing down, turned
-		over in OnLoad, and it stands where HelpTip puts it for a tip under the right end of what it points at.
+		over in OnLoad, and it stands where HelpTip puts it for a tip under the right end of what it points at: its
+		middle is 35 left of the balloon's right edge, and it reaches about 15 above the top. Whoever holds one
+		places it by that. The strata is the parent's unless the holder says another.
 	-->
-	<Frame name="DebindUISettingsTipTemplate" inherits="GlowBoxTemplate" mixin="DebindUISettingsTipMixin" virtual="true" hidden="true" toplevel="true" enableMouse="true" flattenRenderLayers="true" frameStrata="DIALOG">
+	<Frame name="DebindUIBalloonTemplate" inherits="GlowBoxTemplate" mixin="DebindUIBalloonMixin" virtual="true" hidden="true" toplevel="true" enableMouse="true" flattenRenderLayers="true">
 		<Size x="226" y="10"/>
 		<Layers>
 			<Layer level="OVERLAY">
+				<!-- Placed by Init: where it stands depends on whether there is a button. -->
 				<FontString parentKey="Text" inherits="GameFontHighlightLeft" justifyV="TOP">
 					<Size x="196" y="0"/>
-					<Anchors>
-						<Anchor point="LEFT" x="15" y="16"/>
-					</Anchors>
 				</FontString>
 			</Layer>
 		</Layers>

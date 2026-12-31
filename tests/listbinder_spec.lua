@@ -1087,6 +1087,7 @@ return function(DebindPrivate, _, ctx)
         function settingsButton.Icon:SetDesaturated(grey) self.grey = grey; end
         settingsButton.Tip = Panel();
         settingsButton.Tip.OkayButton = newFrame("Button");
+        function settingsButton.Tip:Init(text, buttonText) self.text, self.buttonText = text, buttonText; end
         local bg, streaks = newFrame("Texture"), newFrame("Texture");
         for _, panel in ipairs({ overviewFrame, switchesFrame, storageFrame, settingsFrame, settingsButton.Tip, bg, streaks }) do
             function panel:SetShown(shown) self.shown = shown; end
@@ -1767,6 +1768,8 @@ return function(DebindPrivate, _, ctx)
         gear:SetEnabled(true);
         gear:GetScript("OnMouseUp")(gear, "LeftButton", true);
         check(Sent(dispatched) == "ToggleSettings", "the gear sent " .. Sent(dispatched));
+        check(gear.Tip.text == DebindPrivate.L["SETTINGS_TIP"] and gear.Tip.buttonText == HELP_TIP_BUTTON_GOT_IT,
+            "the balloon says " .. tostring(gear.Tip.text) .. " over " .. tostring(gear.Tip.buttonText));
         gear.Tip.OkayButton:GetScript("OnClick")(gear.Tip.OkayButton);
         check(Sent(dispatched) == "ToggleSettings, CloseSettingsTip", "the balloon's button sent " .. Sent(dispatched));
 

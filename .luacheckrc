@@ -585,7 +585,7 @@ files["DebindUI/Frames"] = {
 		"DebindUISettingsCheckMixin",
 		"DebindUISettingsChoiceMixin",
 		"DebindUISettingsSliderMixin",
-		"DebindUISettingsTipMixin",
+		"DebindUIBalloonMixin",
 		"DebindUIHelpLinkMixin",
 		"DebindUIListColumnMixin",
 		"DebindUIMovedForSessionMixin",

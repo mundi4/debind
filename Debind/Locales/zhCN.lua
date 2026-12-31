@@ -243,6 +243,7 @@ L["LAYER_PATH_CHARACTER_SPEC"] = "当前角色（%s）"
 L["MACRO_POPUP_TEXT"] = "输入宏名称（最多 %d 个字符）："
 L["MACROFRAME_CANCEL"] = CANCEL
 L["MACROFRAME_CANCEL_DESC"] = "关闭窗口，不保存。此处输入的内容将丢失。"
+L["MACROFRAME_UNSAVED"] = "改动尚未保存。"
 L["MOVE_TO"] = "移动到…"
 L["MOVE_TO_CURRENT_LAYER_BLOCKED"] = "已在此层。"
 L["NO_ACTIONS_IN_THIS_LAYER"] = "点击上方的 |TInterface\\PaperDollInfoFrame\\Character-Plus:0|t 添加动作，或将法术、宏、物品或坐骑拖到这里。"

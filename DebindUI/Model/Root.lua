@@ -83,9 +83,10 @@ DebindUI.Views = {
 		nodes = { "keyAssign", "inputs" },
 		View = KeyAssign.View,
 	},
-	-- Drawn by Frames/EditMacro.lua. The profile moves the name and icon the window opened on.
+	-- Drawn by Frames/EditMacro.lua. The profile moves the name and icon the window opened on, and whether
+	-- [Save] has something to write is asked of the one pick (EditMacro.Target).
 	EditMacro = {
-		nodes = { "editMacro", "inputs" },
+		nodes = { "editMacro", "inputs", "overview" },
 		View = EditMacro.View,
 	},
 	-- Drawn by Frames/Catalog.lua. The layer on screen is what a row's tooltip says it adds to.
