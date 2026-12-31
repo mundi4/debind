@@ -1265,10 +1265,15 @@ local function IsNumber(key)
     return luatype(key) == "number";
 end
 
+--- The kind of value each field of a switch row holds. Every one of them may be missing, and a row without it
+--- is one the readers know: the default answer, the value the character left, no expression yet.
+local SWITCH_ROW_KINDS = { mode = "string", resetValue = "boolean", expr = "string" };
+
 --- Takes out of `db.switches`, `db.states` and `db.pendingActions` what is not of the shape every walk
---- of them reads: a table that is none, and a key of the wrong kind. **No build has written one**, so only
---- a hand makes it, and one raises out of the load itself (`PruneSwitchCells`) and out of every rename,
---- delete and look at the account after it.
+--- of them reads: a table that is none, a key of the wrong kind, and a switch row's field of the wrong kind.
+--- **No build has written one**, so only a hand makes it, and one raises out of the load itself
+--- (`PruneSwitchCells`), out of every rebuild (`ApplySwitchResets`, `BuildSwitchesSnippet`), and out of every
+--- rename, delete and look at the account after it.
 ---
 --- **Repaired here, once, rather than asked by each walk**: the one walk that forgets to ask stops the
 --- whole addon for that account.
@@ -1291,8 +1296,10 @@ function DebindPrivate.RepairStoredShapes(db)
             for _, cell in pairs(specs) do
                 KeepTables(cell, Constants.IsSwitchName);
                 for _, row in pairs(cell) do
-                    if (luatype(row.expr) ~= "string") then
-                        row.expr = nil;
+                    for field, kind in pairs(SWITCH_ROW_KINDS) do
+                        if (luatype(row[field]) ~= kind) then
+                            row[field] = nil;
+                        end
                     end
                 end
             end

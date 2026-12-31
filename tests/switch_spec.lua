@@ -174,7 +174,10 @@ return function(DebindPrivate, _, ctx)
             ["a row's name"] = function(db) db.switches[ALT] = { PRIEST = { [0] = { [3] = {} } } }; end,
             ["a root row"] = function(db) Defs(db)["$broken"] = true; end,
             ["a root row's name"] = function(db) Defs(db).broken = { mode = MODES.MANUAL }; end,
-            ["an expression"] = function(db) Defs(db)["$broken"] = { mode = MODES.EXPR, expr = {} }; end,
+            ["an expression"] = function(db) Defs(db)["$state1"] = { mode = MODES.EXPR, expr = {} }; end,
+            ["an answer"] = function(db) Defs(db)["$state1"] = { mode = true }; end,
+            ["an override's answer"] = function(db) db.switches[ME] = { DRUID = { [0] = { ["$state1"] = { mode = {} } } } }; end,
+            ["a starting value"] = function(db) Defs(db)["$state1"] = { mode = MODES.MANUAL, resetValue = {} }; end,
             ["states"] = function(db) db.states = 5; end,
             ["a state"] = function(db) db.states["Player-1-0BAD"] = 5; end,
             ["this character's state"] = function(db) db.states[ME] = 5; end,
@@ -198,7 +201,8 @@ return function(DebindPrivate, _, ctx)
                 if (not Defs(db)["$state1"]) then
                     DebindPrivate.CreateSwitch("$state1");
                 end
-                DebindPrivate.ApplySwitchResets();
+                check(DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
+                check(type(DebindPrivate.GetSwitchValue("$state1")) == "boolean", "the switch is neither on nor off");
                 DebindPrivate.CollectSwitchUsage();
                 check(DebindPrivate.RenameSwitch("$state1", "$burst"), "the rename was refused");
                 DebindPrivate.DeleteSwitch("$state2");

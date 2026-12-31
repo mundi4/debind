@@ -448,9 +448,10 @@ Storage.handlers = {
 			end
 			local reason;
 			id, reason = Core.CreateStoreEntryFromClique(command.profile);
-			-- One sentence whatever the reason, and not the column's (StorageDetail.ReasonText), whose sentences are
-			-- about a share code: this path has none. Right while IMPOSSIBLE_PAYLOAD is the only reason StorePayload
-			-- answers (StoreCheckedPayload, DebindStorage/Import.lua); a new reason there needs its own sentence here.
+			-- One sentence whatever the reason, and not StorageDetail's: ReasonText's are about a share code and
+			-- EntryReasonText's about a snapshot in the list, and this path has neither. Right while IMPOSSIBLE_PAYLOAD is
+			-- the only reason StorePayload answers (StoreCheckedPayload, DebindStorage/Import.lua); a new reason there
+			-- needs its own sentence here.
 			if (reason ~= nil) then
 				Core.DisplayMessage(Core.L["STORAGE_CLIQUE_PROFILE_IMPOSSIBLE"], 1, 0, 0);
 			end

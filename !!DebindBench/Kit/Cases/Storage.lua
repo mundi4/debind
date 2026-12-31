@@ -637,7 +637,8 @@ RegisterTest("Storage: a Switch I lack comes whole by its header's button", {
 })
 
 --- **Only the client lays text out and knows an atlas**: whether a layer's name is cut beside the icon, the check and
---- [Add...], whether each icon keeps its place, and whether the tooltip shows the longest expression whole.
+--- [Add...], whether each icon keeps its place, and whether the tooltip shows whole the longest expression
+--- our box lets be typed.
 RegisterTest("Storage: a Switch row's layer name stands whole", {
     description = "On a snapshot built with the longest usual layer names, no row's name is truncated, the check and the two marked answers' icons have their atlases, a row set manually shows no icon and no icon is wider than its 20; the tooltip of a row and of a header show a 100 letter expression and a 31 letter Switch name whole",
     applies = Applies,
@@ -658,7 +659,7 @@ RegisterTest("Storage: a Switch row's layer name stands whole", {
         end
 
         local MODES = Constants.SWITCH_MODES
-        --- Exactly the most letters an expression has, with no space to break a line at.
+        --- Exactly the most letters our box lets be typed, with no space to break a line at.
         local expr = "[nocombat" .. string.rep(",nostealth", 9) .. "]"
         if #expr ~= Constants.MAX_SWITCH_EXPR_LETTERS then
             return Fail(format("the expression built has %d letters", #expr))

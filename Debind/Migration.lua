@@ -206,10 +206,10 @@ local UNIT_SUFFIXES_AT_7 = {
 --- `Constants.SPECIAL_UNITS`, and the old name has already left that table, so the token to
 --- rewrite is exactly the one the parser stopped recognising.
 ---
---- **Whole tokens inside `[...]`, never substrings.** `@hovering` is not the unit `hover`, and
---- `/say [@hover]` outside a condition position is text -- the boundary `RenameSwitchInMacroText`
---- keeps, for the same reason. A suffix the parser accepted (`@hovertarget`) rides across onto the
---- new name, and the spacing around the token is the user's.
+--- **Whole tokens inside `[...]`, never substrings.** `@hovering` is not the unit `hover`. Which `[...]`
+--- is a condition is not asked, so one that is text to the parser (`/say done [@hover]`) is rewritten too.
+--- A suffix the parser accepted (`@hovertarget`) rides across onto the new name, and the spacing around
+--- the token is the user's.
 local function RenameUnitInMacroTextAt7(str, from, to)
     if (luatype(str) ~= "string" or not strfind(str, "@" .. from, 1, true)) then
         return str;
