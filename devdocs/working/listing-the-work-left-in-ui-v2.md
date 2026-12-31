@@ -17,10 +17,6 @@ v2의 창은 DEBUG 빌드에서만 열린다(`Debind/Public.lua`의 `ToggleUI`).
 - **옛 설정 옮기기 대화상자**(N1, 세 답). [확인] `0099fa0`에서 빠졌고 대신할 것이 없다. `DeclineLegacyMigration` 등(`Legacy.lua`)에 UI 호출자가 없다.
   물음: "MISSING" 말고 다른 실패에서는 무엇을 하나, 변경 기록과 같은 로그인에 뜰 수 있나(`listing` 12절 Q1, Q4).
   - **스킵.** 결정할 것: Q1과 Q4. 옛 설정을 옮기는 일은 사용자 데이터를 덮을 수 있는 길이다.
-- **옮기기 실패 [Keep]/[Reset]**(N2). [확인] `ToggleUI`와 `PLAYER_LOGIN`이 말없이 돌아선다. `HoldFailedMigration`, `WipeStoredProfile`에 UI
-  호출자가 없다. 물음(Q8): 물러서는 길이 `PLAYER_ENTERING_WORLD`를 등록하기 전에 돌아서므로 그 이벤트에 띄우는 계획이 N2에는 안 될 수 있다.
-  - **스킵.** 결정할 것: Q8, 그리고 배포 빌드가 무엇을 말할지. 실패한 마이그레이션 뒤 배포 빌드가 아무것도 말하지 않는 것은 `migration_spec`과
-    `public_spec`의 DEFERRED 케이스 넷이 일부러 빨갛게 들고 있다. [Reset]은 저장된 프로필을 지운다.
 - **꼬리 알림**(N3, `TAIL_NOTICE`): WoW Binding이나 Give Key Back 액션을 넣거나 바꾼 뒤의 "다시 보지 않기" 알림. [확인] 쓰는 곳이 없다.
   - **스킵.** "다시 보지 않기"를 어디에 저장할지(저장 데이터)와 무엇을 가리킬지를 정해야 한다. 띄울 부품은 있다(`Frames/Balloon.lua`: 글과 버튼을 받고, 가리키는 것 아래에 선다).
 

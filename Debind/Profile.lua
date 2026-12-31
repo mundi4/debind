@@ -2844,27 +2844,8 @@ local function StandDown()
     DebindPrivate.LoadProfile();
 end
 
---- Whether the reader chose to keep this profile as it is after this same build failed to raise it
---- (`HoldFailedMigration`). Then the ladder is not run again: it would fail the same way, and the
---- reader has already said to keep it.
----
---- **Keyed on the version and the stored `dbver`**, so a different build (the fix, or the last one
---- that worked) tries again with nothing for the reader to undo. A development build never holds:
---- its version label does not move between edits, and a fix would stay held.
-local function IsMigrationHeld(dbver)
-    local hold = _G.DebindMigrationVars;
-    return not Constants.DEBUG and type(hold) == "table"
-        and hold.version == DebindPrivate.GetVersionLabel() and hold.dbver == dbver;
-end
-
---- Keeps a profile this build failed to raise as it is. What it records lives outside `DebindVars`,
---- which stays exactly as it was (`StandDown`).
-function DebindPrivate.HoldFailedMigration()
-    _G.DebindMigrationVars = { version = DebindPrivate.GetVersionLabel(), dbver = _G.DebindVars.dbver };
-end
-
 --- Wipes everything this account saved and reloads. The answer to a profile this build cannot
---- read, whether it is newer (`HandleNewerProfileReset`) or failed to raise (`migrationFailed`).
+--- read (`HandleStandDownReset`).
 ---
 --- **`legacyNeeded = false` is not decoration, it is the difference between a reset and a fresh
 --- install.** An empty table is exactly what a first-ever login starts from, so without this the
@@ -2880,7 +2861,6 @@ end
 --- `StandDown` built, and `PLAYER_LOGOUT` was never even registered (`Events.lua`).
 function DebindPrivate.WipeStoredProfile()
     _G.DebindVars = { legacyNeeded = false };
-    _G.DebindMigrationVars = nil;
     ReloadUI();
 end
 
@@ -2911,11 +2891,6 @@ function DebindPrivate.InitDB()
     -- table an older build left for DebindUI to read once (`DebindUI/UIVars.lua`).
     local uiVars = _G.DebindUIVars;
     local raising = (db.dbver ~= nil and db.dbver < Constants.DB_VERSION);
-    if (raising and IsMigrationHeld(db.dbver)) then
-        DebindPrivate.migrationFailed = true;
-        StandDown();
-        return;
-    end
     if (raising) then
         db = CopyTable(db);
         uiVars = type(uiVars) == "table" and CopyTable(uiVars) or nil;
@@ -2953,7 +2928,6 @@ function DebindPrivate.InitDB()
         end
         _G.DebindVars = db;
         _G.DebindUIVars = uiVars;
-        _G.DebindMigrationVars = nil;
     end
 
     -- After the ladder, which is what makes these shapes, and ahead of everything below, which reads them.
@@ -3023,8 +2997,8 @@ function DebindPrivate.TakesOtherAddonFrames()
     return DebindPrivate.OptionAtLogin("otherAddonFrames");
 end
 
---- Says out loud that the addon stood down. Once at login (`Events.lua`), and again every time
---- somebody tries to open the window (`Public.lua`).
+--- Says out loud that the addon stood down from a newer profile. Once at login (`Events.lua`), and
+--- again every time somebody tries to open the window (`Public.lua`).
 ---
 --- **Chat, not a dialog.** A line at login can scroll past, but the first thing anyone does when an
 --- addon looks broken is type its slash command, and that command still answers with no events
@@ -3038,6 +3012,16 @@ end
 --- news, and the sentence order inside one entry does the same work for free.
 function DebindPrivate.ReportNewerProfile()
     DebindPrivate.DisplayMessage(L["NEWER_PROFILE_MESSAGE"], ERROR_COLOR:GetRGBA());
+end
+
+--- The same for a ladder that failed (`migrationFailed`), from the same two places and in chat for the
+--- same reasons. **Only a released build is told this way**: the client hides Lua errors by default,
+--- and a development build has the error itself.
+---
+--- Nothing records that it was said or answered. The next login runs the ladder on a copy again, so
+--- this goes on for as long as the state does and ends on the build that has the fix.
+function DebindPrivate.ReportFailedMigration()
+    DebindPrivate.DisplayMessage(L["MIGRATION_FAILED_MESSAGE"], ERROR_COLOR:GetRGBA());
 end
 
 --- `/deb reset`, in two steps. Returns whether this call handled the command.
@@ -3056,10 +3040,10 @@ end
 --- command this addon has is already English (`/debind`, `/deb`, `/debounce`).
 ---
 --- **This is the one path allowed to change the stored table while stood down.** What it deletes is
---- the newer profile, and it is parked nowhere, so saying it cannot be undone is simply true. Not
---- parking it is what the user chose by typing this.
-function DebindPrivate.HandleNewerProfileReset(chunks)
-    if (not DebindPrivate.profileIsNewer or chunks[1] ~= "reset") then
+--- the profile this build could not read, and it is parked nowhere, so saying it cannot be undone is
+--- simply true. Not parking it is what the user chose by typing this.
+function DebindPrivate.HandleStandDownReset(chunks)
+    if (chunks[1] ~= "reset" or not (DebindPrivate.profileIsNewer or DebindPrivate.migrationFailed)) then
         return false;
     end
 

@@ -2208,7 +2208,7 @@ return function(DebindPrivate, _, ctx)
         local reloaded = false;
         local realReload = _G.ReloadUI;
         _G.ReloadUI = function() reloaded = true; end;
-        local handled = DebindPrivate.HandleNewerProfileReset({ "reset", "confirm" });
+        local handled = DebindPrivate.HandleStandDownReset({ "reset", "confirm" });
         _G.ReloadUI = realReload;
 
         check(handled and reloaded, "confirm이 안 먹었다");
@@ -2228,7 +2228,7 @@ return function(DebindPrivate, _, ctx)
     -- that reads fine. `confirm` is the only second word.
     test("the first step of the reset erases nothing, and only a stood-down profile takes it", function()
         FreshInit();
-        check(not DebindPrivate.HandleNewerProfileReset({ "reset" }),
+        check(not DebindPrivate.HandleStandDownReset({ "reset" }),
             "a readable profile took /deb reset, which makes it an always-available wipe");
 
         NewerInit();
@@ -2237,8 +2237,8 @@ return function(DebindPrivate, _, ctx)
         local realReload = _G.ReloadUI;
         _G.ReloadUI = function() reloaded = true; end;
         local ok, first, other = pcall(function()
-            return DebindPrivate.HandleNewerProfileReset({ "reset" }),
-                DebindPrivate.HandleNewerProfileReset({ "reset", "yes" });
+            return DebindPrivate.HandleStandDownReset({ "reset" }),
+                DebindPrivate.HandleStandDownReset({ "reset", "yes" });
         end);
         _G.ReloadUI = realReload;
 
@@ -2255,7 +2255,7 @@ return function(DebindPrivate, _, ctx)
         local said = {};
         local real = DebindPrivate.DisplayMessage;
         DebindPrivate.DisplayMessage = function(text) said[#said + 1] = text; end;
-        local ok, err = pcall(DebindPrivate.HandleNewerProfileReset, { "reset" });
+        local ok, err = pcall(DebindPrivate.HandleStandDownReset, { "reset" });
         DebindPrivate.DisplayMessage = real;
         check(ok, tostring(err));
         local title = DebindPrivate.L["STORAGE_TITLE"];
@@ -3187,13 +3187,6 @@ return function(DebindPrivate, _, ctx)
             "nothing says the ladder failed, so the login goes on over the empty profile");
     end);
 
-    --- **A case whose released-build half is deferred work**, not settled behaviour: what told the
-    --- reader went with the v1 window, and what tells them instead comes with the new one. It is red
-    --- on purpose, in both runs, with the reason, and the game raises nothing over it.
-    local function Deferred(what, why)
-        error("DEFERRED: " .. what .. " -- " .. why, 0);
-    end
-
     --- Fires the login and answers the lines it printed, as one string.
     local function LoginTold()
         local printed = {};
@@ -3207,69 +3200,60 @@ return function(DebindPrivate, _, ctx)
     -- **A development build has the raw error; a released build has to tell the reader.** The client
     -- hides Lua errors by default, so a released addon that stood down without a word looks dead.
     test("a failed ladder is told at login, and only in a released build", function()
-        _G.DebindMigrationVars = nil;
         WithBrokenStep(8936, function() InitWith(OldProfileWithSpell()); end);
         TakeReportedErrors();
         local told = LoginTold();
         if (Constants.DEBUG) then
             check(told == "", "a development build told the reader: " .. told);
-        end
-        if (Constants.DEBUG or told == "") then
-            Deferred("a released build says nothing at login after a failed migration",
-                "the dialog that told the reader went with the v1 window, and what tells them instead comes with the new one");
+        else
+            check(told == DebindPrivate.L["MIGRATION_FAILED_MESSAGE"], "a released build said: " .. told);
         end
     end);
 
-    -- **Keeping is an answer, and it holds for this build and this profile only.** Another
-    -- version is how a fix arrives, so that one has to try again without anything to undo.
-    test("a kept failure is not tried again by the same build, and is by another", function()
+    -- **Every login tries again**, so the state is told for as long as it lasts and ends by itself on
+    -- the build that has the fix. `DebindMigrationVars` is what 4.2 left on disk for a reader who
+    -- chose to keep a failed profile; it must not keep the ladder from running.
+    test("a failed ladder is tried and told again at the next login, whatever 4.2 left on disk", function()
+        local stored = OldProfileWithSpell();
+        local pristine = CopyTable(stored);
+        _G.DebindMigrationVars = { version = DebindPrivate.GetVersionLabel(), dbver = stored.dbver };
+        for login = 1, 2 do
+            WithBrokenStep(8936, function() InitWith(stored); end);
+            local reported = TakeReportedErrors();
+            check(reported == 1, "login " .. login .. " did not run the ladder");
+            check(DebindPrivate.migrationFailed, "login " .. login .. " did not stand down");
+            check(_G.DebindVars == stored and same(stored, pristine), "login " .. login .. " changed the stored profile");
+            local told = LoginTold();
+            check((told ~= "") == not Constants.DEBUG, "login " .. login .. " said: " .. told);
+        end
+
+        InitWith(stored);
         _G.DebindMigrationVars = nil;
+        check(not DebindPrivate.migrationFailed and _G.DebindVars.dbver == Constants.DB_VERSION,
+            "the profile was not raised once the step worked");
+    end);
+
+    test("/deb reset after a failed ladder asks first, and confirm leaves what a reset leaves", function()
         local stored = OldProfileWithSpell();
         WithBrokenStep(8936, function() InitWith(stored); end);
         TakeReportedErrors();
-        DebindPrivate.HoldFailedMigration();
-        check(_G.DebindVars == stored, "keeping replaced the stored table");
 
-        -- The next login on the same build, with the step still broken.
-        WithBrokenStep(8936, function() InitWith(stored); end);
-        local reported = TakeReportedErrors();
-        check(DebindPrivate.migrationFailed, "a kept failure did not stand the session down");
-        local told = LoginTold();
-        if (Constants.DEBUG) then
-            check(reported == 1, "a development build honoured the hold");
-        else
-            check(reported == 0, "the same build ran the ladder it was told to keep away from");
-            check(told == "", "a kept failure was told again at login: " .. told);
-        end
-
-        -- Another version, where the step works.
-        local realLabel = DebindPrivate.GetVersionLabel;
-        DebindPrivate.GetVersionLabel = function() return "another"; end;
-        InitWith(stored);
-        DebindPrivate.GetVersionLabel = realLabel;
-        check(not DebindPrivate.migrationFailed, "another version did not try again");
-        check(_G.DebindMigrationVars == nil, "the hold outlived the profile it was about");
-
-        -- **Not told again proves nothing while nothing tells it the first time** (the case above).
-        Deferred("a kept failure is not told again at login",
-            "nothing tells a failed migration at login on this branch, so the hold has no telling to keep away; it can be asked once the case above is answered");
-    end);
-
-    test("resetting after a failure wipes the profile and the hold", function()
-        WithBrokenStep(8936, function() InitWith(OldProfileWithSpell()); end);
-        TakeReportedErrors();
-        DebindPrivate.HoldFailedMigration();
-
-        local reloaded = false;
-        local realReload = _G.ReloadUI;
+        local said, reloaded = {}, false;
+        local display, realReload = DebindPrivate.DisplayMessage, _G.ReloadUI;
+        DebindPrivate.DisplayMessage = function(text) said[#said + 1] = text; end;
         _G.ReloadUI = function() reloaded = true; end;
-        DebindPrivate.WipeStoredProfile();
-        _G.ReloadUI = realReload;
+        local ok, err = pcall(function()
+            check(DebindPrivate.HandleStandDownReset({ "reset" }), "nobody took /deb reset");
+            check(#said == 1 and said[1]:find("/deb reset confirm", 1, true), "said: " .. table.concat(said, " | "));
+            check(_G.DebindVars == stored and not reloaded, "the first step replaced the stored table or reloaded");
+            check(DebindPrivate.HandleStandDownReset({ "reset", "confirm" }), "nobody took /deb reset confirm");
+        end);
+        DebindPrivate.DisplayMessage, _G.ReloadUI = display, realReload;
 
+        check(ok, tostring(err));
         check(reloaded, "no reload");
         check(same(_G.DebindVars, { legacyNeeded = false }),
             "the wiped table is not the one a reset leaves, so the next login imports the pre-rename file");
-        check(_G.DebindMigrationVars == nil, "the hold survived the reset");
     end);
 
     test("an old account file whose ladder fails joins nothing and is tried again", function()

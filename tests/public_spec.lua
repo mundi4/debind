@@ -67,19 +67,17 @@ return function(DebindPrivate)
         return counts.OnWindowRequested + counts.OnOverviewRequested + counts.OnSettingsRequested;
     end
 
-    --- **A case whose released-build half is deferred work**, not settled behaviour: what it answered
-    --- there went with the v1 window, and what answers instead comes with the new one. It is red on
-    --- purpose, in both runs, with the reason, and the game raises nothing over it.
+    --- **A case that holds a release back.** It is red on purpose, in both runs, with the reason, and the
+    --- game raises nothing over it. `npm run check -- --release` runs the specs before a tag is packaged.
     local function Deferred(what, why)
         error("DEFERRED: " .. what .. " -- " .. why, 0);
     end
 
     -- **A failed ladder is loud in a development build, and a released build tells the reader at the
-    -- door**: before the v1 window went, the door showed the failed-migration dialog.
+    -- door**, in the words the login used.
     test("after a failed ladder the door raises in a development build and tells the reader in a release", function()
         local restore = DebindPrivate.migrationFailed;
         DebindPrivate.migrationFailed = true;
-        local silent = {};
         local ok, err = pcall(function()
             for _, door in ipairs(Doors()) do
                 local raised, said = Press(door[2]);
@@ -87,43 +85,48 @@ return function(DebindPrivate)
                     check(raised, door[1] .. " went through quietly");
                 else
                     check(not raised, door[1] .. " raised");
-                    if (said == "") then
-                        silent[#silent + 1] = door[1];
-                    end
+                    check(said:find(DebindPrivate.L["MIGRATION_FAILED_MESSAGE"], 1, true), door[1] .. " said: " .. said);
                 end
             end
         end);
         DebindPrivate.migrationFailed = restore;
         check(ok, tostring(err));
-        if (Constants.DEBUG or #silent > 0) then
-            Deferred("a released build's door says nothing after a failed migration",
-                "the dialog that told the reader went with the v1 window, and what tells them instead comes with the new one");
+    end);
+
+    -- The door raises in a development build after a failed ladder, so the command has to be taken
+    -- ahead of it.
+    test("/deb reset is taken in both stood-down states, and says what to type next", function()
+        for _, flag in ipairs({ "profileIsNewer", "migrationFailed" }) do
+            local restore = DebindPrivate[flag];
+            DebindPrivate[flag] = true;
+            local raised, said = Press(function() SlashCmdList["DEBIND"]("reset"); end);
+            DebindPrivate[flag] = restore;
+            check(not raised, flag .. ": raised");
+            check(said:find("/deb reset confirm", 1, true), flag .. ": said " .. said);
         end
     end);
 
-    -- **The window is DebindUI, which only a development build has until it ships** (`.pkgmeta`); a
-    -- released build has to say something rather than nothing.
-    test("the door opens the window in a development build and answers a release", function()
-        local silent = {};
+    -- **DebindUI is not packaged yet** (`.pkgmeta`), so a released build has no window behind its doors,
+    -- and a release like that must not go out. Settled when the window is packaged and a released
+    -- build's doors open it.
+    test("every door opens the window, in a development build and in a release", function()
+        local shut = {};
         for _, door in ipairs(Doors()) do
             local raised, said;
             local requests = WindowRequests(function()
                 raised, said = Press(door[2]);
             end);
             check(not raised, door[1] .. " raised");
+            check(said == "", door[1] .. " said: " .. said);
             if (Constants.DEBUG) then
                 check(requests == 1, door[1] .. " asked for the window " .. requests .. " times");
-                check(said == "", door[1] .. " said: " .. said);
-            else
-                check(requests == 0, door[1] .. " asked for a window a released build does not have");
-                if (said == "") then
-                    silent[#silent + 1] = door[1];
-                end
+            elseif (requests ~= 1) then
+                shut[#shut + 1] = door[1];
             end
         end
-        if (Constants.DEBUG or #silent > 0) then
-            Deferred("a released build's door answers nothing",
-                "there is no window behind it until the new one ships, and what it says until then is not decided");
+        if (Constants.DEBUG or #shut > 0) then
+            Deferred("a released build's doors open no window",
+                "DebindUI is not packaged yet, and a release without a window must not go out");
         end
     end);
 

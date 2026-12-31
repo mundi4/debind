@@ -1890,25 +1890,13 @@ L["NEWER_PROFILE_MESSAGE"] = "None of your keys work: what Debind saved is from 
 -- their own and stay. %s is the Storage tab's title (STORAGE_TITLE).
 L["NEWER_PROFILE_RESET_PROMPT"] = "This wipes all your actions, keys, Switches and Debind settings, on every character of this account, and cannot be undone. Your snapshots in %s stay. To go ahead, type: |cnHIGHLIGHT_FONT_COLOR:/deb reset confirm|r"
 -- **This version could not bring the saved settings over to its own shape** (`TryMigrateDB`), and
--- stood down without touching them. A dialog and not a chat line, unlike the newer-version case
--- above: the client hides Lua errors by default, so without this the addon is simply dead with no
--- word, and the reader has a choice to make that a typed command would hide.
+-- stood down without touching them. The same shape as `NEWER_PROFILE_MESSAGE` for the same reasons:
+-- one chat line, the symptom first, and `/deb reset` last. The reset's own prompt is
+-- `NEWER_PROFILE_RESET_PROMPT` here too.
 --
 -- **The settings are not called broken.** What failed is usually this version's code, and the data
--- is fine; a different version reads it. That is also why keeping is the first answer and why it
--- names the two ways forward.
---
--- **The buttons are not named in the text** (`writing-user-facing-text.md`); the sentences say what
--- keeping and resetting do.
-L["MIGRATION_FAILED"] = "None of your keys work: Debind could not bring the settings it saved over to this version.|n|nKeeping them leaves them exactly as they are. If this looks like a bug in Debind, put back the last version that worked, or try a newer one. Until then Debind does nothing and does not ask again at login; opening it brings this back.|n|nResetting wipes them on every character of this account."
-L["MIGRATION_FAILED_KEEP"] = "Keep"
-L["MIGRATION_FAILED_RESET"] = "Reset"
---- The second step, because the first is one click on a dialog that comes up at login. Says what
---- goes, what stays and that it is final, for the reasons `NEWER_PROFILE_RESET_PROMPT` gives; %s is
---- STORAGE_TITLE here too.
-L["MIGRATION_FAILED_RESET_CONFIRM"] = "This wipes all your actions, keys, Switches and Debind settings, on every character of this account, and cannot be undone. Your snapshots in %s stay."
--- What /deb and the addon compartment entry answer in a build that has no window to open.
-L["NO_WINDOW_MESSAGE"] = "This build of Debind has no window to open. Your keys work as they are."
+-- is fine; a different version reads it. That is why the versions come ahead of the reset.
+L["MIGRATION_FAILED_MESSAGE"] = "None of your keys work: Debind could not bring your saved settings over to this version. Nothing was changed, so put back the last version that worked, or try a newer one. Or type |cnHIGHLIGHT_FONT_COLOR:/deb reset|r to wipe them and start over."
 -- 창을 덮는 판. **"왜 이 화면을 보고 있나"를 먼저 답한다** - 사용자는 자기가 무언가를
 -- 껐다는 사실과 이 화면을 연결하지 못한다. 그다음이 "그게 뭔데"이고, 마지막이 부탁이다.
 -- 순서를 뒤집으면(부탁부터) 이유는 안 읽히고 [필요 없음]만 눌린다.
