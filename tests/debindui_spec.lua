@@ -661,15 +661,30 @@ return function(DebindPrivate, _, ctx)
     end);
 
     -- The next frame is armed after the flush, so a defect that leaves the flush is raised once rather
-    -- than every frame.
-    test("a failure that leaves the flush stops the tick", function()
+    -- than every frame. Raised in a timer, it ends at the error handler, where the tick hands it itself.
+    test("a failure that leaves the flush stops the tick, and is raised once and told once in chat", function()
         WithTick(function(store, _, Frame, armed)
             store.handlers.Fails = Store.Intent(function()
                 error("tick boom", 0);
             end);
+            local errors, said = shim.world.reportedErrors, {};
+            local before = #errors;
+            local addMessage = DEFAULT_CHAT_FRAME.AddMessage;
+            DEFAULT_CHAT_FRAME.AddMessage = function(_, message) said[#said + 1] = message; end;
             store:Dispatch({ type = "Fails" });
-            local ok, err = pcall(Frame);
-            check(not ok and tostring(err):find("tick boom", 1, true), "error: " .. tostring(err));
+            local ok, err = pcall(function()
+                for _ = 1, 3 do
+                    Frame();
+                end
+            end);
+            DEFAULT_CHAT_FRAME.AddMessage = addMessage;
+            local reported = {};
+            while (#errors > before) do
+                reported[#reported + 1] = table.remove(errors, before + 1);
+            end
+            check(ok, tostring(err));
+            check(#reported == 1 and reported[1]:find("tick boom", 1, true), "reported: " .. table.concat(reported, " | "));
+            check(#said == 1 and said[1]:find(DebindPrivate.L["UI_STOPPED"], 1, true), "said: " .. table.concat(said, " | "));
             check(armed() == 0, "the tick runs on after the failure");
         end);
     end);
