@@ -486,5 +486,35 @@ return function(DebindPrivate, _, ctx)
         check(not self:IsShown(), "still shown");
     end);
 
+    ---------------------------------------------------------------------------
+    -- Where the window opens
+    ---------------------------------------------------------------------------
+
+    test("the window opens where it was put, and a place of another shape is read as none", function()
+        local main = { IsShown = function() return true; end };
+        local held = rawget(_G, "DebindUIWindow");
+        _G.DebindUIWindow = main;
+        local function OpenedAt(saved)
+            DebindUI.GetUIVars().catalog = saved;
+            local self = NewFrame();
+            self:OnShow();
+            return self.calls.SetPoint;
+        end
+        local ok, err = pcall(function()
+            for _, broken in ipairs({ "junk", { pos = "junk" }, { pos = { x = "10", y = 500 } }, { pos = { x = 10 } } }) do
+                local at = OpenedAt(broken);
+                check(at[1] == "TOPLEFT" and at[2] == main and at[3] == "TOPRIGHT", "not beside the main window");
+            end
+            local at = OpenedAt({ pos = { x = 10, y = 500 } });
+            check(at[1] == "TOPLEFT" and at[2] == UIParent and at[3] == "BOTTOMLEFT" and at[4] == 10 and at[5] == 500,
+                "opened at " .. tostring(at[1]) .. " " .. tostring(at[4]) .. " " .. tostring(at[5]));
+        end);
+        _G.DebindUIWindow = held;
+        DebindUI.GetUIVars().catalog = nil;
+        if (not ok) then
+            error(err, 0);
+        end
+    end);
+
     return T;
 end

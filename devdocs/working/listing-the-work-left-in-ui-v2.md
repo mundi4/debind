@@ -52,9 +52,6 @@
   The bindings overview is the left column.")을 쓰는 곳이 없다. `/deb overview`는 `57b584df`로 섰다.
   - **스킵.** 그 문장은 오버뷰가 창의 왼쪽 열이던 v1을 설명한다. v2의 창은 패널 탭으로 나뉘고 지난번에 연 패널로 열린다. 그대로 되살리면 틀린 말이 되고,
     고쳐 쓰는 것은 사용자에게 보이는 문구(번역 둘 포함)를 정하는 일이다. 결정할 것: 툴팁 줄을 다시 둘지, 둔다면 무엇을 말할지.
-- **카탈로그의 자리와 필터 저장**(선택 19): "저장 변수 이름이 없어서"라던 이유는 사라졌다(`DebindUIVars2`, `GetUIVars`). [확인] `Catalog.lua`가
-  `GetUIVars`를 부르지 않는다.
-  - **스킵.** 저장 데이터(`DebindUIVars2`)에 무엇을 어떤 모양으로 둘지를 정해야 한다. 카탈로그가 처음 어떻게 열리는지는 화면에서 판단할 목록의 19번이다.
 - **배열용 오브젝트 풀**(`designing-the-debindui-addon.md` 2절, "나중에"). [확인] 없다.
   - **스킵.** 잰 비용이 없다(5절의 "비용"). 무엇을 풀에 넣을지는 게임에서 잰 뒤에 정할 일이다.
 - **macOS Command를 CTRL로**(prompts/10 노트). [확인] `ListBinder.lua`는 `IsControlKeyDown`만 읽는다.
