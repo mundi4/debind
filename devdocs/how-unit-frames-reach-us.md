@@ -124,7 +124,8 @@ and is exactly what that call would have done on a frame we were never on, and t
 tick later. The tick is what lets an engine that unwraps in a loop reach an empty chain.
 If another wrap of that frame arrives while our reassembly of it is still
 on the stack, somebody is wrapping over us because we wrapped: `StandDown` drops our row for that
-frame and says so once in chat, and the other addon keeps the frame. Nothing is counted. Clique
+frame, puts its clicks back to what was last asked for by anyone but us, and says so once in chat, and
+the other addon keeps the frame. Nothing is counted. Clique
 unwraps and rewraps every frame it holds on every loading screen, and a count cannot tell that
 from a fight; a per-session budget of eight stood us down from every Blizzard frame on the third
 loading screen.
@@ -320,7 +321,8 @@ spawns its buttons from `ClickCastUnitTemplate` (`GridLayout.lua`). So:
   and `grid2layoutheader%d+unitbutton%d+` is on the name list. Its insecure header variants are
   neither, and are covered by the table writes only.
 - It calls `Clique:UpdateRegisteredClicks(frame)` when it exists. Our stand in answers that through
-  `DebindPublic`.
+  `DebindPublic`, and does nothing on a frame with no row: the reader may have told us to leave
+  Grid2's frames alone, and one that gets its row later has both edges put on by its registration.
 
 ### VuhDo
 

@@ -534,6 +534,9 @@ local Reassemble;
 --- nobody handed over. The wrap hook below is one of the moments it listens on.
 local TakeNamedFrame;
 
+--- Written further down, with the other calls that ask a frame for clicks.
+local PutClicksBack;
+
 --- Our own pre and post for one script. **Only the leave pair has a post**, and it has one only to
 --- run the leave body the client will not reach (`STORE_OVERS_SNIPPET`).
 local function OurBodies(script)
@@ -593,6 +596,8 @@ local function StandDown(button)
 			ccframes[button] = false
 		]=]);
 	end
+
+	PutClicksBack(button);
 
 	if (not _warnedContested) then
 		_warnedContested = true;
@@ -718,9 +723,25 @@ local function ReassembleBody(button, script, pre, post)
 	end
 end
 
---- The edge each button was last asked to deliver by anyone but us: `"up"`, `"down"`, or nil where
---- both were asked for, or a different one per mouse button, or nobody was heard asking.
-local _askedEdge = setmetatable({}, { __mode = "k" });
+--- What each button was last asked to deliver by anyone but us, as the arguments `RegisterForClicks`
+--- was given and their count in `n`. No row where nobody was heard asking.
+local _askedClicks = setmetatable({}, { __mode = "k" });
+
+--- The one edge `_askedClicks` names: `"up"`, `"down"`, or nil where it names both, a different one per
+--- mouse button, or nothing.
+local function AskedEdge(button)
+    local asked = _askedClicks[button];
+    local edge;
+    for i = 1, asked and asked.n or 0 do
+        local click = type(asked[i]) == "string" and strlower(asked[i]) or "";
+        local this = strmatch(click, "up$") or strmatch(click, "down$");
+        if (not this or (edge and edge ~= this)) then
+            return nil;
+        end
+        edge = this;
+    end
+    return edge;
+end
 
 --- Writes the edge the frame's own action has to run on, `ownEdge`, on both rows. **nil leaves the
 --- frame's clicks alone on both edges**: its handler picks one itself, or what it asked for is not
@@ -742,7 +763,7 @@ local function SettleOwnEdge(button)
     if (DebindPrivate.blizzardFrames[button]) then
         ownEdge = "up";
     elseif (_actsOnEveryEdge[button]) then
-        ownEdge = _askedEdge[button];
+        ownEdge = AskedEdge(button);
     end
     if (row.ownEdge == ownEdge) then
         return;
@@ -1292,21 +1313,49 @@ local function OnClicksAskedFor(button, ...)
         return;
     end
 
-    local asked;
-    for i = 1, select("#", ...) do
-        local click = DebindPrivate.PlainOrNil((select(i, ...)));
-        click = type(click) == "string" and strlower(click) or "";
-        local edge = strmatch(click, "up$") or strmatch(click, "down$");
-        if (not edge or (asked and asked ~= edge)) then
+    local asked = { n = select("#", ...), ... };
+    for i = 1, asked.n do
+        -- A secret among them can be neither read nor handed back, so the whole ask is not known.
+        if (DebindPrivate.PlainOrNil(asked[i]) == nil) then
             asked = nil;
             break;
         end
-        asked = edge;
     end
-    _askedEdge[button] = asked;
+    _askedClicks[button] = asked;
 end
 
 hooksecurefunc(getmetatable(DebindPrivate.DefaultClickFrame).__index, "RegisterForClicks", OnClicksAskedFor);
+
+--- Takes back the edges `ReassertClickInput` asked for, on a frame we step off (`StandDown`), and not the
+--- wheel it turned on. **Both edges left on it would run its own action twice**: the click wrapper stays
+--- there and answers nothing once the row is gone, and `SecureUnitButton_OnClick` acts on every edge it
+--- is handed.
+---
+--- **Whoever asked last is who it goes back to**, on Blizzard's frames as well: without us that ask is
+--- what the frame would stand at. Where nobody was heard, the release is what Blizzard asks for itself
+--- (`SecureUnitButton_OnLoad`), and a frame whose handler is another one keeps both, since that handler
+--- may pick one edge and the edge left could be the other.
+---
+--- **A frame we never asked for both edges is not touched** (`_clickHooked`): the fight can start at the
+--- first wrapper we put on, before the clicks are reached.
+function PutClicksBack(button)
+    if (not _clickHooked[button]) then
+        return;
+    end
+
+    local asked = _askedClicks[button];
+    if (not asked and not DebindPrivate.blizzardFrames[button] and not _actsOnEveryEdge[button]) then
+        return;
+    end
+
+    _reassertingClicks = true;
+    if (asked) then
+        button:RegisterForClicks(unpack(asked, 1, asked.n));
+    else
+        button:RegisterForClicks("AnyUp");
+    end
+    _reassertingClicks = false;
+end
 
 --- **Somebody else has narrowed the frame, so put it back.**
 ---
@@ -1338,13 +1387,26 @@ local function OnFrameClickInputChanged(button)
     SettleOwnEdge(button);
 end
 
+--- **Only on a frame that has a row, because anybody may call this** (`DebindPublic`): Grid2 does, for
+--- every frame it builds, and the reader may have told us to leave those alone. Nothing asked here is
+--- lost for a frame that gets its row later, since `RegisterFrame` calls this itself.
 function DebindPrivate.UpdateRegisteredClicks(button)
+    if (not DebindPrivate.ccframes[button]) then
+        return;
+    end
+
     if (InCombatLockdown()) then
         tinsert(DebindPrivate.RegisterClickQueue, button)
         return
     end
 
     ApplyDebindRouting(button);
+
+    -- Our click wrapper going on is a moment another engine can fight us at, and then we have stepped
+    -- off the frame (`StandDown`).
+    if (not DebindPrivate.ccframes[button]) then
+        return;
+    end
 
     if (not _clickHooked[button]) then
         _clickHooked[button] = true;

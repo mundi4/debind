@@ -923,6 +923,95 @@ return function(DebindPrivate)
         check(frame.__mouseWheel == false, "the wheel was turned back on");
     end);
 
+    -- **Both edges left behind run the frame's own action twice**: the wrapper we leave on it stands down
+    -- with the row, and `SecureUnitButton_OnClick` acts on every edge it is handed.
+    test("a frame we step off gets back the clicks it was last asked for", function()
+        for _, asked in ipairs({
+            { "AnyUp" },
+            { "AnyDown" },
+            { "LeftButtonUp", "RightButtonUp" },
+            { "LeftButtonDown", "RightButtonUp" },
+            { "AnyUp", "AnyDown" },
+        }) do
+            local frame = ForeignFrame(nil, "party1");
+            frame:RegisterForClicks(unpack(asked));
+            DebindPrivate.RegisterFrame(frame, true);
+            StandDown(frame);
+            check(DebindPrivate.ccframes[frame] == false, "setup: the fight did not stand us down");
+            check(ClicksOn(frame) == table.concat(asked, " "),
+                "asked for [" .. table.concat(asked, " ") .. "], left with [" .. ClicksOn(frame) .. "]");
+        end
+    end);
+
+    -- The client has no getter, so what was asked for before this addon loaded is not known. Where the
+    -- handler acts on every edge, the release alone is what Blizzard asks for on its own
+    -- (`SecureUnitButton_OnLoad`). One that picks an edge itself could be left without that edge.
+    test("a frame nobody was heard to ask clicks for is left the release, unless it picks the edge", function()
+        local frame = ForeignFrame(nil, "party1");
+        DebindPrivate.RegisterFrame(frame, true);
+        StandDown(frame);
+        check(ClicksOn(frame) == "AnyUp", "a unit button: " .. ClicksOn(frame));
+
+        local arena = ForeignFrame(nil, "arena1");
+        DebindPrivate.blizzardFrames[arena] = "arena";
+        local prior = _G.issecretvalue;
+        _G.issecretvalue = function(value) return value == SecureUnitButton_OnClick; end;
+        local ok, err = pcall(function()
+            DebindPrivate.RegisterFrame(arena, "arena");
+            StandDown(arena);
+        end);
+        _G.issecretvalue = prior;
+        DebindPrivate.blizzardFrames[arena] = nil;
+        check(ok, err);
+        check(ClicksOn(arena) == "AnyUp", "Blizzard's, with a secret handler: " .. ClicksOn(arena));
+
+        local gated = frames.newFrame("Button", nil, nil, "SecureActionButtonTemplate");
+        DebindPrivate.RegisterFrame(gated, true);
+        StandDown(gated);
+        check(DebindPrivate.ccframes[gated] == false, "setup: the fight did not stand us down");
+        check(ClicksOn(gated) == "AnyUp AnyDown", "one that picks its edge: " .. ClicksOn(gated));
+    end);
+
+    -- The fight can start at the click wrapper itself, which goes on in the middle of the pass that then
+    -- asks for both edges.
+    test("a fight over the click wrapper leaves the clicks as they were", function()
+        local frame = ForeignFrame(nil, "party1");
+        frame:RegisterForClicks("AnyUp");
+        local theirs = ForeignHeader();
+        local fighting = true;
+        hooksecurefunc("SecureHandlerWrapScript", function(wrapped, script, header)
+            if (wrapped == frame and script == "OnClick" and fighting
+                    and header == DebindPrivate.BindingDriver) then
+                fighting = false;
+                SecureHandlerWrapScript(frame, "OnClick", theirs, "-- theirs, on top again");
+            end
+        end);
+        DebindPrivate.RegisterFrame(frame, true);
+        check(DebindPrivate.ccframes[frame] == false, "setup: the fight did not stand us down");
+        check(ClicksOn(frame) == "AnyUp", "clicks: " .. ClicksOn(frame));
+    end);
+
+    -- **A call anybody may make, on any frame** (`DebindPublic:UpdateRegisteredClicks`). Grid2 makes it
+    -- for each frame it builds, the ones the reader told us to leave alone included.
+    test("a frame that is not ours keeps its clicks when somebody asks us to update them", function()
+        local frame = ForeignFrame("Grid2LayoutHeader1UnitButton1", "party1");
+        withPacks({ Grid2 = false }, function()
+            DebindPrivate.RegisterFrame(frame, true);
+        end);
+        check(DebindPrivate.ccframes[frame] == nil, "setup: the frame was taken");
+        frame:RegisterForClicks("AnyUp");
+        DebindPrivate.UpdateRegisteredClicks(frame);
+        check(ClicksOn(frame) == "AnyUp", "clicks: " .. ClicksOn(frame));
+        check(not frames.wrapperChain(frame, "OnClick"), "our click wrapper went on it");
+
+        -- Asked for ahead of the registration, which then has to put both edges on by itself.
+        local later = ForeignFrame("Grid2LayoutHeader1UnitButton2", "party2");
+        later:RegisterForClicks("AnyUp");
+        DebindPrivate.UpdateRegisteredClicks(later);
+        DebindPrivate.RegisterFrame(later, true);
+        check(ClicksOn(later) == "AnyUp AnyDown", "registered after: " .. ClicksOn(later));
+    end);
+
     ---------------------------------------------------------------------------
     -- The edge a frame's own action runs on
     ---------------------------------------------------------------------------

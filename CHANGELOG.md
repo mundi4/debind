@@ -8,7 +8,7 @@
 
 **Clicks on the game's raid frames no longer stop working in a fight.** With clicks set to cast as the button goes down, Debind's actions stopped running on clicks on a raid or raid-style party frame of the game's own from the moment the unit on it changed during a fight until the fight ended.
 
-**A click left to a unit frame runs the frame's own action once.** On the game's unit frames it ran both as the button went down and as it came up.
+**A click left to a unit frame runs the frame's own action once.** On the game's unit frames it ran both as the button went down and as it came up. With Clique not installed, the same happened on the frames of Grid2, or of any other addon that calls Clique's functions for its frames, when that addon was unticked in Debind's settings.
 
 **A key no longer stays on a unit that has gone from under a cursor that did not move.** This was a key that is given back, or runs a WoW Binding, only while you point at a unit frame's unit; it followed only once you moved the cursor.
 
