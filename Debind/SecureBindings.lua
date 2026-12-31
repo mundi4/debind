@@ -1061,14 +1061,17 @@ BindingDriver:SetAttribute("DeinitFrame", [==[
 --- `Reassemble` takes off a frame it puts straight back, so the chain runs the other addon's enter
 --- bodies itself.
 ---
---- **`setup_onleave` is the one that needs a second attribute.** `setup_onleave_wrap` is this text
---- with the one leave body the client will not reach spliced after it (`FrameRegistry.lua`), and
---- that is what goes on a frame; the plain one is what `clickcast_onleave` runs for an addon that
---- copies it, and what `setup_onenter` falls to when the frame has no row.
+--- **`setup_onleave` is the one that needs a second attribute.** `setup_onleave_wrap` is what goes
+--- on a frame: a registered frame's own leave (`SETUP_OWN_ONLEAVE_SNIPPET`, which is this text
+--- under the `BeatJudgesHover` branch) with the one leave body the client will not reach spliced
+--- after it (`FrameRegistry.lua`). The plain one is what runs with no leave of the frame's behind
+--- it: `clickcast_onleave` for an addon that copies it, `setup_onenter` when the frame has no row,
+--- the boss watch. **The two are not interchangeable**: only the wrap may leave the judging to the
+--- beat, because only a frame's own leave is heard by the watcher.
 ---
 --- **Spliced and not called.** The wrapped body is the hover hot path, and a `RunAttribute` between
---- it and the epilogue would be paid on every frame boundary the cursor crosses. One source, two
---- attributes, no drift.
+--- it and the epilogue would be paid on every frame boundary the cursor crosses. The judging text
+--- is written once and spliced into both.
 ---
 --- **Neither fragment may end in a `return` that leaves the body.** What follows it is what answers
 --- Blizzard, so an early exit here would skip it. That is why each case below is a branch of one

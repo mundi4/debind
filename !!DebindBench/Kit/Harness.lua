@@ -1028,8 +1028,10 @@ function Kit.SetFrameUnit(frame, unit)
     frame:SetAttribute("unit", unit);
 end
 
---- The real `setup_onenter` / `setup_onleave` run for the frame, which is what the wrapper does; the
---- game will not fire `OnEnter` on demand.
+--- The real `setup_onenter` / `setup_onleave_wrap` run for the frame, which is what the wrapper does; the
+--- game will not fire `OnEnter` on demand. **The wrap's body and not `setup_onleave`**: that one is the
+--- cleanup for a leave that never came, and it judges where a frame's own leave only empties the slot
+--- (`BeatJudgesHover`, `SecureBindings.lua`).
 local function RunHoverBody(frame, attribute)
     SecureHandlerSetFrameRef(DebindPrivate.BindingDriver, "debindtest_hover", frame);
     SecureHandlerExecute(DebindPrivate.BindingDriver, format([[
@@ -1042,7 +1044,7 @@ function Kit.HoverEnter(frame)
 end
 
 function Kit.HoverLeave(frame)
-    RunHoverBody(frame, "setup_onleave");
+    RunHoverBody(frame, "setup_onleave_wrap");
 end
 
 --- The hovered unit as the restricted side holds it. Hover has no insecure mirror at all
