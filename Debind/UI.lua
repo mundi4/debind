@@ -150,6 +150,12 @@ for _, name in ipairs({ "GetBindingIssue", "ListBindingIssues", "IsUnreachableAc
     end
 end
 
+--- The window's word that it stands and hears the core's signals, said at the end of DebindUI's last file.
+--- `LoadUIAddOn` (`Public.lua`) takes a load without it for one that failed.
+function UI.WindowStands()
+    DebindPrivate.windowStands = true;
+end
+
 --- Whether a rebuild a fight refused is still owed (`updateBindingsSuspended`). A boolean and not the
 --- core's field, so the window cannot write it.
 function UI.BindingsSuspended()

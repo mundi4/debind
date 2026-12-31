@@ -535,17 +535,6 @@ files["DebindCliqueFake/DebindCliqueFake.lua"] = {
 	read_globals = { "DebindPrivate" },
 }
 
--- DebindUI's chat window, for the same reason.
-files["DebindUI/DebindUI.lua"] = {
-	read_globals = {
-		"Constants",
-		"FCF_GetChatFrameByID",
-		"FCF_IsChatWindowIndexActive",
-		"FCF_OpenNewWindow",
-		"GetChatWindowInfo",
-	},
-}
-
 -- DebindUI's lists, and the load a row asks for, for the same reason.
 --
 -- **The mixins are written here and read nowhere else in Lua**: the XML templates name them. The

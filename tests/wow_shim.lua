@@ -2594,14 +2594,12 @@ function M.loadLibs(root, files)
     end
 end
 
---- Cuts the `--@debug@` blocks out, which is what the packager does on the way to a release. Three
---- files carry one (`Constants.lua`, `Profile.lua`, `Public.lua`) and thirty lines come out, but
---- the one that matters is three of them: `Constants.DEBUG` stops being true, and every
---- `if (DEBUG)` in the addon changes answer with it.
+--- Cuts the `--@debug@` blocks out, which is what the packager does on the way to a release. The one
+--- that matters most is in `Constants.lua`: `Constants.DEBUG` stops being true, and every
+--- `if (DEBUG)` in the addons changes answer with it.
 ---
---- **Only the stripping half is here.** The packager also uncomments `--[===[@non-debug@ ... ]===]`,
---- and this repo has no such block in any Lua file - the only `@non-debug@` is in the TOC. If one
---- is ever written, this stops being a faithful stand-in and the shipped pass starts lying.
+--- **Only the stripping half is here.** The packager also uncomments `--[===[@non-debug@ ... ]===]`.
+--- A file that carried one would make this no faithful stand-in, and the shipped pass would lie.
 local function stripDebugBlocks(src)
     -- **`loadfile` skips a UTF-8 BOM and `load` does not.** `Debind.lua` carries one, so the
     -- shipped pass died on line 1 of the first file it read while the ordinary pass had never

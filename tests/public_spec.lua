@@ -3,8 +3,9 @@
 --
 -- **Loaded with `Public.lua`** (`run.lua`, `cliqueFake`), which nothing else in the pipeline reads.
 
-return function(DebindPrivate)
+return function(DebindPrivate, _, ctx)
     local Constants = DebindPrivate.Constants;
+    local frames = require("wow_frames");
 
     local T = { passed = 0, failures = {} };
 
@@ -22,6 +23,10 @@ return function(DebindPrivate)
             error(msg or "check failed", 2);
         end
     end
+
+    --- **DebindUI as a load that went well leaves it**: it has said it stands. The cases below measure the
+    --- doors alone, so nothing of it is loaded; the ones at the end load it.
+    DebindPrivate.UIDoor.WindowStands();
 
     --- Presses the door and answers whether it raised and every chat line it printed.
     local function Press(door)
@@ -67,12 +72,6 @@ return function(DebindPrivate)
         return counts.OnWindowRequested + counts.OnOverviewRequested + counts.OnSettingsRequested;
     end
 
-    --- **A case that holds a release back.** It is red on purpose, in both runs, with the reason, and the
-    --- game raises nothing over it. `npm run check -- --release` runs the specs before a tag is packaged.
-    local function Deferred(what, why)
-        error("DEFERRED: " .. what .. " -- " .. why, 0);
-    end
-
     -- **A failed ladder is loud in a development build, and a released build tells the reader at the
     -- door**, in the words the login used.
     test("after a failed ladder the door raises in a development build and tells the reader in a release", function()
@@ -106,11 +105,7 @@ return function(DebindPrivate)
         end
     end);
 
-    -- **DebindUI is not packaged yet** (`.pkgmeta`), so a released build has no window behind its doors,
-    -- and a release like that must not go out. Settled when the window is packaged and a released
-    -- build's doors open it.
-    test("every door opens the window, in a development build and in a release", function()
-        local shut = {};
+    test("every door asks for the window once, in a development build and in a release", function()
         for _, door in ipairs(Doors()) do
             local raised, said;
             local requests = WindowRequests(function()
@@ -118,24 +113,13 @@ return function(DebindPrivate)
             end);
             check(not raised, door[1] .. " raised");
             check(said == "", door[1] .. " said: " .. said);
-            if (Constants.DEBUG) then
-                check(requests == 1, door[1] .. " asked for the window " .. requests .. " times");
-            elseif (requests ~= 1) then
-                shut[#shut + 1] = door[1];
-            end
-        end
-        if (Constants.DEBUG or #shut > 0) then
-            Deferred("a released build's doors open no window",
-                "DebindUI is not packaged yet, and a release without a window must not go out");
+            check(requests == 1, door[1] .. " asked for the window " .. requests .. " times");
         end
     end);
 
     -- **DebindUI switched off in the AddOns list is the reader's choice, not a defect**: the door says so in
     -- chat and raises nothing. Any other reason a load fails (a folder gone, a file that raised) stays a raise.
     test("every door tells the reader in chat that DebindUI is turned off, and raises nothing", function()
-        if (not Constants.DEBUG) then
-            return;
-        end
         local real = C_AddOns.LoadAddOn;
         C_AddOns.LoadAddOn = function() return nil, "DISABLED"; end;
         local problems = {};
@@ -159,15 +143,13 @@ return function(DebindPrivate)
         check(#problems == 0, table.concat(problems, "; "));
     end);
 
-    test("a door over an addon that failed to load for any other reason still raises", function()
-        if (not Constants.DEBUG) then
-            return;
-        end
+    test("a door over an addon that failed to load for any other reason raises, and tells the reader in chat", function()
         local real = C_AddOns.LoadAddOn;
         C_AddOns.LoadAddOn = function() return false, "MISSING"; end;
-        local raised = Press(function() DebindPublic:ToggleUI(); end);
+        local raised, said = Press(function() DebindPublic:ToggleUI(); end);
         C_AddOns.LoadAddOn = real;
         check(raised, "a missing DebindUI went through quietly");
+        check(said:find(DebindPrivate.L["UI_ADDON_LOAD_FAILED"], 1, true), "said: " .. said);
     end);
 
     -- `/deb overview` is typed to see the overview, so the toggle, which closes a window already up, is not
@@ -180,12 +162,8 @@ return function(DebindPrivate)
         end);
         check(not raised, "/deb overview raised");
         check(counts.OnWindowRequested == 0, "/deb overview asked for the toggle");
-        if (Constants.DEBUG) then
-            check(counts.OnOverviewRequested == 1, "/deb overview asked for the overview " .. counts.OnOverviewRequested .. " times");
-            check(said == "", "/deb overview said: " .. said);
-        else
-            check(counts.OnOverviewRequested == 0, "/deb overview asked for a window a released build does not have");
-        end
+        check(counts.OnOverviewRequested == 1, "/deb overview asked for the overview " .. counts.OnOverviewRequested .. " times");
+        check(said == "", "/deb overview said: " .. said);
     end);
 
     test("/deb settings asks for the settings screen, and never closes the window", function()
@@ -195,12 +173,8 @@ return function(DebindPrivate)
         end);
         check(not raised, "/deb settings raised");
         check(counts.OnWindowRequested == 0, "/deb settings asked for the toggle");
-        if (Constants.DEBUG) then
-            check(counts.OnSettingsRequested == 1, "/deb settings asked for the settings " .. counts.OnSettingsRequested .. " times");
-            check(said == "", "/deb settings said: " .. said);
-        else
-            check(counts.OnSettingsRequested == 0, "/deb settings asked for a window a released build does not have");
-        end
+        check(counts.OnSettingsRequested == 1, "/deb settings asked for the settings " .. counts.OnSettingsRequested .. " times");
+        check(said == "", "/deb settings said: " .. said);
     end);
 
     -- **One door, so one place that keeps it shut.** The profile a stood-down addon holds is the empty
@@ -240,9 +214,7 @@ return function(DebindPrivate)
         check(ok, tostring(err));
         for name, count in pairs(requests) do
             check(count == 0, name .. " asked for the window over the game menu");
-            if (Constants.DEBUG) then
-                check(said[name]:find(DebindPrivate.L["CANNOT_OPEN_WITH_GAME_MENU"], 1, true), name .. " said: " .. said[name]);
-            end
+            check(said[name]:find(DebindPrivate.L["CANNOT_OPEN_WITH_GAME_MENU"], 1, true), name .. " said: " .. said[name]);
         end
     end);
 
@@ -352,11 +324,11 @@ return function(DebindPrivate)
         return count, not ok;
     end
 
-    test("the login asks for the changelog while the account has not read this number, and only in a development build", function()
+    test("the login asks for the changelog while the account has not read this number", function()
         WithChangelogSeen(Constants.CHANGELOG_VERSION - 1, function()
             local count, raised = ChangelogRequests();
             check(not raised, "it raised");
-            check(count == (Constants.DEBUG and 1 or 0), "asked " .. count .. " times");
+            check(count == 1, "asked " .. count .. " times");
         end);
     end);
 
@@ -399,9 +371,6 @@ return function(DebindPrivate)
     -- The login's remaining work (the bench's report) comes after this in the same handler, so a failed load
     -- is told to the error handler and does not end it.
     test("a changelog request that finds DebindUI unable to load reports it, raises nothing, and the number stays", function()
-        if (not Constants.DEBUG) then
-            return;
-        end
         local real = C_AddOns.LoadAddOn;
         local errors = require("wow_shim").world.reportedErrors;
         local before = #errors;
@@ -424,9 +393,6 @@ return function(DebindPrivate)
 
     -- A reader who switched DebindUI off has no use for an error at every login, or for a line in chat they did not ask for.
     test("a changelog request over a DebindUI that is turned off reports nothing and is not made again", function()
-        if (not Constants.DEBUG) then
-            return;
-        end
         local real, loads = C_AddOns.LoadAddOn, 0;
         local errors = require("wow_shim").world.reportedErrors;
         local before = #errors;
@@ -456,9 +422,6 @@ return function(DebindPrivate)
 
     -- The login asks again at every zone change; an addon that did not load has not changed by the next one.
     test("a changelog request after one whose load failed is not made, and the failure is told once", function()
-        if (not Constants.DEBUG) then
-            return;
-        end
         local real, loads = C_AddOns.LoadAddOn, 0;
         local errors = require("wow_shim").world.reportedErrors;
         local before = #errors;
@@ -479,6 +442,157 @@ return function(DebindPrivate)
         check(ok, tostring(err));
         check(loads == 1, "the load was tried " .. loads .. " times");
         check(told == 1, "the failure was told " .. told .. " times");
+    end);
+
+    ---------------------------------------------------------------------------
+    -- The doors over DebindUI itself
+    ---------------------------------------------------------------------------
+
+    --- The frames `Main.lua` binds the store to, which DebindUI's XML declares and the specs do not build.
+    local BOUND_FRAMES = { "DebindUIWindow", "DebindUIKeyAssign", "DebindUIEditMacro", "DebindUIEntryText", "DebindUIStorageAdd",
+        "DebindUIStorageCopy", "DebindUIStorageCopySwitches", "DebindUIStoragePaste", "DebindUICatalog", "DebindUIHelp" };
+
+    --- Runs `fn(state)` with DebindUI brought in by the first `LoadAddOn` that names it, in the client's
+    --- order: its files, `Main.lua` last, then its ADDON_LOADED. `state()` runs the flush the tick would
+    --- and answers the store's state, or nil while nothing has loaded DebindUI. `uiVars` is the
+    --- `DebindUIVars` the last build left. `raised` names a file that raised as it loaded, over which the
+    --- client goes on and answers success.
+    local function WithDebindUI(uiVars, fn, raised)
+        local real = C_AddOns.LoadAddOn;
+        local held, held2, heldStands = _G.DebindUIVars, _G.DebindUIVars2, DebindPrivate.windowStands;
+        _G.DebindUIVars, _G.DebindUIVars2, DebindPrivate.windowStands = uiVars, nil, nil;
+        local heldFrames, ui, store = {}, nil, nil;
+        for _, name in ipairs(BOUND_FRAMES) do
+            heldFrames[name] = rawget(_G, name);
+            _G[name] = { Bind = function(_, bound) store = bound; end };
+        end
+        C_AddOns.LoadAddOn = function(name)
+            if (name == "DebindUI" and ui == nil) then
+                ui = ctx.RunDebindUIFiles(raised);
+                local ok, err = pcall(ctx.RunDebindUIMain, ui);
+                check(ok or raised, "Main.lua raised: " .. tostring(err));
+                frames.fireEvent("ADDON_LOADED", "DebindUI");
+            end
+            return true;
+        end;
+        local ok, err = pcall(fn, function()
+            if (store) then
+                store:Flush();
+                return store.model.state, ui;
+            end
+        end);
+        C_AddOns.LoadAddOn = real;
+        if (ui and ui.Inputs) then
+            ui.Inputs.Stop(ui.Core);
+        end
+        for _, name in ipairs(BOUND_FRAMES) do
+            _G[name] = heldFrames[name];
+        end
+        _G.DebindUIVars, _G.DebindUIVars2, DebindPrivate.windowStands = held, held2, heldStands;
+        check(ok, tostring(err));
+    end
+
+    -- A signal sent is not a window: this one has the listener on the other end be DebindUI's own, from
+    -- the files the build being tested has.
+    test("every door loads DebindUI and has it open the window, on the panel the door names", function()
+        for _, door in ipairs(Doors()) do
+            WithDebindUI(nil, function(state)
+                check(state() == nil, "DebindUI was in before " .. door[1]);
+                local raised, said = Press(door[2]);
+                check(not raised and said == "", door[1] .. " raised or said: " .. said);
+                local now = state();
+                check(now and now.window.open == true, door[1] .. " opened no window");
+                check(now.window.settings == (door[1] == "/deb settings"), door[1] .. ": settings " .. tostring(now.window.settings));
+                check(now.window.panel == "overview", door[1] .. " opened on " .. tostring(now.window.panel));
+            end);
+        end
+    end);
+
+    test("a login behind on the changelog loads DebindUI and has it show the page and no window", function()
+        WithDebindUI(nil, function(state)
+            WithChangelogSeen(Constants.CHANGELOG_VERSION - 1, function()
+                DebindPrivate.ShowChangelogIfUnread();
+                local now = state();
+                check(now and now.help.topic == "changelog", "the page is not up");
+                check(now.window.open == false, "the window opened with it");
+            end);
+        end);
+    end);
+
+    --- The files a raise in which left every door sending its signal to nobody: one the store is built of,
+    --- the one that listens, and one `Main.lua` calls into.
+    local BREAKS_THE_WINDOW = { "Model/Root.lua", "Model/Inputs.lua", "Frames/StaticPopups.lua" };
+
+    test("a door over a DebindUI one of whose files raised tells the reader in chat and raises, at every press", function()
+        for _, file in ipairs(BREAKS_THE_WINDOW) do
+            WithDebindUI(nil, function()
+                for _, door in ipairs(Doors()) do
+                    local raised, said;
+                    local requests = WindowRequests(function()
+                        raised, said = Press(door[2]);
+                    end);
+                    local where = file .. ", " .. door[1];
+                    check(raised, where .. " went through quietly");
+                    check(said:find(DebindPrivate.L["UI_ADDON_LOAD_FAILED"], 1, true), where .. " said: " .. said);
+                    check(requests == 0, where .. " asked for a window that does not stand");
+                end
+            end, file);
+        end
+    end);
+
+    test("a login over a DebindUI one of whose files raised reports it once and says nothing in chat", function()
+        local errors = require("wow_shim").world.reportedErrors;
+        for _, file in ipairs(BREAKS_THE_WINDOW) do
+            local before, asked = #errors, 0;
+            local ok, err = pcall(WithDebindUI, nil, function()
+                WithChangelogSeen(0, function()
+                    local raised, said = Press(function()
+                        for _ = 1, 3 do
+                            asked = asked + ChangelogRequests();
+                        end
+                    end);
+                    check(not raised and said == "", file .. ": raised or said " .. said);
+                end);
+            end, file);
+            DebindPrivate.changelogLoadFailed = nil;
+            local reported = {};
+            while (#errors > before) do
+                reported[#reported + 1] = table.remove(errors, before + 1);
+            end
+            check(ok, tostring(err));
+            check(asked == 0, file .. ": asked for the page " .. asked .. " times");
+            check(#reported == 1 and reported[1]:find("INCOMPLETE", 1, true), file .. ": reported " .. table.concat(reported, " | "));
+        end
+    end);
+
+    --- **What a reader coming from 4.2 has on disk**: a profile at dbver 8, and the window's table in the
+    --- core's `DebindUIVars` with every field 4.2 writes. `DebindUIVars2` is in no file yet.
+    test("the first window after 4.2 keeps the closed tips and the added spells, and nothing else of its table", function()
+        local uiVars = {
+            version = 1,
+            main = { pos = { x = 10, y = 20 }, binSort = "key", storageView = "key" },
+            spellPicker = { pos = { x = 3, y = 4 }, filters = { spell = { showOffSpec = true } } },
+            tipsSeen = { settingsGear = true },
+            userSpells = { [8690] = true },
+        };
+        local db = _G.DebindVars;
+        WithDebindUI(uiVars, function(state)
+            _G.DebindVars = { dbver = 8, options = {}, layers = {}, characters = {}, migrated = {} };
+            DebindPrivate.InitDB();
+            check(not DebindPrivate.migrationFailed and _G.DebindVars.dbver == Constants.DB_VERSION, "the profile did not migrate");
+            DebindPublic:ToggleUI();
+            local now, ui = state();
+            check(now and now.window.open == true, "the window did not open");
+            local vars = _G.DebindUIVars2;
+            check(type(vars) == "table" and ui.GetUIVars() == vars, "DebindUIVars2 is not what the window holds");
+            check(vars.version == Constants.UI_VARS_VERSION, "version " .. tostring(vars.version));
+            check(vars.tipsSeen and vars.tipsSeen.settingsGear == true, "the closed tip was lost");
+            check(vars.userSpells and vars.userSpells[8690] == true, "the added spell was lost");
+            check(vars.main == nil and vars.spellPicker == nil, "a position or a filter came across");
+            check(_G.DebindUIVars == nil, "DebindUIVars was left to be carried again");
+        end);
+        _G.DebindVars = db;
+        DebindPrivate.InitDB();
     end);
 
     return T;

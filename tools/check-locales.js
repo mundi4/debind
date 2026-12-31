@@ -18,6 +18,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { addonNames } = require("./lib/addons");
 const { filesUnder } = require("./lib/files");
 
 const localesDir = path.join(__dirname, "..", "Debind", "Locales");
@@ -172,8 +173,13 @@ const base = readKeys(BASE);
 
 let failed = false;
 
-const unknown = [...usedKeys(path.join(__dirname, "..", "Debind"), new Map())]
-    .filter(([key]) => !base.keys.has(key));
+// Every addon and not only Debind: the companions have no locale file of their own and read this table.
+const root = path.join(__dirname, "..");
+const used = new Map();
+for (const name of addonNames(root)) {
+    usedKeys(path.join(root, name), used);
+}
+const unknown = [...used].filter(([key]) => !base.keys.has(key));
 if (unknown.length > 0) {
     failed = true;
     console.log(`${BASE}: ${unknown.length} keys the code asks for and ${BASE} lacks (the screen shows the key's name)`);

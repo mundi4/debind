@@ -24,8 +24,8 @@ function of its inputs — which, since `going-headless-outside-the-ui.md`, is t
 under a shim. The rule is not whether a file is UI but **whether the function needs a frame**.
 `Flyout.lua` is UI, needs one, and is in anyway — the pipeline asks it for a flyout opener. The TOC
 lines a spec loads without are named in `tests/run.lua`, each with its reason: `Public.lua`, for one,
-is loaded only for the specs that ask for it (`cliqueFake`). `DebindUI`'s files under `Model/` and
-`Frames/` come in through `LoadDebindUI` for the specs of the new window; Blizzard's own
+is loaded only for the specs that ask for it (`cliqueFake`). `DebindUI` comes in through
+`LoadDebindUI` for the specs of the window, handed the door on `_G` as the game hands it; Blizzard's own
 `CallbackRegistryMixin`, `DataProvider` and `EventRegistry` are copies under `tests/blizzard/`. The
 locales load as the TOC loads them, so a spec reads the strings an enUS reader reads.
 
@@ -82,6 +82,11 @@ Two of the specs are worth knowing about before adding one:
 That second pass is the only place the shape a user actually gets is ever run. It emits different
 bytes and has its own recordings (`tests/emit-shipped-golden.txt`, `tests/emit-off-shipped-golden.txt`), because `Constants.DEBUG` being
 false takes the DEBUG-only lines out of what a rebuild emits and leaves the driver frame unnamed.
+
+**The window is in that pass too**: every Lua file of `DebindUI`, and the doors and the login's
+changelog through to the state they leave the window in (`public_spec`, which runs `Main.lua` over
+stand-ins for the frames it binds). What no pass runs is what the client alone does: the frames the
+XML declares, and `LoadAddOn`. Which folders the packager takes is `tools/check-pkgmeta.js`'s.
 
 `eval_spec` has nothing to run in that pass and says so with the one check that is left: the
 click-time eval hooks are **DEBUG-only on purpose**, and the shipped pass asserts they are absent.

@@ -13,9 +13,22 @@ DebindUI.Tick = Tick;
 
 -- The next frame is armed after the flush, so a defect that leaves the flush ends the chain: it is
 -- raised once rather than every frame, and the store stays stopped where it failed.
+--
+-- The reader is told in chat too: the client hides Lua errors by default, and from here on the window
+-- answers nothing. Handed to the error handler from where it was raised and not raised again, so that the
+-- report carries the failing code's stack.
 function Tick.Start(store)
-	local function Run()
+	local function Flush()
 		store:Flush();
+	end
+	local function Report(err)
+		geterrorhandler()(err);
+	end
+	local function Run()
+		if (not xpcall(Flush, Report)) then
+			DebindUI.Core.DisplayMessage(DebindUI.Core.L["UI_STOPPED"], 1, 0, 0);
+			return;
+		end
 		C_Timer.After(0, Run);
 	end
 	C_Timer.After(0, Run);
