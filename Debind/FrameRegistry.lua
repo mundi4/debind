@@ -1326,9 +1326,10 @@ end
 
 hooksecurefunc(getmetatable(DebindPrivate.DefaultClickFrame).__index, "RegisterForClicks", OnClicksAskedFor);
 
---- Undoes `ReassertClickInput` on a frame we step off (`StandDown`). **Both edges left on it would run
---- its own action twice**: the click wrapper stays there and answers nothing once the row is gone, and
---- `SecureUnitButton_OnClick` acts on every edge it is handed.
+--- Takes back the edges `ReassertClickInput` asked for, on a frame we step off (`StandDown`), and not the
+--- wheel it turned on. **Both edges left on it would run its own action twice**: the click wrapper stays
+--- there and answers nothing once the row is gone, and `SecureUnitButton_OnClick` acts on every edge it
+--- is handed.
 ---
 --- **Whoever asked last is who it goes back to**, on Blizzard's frames as well: without us that ask is
 --- what the frame would stand at. Where nobody was heard, the release is what Blizzard asks for itself
