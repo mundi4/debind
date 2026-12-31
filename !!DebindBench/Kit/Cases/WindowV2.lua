@@ -1643,6 +1643,9 @@ RegisterTest("UI v2: the balloon at [Save] stands while the macro is not saved a
         if not box:HasFocus() or box:GetCursorPosition() ~= 5 or box:GetText() ~= "/sayx one" then
             return Fail(format("the box holds %q with the cursor at %d, focus %s", box:GetText(), box:GetCursorPosition(), tostring(box:HasFocus())))
         end
+        if not tip.Text:GetText():find(save:GetText(), 1, true) then
+            return Fail(format("it does not name [Save] by the button's word: %q", tip.Text:GetText()))
+        end
         local arrowX, saveX = tip.Arrow:GetCenter(), save:GetCenter()
         if math.abs(arrowX - saveX) > 2 then
             return Fail(format("the arrow is at %.1f and [Save] at %.1f", arrowX, saveX))
@@ -1706,6 +1709,37 @@ RegisterTest("UI v2: [Save] and its balloon are on the screen wherever the main 
             end
         end
         return Pass("on the screen from every corner and the middle")
+    end,
+})
+
+--- Needs the game: a real search box, which the draw has to empty, and the row's frame in the real ScrollBox.
+RegisterTest("UI v2: a jump to an action the search hides empties the box and shows its row", {
+    description = "With the search typed so that an action is off the list, going to it as the Switches tab does leaves the box empty and the action's row on screen",
+    run = function()
+        OpenV2()
+        local store = DebindUIWindow.store
+        AddTeardown(function() Kit.CleanupActions() end)
+        local action = Kit.InsertAction({ type = Constants.MACROTEXT, value = "/say jump" })
+        local copy = DebindPrivate.CopyOfAction(action)
+        store:Dispatch({ type = "OverviewSearch", text = "no action is called this" })
+        store:Dispatch({ type = "SelectPanel", panel = "switches" })
+        Settled()
+        store:Dispatch({ type = "GoToAction", action = copy })
+        Settled()
+        local overview = DebindUIWindow.Overview
+        if overview.SearchBox:GetText() ~= "" then
+            return Fail(format("the box still holds %q", overview.SearchBox:GetText()))
+        end
+        local found
+        ListBox():ForEachFrame(function(frame, elementData)
+            if elementData.item == copy and frame:IsVisible() then
+                found = true
+            end
+        end)
+        if not found then
+            return Fail("the action has no row on screen")
+        end
+        return Pass("the search emptied and the row shown")
     end,
 })
 

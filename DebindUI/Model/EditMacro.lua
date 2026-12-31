@@ -8,7 +8,8 @@ local NONE = State.NONE;
 -- (Overview.ChangeSelection), so while it is up its target is the one pick (EditMacro.Target). What it
 -- holds is the reader's draft. **Only [Save] writes**; every other way out (ESC, [Cancel], a selection
 -- change, the main window going, another window opening) drops the draft, so a close never needs to know
--- which action it stood over.
+-- which action it stood over. Saving on close, as the client's own macro window does, was tried by us in
+-- 4.2 and caused several problems in the window (owner, 2026-12-31).
 local EditMacro = {};
 DebindUI.EditMacro = EditMacro;
 

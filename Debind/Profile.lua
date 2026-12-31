@@ -3068,7 +3068,7 @@ function DebindPrivate.HandleNewerProfileReset(chunks)
         return true;
     end
 
-    DebindPrivate.DisplayMessage(L["NEWER_PROFILE_RESET_PROMPT"], ERROR_COLOR:GetRGBA());
+    DebindPrivate.DisplayMessage(format(L["NEWER_PROFILE_RESET_PROMPT"], L["STORAGE_TITLE"]), ERROR_COLOR:GetRGBA());
     return true;
 end
 

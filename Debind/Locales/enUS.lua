@@ -865,15 +865,14 @@ L["MACRO_POPUP_TEXT"] = "Enter macro name (max %d characters):"
 -- **The client's own**, assigned here only: in the client, cancelling is leaving too.
 L["MACROFRAME_CANCEL"] = CANCEL
 -- The tooltip on that button. The label alone would be read as "undo my typing" and does not say that
--- the typing is gone; the second sentence is the one that has to be there, since the balloon on [Save]
--- (MACROFRAME_UNSAVED) says only that nothing is saved yet. The same words hold for an edit and for a
+-- the typing is gone; the second sentence is there for that. The same words hold for an edit and for a
 -- conversion.
 L["MACROFRAME_CANCEL_DESC"] = "Closes this without saving. Anything typed here is lost."
--- The balloon on [Save], up for as long as pressing it would write something. It says how things stand
--- and not what closing costs: the client's own strings near this are all warnings asked on the way out,
--- and nothing is asked here. "Changes" and not "text": it is up for a name, an icon, a new macro and a
--- conversion nobody has typed in as well.
-L["MACROFRAME_UNSAVED"] = "Your changes are not saved yet."
+-- The balloon on [Save], up for as long as pressing it would write something. It says what is at stake,
+-- since nothing is asked on the way out (owner). "Changes" and not "text": it is up for a name, an icon,
+-- a new macro and a conversion nobody has typed in as well. %s is that button's own label, the client's
+-- SAVE (`Frames/EditMacro.lua`).
+L["MACROFRAME_UNSAVED"] = "Your changes are lost unless you press %s."
 L["MOVE_TO"] = "Move to..."
 -- Tooltip on the greyed-out row for the layer the action is already in. One action and several get
 -- the same sentence, so it names no subject.
@@ -1890,7 +1889,10 @@ L["NEWER_PROFILE_MESSAGE"] = "None of your keys work: what Debind saved is from 
 -- somebody typing this on an alt they barely play is about to delete their main's keys too.
 --
 -- The token itself is never translated: every command this addon has is English already.
-L["NEWER_PROFILE_RESET_PROMPT"] = "This wipes everything Debind saved, on every character of this account, and cannot be undone. To go ahead, type: |cnHIGHLIGHT_FONT_COLOR:/deb reset confirm|r"
+--
+-- **Not "everything Debind saved"** (`WipeStoredProfile`): the snapshots are kept in a saved variable of
+-- their own and stay. %s is the Storage tab's title (STORAGE_TITLE).
+L["NEWER_PROFILE_RESET_PROMPT"] = "This wipes all your actions, keys, Switches and Debind settings, on every character of this account, and cannot be undone. Your snapshots in %s stay. To go ahead, type: |cnHIGHLIGHT_FONT_COLOR:/deb reset confirm|r"
 -- **This version could not bring the saved settings over to its own shape** (`TryMigrateDB`), and
 -- stood down without touching them. A dialog and not a chat line, unlike the newer-version case
 -- above: the client hides Lua errors by default, so without this the addon is simply dead with no
@@ -1906,9 +1908,9 @@ L["MIGRATION_FAILED"] = "None of your keys work: Debind could not bring the sett
 L["MIGRATION_FAILED_KEEP"] = "Keep"
 L["MIGRATION_FAILED_RESET"] = "Reset"
 --- The second step, because the first is one click on a dialog that comes up at login. Says what
---- goes and that it is final; "on every character" for the reason `NEWER_PROFILE_RESET_PROMPT`
---- gives.
-L["MIGRATION_FAILED_RESET_CONFIRM"] = "This wipes everything Debind saved, on every character of this account, and cannot be undone."
+--- goes, what stays and that it is final, for the reasons `NEWER_PROFILE_RESET_PROMPT` gives; %s is
+--- STORAGE_TITLE here too.
+L["MIGRATION_FAILED_RESET_CONFIRM"] = "This wipes all your actions, keys, Switches and Debind settings, on every character of this account, and cannot be undone. Your snapshots in %s stay."
 -- What /deb and the addon compartment entry answer in a build that has no window to open.
 L["NO_WINDOW_MESSAGE"] = "This build of Debind has no window to open. Your keys work as they are."
 -- 창을 덮는 판. **"왜 이 화면을 보고 있나"를 먼저 답한다** - 사용자는 자기가 무언가를
