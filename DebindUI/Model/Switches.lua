@@ -711,8 +711,8 @@ Switches.handlers = {
 	end),
 	-- A place of the Where Used list: the window goes to the Overview panel (by the panel's rules, which close
 	-- what stands over the other one), the layer list to the layer the action is in now, and the action
-	-- becomes the pick and is shown. The layer is asked of the layers at this moment and not taken from the
-	-- place, which was drawn a flush ago: an action that has left them all is gone, and a press on it does
+	-- becomes the pick and is shown. Whether it is still in a layer is asked of the layers at this moment, since
+	-- the place was drawn a flush ago: an action that has left them all is gone, and a press on it does
 	-- nothing, as a press on a row that is gone does (Overview.Press).
 	--
 	-- The reader asked to see this one action, so a search or a filter that keeps it off the list is cleared.
@@ -723,16 +723,14 @@ Switches.handlers = {
 		if (type(action) ~= "table") then
 			error("DebindUI: GoToAction with " .. tostring(action) .. ", which is no action", 0);
 		end
-		local layerID = DebindUI.Core.FindLayerID(action);
-		if (layerID == nil) then
+		if (DebindUI.Core.FindLayerID(action) == nil) then
 			return;
 		end
 		DebindUI.Window.SelectPanel(model, "overview");
-		Overview.SetLayer(model.state.overview, layerID);
+		Overview.PickInItsLayer(model, action);
 		if (not DebindUI.ItemList.Contains(model.lists.layerList(model), action)) then
 			Overview.ClearNarrowing(model.state.overview);
 		end
-		Overview.PickActions(model, { action }, "layerList");
 	end),
 	AskNewSwitch = DebindUI.Store.Intent(function(model)
 		DebindUI.StaticPopup.Ask(model, "newSwitch");
