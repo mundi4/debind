@@ -101,8 +101,12 @@ function Events.PLAYER_LOGIN()
         DebindPrivate.ReportNewerProfile();
         return;
     end
-    -- The same stand-down after a ladder that failed (`TryMigrateDB`).
+    -- The same stand-down after a ladder that failed (`TryMigrateDB`), which has already handed a
+    -- development build the error.
     if (DebindPrivate.migrationFailed) then
+        if (not DebindPrivate.Constants.DEBUG) then
+            DebindPrivate.ReportFailedMigration();
+        end
         return;
     end
 

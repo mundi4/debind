@@ -136,7 +136,7 @@ local function WindowShutReason()
 	if (DebindPrivate.profileIsNewer) then
 		return "newer";
 	end
-	-- The same refusal after a ladder that failed (`TryMigrateDB`), held or not.
+	-- The same refusal after a ladder that failed (`TryMigrateDB`).
 	if (DebindPrivate.migrationFailed) then
 		return "migrationFailed";
 	end
@@ -159,6 +159,7 @@ local function RequestWindow(event)
 		if (DebindPrivate.Constants.DEBUG) then
 			error("Debind stood down: the profile failed to migrate at login. The first error has the stack.", 0);
 		end
+		DebindPrivate.ReportFailedMigration();
 		return
 	end
 	if (shut) then
@@ -189,7 +190,7 @@ end
 --- window's page and nothing else of the window.
 ---
 --- **Silent where a door would report**: a login is nobody's press, so a stood-down profile has
---- already said so (`ReportNewerProfile`) and a released build has no window to show it in.
+--- already said so (`Events.lua`, `PLAYER_LOGIN`) and a released build has no window to show it in.
 ---
 --- **The number is `DebindUI`'s to raise** (`MarkChangelogSeen`), when the page is on screen: nothing
 --- here knows that it is. Left unraised, the next `PLAYER_ENTERING_WORLD` asks again.
@@ -233,9 +234,10 @@ SlashCmdList["DEBIND"] = function(msg)
 	end
 
 	-- `/deb reset` and `/deb reset confirm`, and **only while the addon has stood down** from a
-	-- profile newer than itself (`Profile.lua`). Nothing here is a general "wipe my settings"
-	-- command; the two steps exist because that is the one state with no other way out.
-	if (DebindPrivate.HandleNewerProfileReset(chunks)) then
+	-- profile it cannot read (`Profile.lua`). Nothing here is a general "wipe my settings" command;
+	-- the two steps exist because that state has no other way out inside the game. **Ahead of the
+	-- doors**, which raise in a development build after a ladder that failed.
+	if (DebindPrivate.HandleStandDownReset(chunks)) then
 		return;
 	end
 

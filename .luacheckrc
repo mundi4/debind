@@ -395,7 +395,6 @@ read_globals = {
 	-- Addon globals (set by this addon, where `files` below says)
 	"DebindPublic",
 	"DebindVars",
-	"DebindMigrationVars",
 	"Debind_CompartmentFunc",
 	"Debind_CompartmentOnEnter",
 	"Debind_CompartmentOnLeave",

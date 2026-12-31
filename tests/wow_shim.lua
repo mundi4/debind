@@ -2685,7 +2685,7 @@ local ALLOWED_ABSENT = {
     -- one is reached back through `_G` by another of our own files.
     DebindPublic = true, DebindPrivate = true, DebindUIDoor = true, DebindVars = true, DebindUIVars = true,
     DebindUIVars2 = true,
-    DebindVarsPerChar = true, DebindMigrationVars = true,
+    DebindVarsPerChar = true,
     DebindStorageVars = true, DebouncePublic = true, DebounceVars = true,
     DebounceVarsPerChar = true, Debounce_CompartmentFunc = true, DebindStorage = true,
 
