@@ -280,12 +280,7 @@ EditMacro.handlers = {
 			DebindUI.Core.ReplaceActions({ { copy = write.copy, entry = write.entry } });
 			return;
 		end
-		local overview = model.state.overview;
-		local copy = DebindUI.Core.CreateAction(write.entry, write.layer, nil);
-		if (write.layer ~= overview.layer) then
-			DebindUI.Overview.SetLayer(overview, write.layer);
-		end
-		DebindUI.Overview.PickActions(model, { copy }, "layerList");
+		DebindUI.Overview.PickInItsLayer(model, DebindUI.Core.CreateAction(write.entry, write.layer, nil));
 	end),
 	-- The text the box holds, as typed.
 	EditMacroBody = DebindUI.Store.Intent(function(model, command)

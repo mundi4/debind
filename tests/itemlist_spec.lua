@@ -9,6 +9,8 @@
 -- never commit, and the ones about "did it change" do.
 
 return function(DebindPrivate, _, ctx)
+    -- A plain press on a key list row goes to its item's layer, which is asked of the profile.
+    DebindPrivate.InitDB();
     local DebindUI = ctx.LoadDebindUI(DebindPrivate);
     local State, Selection, ItemList, Overview, Derive = DebindUI.State, DebindUI.Selection, DebindUI.ItemList,
         DebindUI.Overview, DebindUI.Derive;
@@ -33,7 +35,7 @@ return function(DebindPrivate, _, ctx)
     local function Items(n)
         local items = {};
         for i = 1, n do
-            items[i] = { name = "item" .. i };
+            items[i] = { name = "item" .. i, layerID = 1 };
         end
         return items;
     end
@@ -67,7 +69,8 @@ return function(DebindPrivate, _, ctx)
                 storage = State.Fixed(DebindUI.Storage.declaration),
                 add = State.Fixed(DebindUI.StorageAdd.declaration),
                 copy = State.Fixed(DebindUI.StorageCopy.declaration),
-                overview = State.Fixed({ selection = Selection.Declaration(), menuRequest = State.NONE, layerReveal = State.NONE, keyReveal = State.NONE }),
+                overview = State.Fixed({ layer = 1, accountBase = 1, selection = Selection.Declaration(), menuRequest = State.NONE,
+                    layerReveal = State.NONE, keyReveal = State.NONE }),
             }),
             exists = function(item) return not gone[item]; end,
             groupExists = function(listName, group) return not goneGroups[listName .. ":" .. group]; end,
@@ -326,14 +329,15 @@ return function(DebindPrivate, _, ctx)
         check(L.sel.current == items[2], "current");
     end);
 
-    test("a plain click on the one row already picked commits nothing", function()
+    -- The selection only: the same press asks the other list to show the row again (debindui_spec).
+    test("a plain click on the one row already picked leaves the selection as it was", function()
         local items = Items(2);
         local L = NewLists();
         L.SetItems("layerList", items);
         L.Press("layerList", L.ElementOf("layerList", items[1]));
         L.model.state:Commit();
         L.Press("layerList", L.ElementOf("layerList", items[1]));
-        check(L.model.state:Commit() == false, "committed as a change");
+        check(L.sel:Commit() == false, "the selection committed as a change");
     end);
 
     test("a plain click on one of several picked folds onto it", function()

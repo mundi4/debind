@@ -746,7 +746,8 @@ return function(DebindPrivate, _, ctx)
         local store, views = StoreWithLists(function() return { { items = { item } } }; end, NoGroups);
         Send(store, { type = "Press", list = "layerList", item = item });
         local before = #views;
-        Send(store, { type = "Press", list = "layerList", item = item });
+        -- SHIFT onto the anchor itself: a plain press asks the other list to show the row, which is drawn.
+        Send(store, { type = "Press", list = "layerList", item = item, modifiers = { shift = true } });
         check(#views == before, "drawn again: " .. (#views - before));
     end);
 
@@ -1816,7 +1817,7 @@ return function(DebindPrivate, _, ctx)
 
     -- What the tooltip says of where an action is: whether its layer is off-spec and which
     -- specialization's it is, and on the key list, which mixes layers, the layer itself. The instruction
-    -- lines name the presses each list takes: the left click, on both.
+    -- lines name the presses each list takes: the key list's left click goes to the action's layer.
     test("a row carries its layer for the tooltip, and each list the instruction lines of the presses it takes", function()
         shim.world.specIndex = 2;
         local ok, err = pcall(function()
@@ -1842,7 +1843,7 @@ return function(DebindPrivate, _, ctx)
                 "the key list's off-spec row: " .. tostring(keyRow.layerID) .. " " .. tostring(keyRow.offSpec) .. " " .. tostring(keyRow.spec));
             keyRow = keyList.Row(keyList.built.itemData[general]);
             check(keyRow.layerID == 1 and keyRow.offSpec == false, "the key list's general row: " .. tostring(keyRow.layerID));
-            check(#keyRow.instructionKeys == 2 and keyRow.instructionKeys[1] == "LINE_TOOLTIP_INSTRUCTION_MESSAGE1"
+            check(#keyRow.instructionKeys == 2 and keyRow.instructionKeys[1] == "ORDER_LINE_TOOLTIP_INSTRUCTION_GOTO"
                 and keyRow.instructionKeys[2] == "LINE_TOOLTIP_INSTRUCTION_MESSAGE2",
                 "the key list's instruction lines: " .. table.concat(keyRow.instructionKeys, " "));
         end);
@@ -2562,7 +2563,7 @@ return function(DebindPrivate, _, ctx)
             check(overview.keyReveal == nil, "a press left the request");
         end
         Ask();
-        Send(store, LayerPress(a[3]));
+        Send(store, LayerPress(a[3], RIGHT));
         check(overview.keyReveal == nil, "a press on the layer list left the request");
         Ask();
         Send(store, { type = "PickActions", actions = { a[1] } });
@@ -2619,6 +2620,98 @@ return function(DebindPrivate, _, ctx)
             store:Flush();
             check(overview.layerReveal == nil, "a layer list request on a deleted row stayed");
         end);
+    end);
+
+    ---------------------------------------------------------------------------
+    -- A plain left click on an action shows it in the other list
+    ---------------------------------------------------------------------------
+
+    --- The window open on the general layer with `KeyedThree` in it, and one more action in layer 4.
+    local function OpenOnTwoLayers()
+        Load(KeyedThree());
+        local there = Write(4, Keyed(4, "F3"));
+        local store = NewRecordedStore();
+        Send(store, { type = "ToggleWindow" });
+        check(store.model.state.overview.layer == 1, "the premise: the general layer is on screen");
+        return store, Copies(1), there;
+    end
+
+    test("a plain click in the key list goes to the action's layer and asks the layer list for its row", function()
+        local store, a, there = OpenOnTwoLayers();
+        local overview = store.model.state.overview;
+        Send(store, KeyPress("item", there));
+        check(overview.layer == 4, "the layer is " .. overview.layer);
+        check(overview.layerReveal ~= nil and overview.layerReveal.key == there, "the layer list was not asked for the row");
+        check(overview.keyReveal == nil, "the list clicked was asked to scroll");
+        check(SetIs(overview.selection.set, { there }), "the action is not the pick");
+        -- What a click on a tab remembers: the account side tab the character tab comes back to.
+        local class = Write(2, Keyed(5, "F4"));
+        Send(store, { type = "ProfileChanged" });
+        Send(store, KeyPress("item", class));
+        check(overview.accountBase == 2, "the account tab would come back to side tab " .. overview.accountBase);
+        -- SHIFT measures from the row clicked, though the layer list went elsewhere meanwhile.
+        Send(store, KeyPress("item", a[1]));
+        Send(store, KeyPress("item", a[3], { shift = true }));
+        check(SetIs(overview.selection.set, { a[1], a[2], a[3] }), "SHIFT did not measure from the row clicked");
+    end);
+
+    test("a plain click in the layer list asks the key list for the row", function()
+        local store, a = OpenOnTwoLayers();
+        local overview = store.model.state.overview;
+        Send(store, LayerPress(a[2]));
+        check(overview.keyReveal ~= nil and overview.keyReveal.key == a[2], "the key list was not asked for the row");
+        check(overview.layerReveal == nil and overview.layer == 1, "the list clicked was moved");
+    end);
+
+    test("a click on the one row already picked shows it again", function()
+        local store, a, there = OpenOnTwoLayers();
+        local overview = store.model.state.overview;
+        Send(store, LayerPress(a[2]));
+        local first = overview.keyReveal;
+        Send(store, LayerPress(a[2]));
+        check(overview.keyReveal ~= nil and overview.keyReveal ~= first, "the key list was not asked again");
+        Send(store, KeyPress("item", there));
+        first = overview.layerReveal;
+        Send(store, { type = "PickLayerTab", tab = 1 });
+        Send(store, KeyPress("item", there));
+        check(overview.layer == 4, "the layer is " .. overview.layer);
+        check(overview.layerReveal ~= nil and overview.layerReveal ~= first, "the layer list was not asked again");
+    end);
+
+    test("only a plain left click on an action moves the other list", function()
+        local store, a, there = OpenOnTwoLayers();
+        local overview = store.model.state.overview;
+        Send(store, KeyPress("item", a[1]));
+        check(overview.layerReveal ~= nil, "a plain click asked for nothing");
+        for name, press in pairs({
+            ["CTRL"] = KeyPress("item", there, { ctrl = true }),
+            ["SHIFT"] = KeyPress("item", there, { shift = true }),
+            ["CTRL and SHIFT"] = KeyPress("item", there, { ctrl = true, shift = true }),
+            ["a right click"] = KeyPress("item", there, RIGHT),
+            ["a heading"] = KeyPress("header", "F3/nil"),
+            ["CTRL in the layer list"] = LayerPress(a[2], { ctrl = true }),
+            ["SHIFT in the layer list"] = LayerPress(a[2], { shift = true }),
+            ["a right click in the layer list"] = LayerPress(a[2], RIGHT),
+        }) do
+            Send(store, press);
+            check(overview.layer == 1, name .. " went to layer " .. overview.layer);
+            check(overview.layerReveal == nil and overview.keyReveal == nil, name .. " asked for a row");
+        end
+    end);
+
+    -- The write is told to the store behind the press, so the list still holds the row.
+    test("a plain click on an action deleted in the same flush leaves the picks and the layer", function()
+        for _, Press in ipairs({ function(copy) return KeyPress("item", copy); end, LayerPress }) do
+            local store, a = OpenOnTwoLayers();
+            WithInputs(store, function()
+                local overview = store.model.state.overview;
+                Send(store, KeyPress("item", a[1]));
+                store:Dispatch(Press(a[2]));
+                DebindPrivate.DeleteActions({ a[2] });
+                store:Flush();
+                check(overview.layer == 1 and SetIs(overview.selection.set, { a[1] }), "the press on a row that is gone picked something");
+            end);
+        end
     end);
 
     -- The group test is made inside the ProfileChanged handler, and a closed window builds no list.

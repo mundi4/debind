@@ -108,7 +108,7 @@ L["NO_SHAPESHIFT"] = "Без перевоплощения"
 L["ORDER_FLAG_UNREACHABLE"] = "Не срабатывает"
 -- %s는 그 액션이 사는 레이어의 라벨(ORDER_LAYER_LABEL)이다.
 L["ORDER_LAYER_LABEL"] = "%1$s / %2$s"
-L["ORDER_LINE_TOOLTIP_INSTRUCTION_GOTO"] = "Левый клик, чтобы перейти к этому действию и отредактировать его там."
+L["ORDER_LINE_TOOLTIP_INSTRUCTION_GOTO"] = "Левый клик, чтобы перейти к этому действию. Удерживайте CTRL или SHIFT при клике, чтобы выбрать несколько."
 L["OTHER_OPTIONS"] = "Другие настройки"
 L["PET"] = "Питомец"
 L["OVERVIEW"] = "Обзор"

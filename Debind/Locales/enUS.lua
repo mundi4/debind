@@ -673,7 +673,7 @@ L["KEY_GROUP_CONFLICT_UNBIND_DESC"] = "All of them, not just the ones you can se
 --- (`KEY_HEADER_SET_KEY_DESC`). One set, one way of naming it per screen.
 L["KEY_HEADER_TOOLTIP_INSTRUCTION"] = "Right-click for what can be done to everything under this heading."
 --- The heading's other gesture line. **"select" and "under this heading" are both already on this
---- screen**: the first is how the row's tooltip names the same click
+--- screen**: the first is how the layer list's row tooltip names the same click
 --- (`LINE_TOOLTIP_INSTRUCTION_MESSAGE1`), the second is how the line above names the same set. One
 --- act and one set, one wording each per screen.
 L["KEY_HEADER_TOOLTIP_SELECT"] = "Left-click to select everything under this heading."
@@ -807,21 +807,13 @@ L["MARK_TOOLTIP_GROUP_ISSUE_INSTRUCTION"] = "Look over those actions to see what
 -- where a string came from only after some other window has been opened is worse than one that
 -- never claims to.
 L["LINE_TOOLTIP_IMPORTED"] = "Came in from a snapshot. It reaches no key until you accept it."
--- 한때 "and set its key"가 붙어 있었다. 그 시절에는 행을 고르면 왼쪽 열이 그 액션의 상세
--- 패널이 되고 거기서 키를 걸었다. 지금 왼쪽 열은 키보드 사영이라 보여주기만 하고, 키는
--- 목록 위의 [키 지정] 모드에서 건다 - 좌클릭은 고르는 것이 전부다.
+-- The left click sets no key: that is the bind mode's, and this line does not point there, since it would
+-- have to copy the button's name (BIND_MODE) and would name a button that is not there once it is renamed.
 --
--- 그 모드를 여기서 가리키지 않는 이유는, 가리키려면 버튼 글자(BIND_MODE)를 이 문장에
--- 복사해 넣어야 하고 그러면 버튼 이름을 바꾸는 날 이 줄이 없는 버튼을 가리키게 되기
--- 때문이다. 방금 죽은 문장이 정확히 그렇게 죽었다.
---
--- 수식어는 **한 줄로 붙여 둔다.** 따로 세우면 안내 줄이 셋이 되는데, 저것은 이 줄이 말한
--- 좌클릭의 뒷말이지 다른 조작이 아니다. 좌클릭 줄이 짧아져서 자리도 났다.
---
--- **이 줄이 다중 선택을 알리는 유일한 자리다.** 한때 같은 말을 하는 도움말 풍선
--- (TIP_MULTI_SELECT)이 통 아래에 떴는데, 이 줄이 그 말을 하게 된 뒤로는 묻지도 않은 사람을
--- 한 번 붙잡는 값이 남지 않아 풍선 쪽을 지웠다. 그러니 이 문장에서 수식어를 덜어내면
--- CTRL/SHIFT-클릭을 알리는 곳이 UI에 하나도 없어진다.
+-- The modifiers stay in this line and get none of their own: they are the rest of what the left click does
+-- and not another gesture. **No other place in the window tells of picking several** but the key list's own
+-- line (`ORDER_LINE_TOOLTIP_INSTRUCTION_GOTO`), so taking them out of the two leaves CTRL-click and
+-- SHIFT-click told nowhere.
 L["LINE_TOOLTIP_INSTRUCTION_MESSAGE1"] = "Left-click to select this action. Hold CTRL or SHIFT while clicking to select more than one."
 -- In bind mode, pointing at the row shows this alone in place of the two lines above
 -- (`DebindLayerRowMixin:OnEnter`). **It has to say something other than BIND_MODE_OVERLAY**, which

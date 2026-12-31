@@ -16,7 +16,7 @@
 
 **Accepting and reordering moved to the right-click menu.** In the Overview tab, the accept button and the up and down arrows are gone from the rows; Accept, Run sooner and Run later are in an action's right-click menu instead. The button that counted pending actions, with its accept all and reject all, and Add and accept in the Storage tab are gone too: what you add from Storage always waits as pending. To accept several at once, select them and right-click.
 
-**A few things in the window start afresh once**: where the window stands, how its lists are sorted and how the Storage tab was set to show its list. The filters of Add an action are no longer remembered from one session to the next. A left click on an action in the left list of the Overview tab now only selects it. /deb settings opens Debind's settings.
+**A few things in the window start afresh once**: where the window stands, how its lists are sorted and how the Storage tab was set to show its list. The filters of Add an action are no longer remembered from one session to the next. /deb settings opens Debind's settings.
 
 **The window is loaded only when it opens.** It is now an addon of its own, Debind UI, and a large part of Debind's code. It used to load at every login; now it waits until the first time a Debind window opens, and your keys work without it. Leave it enabled in the AddOns list, or the window will not open.
 

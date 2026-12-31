@@ -39,7 +39,7 @@ Overview.declaration = {
 	-- click on the same row again is a new one (Overview.PressForMenu).
 	menuRequest = NONE,
 	-- A list's ask to show a row, { key = the action }, one per list since both lists can show one at
-	-- once. Made by PickActions for the list the copy was made from.
+	-- once. Made by Overview.PickActions, for the list its caller names.
 	--
 	-- Both kinds of request are one-shot, and handling one does not clear it: whatever acts on it
 	-- remembers the last table it handled. They end with the row or group they name being gone
@@ -86,9 +86,10 @@ function Overview.ForgetGoneRequests(model)
 end
 
 -- The instruction lines of an action row's tooltip name the presses its list takes (handlers.PressRow):
--- the left click picks and the right click opens the menu. A line names only a press that does something.
+-- the left click picks, and in the key list goes to the action's layer as well; the right click opens the
+-- menu. A line names only a press that does something.
 local LAYER_LIST_INSTRUCTIONS = { "LINE_TOOLTIP_INSTRUCTION_MESSAGE1", "LINE_TOOLTIP_INSTRUCTION_MESSAGE2" };
-local KEY_LIST_INSTRUCTIONS = { "LINE_TOOLTIP_INSTRUCTION_MESSAGE1", "LINE_TOOLTIP_INSTRUCTION_MESSAGE2" };
+local KEY_LIST_INSTRUCTIONS = { "ORDER_LINE_TOOLTIP_INSTRUCTION_GOTO", "LINE_TOOLTIP_INSTRUCTION_MESSAGE2" };
 local BIND_MODE_INSTRUCTIONS = { "LINE_TOOLTIP_INSTRUCTION_BIND" };
 
 -- What one action's row shows, in either column, picked by Selection.Held's. Asked only for the rows on
@@ -720,15 +721,32 @@ end
 
 -- The overview's columns pick the way a file explorer does. SHIFT is asked first: CTRL+SHIFT adds a
 -- range rather than toggling.
+--
+-- A plain press on an action also shows it in the other list, and does so again on the one row already
+-- picked: that press asks where the action went, since the other list may have been scrolled away or put on
+-- another layer. A press that builds a set of picks (CTRL, SHIFT, a heading) moves nothing under the hand.
 function Overview.Press(model, listName, kind, key, modifiers)
 	local built, elementData = FindPressed(model, listName, kind, key);
 	if (elementData == nil) then
 		return;
 	end
 	local sel = model.state.overview.selection;
-	local ctrl = modifiers and modifiers.ctrl;
+	local ctrl, shift = modifiers and modifiers.ctrl, modifiers and modifiers.shift;
+	if (elementData.kind == "item" and not ctrl and not shift) then
+		local copy = elementData.item;
+		-- Deleted by a write whose ProfileChanged waits behind this press: the build still holds the row.
+		if (copy.layerID == nil) then
+			return;
+		end
+		if (listName == "keyList") then
+			Overview.PickInItsLayer(model, copy);
+		else
+			Overview.PickActions(model, { copy }, "keyList");
+		end
+		return;
+	end
 	Overview.ChangeSelection(model, function()
-		if (modifiers and modifiers.shift) then
+		if (shift) then
 			Selection.Range(sel, built, listName, elementData, ctrl);
 		elseif (elementData.kind == "header") then
 			local items, picked = ItemList.GroupItems(built, elementData), Overview.Picked(model);
@@ -739,10 +757,8 @@ function Overview.Press(model, listName, kind, key, modifiers)
 			else
 				Selection.PickGroup(sel, listName, elementData.group, items);
 			end
-		elseif (ctrl) then
-			Selection.Toggle(sel, elementData.item);
 		else
-			Selection.Fold(sel, elementData.item);
+			Selection.Toggle(sel, elementData.item);
 		end
 	end);
 end
@@ -808,16 +824,17 @@ function Overview.PickActions(model, actions, reveal)
 	end);
 end
 
+-- The layer list goes to the layer the action is in, and the action becomes the pick with its row shown.
+function Overview.PickInItsLayer(model, copy)
+	Overview.SetLayer(model.state.overview, copy.layerID);
+	Overview.PickActions(model, { copy }, "layerList");
+end
+
 -- Makes an action of `entry` in `layerID`, shows that layer, and makes the action the pick with its row shown.
 -- The way in for the catalog's rows (AddFromCatalog) and for a drop (DropAction): the pick, the scroll and
 -- what a changed pick closes are the same for both.
 function Overview.AddAction(model, entry, layerID)
-	local overview = model.state.overview;
-	local copy = DebindUI.Core.CreateAction(entry, layerID, nil);
-	if (layerID ~= overview.layer) then
-		Overview.SetLayer(overview, layerID);
-	end
-	Overview.PickActions(model, { copy }, "layerList");
+	Overview.PickInItsLayer(model, DebindUI.Core.CreateAction(entry, layerID, nil));
 end
 
 Overview.handlers = {
