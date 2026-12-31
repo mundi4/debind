@@ -18,13 +18,14 @@ DebindUI.Tick = Tick;
 -- answers nothing. Handed to the error handler from where it was raised and not raised again, so that the
 -- report carries the failing code's stack.
 function Tick.Start(store)
+	local function Flush()
+		store:Flush();
+	end
+	local function Report(err)
+		geterrorhandler()(err);
+	end
 	local function Run()
-		local ok = xpcall(function()
-			store:Flush();
-		end, function(err)
-			geterrorhandler()(err);
-		end);
-		if (not ok) then
+		if (not xpcall(Flush, Report)) then
 			DebindUI.Core.DisplayMessage(DebindUI.Core.L["UI_STOPPED"], 1, 0, 0);
 			return;
 		end
