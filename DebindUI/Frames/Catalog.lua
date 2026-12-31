@@ -230,6 +230,7 @@ function DebindUICatalogMixin:OnLoad()
 	-- Not the spellbook's icon and not one per tab: macros, mounts, toys and commands stand beside the spells,
 	-- and a portrait that changed with the tab would read as another window.
 	self:SetPortraitToAsset(Constants.ADDON_ICON);
+	self:RegisterForDrag("LeftButton");
 	self.CloseButton:SetScript("OnClick", function()
 		self.store:Dispatch({ type = "CloseCatalog" });
 	end);
@@ -434,6 +435,11 @@ end
 function DebindUICatalogMixin:Apply(view)
 	if (not view.shown) then
 		if (self:IsShown()) then
+			-- A close while the button is still held ends the drag with the window still up, as the main window's
+			-- does (Frames/Window.lua, HideAsApplied).
+			if (self.moving) then
+				self:OnDragStop();
+			end
 			self:Hide();
 		end
 		self.view = nil;
@@ -483,12 +489,17 @@ function DebindUICatalogMixin:Apply(view)
 	end
 end
 
--- Beside the main window on the right where there is one, as v1 stood: the two are used side by side.
+-- Where it was last put. Never moved, it stands beside the main window on the right where there is one, as v1
+-- stood: the two are used side by side.
 function DebindUICatalogMixin:OnShow()
-	self:ClearAllPoints();
-	if (DebindUIWindow:IsShown()) then
+	local x, y = DebindUI.SavedPlace(DebindUI.Catalog.SavedVars().pos);
+	if (x) then
+		DebindUI.AnchorTopLeft(self, x, y);
+	elseif (DebindUIWindow:IsShown()) then
+		self:ClearAllPoints();
 		self:SetPoint("TOPLEFT", DebindUIWindow, "TOPRIGHT", 8, 0);
 	else
+		self:ClearAllPoints();
 		self:SetPoint("CENTER");
 	end
 	-- Registered while the window is up and let go with it. What changed while it was down is not missed:
@@ -504,6 +515,20 @@ function DebindUICatalogMixin:OnHide()
 	end
 	-- A timer already waiting finds a token that is not its own.
 	self.token, self.dueAt, self.pending = (self.token or 0) + 1, nil, nil;
+end
+
+function DebindUICatalogMixin:OnDragStart()
+	self.moving = true;
+	self:StartMoving();
+end
+
+function DebindUICatalogMixin:OnDragStop()
+	self.moving = false;
+	DebindUI.Catalog.SavedVars().pos = DebindUI.StopMovingToSave(self);
+	-- The macro window picks its side by the edges of the catalog that opened it.
+	if (DebindUIEditMacro:IsShown()) then
+		DebindUIEditMacro:UpdateSide();
+	end
 end
 
 -- A burst of one event is one rebuild: the sources that moved are collected, and one timer asks the store

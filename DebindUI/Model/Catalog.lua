@@ -42,6 +42,44 @@ Catalog.FILTERS = {
 	favorites = { label = "SPELL_PICKER_ONLY_FAVORITES", field = "favoritesOnly", default = false },
 };
 
+-- What the window saves: `pos = { x, y }` (the frame's) and `filters = { [field] = boolean }`, a filter at
+-- its default left out. A value of another shape reads as nothing saved.
+function Catalog.SavedVars()
+	local vars = DebindUI.GetUIVars();
+	if (type(vars.catalog) ~= "table") then
+		vars.catalog = {};
+	end
+	return vars.catalog;
+end
+
+local function SetFilter(model, filter, value)
+	model.state.catalog[filter.field] = value;
+	local saved = Catalog.SavedVars();
+	if (type(saved.filters) ~= "table") then
+		saved.filters = {};
+	end
+	if (value == filter.default) then
+		saved.filters[filter.field] = nil;
+	else
+		saved.filters[filter.field] = value;
+	end
+end
+
+-- The ticks the reader left, read as the window opens, as Overview.LoadSort reads the sort.
+function Catalog.LoadFilters(model)
+	local saved = Catalog.SavedVars().filters;
+	if (type(saved) ~= "table") then
+		saved = {};
+	end
+	for _, filter in pairs(Catalog.FILTERS) do
+		local value = saved[filter.field];
+		if (type(value) ~= "boolean") then
+			value = filter.default;
+		end
+		model.state.catalog[filter.field] = value;
+	end
+end
+
 function Catalog.IsOpen(model)
 	return model.state.catalog.mode ~= nil;
 end
@@ -385,15 +423,14 @@ Catalog.handlers = {
 			error("DebindUI: CatalogFilter with " .. tostring(command.name) .. ", " .. tostring(command.checked), 0);
 		end
 		if (Catalog.IsOpen(model)) then
-			model.state.catalog[filter.field] = command.checked;
+			SetFilter(model, filter, command.checked);
 		end
 	end),
 	-- The X beside the filter menu: the active tab's filters go back to their defaults.
 	ResetCatalogFilters = Store.Intent(function(model)
-		local node = model.state.catalog;
 		for _, name in ipairs(Sources.byKey[Catalog.ActiveTab(model)].filters or {}) do
 			local filter = Catalog.FILTERS[name];
-			node[filter.field] = filter.default;
+			SetFilter(model, filter, filter.default);
 		end
 	end),
 	-- A heading pressed. A group the list does not hold any more (a rebuild came between) is no press.

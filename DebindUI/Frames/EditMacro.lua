@@ -248,7 +248,7 @@ end
 -- On the side of the main window with room for it, the right by default. Not its child: a child is shut in
 -- the main window's strata and level, which is what keeps this one from being raised by hand.
 function DebindUIEditMacroMixin:UpdateSide()
-	-- Beside the window that opened it: the catalog stands where this would, to the right of the main one.
+	-- Beside the window that opened it: an unmoved catalog stands where this would, to the right of the main one.
 	local main = self.owner == "catalog" and DebindUICatalog or DebindUIWindow;
 	local left, right = main:GetLeft(), main:GetRight();
 	if (not left or not right) then

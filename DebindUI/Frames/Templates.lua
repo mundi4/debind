@@ -64,6 +64,36 @@ function DebindUIMovedForSessionMixin:OnDragStop()
 	self:SetUserPlaced(false);
 end
 
+-- A window whose place we save. The place is its top left corner over UIParent's bottom left one.
+--
+-- The corner lands on a whole device pixel (PixelUtil). Half a unit on the window moves every edge inside it
+-- by the same half, and a texture drawn at its atlas size, a list heading's end cap, then resamples and
+-- reads as a seam against the stretched middle beside it. Neither a centred window (half of a width
+-- difference) nor a dragged one (whatever GetLeft gave) is on one by itself.
+function DebindUI.AnchorTopLeft(frame, x, y)
+	frame:ClearAllPoints();
+	PixelUtil.SetPoint(frame, "TOPLEFT", UIParent, "BOTTOMLEFT", x, y);
+end
+
+-- Ends a drag of such a window, anchors it by the corner and answers the place to save.
+function DebindUI.StopMovingToSave(frame)
+	frame:StopMovingOrSizing();
+	-- The client would otherwise keep a position of its own for the frame by name, beside the one saved.
+	frame:SetUserPlaced(false);
+	-- StartMoving chooses the anchor: a window dropped near the middle of the screen comes back anchored by
+	-- its centre, which is not the corner saved.
+	local x, y = frame:GetLeft(), frame:GetTop();
+	DebindUI.AnchorTopLeft(frame, x, y);
+	return { x = x, y = y };
+end
+
+-- x and y of a saved place, or nothing for a value of another shape.
+function DebindUI.SavedPlace(pos)
+	if (type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number") then
+		return pos.x, pos.y;
+	end
+end
+
 -- Takes the tooltip down if this frame put it up: one that another owner took while the cursor sat here is theirs.
 function DebindUI.HideTooltipOf(frame)
 	if (GameTooltip:IsOwned(frame)) then

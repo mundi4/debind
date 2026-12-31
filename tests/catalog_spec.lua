@@ -40,6 +40,7 @@ return function(DebindPrivate, _, ctx)
             switches = { account = { GENERAL = { [0] = {} } } },
         };
         DebindPrivate.InitDB();
+        DebindUI.GetUIVars().catalog = nil;
         return DebindPrivate.GetProfileLayer(1).actions;
     end
 
@@ -452,6 +453,47 @@ return function(DebindPrivate, _, ctx)
         Send({ type = "CatalogTab", tab = "item" });
         check(#View().filters == 0, "the Items tab has a filter");
         Restore();
+    end);
+
+    -- A second Start is a second session: a new model over the saved variables the first one left.
+    test("the ticks of the filters come back in the next session", function()
+        Load();
+        Start();
+        Send({ type = "ToggleCatalog" });
+        Send({ type = "CatalogFilter", name = "offSpec", checked = false });
+        Send({ type = "CatalogFilter", name = "favorites", checked = true });
+        Start();
+        check(Node().offSpec == false and Node().favoritesOnly == true,
+            "came back as " .. tostring(Node().offSpec) .. ", " .. tostring(Node().favoritesOnly));
+    end);
+
+    test("a reset is remembered, for the filters of the tab it was made on", function()
+        Load();
+        Start();
+        Send({ type = "ToggleCatalog" });
+        Send({ type = "CatalogFilter", name = "offSpec", checked = false });
+        Send({ type = "CatalogFilter", name = "favorites", checked = true });
+        Send({ type = "ResetCatalogFilters" });
+        Start();
+        check(Node().offSpec == true and Node().favoritesOnly == true,
+            "came back as " .. tostring(Node().offSpec) .. ", " .. tostring(Node().favoritesOnly));
+    end);
+
+    test("a saved filter of another shape is read as nothing saved, and written over", function()
+        Load();
+        DebindUI.GetUIVars().catalog = { filters = { offSpec = "no", favoritesOnly = true } };
+        Start();
+        check(Node().offSpec == true and Node().favoritesOnly == true,
+            "one broken value: " .. tostring(Node().offSpec) .. ", " .. tostring(Node().favoritesOnly));
+        for _, broken in ipairs({ "junk", { filters = "junk" } }) do
+            DebindUI.GetUIVars().catalog = broken;
+            Start();
+            check(Node().offSpec == true and Node().favoritesOnly == false, "a broken table was read");
+            Send({ type = "ToggleCatalog" });
+            Send({ type = "CatalogFilter", name = "favorites", checked = true });
+            Start();
+            check(Node().favoritesOnly == true, "a tick was not written over a broken table");
+        end
     end);
 
     ---------------------------------------------------------------------------

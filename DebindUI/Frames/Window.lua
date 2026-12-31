@@ -428,15 +428,6 @@ function DebindUIWindowMixin:Apply(view)
 	DebindUI.HelpPlate.Apply(self, view);
 end
 
--- The corner lands on a whole device pixel (PixelUtil). Half a unit on the window moves every edge inside it
--- by the same half, and a texture drawn at its atlas size, a list heading's end cap, then resamples and
--- reads as a seam against the stretched middle beside it. Neither a centred window (half of a width
--- difference) nor a dragged one (whatever GetLeft gave) is on one by itself.
-local function AnchorTopLeft(self, x, y)
-	self:ClearAllPoints();
-	PixelUtil.SetPoint(self, "TOPLEFT", UIParent, "BOTTOMLEFT", x, y);
-end
-
 -- Placed at the first show and not at load: the saved variables are not there before DebindUI's
 -- ADDON_LOADED (GetUIVars), and the window is hidden until then.
 function DebindUIWindowMixin:OnShow()
@@ -445,12 +436,11 @@ function DebindUIWindowMixin:OnShow()
 	end
 	self.placed = true;
 	local main = DebindUI.GetUIVars().main;
-	local pos = main and main.pos;
-	if (type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number") then
-		AnchorTopLeft(self, pos.x, pos.y);
-	else
-		AnchorTopLeft(self, (UIParent:GetWidth() - self:GetWidth()) / 2, (UIParent:GetHeight() + self:GetHeight()) / 2);
+	local x, y = DebindUI.SavedPlace(main and main.pos);
+	if (x == nil) then
+		x, y = (UIParent:GetWidth() - self:GetWidth()) / 2, (UIParent:GetHeight() + self:GetHeight()) / 2;
 	end
+	DebindUI.AnchorTopLeft(self, x, y);
 end
 
 function DebindUIWindowMixin:OnDragStart()
@@ -460,19 +450,13 @@ end
 
 function DebindUIWindowMixin:OnDragStop()
 	self.moving = false;
-	self:StopMovingOrSizing();
-	-- The client would otherwise keep a position of its own for the frame by name, beside the one saved here.
-	self:SetUserPlaced(false);
-	-- StartMoving chooses the anchor: a window dropped near the middle of the screen comes back anchored by
-	-- its centre, which is not the corner saved below.
-	local x, y = self:GetLeft(), self:GetTop();
-	AnchorTopLeft(self, x, y);
+	local pos = DebindUI.StopMovingToSave(self);
 	local vars = DebindUI.GetUIVars();
 	vars.main = vars.main or {};
-	vars.main.pos = { x = x, y = y };
+	vars.main.pos = pos;
 	-- The macro window stands on the side of this one with room for it, which a new place can change. Also
-	-- when the catalog opened it: the catalog is anchored to this window and moves with it, and the side is
-	-- chosen by the catalog's edges.
+	-- when the catalog opened it: a catalog that was never moved is anchored to this window and moves with it,
+	-- and the side is chosen by the catalog's edges.
 	if (DebindUIEditMacro:IsShown()) then
 		DebindUIEditMacro:UpdateSide();
 	end

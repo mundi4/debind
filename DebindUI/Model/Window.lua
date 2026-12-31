@@ -189,6 +189,7 @@ local function Open(model)
 	model.state.window.settingsTip = not (seen and seen.settingsGear);
 	DebindUI.Overview.LoadSort(model);
 	DebindUI.StorageDetail.LoadView(model);
+	DebindUI.Catalog.LoadFilters(model);
 end
 
 Window.handlers = {

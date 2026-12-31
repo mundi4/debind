@@ -112,7 +112,7 @@
 		no reason to touch SetPropagateKeyboardInput, the call combat refuses. The ESC that closes the window
 		is the main window's (Escape).
 	-->
-	<Frame name="DebindUICatalog" inherits="PortraitFrameTemplate" parent="UIParent" toplevel="true" frameStrata="MEDIUM" enableMouse="true" hidden="true" mixin="DebindUICatalogMixin">
+	<Frame name="DebindUICatalog" inherits="PortraitFrameTemplate" parent="UIParent" toplevel="true" frameStrata="MEDIUM" enableMouse="true" hidden="true" movable="true" clampedToScreen="true" mixin="DebindUICatalogMixin">
 		<Size x="524" y="540"/>
 		<Anchors>
 			<Anchor point="CENTER"/>
@@ -210,6 +210,8 @@
 			<OnLoad method="OnLoad"/>
 			<OnShow method="OnShow"/>
 			<OnHide method="OnHide"/>
+			<OnDragStart method="OnDragStart"/>
+			<OnDragStop method="OnDragStop"/>
 			<OnEvent method="OnEvent"/>
 		</Scripts>
 	</Frame>
