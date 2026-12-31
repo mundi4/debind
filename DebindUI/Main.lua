@@ -14,3 +14,5 @@ DebindUIHelp:Bind(store);
 DebindUI.StaticPopups.Bind(store);
 DebindUI.Tick.Start(store);
 DebindUI.Inputs.Start(store, DebindUI.Core);
+-- Last, so that a raise in any line above or in a file they need leaves it unsaid.
+DebindUI.Core.WindowStands();

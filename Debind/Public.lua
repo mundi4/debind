@@ -107,8 +107,17 @@ end
 
 --- Loads `DebindUI`, handing it the door (`UI.lua`) and not `DebindPrivate`, so the window is never in
 --- reach of anything but what the door lets through.
+---
+--- **`LoadAddOn`'s yes is not enough.** The client goes on to the next file when one raises and answers
+--- success all the same, and the signal a door sends then reaches nobody. So a load that did not end in
+--- the window's own word (`WindowStands`, `UI.lua`) is answered as one that failed. A second call loads
+--- nothing and gets the same answer until a reload.
 function DebindPrivate.LoadUIAddOn()
-	return LoadWithGlobal("DebindUI", "DebindUIDoor", DebindPrivate.UIDoor);
+	local loaded, reason = LoadWithGlobal("DebindUI", "DebindUIDoor", DebindPrivate.UIDoor);
+	if (loaded and not DebindPrivate.windowStands) then
+		return false, "INCOMPLETE";
+	end
+	return loaded, reason;
 end
 
 --- Loads `DebindStorage`, which is LoadOnDemand, and answers whether `DebindPrivate.Store` stands.
@@ -140,10 +149,6 @@ local function WindowShutReason()
 	if (DebindPrivate.migrationFailed) then
 		return "migrationFailed";
 	end
-	-- DebindUI is not packaged until it is finished (`.pkgmeta`), so a released build has no window.
-	if (not DebindPrivate.Constants.DEBUG) then
-		return "unpackaged";
-	end
 	return nil;
 end
 
@@ -162,9 +167,6 @@ local function RequestWindow(event)
 		DebindPrivate.ReportFailedMigration();
 		return
 	end
-	if (shut) then
-		return
-	end
 	if (GameMenuFrame:IsShown()) then
 		DebindPrivate.DisplayMessage(LLL["CANNOT_OPEN_WITH_GAME_MENU"], 1, 0, 0)
 		return
@@ -176,6 +178,9 @@ local function RequestWindow(event)
 			DebindPrivate.DisplayMessage(LLL["UI_ADDON_DISABLED"], 1, 0, 0);
 			return
 		end
+		-- Told as well as raised: the client hides Lua errors by default, and a press that shows nothing
+		-- reads as a dead command.
+		DebindPrivate.DisplayMessage(LLL["UI_ADDON_LOAD_FAILED"], 1, 0, 0);
 		error("DebindUI did not load: " .. tostring(reason), 0);
 	end
 	DebindPrivate.Signals:TriggerEvent(event);
@@ -189,8 +194,8 @@ end
 --- (`showing-the-changelog-on-login.md`). `DebindUI` is loaded here if it is not yet, for the help
 --- window's page and nothing else of the window.
 ---
---- **Silent where a door would report**: a login is nobody's press, so a stood-down profile has
---- already said so (`Events.lua`, `PLAYER_LOGIN`) and a released build has no window to show it in.
+--- **Silent where a door would report**: a login is nobody's press, and a stood-down profile has
+--- already said so (`Events.lua`, `PLAYER_LOGIN`).
 ---
 --- **The number is `DebindUI`'s to raise** (`MarkChangelogSeen`), when the page is on screen: nothing
 --- here knows that it is. Left unraised, the next `PLAYER_ENTERING_WORLD` asks again.

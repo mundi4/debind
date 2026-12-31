@@ -8,7 +8,8 @@
 ## Dependencies: Debind
 ## SavedVariables: DebindUIVars2
 ## Group: Debind
-## Notes: Part of Debind. The new Debind window, being built beside the current one.
+## Notes: Part of Debind. This is the window that |cffffff00/deb|r opens, where you assign keys, set conditions and Switches, and change settings.|n|nWith it turned off, the window does not open. The keys you have already set keep working.
+## Notes-zhCN: Debind 的窗口模块。输入 |cffffff00/deb|r 即可打开窗口，在其中绑定按键、设置条件和开关以及调整选项。|n|n停用后将无法打开窗口，已设置的按键仍然有效。
 
 DebindUI.lua
 UIVars.lua

@@ -333,23 +333,44 @@ local ctx = {
 --- `world.templates`): a `Frames/` file only defines what those frames use, so it runs headless.
 local UI_TOC = toc.Read(readFile, repoRoot .. "/DebindUI", "DebindUI.toc", { framesBuilt = true });
 local UI_FILES = toc.Without(UI_TOC, {
-    -- Catches Debind's private table off `_G`, which only a `LoadAddOn` inside the game puts there.
-    ["DebindUI.lua"] = true,
-    -- Binds the store to `DebindUIWindow`, an XML frame not built here, and starts the tick and the
-    -- inputs; a spec stands each of those up itself.
+    -- Binds the store to the XML's frames, which are not built here, and starts the tick and the inputs; a
+    -- spec stands each of those up itself, or runs the file over stand-ins (`RunDebindUIMain`).
     ["Main.lua"] = true,
 }, "DebindUI.toc");
 
---- Every Lua file DebindUI loads, relative to its folder, `DebindUI.lua` (which takes the door off
---- `_G`) among them: the files `uidoor_spec` reads for a way past the door.
+--- Every Lua file DebindUI loads, relative to its folder: the files `uidoor_spec` reads for a way past
+--- the door.
 ctx.DebindUIFiles = {};
 for _, entry in ipairs(UI_TOC) do
     ctx.DebindUIFiles[#ctx.DebindUIFiles + 1] = entry.path;
 end
 
+--- Runs DebindUI's files but `Main.lua` and nothing around them: the door has to be on `_G` already, and
+--- no `ADDON_LOADED` follows. For a spec that has `Public.lua` load DebindUI, as the game does. `raised`
+--- names a file left out, which is what one that raised on its first line leaves behind.
+function ctx.RunDebindUIFiles(raised)
+    local paths, found = {}, raised == nil;
+    for _, path in ipairs(toc.Paths((toc.Loads(UI_FILES, shim.world.client, "DebindUI.toc", shipped)))) do
+        if (path == raised) then
+            found = true;
+        else
+            paths[#paths + 1] = path;
+        end
+    end
+    assert(found, "DebindUI loads no " .. tostring(raised));
+    return shim.loadAddon(repoRoot .. "/DebindUI", paths, {}, loadOpts);
+end
+
+--- Runs `Main.lua` over the files `RunDebindUIFiles` ran. The frames it names have to be on `_G`.
+function ctx.RunDebindUIMain(ui)
+    shim.loadAddon(repoRoot .. "/DebindUI", { "Main.lua" }, ui, loadOpts);
+end
+
 function ctx.LoadDebindUI(DebindPrivate)
-    local ui = shim.loadAddon(repoRoot .. "/DebindUI", toc.Paths((toc.Loads(UI_FILES, shim.world.client, "DebindUI.toc", shipped))),
-        { Core = DebindPrivate.UIDoor }, loadOpts);
+    local previous = _G.DebindUIDoor;
+    _G.DebindUIDoor = DebindPrivate.UIDoor;
+    local ui = ctx.RunDebindUIFiles();
+    _G.DebindUIDoor = previous;
     -- What the game fires once DebindUI's saved variables are in, after its files have run (`DebindUI/UIVars.lua`).
     ui.OnAddonLoaded("DebindUI");
     return ui;

@@ -18,6 +18,8 @@
 
 **A few things in the window start afresh once**: where the window stands, how its lists are sorted and how the Storage tab was set to show its list. The filters of Add an action are no longer remembered from one session to the next. A left click on an action in the left list of the Overview tab now only selects it. /deb settings opens Debind's settings.
 
+**The window is loaded only when it opens.** It is now an addon of its own, Debind UI, and a large part of Debind's code. It used to load at every login; now it waits until the first time a Debind window opens, and your keys work without it. Leave it enabled in the AddOns list, or the window will not open.
+
 **The Storage tab shows your account without a snapshot.** This Account, at the top of the list, holds the actions of all your characters as they are now. You can add actions from it to this character, or make a share code, without making a snapshot first. It changes as your account does, so it is no backup; a snapshot is.
 
 **An action can be cast on you when its unit does not meet the condition.** Tick Otherwise, cast on yourself, the last box under Resolved Unit, and the action is cast on you instead of being skipped when its unit does not meet that condition. It does nothing with a unit picked under Target, or while a held key sends the action to you or your focus.

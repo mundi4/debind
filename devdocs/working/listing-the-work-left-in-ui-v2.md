@@ -11,7 +11,7 @@
 
 ## 1. 아직 없는 기능
 
-v2의 창은 DEBUG 빌드에서만 열린다(`Debind/Public.lua`의 `ToggleUI`). 그러므로 아래는 모두 배포 빌드에도 없는 것이다.
+4.2의 창에 있었거나 설계에 있으나 지금 창에 없는 것이다.
 
 ### 1-2. 로그인 때 뜨는 창
 - **옛 설정 옮기기 대화상자**(N1, 세 답). [확인] `0099fa0`에서 빠졌고 대신할 것이 없다. `DeclineLegacyMigration` 등(`Legacy.lua`)에 UI 호출자가 없다.
@@ -77,21 +77,10 @@ v2의 창은 DEBUG 빌드에서만 열린다(`Debind/Public.lua`의 `ToggleUI`).
   - **스킵.** 적힌 대로 게임에서 먼저 본다.
 
 ## 2. 배포 전에 할 일
-- **디버그 채팅 탭 지우기**(README, "배포 전에 지운다", 소유자). [확인] `DebindUI/DebindUI.lua`가 아직 "Debind" 채팅 창을 열고 `.luacheckrc`에 그
-  블록이 있다.
-  - **스킵.** 소유자가 정한 때가 배포 전이다. 지금 지우면 그 탭을 쓰는 디버깅이 없어진다.
-- **DebindUI 포장**: `.pkgmeta`의 `ignore`에서 `move-folders`로, `tools/check-pkgmeta.js`, `tools/lib/addons.js`, `tests/run.lua`의 싣기 목록,
-  `ToggleUI`의 DEBUG 문(`designing-the-debindui-addon.md` 6절, README). [확인] 아직 `ignore`이고 `ToggleUI`가 DEBUG가 아니면 돌아선다.
-  순서: 포장은 V2가 끝나면 한다. 브랜치는 그 전에 스쿼시해 `main`으로 옮기고 다듬기는 `main`에서 한다(소유자, 2026-10-27, 설계 1절).
-  - **스킵.** 적힌 순서가 "V2가 끝나면"이다. 포장하면 배포 빌드에 창이 실린다.
 - **생김새와 코어 입구 다듬기**(README: "V1을 대체할 때 다듬는다"). [미확인]
   - **스킵.** 소유자가 정한 때가 V1을 대체할 때다. 무엇을 다듬을지도 아직 적힌 것이 없다.
-- **알고 남겨 둔 결함**(README "알고 남겨 둔 것", V2가 V1을 대체할 때):
-  - 죽음·제어 상실·로딩 화면에 창이 다시 선다. [확인] `DebindUIWindowMixin:OnHide`가 ESC와 우리 닫기 말고는 다시 `Show()`한다.
-  - `ToggleUI`: 파일 하나가 오류를 내도 `LoadAddOn`이 성공을 답하고, 들을 곳 없는 신호가 나가며 아무도 모른다. [확인] 그대로다.
-    `LoadWithGlobal`(`Public.lua`)의 `xpcall`은 `LoadAddOn` 자체가 raise한 것만 받는다. README가 함께 적은 "DEBUG에서 테이블이 늘 `_G`에"는 더는
-    해당하지 않는다: `_G`에 `DebindUIDoor`를 두는 곳은 그 함수 하나이고 싣는 동안만 둔다(`public_spec`의 `SeenByLoad`/`WithPreviousGlobals`).
-  - **두 결함은 스킵.** 소유자가 V1을 대체할 때까지 두기로 했다(README "알고 남겨 둔 것"). 다시 서는 창은 "동작을 그대로 두라"는 말까지 적혀 있다.
+
+여기서 뺀 것: 죽음이나 로딩 화면 뒤에 창이 다시 서는 것은 4.2의 창도 그랬고, 그대로 둔다(소유자).
 
 ## 3. 소유자가 정할 것, 화면에서 볼 것
 - **스킵(3절 전체).** 절의 이름대로 모두 소유자가 정하거나 화면에서 볼 것이다. 결정할 것은 항목마다 적혀 있다. 하나만 보탠다. 저장소 탭의 화면 목록은

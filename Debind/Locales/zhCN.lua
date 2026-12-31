@@ -236,6 +236,7 @@ L["LINE_TOOLTIP_TALENT_ONLY_OTHERS"] = "仅其他职业和专精设置了天赋�
 L["LINE_TOOLTIP_NOT_RUNNING_DISABLED"] = "此动作已禁用。"
 L["LINE_TOOLTIP_SPEC_OVERFLOW"] = "%s 等"
 L["LOGIN_MESSAGE"] = "输入 /deb 打开设置界面。"
+L["UI_ADDON_LOAD_FAILED"] = "无法加载 Debind 窗口。按键仍然有效。请尝试更新或重新安装 Debind。"
 L["LAYER_PATH"] = "%1$s > %2$s"
 L["LAYER_PATH_CHARACTER"] = "当前角色"
 L["LAYER_PATH_CHARACTER_SPEC"] = "当前角色（%s）"

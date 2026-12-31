@@ -184,6 +184,7 @@ L["FRAME_BLACKLIST_ADDONS"] = "Addon Frames"
 L["LEAVE_OTHER_ADDON_FRAMES"] = "Any Other Addon"
 L["CANNOT_OPEN_WITH_GAME_MENU"] = "Close the game menu first."
 L["UI_ADDON_DISABLED"] = "Debind UI is turned off. Turn it on in the AddOns list to open the window."
+L["UI_ADDON_LOAD_FAILED"] = "Debind's window could not be loaded. Your keys still work. Try updating or reinstalling Debind."
 L["COMPARTMENT_TOOLTIP_LEFT_CLICK"] = "Click to open Debind. The bindings overview is the left column."
 -- The client's own two words for the flight styles: `MOUNT_JOURNAL_FILTER_FLYING` and
 -- `MOUNT_JOURNAL_FILTER_DRAGONRIDING` (which reads "Skyriding" today). Both say what the **area**
