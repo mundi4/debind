@@ -714,6 +714,10 @@ Switches.handlers = {
 	-- becomes the pick and is shown. The layer is asked of the layers at this moment and not taken from the
 	-- place, which was drawn a flush ago: an action that has left them all is gone, and a press on it does
 	-- nothing, as a press on a row that is gone does (Overview.Press).
+	--
+	-- The reader asked to see this one action, so a search or a filter that keeps it off the list is cleared.
+	-- Here and not in Overview.PickActions: the key assign window's way through it keeps the narrowing even
+	-- when that hides the row (owner).
 	GoToAction = DebindUI.Store.Intent(function(model, command)
 		local action = command.action;
 		if (type(action) ~= "table") then
@@ -725,6 +729,9 @@ Switches.handlers = {
 		end
 		DebindUI.Window.SelectPanel(model, "overview");
 		Overview.SetLayer(model.state.overview, layerID);
+		if (not DebindUI.ItemList.Contains(model.lists.layerList(model), action)) then
+			Overview.ClearNarrowing(model.state.overview);
+		end
 		Overview.PickActions(model, { action }, "layerList");
 	end),
 	AskNewSwitch = DebindUI.Store.Intent(function(model)

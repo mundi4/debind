@@ -136,7 +136,7 @@ function DebindUIEditMacroMixin:OnLoad()
 	body.SaveButton:SetScript("OnClick", function()
 		self.store:Dispatch({ type = "SaveEditMacro" });
 	end);
-	body.SaveButton.Tip:Init(L["MACROFRAME_UNSAVED"]);
+	body.SaveButton.Tip:Init(format(L["MACROFRAME_UNSAVED"], SAVE));
 	-- The help window is not this window's: it stands over the macro and is closed by pressing this again.
 	body.HelpButton:SetPage(MACRO_HELP_TOPIC, function(page)
 		self.store:Dispatch({ type = "ToggleHelp", name = page });

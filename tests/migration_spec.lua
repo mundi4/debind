@@ -2249,6 +2249,20 @@ return function(DebindPrivate, _, ctx)
             "a step before confirm replaced the stored table or reloaded");
     end);
 
+    -- The wipe leaves the snapshots, so the step that asks for it says so, by the tab's own title.
+    test("the first step of the reset names the Storage tab as what stays", function()
+        NewerInit();
+        local said = {};
+        local real = DebindPrivate.DisplayMessage;
+        DebindPrivate.DisplayMessage = function(text) said[#said + 1] = text; end;
+        local ok, err = pcall(DebindPrivate.HandleNewerProfileReset, { "reset" });
+        DebindPrivate.DisplayMessage = real;
+        check(ok, tostring(err));
+        local title = DebindPrivate.L["STORAGE_TITLE"];
+        check(#said == 1 and said[1]:find(title, 1, true) ~= nil and not said[1]:find("%s", 1, true),
+            "said: " .. tostring(said[1]));
+    end);
+
     -- 되돌아온 자리. 물러섰던 세션 다음에 정상 프로필로 들어오면 깃발이 서 있으면 안 된다.
     test("정상 프로필로 돌아오면 깃발이 내려간다", function()
         NewerInit();

@@ -478,6 +478,70 @@ return function(DebindPrivate, _, ctx)
         check(overview.layerReveal ~= nil and overview.layerReveal.key == copy, "the row is not asked to be shown");
     end);
 
+    --- Jumps to the F5 action of layer 4 with the Overview narrowed by `narrow`, and answers the Overview's state
+    --- and whether the layer list holds the action.
+    local function JumpNarrowed(narrow)
+        Start();
+        local copy = CopyIn(4, 1);
+        for _, command in ipairs(narrow) do
+            Send(command);
+        end
+        Send({ type = "GoToAction", action = copy });
+        local model = store.model;
+        local overview = model.state.overview;
+        check(overview.layerReveal ~= nil and overview.layerReveal.key == copy, "the row is not asked to be shown");
+        return overview, DebindUI.ItemList.Contains(model.lists.layerList(model), copy);
+    end
+
+    local function NarrowingText(overview)
+        local off = {};
+        for name, on in overview.filters:Enumerate() do
+            if (not on) then
+                off[#off + 1] = name;
+            end
+        end
+        table.sort(off);
+        return "search '" .. (overview.searchText or "") .. "', off: " .. table.concat(off, ",");
+    end
+
+    local SEARCH_MISS = { type = "OverviewSearch", text = "no action is called this" };
+    local KEYED_OFF = { type = "OverviewFilter", name = "keyed", checked = false };
+
+    for label, narrow in pairs({
+        ["the search"] = { SEARCH_MISS },
+        ["a filter"] = { KEYED_OFF },
+        ["the search and a filter"] = { SEARCH_MISS, KEYED_OFF },
+    }) do
+        test("a jump to an action hidden by " .. label .. " clears the search and the filters and lists its row", function()
+            local overview, listed = JumpNarrowed(narrow);
+            check(listed, "the row is not in the list: " .. NarrowingText(overview));
+            check(NarrowingText(overview) == "search '', off: ", NarrowingText(overview));
+        end);
+    end
+
+    test("a jump to an action the search and the filters leave in the list keeps them", function()
+        local overview, listed = JumpNarrowed({
+            { type = "OverviewSearch", text = "f5" },
+            { type = "OverviewFilter", name = "unkeyed", checked = false },
+        });
+        check(listed, "the premise: the row is in the list");
+        check(NarrowingText(overview) == "search 'f5', off: unkeyed", NarrowingText(overview));
+    end);
+
+    -- "Hidden" is the list's answer: an action that fails a filter alone stands while its key group does.
+    test("a jump to an action its key group keeps in the list keeps the filters", function()
+        Start();
+        local other = Spell(9, "F1");
+        DebindPrivate.GetProfileLayer(5):Insert(other);
+        DebindPrivate.ProfileWritten(DebindPrivate.ActionsWritten({ other }));
+        local copy = CopyIn(1, 1);
+        Send({ type = "OverviewFilter", name = "activeLayer", checked = false });
+        Send({ type = "GoToAction", action = copy });
+        local model = store.model;
+        check(DebindUI.ItemList.Contains(model.lists.layerList(model), copy), "the premise: the row is in the list");
+        check(NarrowingText(model.state.overview) == "search '', off: activeLayer", NarrowingText(model.state.overview));
+    end);
+
     test("a jump from the places list takes down what belongs to the panel it leaves", function()
         Start();
         Send({ type = "PickSwitch", name = "$a" });

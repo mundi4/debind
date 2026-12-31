@@ -74,8 +74,8 @@
 								Stands while [Save] has something to write (EditMacro.View's `unsaved`). It hangs below the
 								window, its arrow at the button's middle, so it covers neither the text nor [Cancel]. There is
 								always room there: the main window is 620 tall and clamped to the screen, and this one, 410
-								tall, hangs from the same top. A child of the button, so the name and icon view, which has no
-								[Save], has no balloon either.
+								tall, hangs from the same top, which leaves 210 below it for a balloon of a few lines. A child
+								of the button, so the name and icon view, which has no [Save], has no balloon either.
 							-->
 							<Frame parentKey="Tip" inherits="DebindUIBalloonTemplate">
 								<Anchors>

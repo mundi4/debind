@@ -772,6 +772,19 @@ function Overview.PressForMenu(model, listName, kind, key)
 	overview.menuRequest = { list = listName, kind = kind, key = key };
 end
 
+-- Every filter on again, the filter menu's reset.
+function Overview.ResetFilters(overview)
+	for name in overview.filters:Enumerate() do
+		overview.filters[name] = true;
+	end
+end
+
+-- Nothing narrows the lists: the search box emptied and the filters reset.
+function Overview.ClearNarrowing(overview)
+	overview.searchText = "";
+	Overview.ResetFilters(overview);
+end
+
 -- Exactly these actions become the picks, the first current. reveal names the list asked to show the
 -- first of them: the key list holds it unless a search or a filter hides it (the binder scrolls nowhere
 -- then), the layer list only when the actions are in the layer on screen. A menu request is taken back
@@ -898,9 +911,7 @@ Overview.handlers = {
 		model.state.overview.filters[command.name] = command.checked;
 	end),
 	ResetOverviewFilters = DebindUI.Store.Intent(function(model)
-		for name in model.state.overview.filters:Enumerate() do
-			model.state.overview.filters[name] = true;
-		end
+		Overview.ResetFilters(model.state.overview);
 	end),
 	OverviewSort = DebindUI.Store.Intent(function(model, command)
 		if (not Narrowing.IsSort(command.sort)) then
