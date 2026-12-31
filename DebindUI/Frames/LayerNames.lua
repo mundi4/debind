@@ -67,9 +67,13 @@ end
 -- grey "Mate", where the Actions tab heads that character's actions of the class "Mate / Death Knight". A row is
 -- where it came from and a header where it lands (`importing-switches-row-by-row.md` 2-4), and a character has one
 -- class, so its rows are not told apart by one.
-function LayerNames.SourceLabel(row)
+--
+-- **The realm only `withRealm`, which is the row's tooltip.** The row's width is fixed and a realm's length is not,
+-- and what gets cut is the end, the specialization, which is what tells one character's rows apart.
+function LayerNames.SourceLabel(row, withRealm)
 	local L = DebindUI.Core.L;
-	local owner = row.scope == "character" and LayerNames.CharacterName(row.ownerName, row.ownerRealm, row.ownerKey) or nil;
+	local owner = row.scope == "character"
+		and LayerNames.CharacterName(row.ownerName, withRealm and row.ownerRealm or nil, row.ownerKey) or nil;
 	local label = LayerNames.CellLabel(row.scope, row.class, row.spec, owner);
 	if (label) then
 		return label;

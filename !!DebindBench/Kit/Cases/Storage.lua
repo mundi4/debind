@@ -693,7 +693,7 @@ RegisterTest("Storage: a Switch I lack comes whole by its header's button", {
 --- [Add...], whether each icon keeps its place, and whether the tooltip shows whole the longest expression
 --- our box lets be typed.
 RegisterTest("Storage: a Switch row's layer name stands whole", {
-    description = "On a snapshot built with the longest usual layer names, no row's name is truncated, the check and the two marked answers' icons have their atlases, a row set manually shows no icon and no icon is wider than its 20; the tooltip of a row and of a header show a 100 letter expression and a 31 letter Switch name whole",
+    description = "On a snapshot built with the longest usual layer names, no row's name is truncated, the tooltip of the other realm's row names that realm, the check and the two marked answers' icons have their atlases, a row set manually shows no icon and no icon is wider than its 20; the tooltip of a row and of a header show a 100 letter expression and a 31 letter Switch name whole",
     applies = Applies,
     run = function()
         if not DebindPrivate.LoadStore() then
@@ -839,6 +839,25 @@ RegisterTest("Storage: a Switch row's layer name stands whole", {
         end
         if not lines[expr] then
             return Fail("the row's tooltip does not hold the expression")
+        end
+        -- The rows leave a character's realm out, so the tooltip is where it is named. On a tester's realm of the
+        -- same name the client's way is the bare name.
+        local titled = "Wonderwallsx"
+        if GetNormalizedRealmName() ~= "AzjolNerub" then
+            titled = format(FULL_PLAYER_NAME, titled, "AzjolNerub")
+        end
+        local named = false
+        for _, row in ipairs(rows) do
+            row:ShowTooltip()
+            lines, cutLine = TooltipLines()
+            if not lines then
+                return Fail(format("the row's tooltip cuts %q", cutLine))
+            end
+            local title = _G["GameTooltipTextLeft1"]:GetText()
+            named = named or (title:find(titled, 1, true) and title:find("/", 1, true)) ~= nil
+        end
+        if not named then
+            return Fail(format("no row's tooltip is titled %s", titled))
         end
         header:ShowTooltip()
         lines, cutLine = TooltipLines()
