@@ -43,10 +43,11 @@ Where a line costs something every time:
 - **the state watch loop** — the update pass that runs whenever a watched state changes
 - **click-time eval** — `EVAL_SNIPPET` and the wrappers spliced from it (`SecureBindings.lua`)
 - **hover enter/leave** — `setup_onenter` and `setup_onleave_wrap`, which are what a registered
-  frame's wrapped motion scripts run. The leave one is `setup_onleave` with the one foreign leave
+  frame's wrapped motion scripts run. The leave one is `setup_onleave`'s text, under a branch that
+  only empties the slot while the watcher runs (`BeatJudgesHover`), with the one foreign leave
   body the client can no longer reach spliced after it (`FrameRegistry.lua`, `Reassemble`).
   `clickcast_onenter` / `clickcast_onleave` reach the two plain bodies for an addon that copies
-  those attributes onto its own children
+  those attributes onto its own children, and the plain `setup_onleave` always judges
 
 Push work to build time here; a value carried into the restricted environment is paid for on every
 run. What is not in this list — the setup snippets that run once at login — does not need the same

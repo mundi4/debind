@@ -1,7 +1,6 @@
 -- The settings screen: its model (`DebindUI/Model/Settings.lua`, and the window's part of it in
 -- `Model/Window.lua`) over the real core, and its rows (`Frames/Settings.lua`) over stand-ins for the client's
--- controls. The stand-ins do what decides something here: a slider's `Init` moves it and says so, a stepper
--- moves it with no mouse button, and a dropdown's button reads its menu.
+-- controls. The stand-ins do what decides something here: a dropdown's button reads its menu.
 
 return function(DebindPrivate, _, ctx)
     local shim = require("wow_shim");
@@ -127,7 +126,7 @@ return function(DebindPrivate, _, ctx)
             { "giveBackWhenNoActionRuns", nil, true }, { "giveBackInBindingContext", nil, false },
             { "excludePlayer", "tank", true }, { "unitframeUseMouseDown", nil, "up" }, { "blizzardFrames", "raid", false },
             { "addonFrames", "Grid2", false }, { "otherAddonFrames", nil, false }, { "switchMessages", nil, false },
-            { "stateDriverPeriod", nil, 0.05 },
+            { "updateKeysEveryFrame", nil, true },
         }) do
             local id, member, value = case[1], case[2], case[3];
             local label = id .. " " .. tostring(member);
@@ -359,28 +358,6 @@ return function(DebindPrivate, _, ctx)
         return box;
     end
 
-    --- MinimalSliderWithSteppersMixin as far as it moves: `Init` sets the slider under the script of the `Init`
-    --- before it, so the second one says the value it was given.
-    local function SliderControl()
-        local slider = Stub();
-        function slider:GetValue() return self.value; end
-        function slider:SetValue(value)
-            if (value ~= self.value) then
-                self.value = value;
-                if (self.scripts.OnValueChanged) then self.scripts.OnValueChanged(self, value); end
-            end
-        end
-        local control = Callbacks(Stub({ Slider = slider }));
-        function control:Init(value, min, max, steps, formatters)
-            self.counts.Init = (self.counts.Init or 0) + 1;
-            self.range = { min, max, steps };
-            slider:SetValue(value);
-            for _, formatter in pairs(formatters) do self.text = formatter(value); end
-            slider:SetScript("OnValueChanged", function(_, moved) self.callback(moved); end);
-        end
-        return control;
-    end
-
     --- DropdownButtonMixin as far as the button's text and the steppers read it: the menu is made by
     --- GenerateMenu, and each radio is asked whether it is the one.
     local function DropdownControl()
@@ -414,15 +391,12 @@ return function(DebindPrivate, _, ctx)
     _G.SettingsCheckboxMixin = { Event = { OnValueChanged = "OnValueChanged" } };
     _G.DefaultTooltipMixin = { OnEnter = function() end, OnLeave = function() end };
     _G.ButtonStateBehaviorMixin = { OnEnter = function() end, OnLeave = function() end };
-    _G.MinimalSliderWithSteppersMixin = { Event = { OnValueChanged = "OnValueChanged" }, Label = { Right = 2 } };
-    _G.CreateMinimalSliderFormatter = function(_, formatter) return formatter; end;
     local ROWS = {
         DebindUISettingsHeaderTemplate = { mixin = DebindUISettingsHeaderMixin, height = 45 },
         DebindUISettingsGroupTemplate = { mixin = DebindUISettingsGroupMixin },
         DebindUISettingsLinkTemplate = { mixin = DebindUISettingsLinkMixin },
         DebindUISettingsCheckTemplate = { mixin = DebindUISettingsCheckMixin, Checkbox = Checkbox },
         DebindUISettingsChoiceTemplate = { mixin = DebindUISettingsChoiceMixin, Control = DropdownControl },
-        DebindUISettingsSliderTemplate = { mixin = DebindUISettingsSliderMixin, Control = SliderControl },
     };
     _G.CreateFrame = function(_, _, _, template)
         local shape = assert(ROWS[template], tostring(template) .. " is no row's template");
@@ -501,14 +475,13 @@ return function(DebindPrivate, _, ctx)
         local first = panel.rows[1];
         check(Frame("selfCast").Checkbox.checked == true and Frame("blizzardFrames", "raid").Checkbox.checked == true, "a box does not show its default");
         check(Frame("hoverCastMode").Control.Dropdown:Text() == L["POINTED_UNIT_CAST_FRAMES"], "the dropdown shows another value");
-        check(Frame("stateDriverPeriod").Control.Slider.value == 0.2 and Frame("stateDriverPeriod").Control.text == "0.2", "the slider shows another value");
-        check(Frame("stateDriverPeriod").Control.range[3] == 20, "the slider has " .. Frame("stateDriverPeriod").Control.range[3] .. " steps");
+        check(Frame("updateKeysEveryFrame").Checkbox.checked == false, "a box whose default is off is ticked");
         check(panel.ReloadButton.calls.SetEnabled[1] == false, "a reload is offered with nothing to reload for");
 
         SetOption("selfCast", false);
         SetOption("hoverCastMode", "mouseover");
         SetOption("giveBackOnReplacedBar", true);
-        SetOption("stateDriverPeriod", 0.05);
+        SetOption("updateKeysEveryFrame", true);
         SetOption("blizzardFrames", false, "raid");
         Draw();
         check(panel.rows[1] == first, "the rows were made again");
@@ -518,7 +491,7 @@ return function(DebindPrivate, _, ctx)
         check(hover.Dropdown:Text() == L["POINTED_UNIT_CAST_MOUSEOVER"] and hover.steppedAt == hover.Dropdown:Text(), "the dropdown or its steppers do not follow");
         check(Frame("actionButtonKeys").Control.Dropdown:Text() == string.format(L["GIVE_BACK_BOTH"], L["CONDITION_BARTAKEOVER_REPLACED"], L["GIVE_BACK_PET_BATTLES"]),
             "the action button dropdown shows " .. tostring(Frame("actionButtonKeys").Control.Dropdown:Text()));
-        check(Frame("stateDriverPeriod").Control.Slider.value == 0.05 and Frame("stateDriverPeriod").Control.text == "0.05", "the slider does not follow");
+        check(Frame("updateKeysEveryFrame").Checkbox.checked == true, "the box of an option turned on does not follow");
         check(panel.ReloadButton.calls.SetEnabled[1] == true, "no reload is offered");
         check(#dispatched == 0, "a draw sent " .. tostring(dispatched[1] and dispatched[1].type));
     end);
@@ -533,7 +506,7 @@ return function(DebindPrivate, _, ctx)
         return table.concat(texts, "; ");
     end
 
-    test("a box, a choice and a stepper send the change and show nothing of their own", function()
+    test("a box and a choice send the change and show nothing of their own", function()
         Start();
         local _, dispatched, Frame = Drawn();
         Frame("blizzardFrames", "raid").Checkbox:Click();
@@ -546,34 +519,9 @@ return function(DebindPrivate, _, ctx)
         dropdown.radios[1].onSelect();
         check(Taken(dispatched) == "ChangeSetting giveBackWhenNoActionRuns nil true", "the choice");
         check(dropdown:Text() == was, "the dropdown moved ahead of the model");
-        Frame("stateDriverPeriod").Control.Slider:SetValue(0.19);
-        check(Taken(dispatched) == "ChangeSetting stateDriverPeriod nil 0.19", "the stepper");
-        check(GetOption("selfCast") == true and GetOption("stateDriverPeriod") == 0.2, "a control wrote an option");
-    end);
-
-    test("a drag of the slider is sent once, where the mouse lets go, and no draw moves the slider under it", function()
-        Start();
-        local _, dispatched, Frame, Draw = Drawn();
-        local control = Frame("stateDriverPeriod").Control;
-        local slider = control.Slider;
-        slider.scripts.OnMouseDown(slider);
-        slider:SetValue(0);
-        slider:SetValue(0.05);
-        check(Taken(dispatched) == "", "the drag was sent on its way");
-        Draw();
-        check(slider.value == 0.05, "a draw pulled the slider to " .. slider.value);
-        slider.scripts.OnMouseUp(slider);
-        check(Taken(dispatched) == "ChangeSetting stateDriverPeriod nil 0.05", "the end of the drag");
-        Draw();
-        check(slider.value == 0.2, "let go, it does not show what the model holds");
-
-        -- A window closed under a held button.
-        slider.scripts.OnMouseDown(slider);
-        slider:SetValue(0.1);
-        slider.scripts.OnHide(slider);
-        Draw();
-        check(slider.value == 0.2, "shown again, it is still held");
-        check(Taken(dispatched) == "", "a drag nobody ended was sent");
+        Frame("updateKeysEveryFrame").Checkbox:Click();
+        check(Taken(dispatched) == "ChangeSetting updateKeysEveryFrame nil true", "the box of an option that is off");
+        check(GetOption("selfCast") == true and GetOption("updateKeysEveryFrame") == false, "a control wrote an option");
     end);
 
     test("what a row says of the game's settings is what the game has now", function()

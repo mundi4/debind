@@ -934,9 +934,9 @@ return function(DebindPrivate)
             local total, _, lines = price(counts, instruction);
             return total / STEPS + tick * beats / STEPS, bytes / 1024 / STEPS, writes / STEPS, lines;
         end
-        -- **Under a period of 0 the frame's beat comes with every move** (§5-1 of
-        -- `zeroing-the-beat-period-where-it-is-needed.md`): enter and leave only write the slot, and
-        -- the beat right after them is what judges, so it is part of the step.
+        -- **With `updateKeysEveryFrame` on the frame's beat comes with every move**: enter and leave
+        -- only write the slot, and the pulled beat right after them is what judges, so it is part of
+        -- the step.
         local SCENES = {
             { "leave and enter, one frame (the wakes)", function(i) return { LEAVE, token(i + 1), ENTER }; end },
             { "leave, a beat over the gap, enter", function(i) return { LEAVE, BEAT, token(i + 1), ENTER }; end },
@@ -945,7 +945,7 @@ return function(DebindPrivate)
             end },
             { "a beat on a frame, nothing moved", function() return { BEAT }; end },
         };
-        local ZERO_SCENES = {
+        local EVERY_FRAME_SCENES = {
             { "leave and enter, one frame, the beat", function(i)
                 return { LEAVE, token(i + 1), ENTER, BEAT };
             end },
@@ -958,8 +958,8 @@ return function(DebindPrivate)
         print("\nThe owner's shape reading the pointed frame instead, the cursor over 20 raid frames, a step in us:"
             .. "\nthe bodies + the strings' garbage at 3.89 us a KB = a step; KB; binding writes");
         for _, form in ipairs({
-            { label = "0.2", scenes = SCENES },
-            { label = "0", scenes = ZERO_SCENES, period = 0 },
+            { label = "off", scenes = SCENES },
+            { label = "on", scenes = EVERY_FRAME_SCENES, everyFrame = true },
         }) do
             for _, helpOnly in ipairs({ 0, 1 }) do
                 largeWorld();
@@ -968,12 +968,12 @@ return function(DebindPrivate)
                 end
                 -- A new options table each time: `bind` and the addon write into the one handed over.
                 bind(ownersProfile(helpOnly, false, "unitframe"), LARGE_SWITCHES,
-                    form.period and { stateDriverPeriod = form.period } or nil);
+                    form.everyFrame and { updateKeysEveryFrame = true } or nil);
                 local instruction = instructionCost(interp);
                 local tick = managerTick();
                 interp.state.combat = false;
                 interp:beat();
-                print(string.format("  period %s, help alone %3d%%:", form.label, helpOnly * 100));
+                print(string.format("  every frame %s, help alone %3d%%:", form.label, helpOnly * 100));
                 for _, scene in ipairs(form.scenes) do
                     groupFrame:SetAttribute("unit", token(1));
                     interp:hoverEnter(groupFrame);

@@ -8,6 +8,7 @@
 > 화면은 나중에 다듬고, 그때 따를
 > 것만 "화면" 절에 적었다. 조사와
 > 결정은 `seeing-what-the-addon-built-in-development.md`에 있고, 이 문서는 그 5절에서 정한 것 위에 선다. 줄 번호는 `191d745` 기준이다.
+> **4단계의 것은 2026-12-31에 걷혔다.** state driver 주기 기능이 없어지면서 `Features/Period.lua`, `/debbench period`, `benchperiod_spec`, 리빌드 기록의 `updatetime`, 킷의 `PeriodKit`이 함께 갔다. 아래에서 그것들을 말하는 대목은 그때의 기록이다.
 >
 > **작업 트리는 `.claude/worktrees/debind-bench`(브랜치 `worktree-debind-bench`) 하나다.** 이 문서가 끝날 때까지 모든 단계와
 > 세션이 여기서 잇는다. 3단계부터의 기준은 이 브랜치다(만들 때만 `worktree-seeing-what-a-rebuild-built`의 `d671985`에서 갈라졌다).

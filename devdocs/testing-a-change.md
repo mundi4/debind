@@ -302,8 +302,7 @@ asks again. **Changing the case's own body does not**: run `/debbench forget tes
 | `SetMockModifiedClick(name)` | every press answers `IsModifiedClick(name)` true, as with that cast key held. `EnableProbes()` first |
 | `ReadRoleMap(unit)` + `WaitForRoleMap()` | the restricted side's role map: whether it stands at all, the unit's role, how many it holds |
 | `ReadSecureState(name)` / `ReadSecureUnit(alias)` | a switch as `States` holds it, an alias as `UnitAliasMap` holds it — asked of the restricted side, not of a mirror |
-| `HoldUnmatchedKeys()` | `giveBackWhenNoActionRuns` off for one case, without writing the saved option |
-| `PeriodKit.chosen` | the state driver period this run goes by; the default unless a case sets it |
+| `SetRunOption(name, value)` | one option for one case, written to the run's profile and never to the saved one |
 | `applies = function() ... end` | asked by the runner just before the test; return `false, why` and it is **skipped with that reason** instead of run |
 
 `applies` exists for a case that can assert nothing where it stands: one on a tester with no cast key

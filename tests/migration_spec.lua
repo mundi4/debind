@@ -2962,6 +2962,60 @@ return function(DebindPrivate, _, ctx)
             "a second run moved the new shape again");
     end);
 
+    ---------------------------------------------------------------------------
+    -- dbver 9: the state driver period went, and `updateKeysEveryFrame` took its place
+    --
+    -- Only a period of exactly 0 was the choice the new option is.
+    ---------------------------------------------------------------------------
+
+    test("dbver 9 turns a stored period of 0 into updateKeysEveryFrame, and any other into nothing", function()
+        for _, case in ipairs({
+            { period = 0, on = true },
+            { period = 0.05 },
+            { period = 0.2 },
+            {},
+        }) do
+            local what = "a period of " .. tostring(case.period);
+            local db = ProfileAt7();
+            db.options = { stateDriverPeriod = case.period, selfCast = false };
+            DebindPrivate.MigrateDB(db);
+            check(db.dbver == Constants.DB_VERSION, what .. ": the profile stands at " .. tostring(db.dbver));
+            check(db.options.updateKeysEveryFrame == case.on,
+                what .. " became " .. tostring(db.options.updateKeysEveryFrame));
+            check(db.options.stateDriverPeriod == nil, what .. " is still stored");
+            check(db.options.selfCast == false, what .. ": another option moved");
+        end
+    end);
+
+    test("dbver 9 takes a profile that stands at 8, and leaves one at 9 alone", function()
+        local at8 = ProfileAt7();
+        DebindPrivate.MigrateDB(at8);
+        at8.dbver = 8;
+        at8.options = { stateDriverPeriod = 0 };
+        DebindPrivate.MigrateDB(at8);
+        check(at8.options.updateKeysEveryFrame == true and at8.options.stateDriverPeriod == nil,
+            "the profile at 8 kept its period");
+
+        local at9 = ProfileAt7();
+        DebindPrivate.MigrateDB(at9);
+        at9.options = { stateDriverPeriod = 0 };
+        DebindPrivate.MigrateDB(at9);
+        check(at9.options.updateKeysEveryFrame == nil, "a profile already at 9 was raised again");
+    end);
+
+    test("the pre-rename import turns its period of 0 into updateKeysEveryFrame", function()
+        FreshInit();
+        local old = LegacyAccount();
+        old.options = { stateDriverPeriod = 0 };
+        _G.DebounceVars = old;
+        DebindPrivate.RunLegacyMigration();
+        DebindPrivate.BindDerivedTables();
+        local options = _G.DebindVars.options;
+        check(options.updateKeysEveryFrame == true, "the imported period of 0 became "
+            .. tostring(options.updateKeysEveryFrame));
+        check(options.stateDriverPeriod == nil, "the imported period is still stored");
+    end);
+
     --- **Only the closed tips cross over**, into a `DebindUIVars` that is there; positions, the sort and
     --- the filters start over.
     test("dbver 8 carries the closed tips into a DebindUIVars that is there and drops the rest", function()
@@ -3821,7 +3875,7 @@ return function(DebindPrivate, _, ctx)
             ["DebindPrivate.Constants"] = true, ["DebindPrivate.CanonicalSpellID"] = true,
             ["DebindPrivate.MigrateLayer"] = true, ["DebindPrivate.MigrateSwitches"] = true,
             ["DebindPrivate.MigrateDB"] = true, ["DebindPrivate.TryMigrateDB"] = true,
-            ["DebindPrivate.RenameUnitInMacroTextAt7"] = true,
+            ["DebindPrivate.RenameUnitInMacroTextAt7"] = true, ["DebindPrivate.MigrateOptionValues"] = true,
         };
         local source = assert(ctx.readFile(ctx.root .. "/../Debind/Migration.lua"));
         local found = {};

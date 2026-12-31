@@ -40,10 +40,6 @@ local _judgeWatchCheckBody;
 local _judgeBeatBody;
 --- Does the beat measure any column of this rebuild (`JudgedOnBeat`)?
 local _judgeBeats = false;
---- The manager's period this rebuild writes (`StateDriverPeriod.Wanted`), nil for none. **Asked here
---- and nowhere else in a rebuild**, because the beat is baked for it and `ZeroedByUs`, which the
---- hover bodies read, is written from it: one answer, or a beat baked for 0 under a period that is not.
-local _judgeUpdatetime;
 
 --- **Each key some state lets go of or binds elsewhere, and each chord made from one, by its binding
 --- string -> its judgment item** (`Judgment.lua`). That is a key holding a tail, or with
@@ -1110,7 +1106,7 @@ local function BuildJudgeSnippet()
     --- other than `UNITSTATE_NONE` has already been left, since none is what a unit with no token
     --- measures, so the place answers unconditionally and the next parse measures the column. Where
     --- that comes with no wake is the beat's `prepare`: the pointed frame's unit gone under a still
-    --- cursor (F3) or, under 0, the cursor leaving (`SETUP_ONLEAVE_SNIPPET`). A `""` there left the
+    --- cursor (F3) or, where `BeatJudgesHover` is set, the cursor leaving. A `""` there left the
     --- text with nothing to parse and the cell where the unit was. A cell just measured is never left.
     local function unitFragment(unit, token, cellExpr, left)
         local watch = _unitWatch[unit];
@@ -1506,14 +1502,10 @@ local function BuildJudgeSnippet()
         if (mode == "unitframe" or (_judgeReadsFrame and mode ~= "wake")) then
             add("do");
             add("local unitframe = States.unitframe");
-            -- **Only while pointing**, on the beat: a frame laid out again under a cursor that never
-            -- moved sends neither enter nor leave (F3), and enter and leave judge the rest. **Under
-            -- 0 they do not** (`SETUP_ONENTER_SNIPPET`), so the beat reads the empty slot too, and
-            -- that is where it sees the cursor leave.
-            local guarded = mode == "beat" and _judgeUpdatetime ~= 0;
-            if (guarded) then
-                add("if (unitframe) then");
-            end
+            -- **The beat reads the slot whether or not a frame is in it.** A frame laid out again
+            -- under a cursor that never moved sends neither enter nor leave (F3), and where the
+            -- hover bodies only write the slot (`BeatJudgesHover`, `SETUP_ONENTER_SNIPPET`) the
+            -- empty slot is where the beat sees the cursor leave.
             add("local unitframeUnit");
             lines[#lines + 1] = DebindPrivate.READ_UNITFRAME_SNIPPET;
             -- `false` for none, never nil: a global set to nil is gone, not empty.
@@ -1531,9 +1523,6 @@ local function BuildJudgeSnippet()
                 clearReaders("unitframe");
             end
             add("end");
-            if (guarded) then
-                add("end");
-            end
             add("end");
         end
         if (mode == "pass") then
@@ -1565,7 +1554,6 @@ local function BuildJudgeSnippet()
     end
     sort(wakeOrder);
     _judgeBeats = #beat > 0;
-    _judgeUpdatetime = DebindPrivate.StateDriverPeriod.Wanted(_judgeBeats);
 
     --- **Is the loop being built for a development build with probes on?** The question `BakeSnippet`
     --- asks to pick its probe forms. There the watch's units are parsed one at a time, each beside
@@ -1641,7 +1629,8 @@ local function BuildJudgeSnippet()
     --- other attribute is written only where its value differs, so a beat on one has to put the
     --- value back after every tick and enters the handler twice (8.65 µs a tick against 3.69,
     --- `trimming-the-tail-key-beat.md` 7-1). A compare added to that branch would stop the beat with
-    --- no error; the kit's "Beat: the manager writes state-visibility on every tick" is what sees it.
+    --- no error; the kit's "Client: the manager writes a show driver's statehidden on every pass" is
+    --- what sees it.
     --- **Nothing falls back to the attribute driver**: it rides the same tick of the same manager, so
     --- a patch there is fixed by an update of ours either way (`implementing-the-cuts-inside-the-beat-
     --- handler.md` Q1b).
@@ -1886,7 +1875,6 @@ local function FillJudgePlan(plan)
     --- Does the beat measure anything for the loop? A switch set by hand and a pet battle move only
     --- on a wake of ours, so a profile reading nothing else needs no beat.
     plan.beats = plan.judges and _judgeBeats;
-    plan.updatetime = _judgeUpdatetime;
     --- What the watcher asks on every frame to pull the beat in (`Rebuild.WatchList`), nil where it
     --- does not run. The event the pull raises goes on the manager with it (`CollectDriverEvents`).
     plan.watch = nil;
@@ -1904,8 +1892,6 @@ local function ClearJudgeBodies()
     _judgePassBody = nil;
     wipe(_judgeWakeBodies);
     _judgeBeats = false;
-    -- Asked rather than set to nil: what a rebuild with no beat writes is `Wanted`'s to say.
-    _judgeUpdatetime = DebindPrivate.StateDriverPeriod.Wanted(false);
     _judgeWatchCheckBody = nil;
     _judgeBeatBody = nil;
 end

@@ -292,7 +292,7 @@ DelegateFrames[frame:GetName()] = frame
 
 
 
-	ZeroedByUs = false
+	BeatJudgesHover = false
 
 
 
@@ -624,10 +624,10 @@ self:RunAttribute("SetPetBattle", true)self:RunAttribute("SetPetBattle", false)
 
 ### SecureBindings.lua #13 SetAttribute
 	local unitframe = ccframes[self]
-	if (ZeroedByUs) then
-		States.unitframe = unitframe
-	elseif (not unitframe) then
+	if (not unitframe) then
 		debind_driver:RunAttribute("setup_onleave")
+	elseif (BeatJudgesHover) then
+		States.unitframe = unitframe
 	else
 		local unit = self:GetEffectiveAttribute("unit")
 		local reaction
@@ -672,9 +672,7 @@ self:RunAttribute("SetPetBattle", true)self:RunAttribute("SetPetBattle", false)
 
 
 ### SecureBindings.lua #14 SetAttribute
-	if (ZeroedByUs) then
-		States.unitframe = nil
-	elseif (States.unitframe) then
+	if (States.unitframe) then
 		States.unitframe = nil
 		debind_driver:RunAttribute("SetUnit", "unitframe", nil)
 		local wake = JudgeWakes.unitframe
@@ -685,15 +683,17 @@ self:RunAttribute("SetPetBattle", true)self:RunAttribute("SetPetBattle", false)
 
 
 ### SecureBindings.lua #15 SetAttribute
-	if (ZeroedByUs) then
+	if (BeatJudgesHover) then
 		States.unitframe = nil
-	elseif (States.unitframe) then
+	else
+	if (States.unitframe) then
 		States.unitframe = nil
 		debind_driver:RunAttribute("SetUnit", "unitframe", nil)
 		local wake = JudgeWakes.unitframe
 		if (wake) then
 			debind_driver:RunAttribute(wake)
 		end
+	end
 	end
 	local over = Overs[self]
 	if (over and over.pre) then
@@ -4501,12 +4501,6 @@ self:RunAttribute("SetPetBattle", true)self:RunAttribute("SetPetBattle", false)
 		end
 		return winner.clickbutton
 	
-
-### StateDriverPeriod.lua #1 SecureHandlerWrapScript
-if (ZeroedByUs and name == "updatetime" and value and value ~= 0) then
-    return false
-end
-
 
 ### Switches.lua #1 SecureHandlerExecute
     debind_driver = self:GetFrameRef("debind_driver")

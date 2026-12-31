@@ -1780,6 +1780,30 @@ local function MigrateOptions(db)
     db.options = options;
 end
 
+--- Raises the values in one `options` table from `dbver` to `to`: the profile's own (`MigrateDB`),
+--- and the one an entry made from a whole account carries (`BringPayloadDataForward`).
+---
+--- **Only a step whose old value means something in the new shape is here.** An option that went
+--- with nothing in its place is dropped by `MigrateAccount` for the profile, and by
+--- `CopyKnownOptions` for an entry.
+local function MigrateOptionValues(options, dbver, to)
+    to = to or Constants.DB_VERSION;
+
+    if (dbver <= 8 and 8 < to) then
+        -- The state driver period went, and whether the keys are updated on every frame took its
+        -- place. **Only a period of exactly 0 was that choice.** One between 0 and 0.2 asked for
+        -- "less often than every frame", which the new option has no value for, so it reads as
+        -- off like the default.
+        --
+        -- Running twice is safe: the second pass finds no period.
+        if (options.stateDriverPeriod == 0) then
+            options.updateKeysEveryFrame = true;
+        end
+        options.stateDriverPeriod = nil;
+    end
+end
+DebindPrivate.MigrateOptionValues = MigrateOptionValues;
+
 --- The containers around the layers, which neither ladder above can reach: `MigrateLayer` is handed
 --- one array and `MigrateSwitches` one set of definitions.
 local function MigrateContainers(db, dbver, to)
@@ -1975,6 +1999,10 @@ local function MigrateDB(db, uiVars)
         end
         MigrateSwitches(db, version, to);
         MigrateAccount(db, version, to, uiVars);
+        -- After `MigrateAccount`, whose step at 6 gathers `options` into the shape this one reads.
+        if (luatype(db.options) == "table") then
+            MigrateOptionValues(db.options, version, to);
+        end
     end
 
     db.dbver = Constants.DB_VERSION;

@@ -39,11 +39,11 @@ return function(DebindPrivate, _, ctx)
     -- In milliseconds, as `debugprofilestop` answers.
     local TICK, CALL, PASS, BEAT, REST = 0.002, 0.003, 0.050, 0.020, 0.010;
 
-    local function Profile(actions, period)
+    local function Profile(actions, on)
         _G.UnitGUID = function() return GUID; end
         _G.DebindVars = {
             dbver = Constants.DB_VERSION,
-            options = { stateDriverPeriod = period },
+            options = { updateKeysEveryFrame = on or nil },
             layers = { account = { GENERAL = { [0] = actions } } },
             characters = { [GUID] = { switches = {} } },
             migrated = {},
@@ -62,7 +62,7 @@ return function(DebindPrivate, _, ctx)
     --- Runs `fn(bench, printed, world)` with the bench attached, the clock and the frames this
     --- file's, and everything put back however `fn` ends. `managerAhead` is where the manager came
     --- to get its `OnUpdate`: after the bench loaded, as the feature needs, or before it.
-    local function WithBench(managerAhead, actions, period, fn)
+    local function WithBench(managerAhead, actions, on, fn)
         local clock, now = 0, 0;
         local real = {
             print = _G.print, debugprofilestop = _G.debugprofilestop, GetTime = _G.GetTime,
@@ -97,7 +97,7 @@ return function(DebindPrivate, _, ctx)
             manager:Show();
         end
 
-        Profile(actions, period);
+        Profile(actions, on);
         local mark = frames.mark();
         DebindPrivate.UpdateBindings(Constants.REBUILD.EVERYTHING, true);
         local interp = restricted.new(DebindPrivate, shim.world);
@@ -151,7 +151,7 @@ return function(DebindPrivate, _, ctx)
     end
 
     test("the tick, the call and the pass each come out as what the clock was moved by", function()
-        WithBench(true, Tail(), nil, function(bench, printed, world)
+        WithBench(true, Tail(), true, function(bench, printed, world)
             check(BeatPull.Running(), "the watcher is not running -- bad premise");
             SlashCmdList.DEBBENCH("pull 1");
             local last = bench.Records("pull").last;
@@ -190,7 +190,7 @@ return function(DebindPrivate, _, ctx)
         if (not Constants.DEBUG) then
             return;
         end
-        WithBench(false, Tail(), nil, function(bench, _, world)
+        WithBench(false, Tail(), true, function(bench, _, world)
             SlashCmdList.DEBBENCH("pull 1");
             world.Frames(120);
             local last = bench.Records("pull").last;
@@ -204,8 +204,8 @@ return function(DebindPrivate, _, ctx)
     end);
 
     test("with no watcher running nothing is measured", function()
-        WithBench(true, Tail(), 0.1, function(bench, printed)
-            check(not BeatPull.Running(), "the watcher runs on 0.1 -- bad premise");
+        WithBench(true, Tail(), false, function(bench, printed)
+            check(not BeatPull.Running(), "the watcher runs with the option off -- bad premise");
             SlashCmdList.DEBBENCH("pull");
             check(bench.Records("pull").last == nil, "a record was written");
             check(printed[#printed]:find("the watcher is not running", 1, true), "said: " .. tostring(printed[#printed]));

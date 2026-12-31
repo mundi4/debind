@@ -53,23 +53,22 @@ runs, so "queue is empty" does not mean "the rebuild has finished" — that is w
 **Blizzard's state driver poll — the only genuine clock in the system.**
 `SecureStateDriverManager` (`Blizzard_FrameXML/SecureStateDriver.lua`) runs on an OnUpdate throttled
 to `STATE_DRIVER_UPDATE_THROTTLE`, default `0.2`, settable through its `updatetime` attribute.
-**The reader's period reaches it only from a rebuild that has a tail-key beat**
-(`StateDriverPeriod.lua`), and comes off again to 0.2 once no rebuild wants it, unless somebody wrote
-over a non-zero period of ours, which then stays. While a 0 of ours
-stands, somebody else's period written over it is put back to 0. A stored
-`stateDriverUpdateThrottle` from the build that had the old slider is read by nothing.
+**Debind never writes it.** A stored `stateDriverUpdateThrottle` from the build that had the first
+slider is read by nothing, and a stored `stateDriverPeriod` from the build that had the second is
+read only by the migration step that turns a 0 into `updateKeysEveryFrame`.
 
 Two things about it are worth knowing:
 
 * **Events on its own list reset the timer to zero**, so the next frame resolves everything. What
   Debind registers there is the bar and pet battle events behind Keys Given Back
   (`CollectDriverEvents`), and those are what make the `state-giveback` attribute driver resolve
-  promptly. **At 0 there are none**, Blizzard's included: the timer runs out on every frame, so an
-  event would buy nothing, and every one is taken off when 0 is written and put back when it comes
-  off (`StateDriverPeriod.lua`).
+  promptly. **With `updateKeysEveryFrame` on, the pull's event is one more** while a rebuild has a
+  tail-key beat (`BeatPull.lua`): a watcher asks every frame what the beat measures and no event
+  announces, and where an answer moved it has the client raise that event, so the pass runs in that
+  frame.
 * **The tail-key beat rides the poll itself.** It is a driver answering one constant on
   `BindingDriver` (`ApplyBindingPlan`), so a tail key's binding follows a state the manager is told
-  nothing about at most one `updatetime` late.
+  nothing about at most one `updatetime` late, unless the watcher pulled the pass in.
 
 **The lockdown itself, after `PLAYER_REGEN_DISABLED`.** The event arrives first and **the lockdown
 has not begun when it does** — this is not the flag lagging behind the restriction, the two move
@@ -93,8 +92,9 @@ does nothing, so `pcall` around one answers "ok" either way. Writing a value and
 back is the only oracle.
 
 So: anything that is only noticed by that poll — a state the manager resolves with no event behind
-it — costs up to `updatetime`, and only a shorter `updatetime` shortens it. Of Debind's, the
-tail-key beat is in that class. A condition on a press is measured at the press, and the attribute
+it — costs up to `updatetime`. Of Debind's, the tail-key beat is in that class, and
+`updateKeysEveryFrame` is what takes it out: the watcher pulls the pass into the frame the state
+moved in. A condition on a press is measured at the press, and the attribute
 driver behind Keys Given Back moves on events the manager is registered for.
 
 ---

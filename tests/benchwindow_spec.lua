@@ -121,9 +121,6 @@ return function(DebindPrivate, _, ctx)
             -- A clock time and not an age: the window redraws only when it opens or a rebuild
             -- reports, and an age would stand still in between.
             check(HasLine(text, "Last: 3.00 ms (" .. date("%H:%M:%S", Record().last.at) .. ")"), "the last rebuild:\n" .. text);
-            -- This profile measures nothing per beat, so the rebuild wants no period.
-            check(Record().last.updatetime == nil, "the profile made the rebuild want a period");
-            check(HasLine(text, "    Period wanted: none"), "no period wanted:\n" .. text);
 
             _G.debugprofilestop = RebuildClock({ 2 });
             DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true);
@@ -194,7 +191,7 @@ return function(DebindPrivate, _, ctx)
     test("a record copied out reads back as the same table", function()
         WithBench(function(bench)
             local record = {
-                last = { total = 0.1 + 0.2, stages = { collect = 1 / 3, finish = 2 }, updatetime = 0.1 },
+                last = { total = 0.1 + 0.2, stages = { collect = 1 / 3, finish = 2 }, share = 0.1 },
                 recent = { { total = 3 }, { total = 4 } },
                 refused = { count = 2, last = { why = "say \"combat\"\nnext line" } },
                 [7] = true,
@@ -221,7 +218,7 @@ return function(DebindPrivate, _, ctx)
             end
             Same(record, back, "record");
             -- Full precision only where it is needed: a reader is shown 0.1, not 0.10000000000000001.
-            check(text:find("updatetime = 0.1,", 1, true), "0.1 was not written as 0.1:\n" .. text);
+            check(text:find("share = 0.1,", 1, true), "0.1 was not written as 0.1:\n" .. text);
         end);
     end);
 

@@ -392,3 +392,82 @@ RegisterTest("Client: CBOR, deflate and base64 hand a table's keys back with the
         return Pass("0, 2, 5 and \"1\" came back as they went in")
     end,
 })
+
+-- **All the tail-key beat stands on** (`BuildJudgeSnippet`): the manager writes `statehidden` on a
+-- `state-visibility` driver that answers `show` on every one of its passes, changed or not. A compare added
+-- to that branch of `resolveDriver` would stop every beat with no error, and nothing falls back. A frame of
+-- the kit's own counts its writes against the passes `Kit.BeatWitness` counts.
+RegisterTest("Client: the manager writes a show driver's statehidden on every pass", {
+    description = "A state-visibility driver that always answers show has statehidden written on every pass of the state driver manager",
+    oncePerBuild = true,
+    run = function()
+        local TICKS = 3
+        if InCombatLockdown() then
+            return Fail("a driver cannot be registered in combat")
+        end
+        local function Within(n)
+            local period = tonumber(SecureStateDriverManager:GetAttribute("updatetime")) or 0.2
+            return n * period + 1
+        end
+
+        local shown = CreateFrame("Frame", nil, nil, "SecureHandlerAttributeTemplate")
+        shown:SetAttribute("_onattributechanged", [[
+            if (name == "statehidden") then
+                self:SetAttribute("seen", (self:GetAttribute("seen") or 0) + 1)
+            end
+        ]])
+        RegisterAttributeDriver(shown, "state-visibility", "show")
+        AddTeardown(function()
+            if not InCombatLockdown() then
+                UnregisterAttributeDriver(shown, "state-visibility")
+            end
+        end)
+        -- Both counts are read between two of the manager's passes, so each pass either counted on
+        -- both sides or on neither. The first wait lands on such a boundary.
+        local witness = Kit.BeatWitness()
+        local function Ticks() return witness:GetAttribute("ticks") or 0 end
+        local first = Ticks()
+        if not WaitUntil(function() return Ticks() > first end, Within(1)) then
+            return Fail("the manager did not tick for the witness")
+        end
+        local fromTicks, fromSeen = Ticks(), shown:GetAttribute("seen") or 0
+        if not WaitUntil(function() return Ticks() >= fromTicks + TICKS end, Within(TICKS)) then
+            return Fail("the manager did not tick for the witness")
+        end
+        local ticks, seen = Ticks() - fromTicks, (shown:GetAttribute("seen") or 0) - fromSeen
+        if seen < ticks then
+            return Fail(format("statehidden was written %d times in %d manager passes", seen, ticks))
+        end
+        return Pass(format("%d writes in %d passes", seen, ticks))
+    end,
+})
+
+-- **What pulling the beat in is** (`BeatPull.lua`): the event raised before the call returns, also for a
+-- spell already loaded. A client that raised it later or not at all would leave every pull without an
+-- answer: nothing breaks, and a key waits for the manager's own pass with Update Keys Every Frame on.
+RegisterTest("Client: the spell load event comes inside the call for a loaded spell", {
+    description = "C_Spell.RequestLoadSpellData for Auto Attack raises SPELL_DATA_LOAD_RESULT before it returns, every time",
+    oncePerBuild = true,
+    run = function()
+        local CALLS = 20
+        local EVENT = "SPELL_DATA_LOAD_RESULT"
+        local seen = 0
+        local listener = CreateFrame("Frame")
+        listener:SetScript("OnEvent", function() seen = seen + 1 end)
+        listener:RegisterEvent(EVENT)
+        AddTeardown(function() listener:UnregisterEvent(EVENT) end)
+
+        local inside = 0
+        for _ = 1, CALLS do
+            local before = seen
+            C_Spell.RequestLoadSpellData(6603)
+            if seen > before then
+                inside = inside + 1
+            end
+        end
+        if inside ~= CALLS then
+            return Fail(format("the event came inside %d of %d calls", inside, CALLS))
+        end
+        return Pass(format("inside all %d calls", CALLS))
+    end,
+})

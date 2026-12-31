@@ -121,7 +121,7 @@ local function Measure(seconds)
     end
     local BeatPull = debind.BeatPull;
     if (not BeatPull.Running()) then
-        Bench.Print("Pull: the watcher is not running. It runs for a profile with a tail key the beat measures, on the default period");
+        Bench.Print("Pull: the watcher is not running. It runs for a profile with a tail key the beat measures, with Update Keys Every Frame on");
         return;
     end
 

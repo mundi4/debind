@@ -61,7 +61,6 @@ return function(DebindPrivate)
     --- What each build took, in order: `{ kinds, built }`.
     local taken = {};
     DebindPrivate.Bench = {
-        Ask = function() return nil; end,
         Report = function(name, ...)
             if (name == "rebuildTaken") then
                 local kinds, ok = ...;

@@ -37,10 +37,11 @@ local RequestLoadSpellData = C_Spell.RequestLoadSpellData;
 local SecureCmdOptionParse = SecureCmdOptionParse;
 
 --- **Does the watcher run where a rebuild has a beat?** Asked here and nowhere else: the plan, the
---- event on the manager and the watcher's `OnUpdate` all follow `plan.watch`, which is built only
---- where this holds. Under any other period the rebuild goes by that period alone.
+--- event on the manager, the watcher's `OnUpdate` and the form of the hover bodies
+--- (`SETUP_ONENTER_SNIPPET`) all follow `plan.watch`, which is built only where this holds. With it
+--- off, the manager's own pass and its events are all that judge.
 function BeatPull.Enabled()
-    return DebindPrivate.StateDriverPeriod.Chosen() == Constants.STATE_DRIVER_UPDATETIME_DEFAULT;
+    return DebindPrivate.GetOption("updateKeysEveryFrame");
 end
 
 function BeatPull.Pull()
@@ -112,15 +113,23 @@ end
 --- (`FrameRegistry.lua`, `ReassembleBody`). The restricted side keeps its own (`States.unitframe`)
 --- and reports nothing of it.
 local pointed;
+--- Whether an enter or a leave was heard since the last tick. **Each one is a move of its own,
+--- whatever the frame and its unit**: while the watcher runs the hover bodies judge nothing
+--- (`SETUP_ONENTER_SNIPPET`), so the pass has to come for every one of them. The frame it left
+--- `pointed` on says too little: the restricted side may have emptied its slot with no leave
+--- (`setup_onleave`), and the cursor then comes back to the frame this side never let go of.
+local crossed = false;
 
 function BeatPull.OnFrameEnter(frame)
     pointed = frame;
+    crossed = true;
 end
 
 function BeatPull.OnFrameLeave(frame)
     if (pointed == frame) then
         pointed = nil;
     end
+    crossed = true;
 end
 
 function BeatPull.Pointed()
@@ -203,6 +212,7 @@ local function Ask()
             token = DebindPrivate.Units[slot.unit];
         else
             token = PointedUnit();
+            moved = moved or crossed;
         end
         if (token ~= slot.token) then
             slot.token = token;
@@ -225,6 +235,7 @@ local function Ask()
             end
         end
     end
+    crossed = false;
     return moved;
 end
 BeatPull.Ask = Ask;

@@ -72,7 +72,7 @@ local LAYOUT = {
 	{ kind = "check", option = "otherAddonFrames", indent = true },
 	{ kind = "header", id = "miscellaneous" },
 	{ kind = "check", option = "switchMessages" },
-	{ kind = "slider", option = "stateDriverPeriod" },
+	{ kind = "check", option = "updateKeysEveryFrame" },
 };
 
 -- The rows without their values, made once: the option table does not change while the game runs, and neither
@@ -85,7 +85,6 @@ local function NewRow(built, entry, member, label)
 	if (entry.option ~= nil) then
 		local about = DebindUI.Core.DescribeOption(entry.option);
 		row.values = row.values or about.values;
-		row.min, row.max, row.step = about.min, about.max, about.step;
 	end
 	built[#built + 1] = row;
 end
@@ -126,7 +125,7 @@ function Settings.View()
 	local view = { rows = {}, reload = DebindUI.Core.IsReloadRequired() };
 	for i, row in ipairs(Rows()) do
 		view.rows[i] = { kind = row.kind, id = row.id, member = row.member, label = row.label, page = row.page, indent = row.indent,
-			values = row.values, min = row.min, max = row.max, step = row.step, value = ValueOf(row) };
+			values = row.values, value = ValueOf(row) };
 	end
 	return view;
 end

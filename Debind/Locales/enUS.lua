@@ -1162,15 +1162,11 @@ L["SPELL_PICKER_TITLE"] = "Add an action"
 L["SWITCH_CHANGED_MESSAGE_OFF"] = "|cnRED_FONT_COLOR:OFF|r"
 L["SWITCH_CHANGED_MESSAGE_ON"] = "|cnGREEN_FONT_COLOR:ON|r"
 L["SWITCH_CHANGED_MESSAGE"] = "|cnLIGHTBLUE_FONT_COLOR:%1$s|r is now %2$s."
--- **Blizzard's own name for the machinery, kept.** "Condition Update Interval" was tried and reads
--- as the interval every condition the reader wrote is worked out on, which is not what this is
--- (2026-09-12, owner): an action's conditions are worked out at the press. What waits on this
--- timer is a key that is given back or runs a WoW Binding (`TYPE_COMMAND`, passed in) under
--- conditions, which is rebound ahead of the press.
---
--- **No warning about the cost** (owner, 2026-10-11: "너무 겁주지말고", then "cpu 빼고").
-L["STATE_DRIVER_UPDATE_THROTTLE"] = "State Driver Interval"
-L["STATE_DRIVER_UPDATE_THROTTLE_DESC"] = "Update interval of Blizzard's state driver, in seconds. Keys that are given back or run a %s under conditions are rebound on this update, so some state changes are detected with up to this much delay. Lower values shorten the delay; |cnHIGHLIGHT_FONT_COLOR:0|r updates every frame. |cnHIGHLIGHT_FONT_COLOR:0.2|r is Blizzard's default."
+-- **The keys this reaches are named, because an action's own conditions wait on nothing**: they
+-- are worked out at the press. What is updated is a key that is given back or runs a WoW Binding
+-- (`TYPE_COMMAND`, passed in) under conditions, which is rebound ahead of the press.
+L["UPDATE_KEYS_EVERY_FRAME"] = "Update Keys Every Frame"
+L["UPDATE_KEYS_EVERY_FRAME_DESC"] = "Keys that are given back or run a %s under conditions are rebound when the state they depend on changes. Some changes are noticed with a delay of up to 0.2 seconds, such as a unit dying or leaving your mouse. With this on, Debind checks for those changes every frame."
 -- The Switches tab. Everything below is read on that tab and nowhere else.
 --
 -- The three values under `SWITCH_START_VALUE`. **The caption supplies the verb**, so the labels are

@@ -116,8 +116,8 @@ local WORDS = {
 	switchMessages = function(L)
 		return { label = L["SWITCH_MESSAGES"], tooltip = L["SWITCH_MESSAGES_DESC"] };
 	end,
-	stateDriverPeriod = function(L)
-		return { label = L["STATE_DRIVER_UPDATE_THROTTLE"], tooltip = format(L["STATE_DRIVER_UPDATE_THROTTLE_DESC"], L["TYPE_COMMAND"]) };
+	updateKeysEveryFrame = function(L)
+		return { label = L["UPDATE_KEYS_EVERY_FRAME"], tooltip = format(L["UPDATE_KEYS_EVERY_FRAME_DESC"], L["TYPE_COMMAND"]) };
 	end,
 };
 
@@ -265,58 +265,6 @@ function DebindUISettingsChoiceMixin:Apply(row)
 	control:UpdateSteppers();
 end
 
-DebindUISettingsSliderMixin = {};
-
-local function SliderText(value)
-	return (format("%.2f", value):gsub("%.?0+$", ""));
-end
-
--- **A drag is sent where the mouse lets go.** One down to 0.05 passes 0 on the way, and so can a press on the
--- track before the drag that follows it; sent as it moves, the state driver would be written 0, taking every
--- event off the manager and putting them back a moment later, for a value the reader never chose. The two
--- steppers are no press on the slider and are sent as they move it.
-function DebindUISettingsSliderMixin:Init(row, words, dispatch)
-	local change = ChangeOf(row, dispatch);
-	local control = self.Control;
-	local slider = control.Slider;
-	local tooltip = InitLabelled(self, row, words);
-	-- As the client's own slider row has it (SettingsSliderControlMixin:OnLoad): the slider stands over the row's
-	-- hover frame and takes the mouse.
-	Mixin(slider, DefaultTooltipMixin);
-	slider:InitDefaultTooltipScriptHandlers();
-	slider:SetCustomTooltipAnchoring(slider, "ANCHOR_RIGHT", 20, 0);
-	slider:SetTooltipFunc(tooltip);
-	local right = MinimalSliderWithSteppersMixin.Label.Right;
-	self.formatters = { [right] = CreateMinimalSliderFormatter(right, SliderText) };
-	slider:HookScript("OnMouseDown", function()
-		self.pressed = true;
-	end);
-	slider:HookScript("OnMouseUp", function()
-		self.pressed = false;
-		change(slider:GetValue());
-	end);
-	-- A window closed under a held button sends no mouse up.
-	slider:HookScript("OnHide", function()
-		self.pressed = false;
-	end);
-	control:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
-		if (not (self.pressed or self.applying)) then
-			change(value);
-		end
-	end, self);
-end
-
--- Not while it is held: a draw for something else would pull the thumb from under the cursor.
-function DebindUISettingsSliderMixin:Apply(row)
-	if (self.pressed) then
-		return;
-	end
-	-- The control's Init moves the slider, which says so as it does for the reader's hand.
-	self.applying = true;
-	self.Control:Init(row.value, row.min, row.max, floor((row.max - row.min) / row.step + 0.5), self.formatters);
-	self.applying = nil;
-end
-
 --------------------------------------------------------------------------------
 -- The screen
 --------------------------------------------------------------------------------
@@ -327,7 +275,6 @@ local TEMPLATES = {
 	link = "DebindUISettingsLinkTemplate",
 	check = "DebindUISettingsCheckTemplate",
 	choice = "DebindUISettingsChoiceTemplate",
-	slider = "DebindUISettingsSliderTemplate",
 };
 
 DebindUISettingsPanelMixin = {};

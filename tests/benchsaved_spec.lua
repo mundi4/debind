@@ -94,15 +94,15 @@ return function(_, _, ctx)
     -- state, its choices with its records, and every other feature untouched.
     test("clearing one feature's global resets that feature alone", function()
         WithBench(function(bench)
-            bench.Report("rebuild", 0, 1, 2, 3, 4, 5, nil);
-            bench.Settings("stateDriverPeriod").override = 0.05;
-            bench.Records("stateDriverPeriod").at = 1;
+            bench.Report("rebuild", 0, 1, 2, 3, 4, 5);
+            bench.Settings("pull").chosen = 0.05;
+            bench.Records("pull").at = 1;
 
-            bench.Forget("stateDriverPeriod");
+            bench.Forget("pull");
 
-            check(bench.Settings("stateDriverPeriod").override == nil, "the period's choice outlived its global");
-            check(bench.Records("stateDriverPeriod").at == nil, "the period's record outlived its global");
-            check(bench.Records("rebuild").last, "clearing the period's global took the rebuilds with it");
+            check(bench.Settings("pull").chosen == nil, "the pull's choice outlived its global");
+            check(bench.Records("pull").at == nil, "the pull's record outlived its global");
+            check(bench.Records("rebuild").last, "clearing the pull's global took the rebuilds with it");
         end);
     end);
 

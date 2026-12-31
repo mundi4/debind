@@ -1110,6 +1110,12 @@ local function BringPayloadDataForward(payload)
         end
     end);
 
+    -- An entry made from a whole account carries that account's options, which ride the profile's
+    -- own ladder too. Ahead of `DropBadOptions`, which drops a name this version does not have.
+    if (luatype(payload.options) == "table") then
+        DebindPrivate.MigrateOptionValues(payload.options, dbver);
+    end
+
     payload.dbver = Constants.DB_VERSION;
 end
 

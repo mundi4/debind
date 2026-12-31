@@ -5,7 +5,7 @@
 	<!--
 		The rows are the client's settings window's (Blizzard_SettingControls.xml) written out again: its templates
 		are filled from a setting registered with the client, and registering one of ours would leave our taint on
-		the options window. What stands in them (the checkbox, the dropdown, the slider) is inherited from it.
+		the options window. What stands in them (the checkbox, the dropdown) is inherited from it.
 	-->
 	<Frame name="DebindUISettingsHeaderTemplate" mixin="DebindUISettingsHeaderMixin" virtual="true">
 		<Size y="45"/>
@@ -94,16 +94,6 @@
 				<Size x="303" y="38"/>
 				<Anchors>
 					<Anchor point="LEFT" relativePoint="CENTER" x="-48" y="3"/>
-				</Anchors>
-			</Frame>
-		</Frames>
-	</Frame>
-
-	<Frame name="DebindUISettingsSliderTemplate" inherits="DebindUISettingsRowTemplate" mixin="DebindUISettingsSliderMixin" virtual="true">
-		<Frames>
-			<Frame parentKey="Control" inherits="MinimalSliderWithSteppersTemplate">
-				<Anchors>
-					<Anchor point="LEFT" relativePoint="CENTER" x="-80" y="3"/>
 				</Anchors>
 			</Frame>
 		</Frames>

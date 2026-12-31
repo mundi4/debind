@@ -28,14 +28,12 @@ return function(DebindPrivate, _, ctx)
     end
 
     local GUID = "Player-1-BENCHREBUILD";
-    local PERIOD = 0.1;
 
-    --- A tail key whose beat measures combat, so the rebuild wants `PERIOD` on the manager.
+    --- A tail key whose beat measures combat.
     local function SetUpProfile()
         _G.UnitGUID = function() return GUID; end
         _G.DebindVars = {
             dbver = Constants.DB_VERSION,
-            options = { stateDriverPeriod = PERIOD },
             layers = { account = { GENERAL = { [0] = {
                 { key = "F1", type = Constants.SPELL, value = 585, seq = 1, conditions = { combat = true } },
                 { key = "F1", type = Constants.GIVEBACK, seq = 2 },
@@ -85,7 +83,7 @@ return function(DebindPrivate, _, ctx)
 
     SetUpProfile();
 
-    test("a rebuild reports each stage under its own name, and the period it wanted", function()
+    test("a rebuild reports each stage under its own name", function()
         WithBench(function(_, Record)
             _G.debugprofilestop = CountingClock();
             check(DebindPrivate.UpdateBindings(DebindPrivate.Constants.REBUILD.EVERYTHING, true) == true, "the rebuild declined");
@@ -97,7 +95,6 @@ return function(DebindPrivate, _, ctx)
                     name .. " took " .. tostring(last.stages[name]) .. ", not " .. took);
             end
             check(last.total == 31, "total " .. tostring(last.total) .. ", not 31");
-            check(last.updatetime == PERIOD, "updatetime " .. tostring(last.updatetime) .. ", not " .. PERIOD);
         end);
     end);
 
