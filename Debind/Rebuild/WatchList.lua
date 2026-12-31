@@ -4,11 +4,12 @@ local Constants = DebindPrivate.Constants;
 local SPECIAL_UNITS = Constants.SPECIAL_UNITS;
 local SWITCH_MODES  = Constants.SWITCH_MODES;
 
-local ipairs, pairs, sort = ipairs, pairs, sort;
+local ipairs, pairs = ipairs, pairs;
 local strsplit, strtrim   = strsplit, strtrim;
 
 local Rebuild            = DebindPrivate.Rebuild;
 local StateAlternatives  = Rebuild.StateAlternatives;
+local sortedKeys         = Rebuild.sortedKeys;
 local REPLACED_BAR_WORDS = Rebuild.REPLACED_BAR_WORDS;
 
 --- **The macro words an event already on the manager announces**: Blizzard registers these when
@@ -59,15 +60,6 @@ local function ComposedAsWritten(expr)
         end
     end
     return table.concat(parts);
-end
-
-local function Sorted(set)
-    local list = {};
-    for key in pairs(set) do
-        list[#list + 1] = key;
-    end
-    sort(list);
-    return list;
 end
 
 --- **What the watcher asks on every frame for a rebuild's judgment columns** (`BeatPull.lua`). A
@@ -215,10 +207,10 @@ function Rebuild.WatchList(columns, switches)
     end
 
     -- Sorted, so the same profile asks in the same order on every rebuild.
-    local watch = { texts = Sorted(texts), grouped = Sorted(grouped), units = {} };
-    for i, key in ipairs(Sorted(units)) do
+    local watch = { texts = sortedKeys(texts, {}), grouped = sortedKeys(grouped, {}), units = {} };
+    for i, key in ipairs(sortedKeys(units, {})) do
         local slot = units[key];
-        slot.words = Sorted(slot.words);
+        slot.words = sortedKeys(slot.words, {});
         watch.units[i] = slot;
     end
     return watch;

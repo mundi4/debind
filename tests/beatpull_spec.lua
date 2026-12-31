@@ -214,7 +214,12 @@ return function(DebindPrivate)
         return { action({ conditions = conditions }), action({ type = Constants.GIVEBACK }) };
     end
 
-    local function Bind(actions, period)
+    --- `computed` is the computed switches of the profile, by name, each its expression.
+    local function Bind(actions, period, computed)
+        local switches = { ["$s1"] = { mode = MANUAL } };
+        for name, expr in pairs(computed or {}) do
+            switches[name] = { mode = EXPR, expr = expr };
+        end
         shim.world.spells[774] = { name = "Rejuvenation" };
         shim.world.bindings = {};
         shim.world.spellLoadEventSilent = nil;
@@ -231,7 +236,7 @@ return function(DebindPrivate)
             layers = { account = { GENERAL = { [0] = actions } } },
             characters = { [GUID] = { switches = {} } },
             migrated = {},
-            switches = { account = { GENERAL = { [0] = { ["$s1"] = { mode = MANUAL } } } } },
+            switches = { account = { GENERAL = { [0] = switches } } },
         };
         DebindPrivate.InitDB();
         local mark = frames.mark();
@@ -566,6 +571,190 @@ return function(DebindPrivate)
         BeatPull.OnFrameLeave(frame);
         check(ok, "reading the pointed frame raised: " .. tostring(err));
     end);
+
+    ---------------------------------------------------------------------------
+    -- The watcher held against the beat
+    ---------------------------------------------------------------------------
+
+    -- **What the beat measures and what the watcher asks are written twice** (`BuildJudgeSnippet`,
+    -- `Rebuild.WatchList`), and this is what holds the two together. Over a profile for each kind
+    -- of judgment column, every piece of state this harness can change is changed alone, and back.
+    -- Where the beat that follows lands a column in another cell, the watcher's tick has to have
+    -- answered otherwise than the tick before, or the change is one `ANNOUNCED_FLIPS` names: an
+    -- event on the manager brings its pass in, and the watcher is told to leave it.
+    --
+    -- **Its reach is the harness's.** Not changed here, because nothing headless can: a role
+    -- changing on a unit that stays (the roster's own wake hands it over), a role-made alias's
+    -- token (`tank`, `healer`: `custom1` and `custom2` stand for an alias that is asked `exists`
+    -- and the pointed frame for one that is not), a secret answer to a caller outside the
+    -- restricted environment, and the words the interpreter has no answer for (`swimming`,
+    -- `unithasvehicleui` among them).
+    do
+        local HELP, GROUP_PARTY = Constants.REACTION_HELP, Constants.UNITGROUP_PARTY;
+        local TOKENS = { "target", "focus", "mouseover", "pet", "party1", "party2", "raid1", "raid2", "raid1target" };
+
+        local function UnitTail(unit, condition)
+            return Tail({ units = { [unit] = condition } });
+        end
+
+        local PROFILES = {};
+        local function Profile(name, actions, computed)
+            PROFILES[#PROFILES + 1] = { name = name, actions = actions, computed = computed };
+        end
+        for _, unit in ipairs({ "target", "focus", "mouseover", "pet", "custom1", "custom2", "unitframe" }) do
+            Profile("how " .. unit .. " is", UnitTail(unit, { reaction = HELP, dead = false }));
+            Profile("where " .. unit .. " is in the group", UnitTail(unit, { group = GROUP_PARTY }));
+        end
+        Profile("how player is", UnitTail("player", { dead = false }));
+        Profile("where player is in the group", UnitTail("player", { group = GROUP_PARTY }));
+        Profile("the pointed frame's type", UnitTail("unitframe", { frameTypes = Constants.FRAMETYPE_GROUP }));
+        Profile("the pointed frame's role", UnitTail("unitframe", { role = Constants.ROLE_TANK + Constants.ROLE_NONE }));
+        for _, field in ipairs({ "combat", "stealth", "mounted", "indoors", "flyable", "advflyable", "flying",
+            "skyriding", "extrabar" }) do
+            Profile(field, Tail({ [field] = true }));
+        end
+        Profile("groups", Tail({ groups = Constants.GROUP_PARTY }));
+        Profile("forms", Tail({ forms = 2 ^ 1 }));
+        Profile("bonusbars", Tail({ bonusbars = 2 ^ 1 }));
+        Profile("bartakeover", Tail({ bartakeover = Constants.BARTAKEOVER_REPLACED }));
+        Profile("known", Tail({ known = "Some Spell" }));
+        for _, expr in ipairs({
+            "[@mouseover,dead]", "[@focus,exists]", "[@target,harm]", "[@target,party]", "[@player,raid]",
+            "[@player,exists,nodead]", "[target=pet,help]", "[dead]", "[mounted,nocombat]", "[indoors][flying]",
+            "[@custom1,harm]", "[@custom1,exists]", "[@custom1target,exists]", "[@custom2,nodead]",
+            "[@custom1,mounted]", "[@unitframe,help]", "[@unitframe,exists]", "[@unitframe,party]",
+            "[stealth][form:1]", "[mod:shift]", "[group:party]", "[channeling]",
+        }) do
+            Profile("a switch computed from " .. expr, Tail({ ["$c"] = true }), { ["$c"] = expr });
+        end
+
+        --- The state changed alone: `{ name, change }`, `change` answering what puts it back.
+        local FLIPS = {};
+        local function Flip(name, change)
+            FLIPS[#FLIPS + 1] = { name = name, change = change };
+        end
+        local function Field(name, t, key, value)
+            Flip(name, function()
+                local owner = t();
+                local was = owner[key];
+                owner[key] = value;
+                return function() owner[key] = was; end
+            end);
+        end
+        local function Units() return shim.world.units; end
+        for _, token in ipairs({ "player", "target", "focus", "mouseover", "pet", "party1", "raid1", "raid2", "raid1target" }) do
+            local function Unit() return shim.world.units[token]; end
+            if (token ~= "player") then
+                Field(token .. " goes away", Units, token, nil);
+            end
+            Field(token .. " dies", Unit, "dead", true);
+            Field(token .. " turns hostile", Unit, "reaction", "harm");
+            Field(token .. " turns neutral", Unit, "reaction", "other");
+            Field(token .. " comes into the party", Unit, "inParty", true);
+            Field(token .. " comes into the raid", Unit, "inRaid", true);
+        end
+        local function State() return interp.state; end
+        for _, word in ipairs({ "combat", "stealth", "extrabar", "vehiclebar", "overridebar", "shapeshiftbar",
+            "mounted", "indoors", "outdoors", "flyable", "advflyable", "flying", "channeling" }) do
+            Field(word, State, word, true);
+        end
+        Flip("a possession", function()
+            interp.state.vehiclebar, interp.state.possessbar = true, true;
+            return function() interp.state.vehiclebar, interp.state.possessbar = false, false; end
+        end);
+        Field("form 1", State, "form", 1);
+        Field("bonus bar 1", State, "bonusbar", 1);
+        Field("bonus bar 5", State, "bonusbar", 5);
+        Field("a party", State, "group", "party");
+        Field("a raid", State, "group", "raid");
+        Field("bar page 2", State, "actionBarPage", 2);
+        Field("shift held", function() return shim.world.modifiers; end, "SHIFT", true);
+        Field("a spell learnt", function() return interp.state.known; end, "Some Spell", true);
+        for _, alias in ipairs({ "custom1", "custom2" }) do
+            Flip(alias .. " moves to another unit", function()
+                local was = interp.env.UnitAliasMap[alias];
+                interp:setCustomTarget(alias, "raid2");
+                return function() interp:setCustomTarget(alias, was); end
+            end);
+            Flip(alias .. " is emptied", function()
+                local was = interp.env.UnitAliasMap[alias];
+                interp:setCustomTarget(alias, nil);
+                return function() interp:setCustomTarget(alias, was); end
+            end);
+        end
+        Flip("the frame under the cursor gets another unit", function()
+            groupFrame:SetAttribute("unit", "party2");
+            return function() groupFrame:SetAttribute("unit", "party1"); end
+        end);
+        Flip("the cursor leaves the frame", function()
+            interp:hoverLeave(groupFrame);
+            return function() interp:hoverEnter(groupFrame); end
+        end);
+
+        --- The changes an event on the manager announces, which the watcher leaves to it
+        --- (`ANNOUNCED` in `WatchList.lua`), and the two words left to the zone events (`TOO_DEAR`).
+        local ANNOUNCED_FLIPS = {
+            ["stealth"] = "UPDATE_STEALTH", ["form 1"] = "UPDATE_SHAPESHIFT_FORM",
+            ["bonus bar 1"] = "UPDATE_BONUS_ACTIONBAR", ["bonus bar 5"] = "UPDATE_BONUS_ACTIONBAR",
+            ["a party"] = "GROUP_ROSTER_UPDATE", ["a raid"] = "GROUP_ROSTER_UPDATE",
+            ["bar page 2"] = "ACTIONBAR_PAGE_CHANGED", ["shift held"] = "MODIFIER_STATE_CHANGED",
+            ["flyable"] = "the zone events", ["advflyable"] = "the zone events",
+        };
+
+        --- Every unit there and alive, with `reaction` towards the player.
+        local function Stand(reaction)
+            shim.world.units.player.reaction = reaction;
+            for _, token in ipairs(TOKENS) do
+                shim.world.units[token] = { id = token, reaction = reaction };
+            end
+            interp:setCustomTarget("custom1", "raid1");
+            interp:setCustomTarget("custom2", "raid1");
+            interp:hoverEnter(groupFrame);
+            interp:beat();
+            BeatPull.Ask();
+        end
+
+        for _, profile in ipairs(PROFILES) do
+            test("the watcher sees what moves the beat: " .. profile.name, function()
+                Bind(profile.actions, nil, profile.computed);
+                check(BeatPull.Running(), "the watcher is not running -- bad premise");
+                local J = interp.env.Judge;
+                local movedOnce, missed = false, {};
+                --- One change, `back` where it is the change undone.
+                local function Step(base, name, fn)
+                    local generation = J.generation;
+                    local result = fn();
+                    local asked = BeatPull.Ask();
+                    interp:beat();
+                    if (J.generation ~= generation) then
+                        movedOnce = true;
+                        if (not asked and not ANNOUNCED_FLIPS[name:gsub(", undone$", "")]) then
+                            missed[#missed + 1] = name .. " (" .. base .. ")";
+                        end
+                    end
+                    return result;
+                end
+                local ok, err = pcall(function()
+                    -- A unit that is neither friend nor foe is one whose going away the
+                    -- classifying parse of a unit never asked `exists` cannot tell.
+                    for _, base in ipairs({ "help", "other" }) do
+                        Stand(base);
+                        for _, flip in ipairs(FLIPS) do
+                            local back = Step(base, flip.name, flip.change);
+                            Step(base, flip.name .. ", undone", back);
+                        end
+                    end
+                end);
+                interp:hoverLeave(groupFrame);
+                interp:setCustomTarget("custom1", nil);
+                interp:setCustomTarget("custom2", nil);
+                check(ok, err);
+                check(movedOnce, "no change moved a cell, so nothing was asked of the watcher -- bad premise");
+                check(#missed == 0, "the beat moved a cell and the watcher's tick answered as before, on: "
+                    .. table.concat(missed, "; "));
+            end);
+        end
+    end
 
     ---------------------------------------------------------------------------
     -- The plan
