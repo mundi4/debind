@@ -27,6 +27,7 @@ local function HideAsApplied(self)
 	FrameUtil.UnregisterFrameForEvents(self, DebindUI.Core.NAME_AND_ICON_EVENT_LIST);
 	self:UnregisterEvent("CURSOR_CHANGED");
 	self:UpdateDropGlow();
+	DebindUI.MacroIcons.Forget();
 	self:Hide();
 	-- The plate's canvas is not the window's child, so the hide does not take it down: left to the draw, a
 	-- close the client made (the game menu) would leave it over the menu until CloseWindow was flushed.

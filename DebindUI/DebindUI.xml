@@ -5,6 +5,7 @@
 	<Script file="Frames\ListBinder.lua"/>
 	<Script file="Frames\LayerNames.lua"/>
 	<Script file="Frames\ActionText.lua"/>
+	<Script file="Frames\MacroIcons.lua"/>
 	<Script file="Frames\Menus\ActionMenuTree.lua"/>
 	<Script file="Frames\ActionTooltip.lua"/>
 	<Script file="Frames\StaticPopups.lua"/>

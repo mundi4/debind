@@ -83,7 +83,7 @@ function KeyAssign.View(model)
 	local rows = {};
 	for i = 1, math.min(#targets, KeyAssign.MAX_ROWS) do
 		local copy = targets[i];
-		local name, icon = Core.NameAndIconForAction(copy);
+		local name, icon = DebindUI.MacroIcons.NameAndIcon(copy);
 		local row = { name = name, icon = icon, hasKey = copy.key ~= nil };
 		-- A column of the one key printed once per row says it twice.
 		if (not shared) then

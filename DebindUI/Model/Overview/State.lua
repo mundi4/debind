@@ -100,7 +100,7 @@ local BIND_MODE_INSTRUCTIONS = { "LINE_TOOLTIP_INSTRUCTION_BIND" };
 -- stands because its key group does, and is drawn dimmed.
 function Overview.ActionRow(picked, elementData, instructionKeys, narrowing)
 	local copy = elementData.item;
-	local name, icon = DebindUI.Core.NameAndIconForAction(copy);
+	local name, icon = DebindUI.MacroIcons.NameAndIcon(copy);
 	local _, spec = DebindUI.Core.GetLayerScope(copy.layerID);
 	local offSpec = DebindUI.IsSpecOffSpec(spec);
 	return {

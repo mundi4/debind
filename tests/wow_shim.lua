@@ -1790,6 +1790,12 @@ function M.install()
     -- refuses a nil for `%s`, so the same run was green locally and red there.
     _G.SLASH_CAST1 = "/cast";
     _G.SLASH_USE1 = "/use";
+    -- The rest of what an enUS client names these commands by; it repeats itself as the client does.
+    _G.SLASH_CAST2, _G.SLASH_CAST3, _G.SLASH_CAST4 = "/spell", "/cast", "/spell";
+    _G.SLASH_USE2 = "/use";
+    _G.SLASH_CASTSEQUENCE1, _G.SLASH_CASTSEQUENCE2 = "/castsequence", "/castsequence";
+    _G.SLASH_CASTRANDOM1, _G.SLASH_CASTRANDOM2 = "/castrandom", "/castrandom";
+    _G.SLASH_USERANDOM1, _G.SLASH_USERANDOM2 = "/userandom", "/userandom";
 
     --- **`"%s-%s"` in every locale, and `Misc.lua` caches it into a file local at load.** A nil
     --- there does not fall back to anything -- `FULL_PLAYER_NAME:format(...)` indexes it -- so the
@@ -2738,6 +2744,11 @@ local ALLOWED_ABSENT = {
     -- would have been shaped so that it could not catch the thing that made it necessary. Only one
     -- name is built by concatenation in practice, so there is nothing a prefix buys.
     SLASH_PETNOSUCHCOMMAND1 = true,
+
+    -- The one past the last string of a command: `MacroIcons.lua` counts up until there is none, as the
+    -- client does.
+    SLASH_CAST5 = true, SLASH_USE3 = true, SLASH_CASTSEQUENCE3 = true, SLASH_CASTRANDOM3 = true,
+    SLASH_USERANDOM3 = true,
 
     -- **The same shape, for a binding command the client does not name.** `convert_spec` converts a
     -- retired `COMMAND` whose `BINDING_NAME_*` is missing, which is what a command from an older

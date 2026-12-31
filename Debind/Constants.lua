@@ -67,10 +67,11 @@ Constants.ADDON_ICON                      = 133015;
 --- own, and `MacroTextEntryOf` gives it to every entry it makes. **On a macro text action it is not
 --- a fallback**: it says the icon is to be worked out of the body each time it is drawn, the way the
 --- client does for its own macros, since an icon stored at the conversion would be that moment's for
---- good. No code in the core does that work out; whatever draws the action has to.
---- **A drawer that does it by putting the body in a macro slot has to take its `$` switch tokens
---- out first**: the client prints "Unknown macro option: $state1" to chat for every option it does
---- not know, and a bracket left open (`[combat [$state1]`) must not hide the group after it.
+--- good. No code in the core does that work out; whatever draws the action does (DebindUI's
+--- `Frames/MacroIcons.lua`).
+--- **A body handed to the client for it has its `$` switch tokens taken out first**
+--- (`UI.WithoutSwitchConditions`): the client prints "Unknown macro option: $state1" to chat for
+--- every option it does not know.
 Constants.QUESTION_MARK_ICON              = 134400;
 
 --- What changed, which is what a caller hands `UpdateBindings` (`giving-every-rebuild-a-reason.md`

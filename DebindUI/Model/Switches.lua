@@ -390,7 +390,7 @@ function Switches.UsageView(model)
 			local item = elementData.item;
 			local kind = Switches.UsageItemKind(item);
 			if (kind == "place") then
-				local actionName, icon = Core.NameAndIconForAction(item);
+				local actionName, icon = DebindUI.MacroIcons.NameAndIcon(item);
 				return { kind = "place", name = actionName, icon = icon, action = item, layerID = item.layerID };
 			elseif (kind == "expr") then
 				local place = exprPlaces[item];
