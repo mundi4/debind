@@ -144,6 +144,8 @@ read_globals = {
 	"UnitIsPlayer",
 	"UnitInRaid",
 	"UnitInParty",
+	"UnitPlayerOrPetInRaid",
+	"UnitPlayerOrPetInParty",
 	"UnitSelectionColor",
 	"InCombatLockdown",
 	"SecureCmdOptionParse",

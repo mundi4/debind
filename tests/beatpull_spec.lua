@@ -52,24 +52,28 @@ return function(DebindPrivate)
         return columns;
     end
 
-    --- What a watch asks, as one string: its texts, then its units, each with `?` where it is
-    --- classified and the words it is asked in braces.
+    --- What a watch asks, as one string: its texts, then its units. A unit of a fixed token is
+    --- there only for its place in the group (`%`). One whose token moves has `@` before it, `?`
+    --- where it is classified, `%` where its place in the group is asked, and its words in braces.
     local function Asked(watch)
         local units = {};
-        for i, unit in ipairs(watch.units) do
-            units[i] = "@" .. unit.unit .. unit.suffix .. (unit.classify and "?" or "")
+        for _, unit in ipairs(watch.grouped) do
+            units[#units + 1] = unit .. "%";
+        end
+        for _, unit in ipairs(watch.units) do
+            units[#units + 1] = "@" .. unit.unit .. unit.suffix .. (unit.classify and "?" or "")
+                .. (unit.grouped and "%" or "")
                 .. (#unit.words > 0 and ("{" .. table.concat(unit.words, ",") .. "}") or "");
         end
         return table.concat(watch.texts, " | ") .. " || " .. table.concat(units, " ");
     end
 
-    local function Classify(...)
-        local texts = {};
-        for i = 1, select("#", ...) do
-            texts[i] = BeatPull.ClassifyText((select(i, ...)));
-        end
-        table.sort(texts);
-        return table.concat(texts, " | ");
+    --- The classifying parse of a unit that is asked `exists`, written out here and not taken from
+    --- the code that builds it.
+    local function Parse(unit)
+        local at = "[@" .. unit;
+        return at .. ",noexists] 1; " .. at .. ",help,dead] 4; " .. at .. ",help] 2; " .. at .. ",harm,dead] 16; "
+            .. at .. ",harm] 8; " .. at .. ",dead] 64; 32";
     end
 
     local SWITCHES = {
@@ -80,6 +84,9 @@ return function(DebindPrivate)
         ["$bare"] = { mode = EXPR, expr = "[dead][@unitframe,help]" },
         ["$written"] = { mode = EXPR, expr = "[target=tank,exists][target=focus,harm]" },
         ["$asked"] = { mode = EXPR, expr = "[@party1,unithasvehicleui][@mouseover,noparty][raid][@tank,unithasvehicleui,dead][@custom1pet,zzz:2]" },
+        ["$me"] = { mode = EXPR, expr = "[@player,exists]" },
+        ["$press"] = { mode = EXPR, expr = "[@@,dead][@@target,harm][swimming]" },
+        ["$odd"] = { mode = EXPR, expr = "[@tankpetpet,dead][@tankpettarget,dead]" },
     };
 
     -- One case for each row of what a column can read. The expectation is the rule: a word with an
@@ -90,11 +97,11 @@ return function(DebindPrivate)
             asks = " || " },
         { what = "a target, a focus and a pet are asked how they are, and never who they are",
             columns = { { "unit", "target" }, { "unit", "focus" }, { "unit", "pet" } },
-            asks = Classify("target", "focus", "pet") .. " || " },
+            asks = Parse("focus") .. " | " .. Parse("pet") .. " | " .. Parse("target") .. " || " },
         { what = "combat, for the tail of a fight only a pet is still in",
             columns = { { "combat" } }, asks = "[combat] || " },
         { what = "a mouseover, which has an event only where one appears",
-            columns = { { "unit", "mouseover" } }, asks = Classify("mouseover") .. " || " },
+            columns = { { "unit", "mouseover" } }, asks = Parse("mouseover") .. " || " },
         { what = "the pointed frame, by its unit, its type or its role",
             columns = { { "unit", "unitframe" } }, asks = " || @unitframe?" },
         { what = "the pointed frame's type alone",
@@ -111,9 +118,12 @@ return function(DebindPrivate)
             columns = { { "switch", "$hand" } }, asks = " || " },
         { what = "an alias is asked how its unit is, by its token",
             columns = { { "unit", "tank" } }, asks = " || @tank?" },
-        { what = "a unit's place in the party or the raid is asked by those two words, apart from how it is",
+        { what = "a unit's place in the party or the raid is asked of the unit, with no text",
             columns = { { "unitgroup", "targettarget" }, { "unitgroup", "healer" } },
-            asks = "[@targettarget,party] | [@targettarget,raid] || @healer{party,raid}" },
+            asks = " || targettarget% @healer%" },
+        { what = "an alias asked how it is and where it is in the group is one unit",
+            columns = { { "unit", "healer" }, { "unitgroup", "healer" } },
+            asks = " || @healer?%" },
         { what = "the player is never asked exists, which a vehicle holds false",
             columns = { { "unit", "player" } },
             asks = "[@player,help,dead] 4; [@player,help] 2; [@player,harm,dead] 16; [@player,harm] 8; [@player,dead] 64; 32 || " },
@@ -124,16 +134,25 @@ return function(DebindPrivate)
             columns = { { "extrabar" } }, asks = "[extrabar] || " },
         { what = "a computed switch by the words of its expression, through the switches it reads",
             columns = { { "switch", "$words" } },
-            asks = "[@focus,combat] | " .. Classify("focus") .. " | [mounted] | [swimming] || @tanktarget?" },
+            asks = "[@focus,combat] | [@focus,harm] | [mounted] | [swimming] || @tanktarget{dead}" },
         { what = "only a bracket in a condition position is a condition, and an unknown word is asked",
             columns = { { "switch", "$body" } }, asks = "[flying] | [zzz:1] || " },
-        { what = "a unit word with no unit asks the target, and one on the pointed frame asks the frame",
-            columns = { { "switch", "$bare" } }, asks = Classify("target") .. " || @unitframe?" },
+        { what = "a word with no unit is asked as it stands, and one on the pointed frame of the frame",
+            columns = { { "switch", "$bare" } }, asks = "[dead] || @unitframe{help}" },
         { what = "a unit after target= is asked as written, an alias's name too",
-            columns = { { "switch", "$written" } }, asks = Classify("focus", "tank") .. " || " },
-        { what = "a word the classifying parse does not answer is asked on its group's own unit",
+            columns = { { "switch", "$written" } }, asks = "[@focus,harm] | [@tank,exists] || " },
+        { what = "every word of a group is asked on the group's own unit",
             columns = { { "switch", "$asked" } },
-            asks = "[@mouseover,party] | [@party1,unithasvehicleui] | [raid] || @custom1pet{zzz:2} @tank?{unithasvehicleui}" },
+            asks = "[@mouseover,party] | [@party1,unithasvehicleui] | [raid] || @custom1pet{zzz:2} @tank{dead,unithasvehicleui}" },
+        { what = "an expression that asks the player exists is asked it, though a unit column never is",
+            columns = { { "switch", "$me" } }, asks = "[@player,exists] || " },
+        { what = "the press's own unit stays in a switch's text as written, and its words are asked on it",
+            columns = { { "switch", "$press" } }, asks = "[@@,dead] | [@@target,harm] | [swimming] || " },
+        { what = "an alias is one only where the composed text gets its token",
+            columns = { { "switch", "$odd" } }, asks = "[@tankpetpet,dead] || @tankpettarget{dead}" },
+        { what = "an alias in a unit column and in an expression is classified and asked the expression's words",
+            columns = { { "unit", "tank" }, { "switch", "$asked" } },
+            asks = "[@mouseover,party] | [@party1,unithasvehicleui] | [raid] || @custom1pet{zzz:2} @tank?{dead,unithasvehicleui}" },
     }) do
         test("the watch list: " .. case.what, function()
             local asked = Asked(WatchList(Columns(case.columns), SWITCHES));
@@ -421,7 +440,9 @@ return function(DebindPrivate)
         shim.world.units.raid2 = { id = "r2", reaction = "help" };
         local was = DebindPrivate.Units.tank;
         DebindPrivate.Units.tank = "raid1";
-        BeatPull.Apply({ texts = {}, units = { { unit = "tank", suffix = "", classify = true, words = { "party" } } } });
+        BeatPull.Apply({ texts = {}, grouped = {}, units = {
+            { unit = "tank", suffix = "", classify = true, grouped = true, words = {} },
+        } });
         local ok, err = pcall(function()
             check(BeatPull.Ask() == false, "a tick with nothing moved says something moved");
             shim.world.units.raid1.dead = true;
@@ -442,30 +463,89 @@ return function(DebindPrivate)
         check(BeatPull.Ask() == false, "a watcher handed nothing still asks");
     end);
 
+    -- A frame's type and role go with the frame, and nothing asked of its unit tells one frame's
+    -- from another's.
+    test("a token moving is a move with nothing asked of the unit", function()
+        Bind({ action({}) });
+        local was = DebindPrivate.Units.tank;
+        DebindPrivate.Units.tank = "raid1";
+        BeatPull.Apply({ texts = {}, grouped = {}, units = {
+            { unit = "tank", suffix = "", classify = false, grouped = false, words = {} },
+        } });
+        local ok, err = pcall(function()
+            check(BeatPull.Ask() == false, "a tick with nothing moved says something moved");
+            DebindPrivate.Units.tank = "raid2";
+            check(BeatPull.Ask() == true, "the token moving was not seen");
+            check(BeatPull.Ask() == false, "the same token moved twice");
+            DebindPrivate.Units.tank = nil;
+            check(BeatPull.Ask() == true, "the token going away was not seen");
+        end);
+        BeatPull.Apply(nil);
+        DebindPrivate.Units.tank = was;
+        check(ok, err);
+    end);
+
     -- **The watcher's parse is the beat's own, unit by unit** (`ClassifyPieces`, `UnitAsksExists`).
     -- `tank` is there when its token is, so neither side asks it `exists`, and a unit that goes
-    -- with the token standing is a move the beat would not see either. What follows the alias is
-    -- another unit, with no token of its own to say it is there, and is asked `exists`.
+    -- with the token standing is a move the beat would not see either. An expression that writes
+    -- `exists` is asked it, on the unit it names.
     test("an alias is asked exists only where the beat asks it", function()
         Bind({ action({}) });
         shim.world.units.raid1 = { id = "r1", reaction = "other" };
         shim.world.units.raid1target = { id = "r1t", reaction = "other" };
         local was = DebindPrivate.Units.tank;
         DebindPrivate.Units.tank = "raid1";
-        BeatPull.Apply({ texts = {}, units = {
-            { unit = "tank", suffix = "", classify = true, words = {} },
+        BeatPull.Apply({ texts = {}, grouped = {}, units = {
+            { unit = "tank", suffix = "", classify = true, grouped = false, words = {} },
         } });
         local ok, err = pcall(function()
             shim.world.units.raid1 = nil;
             check(BeatPull.Ask() == false, "tank was asked exists, which the beat does not ask it");
-            BeatPull.Apply({ texts = {}, units = {
-                { unit = "tank", suffix = "target", classify = true, words = {} },
+            BeatPull.Apply({ texts = {}, grouped = {}, units = {
+                { unit = "tank", suffix = "target", classify = false, grouped = false, words = { "exists" } },
             } });
             shim.world.units.raid1target = nil;
             check(BeatPull.Ask() == true, "the tank's target going away was not seen");
         end);
         BeatPull.Apply(nil);
         DebindPrivate.Units.tank = was;
+        check(ok, err);
+    end);
+
+    -- The composed text of a computed switch holds a raid slot no raid has for an alias with no
+    -- unit (`COMPOSE_MACROTEXT_SNIPPET`), and a word that does not read its unit still moves there.
+    test("a word on an alias with no unit is still asked", function()
+        Bind({ action({}) });
+        local was = DebindPrivate.Units.tank;
+        DebindPrivate.Units.tank = nil;
+        BeatPull.Apply({ texts = {}, grouped = {}, units = {
+            { unit = "tank", suffix = "", classify = false, grouped = false, words = { "mounted" } },
+        } });
+        local ok, err = pcall(function()
+            check(BeatPull.Ask() == false, "a tick with nothing moved says something moved");
+            interp.state.mounted = true;
+            check(BeatPull.Ask() == true, "mounting was not seen while the alias had no unit");
+        end);
+        BeatPull.Apply(nil);
+        interp.state.mounted = false;
+        DebindPrivate.Units.tank = was;
+        check(ok, err);
+    end);
+
+    -- `[@player,party]` answers false whatever the player's group, and the beat's cell is read by
+    -- the two calls, which answer true.
+    test("a unit's place in the group is asked by the calls the beat makes", function()
+        Bind({ action({}) });
+        BeatPull.Apply({ texts = {}, grouped = { "player" }, units = {} });
+        local ok, err = pcall(function()
+            check(BeatPull.Ask() == false, "a tick with nothing moved says something moved");
+            shim.world.units.player.inParty = true;
+            check(BeatPull.Ask() == true, "the player coming into a party was not seen");
+            shim.world.units.player.inRaid = true;
+            check(BeatPull.Ask() == true, "the player coming into a raid was not seen");
+            check(BeatPull.Ask() == false, "the same answer moved twice");
+        end);
+        BeatPull.Apply(nil);
         check(ok, err);
     end);
 
@@ -477,7 +557,9 @@ return function(DebindPrivate)
         frame.GetAttribute = function() error("forbidden", 0); end
         BeatPull.OnFrameEnter(frame);
         local ok, err = pcall(function()
-            BeatPull.Apply({ texts = {}, units = { { unit = "unitframe", suffix = "", classify = true, words = {} } } });
+            BeatPull.Apply({ texts = {}, grouped = {}, units = {
+                { unit = "unitframe", suffix = "", classify = true, grouped = false, words = {} },
+            } });
             check(BeatPull.Ask() == false, "a frame that cannot be read moved something");
         end);
         BeatPull.Apply(nil);

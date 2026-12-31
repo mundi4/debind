@@ -53,23 +53,8 @@ function BeatPull.Pull()
     end
 end
 
---- **The one parse that tells a unit's presence, reaction and life apart is the beat's own**
---- (`ClassifyPieces` in `JudgeLoop.lua`), with no cells merged: a text written here beside it once
---- asked the player `exists`, which stays false for a whole vehicle ride (`UnitAsksExists`), and
---- so never saw the player die there.
----
---- For a unit whose token is fixed.
-function BeatPull.ClassifyText(unit)
-    return DebindPrivate.ClassifyPieces(unit)[1];
-end
-
---- For an alias or the pointed frame standing on `token`. With something after the alias
---- (`tanktarget`) the unit is no longer the one the token names, and is asked as a fixed one.
-local function ClassifyTextAt(alias, suffix, token)
-    if (suffix ~= "") then
-        return BeatPull.ClassifyText(token .. suffix);
-    end
-    local template = DebindPrivate.ClassifyPieces(alias);
+--- A template of `ClassifyPieces` with `token` put in for the unit.
+local function Filled(template, token)
     local parts = { template[1] };
     for k = 2, #template, 2 do
         parts[#parts + 1] = "@" .. token .. template[k].text .. template[k + 1];
@@ -77,22 +62,45 @@ local function ClassifyTextAt(alias, suffix, token)
     return table.concat(parts);
 end
 
---- What a slot asks while it stands on the unit `name` (`Rebuild.WatchList`'s `classify` and
---- `words`), kept by `name` on the slot.
+--- **The parse that tells a unit's presence, reaction and life apart is the beat's own**
+--- (`ClassifyPieces` in `JudgeLoop.lua`), with no cells merged. It leaves `exists` out where the
+--- press does (`UnitAsksExists`): the player's stays false for a whole vehicle ride, and a text
+--- that asked it would answer alike there whatever became of the player.
+---
+--- For a unit whose token is fixed.
+function BeatPull.ClassifyText(unit)
+    return Filled(DebindPrivate.ClassifyPieces(unit), unit);
+end
+
+--- **What the composed text of a computed switch holds for an alias with no unit**
+--- (`COMPOSE_MACROTEXT_SNIPPET`), a raid slot no raid has. A word asked on it can still move: only
+--- some words read their unit.
+local EMPTY_UNIT = "raid41";
+
+--- What a slot's `classify` and `words` ask while it stands on `token`, nil for none, kept on the
+--- slot by token. With no token nothing is classified: the unit is absent without a parse, as on
+--- the beat.
 local function SlotTexts(slot, token)
-    local name = token .. slot.suffix;
-    local list = slot.texts[name];
+    local list = slot.texts[token or false];
     if (not list) then
         list = {};
-        if (slot.classify) then
-            list[1] = ClassifyTextAt(slot.unit, slot.suffix, token);
+        if (token and slot.classify) then
+            list[1] = Filled(DebindPrivate.ClassifyPieces(slot.unit), token);
         end
+        local name = (token or EMPTY_UNIT) .. slot.suffix;
         for _, word in ipairs(slot.words) do
             list[#list + 1] = "[@" .. name .. "," .. word .. "]";
         end
-        slot.texts[name] = list;
+        slot.texts[token or false] = list;
     end
     return list;
+end
+
+--- A unit's place in the party and the raid as one number, by the two calls the beat's group cell
+--- makes (`unitGroupCell` in `JudgeLoop.lua`). A unit that is not there answers both false, which
+--- is the cell the beat writes for it.
+local function GroupOf(unit)
+    return (PlainOrNil(UnitPlayerOrPetInRaid(unit)) and 2 or 0) + (PlainOrNil(UnitPlayerOrPetInParty(unit)) and 1 or 0);
 end
 
 --- The registered frame the cursor is on, as its own `OnEnter` and `OnLeave` said
@@ -152,8 +160,9 @@ end
 
 --- What `Rebuild.WatchList` listed, and each one's answer on the last tick.
 local texts, answers, textCount = {}, {}, 0;
+local grouped, groupedAnswers, groupedCount = {}, {}, 0;
 --- The units whose token moves, each `Rebuild.WatchList`'s entry with `token`, the answers on the
---- last tick and `texts` (`SlotTexts`).
+--- last tick (`answers`, `group`) and `texts` (`SlotTexts`).
 local slots, slotCount = {}, 0;
 
 --- Asks everything listed. True where an answer differs from the last tick's.
@@ -163,6 +172,13 @@ local function Ask()
         local answer = SecureCmdOptionParse(texts[i]);
         if (answer ~= answers[i]) then
             answers[i] = answer;
+            moved = true;
+        end
+    end
+    for i = 1, groupedCount do
+        local answer = GroupOf(grouped[i]);
+        if (answer ~= groupedAnswers[i]) then
+            groupedAnswers[i] = answer;
             moved = true;
         end
     end
@@ -179,14 +195,19 @@ local function Ask()
             wipe(slot.answers);
             moved = true;
         end
-        if (token) then
-            local asked, slotAnswers = SlotTexts(slot, token), slot.answers;
-            for k = 1, #asked do
-                local answer = SecureCmdOptionParse(asked[k]);
-                if (answer ~= slotAnswers[k]) then
-                    slotAnswers[k] = answer;
-                    moved = true;
-                end
+        local asked, slotAnswers = SlotTexts(slot, token), slot.answers;
+        for k = 1, #asked do
+            local answer = SecureCmdOptionParse(asked[k]);
+            if (answer ~= slotAnswers[k]) then
+                slotAnswers[k] = answer;
+                moved = true;
+            end
+        end
+        if (slot.grouped) then
+            local group = token and GroupOf(token) or nil;
+            if (group ~= slot.group) then
+                slot.group = group;
+                moved = true;
             end
         end
     end
@@ -214,16 +235,22 @@ function BeatPull.Apply(watch)
     wipe(texts);
     wipe(answers);
     wipe(slots);
-    textCount, slotCount = 0, 0;
+    wipe(grouped);
+    wipe(groupedAnswers);
+    textCount, groupedCount, slotCount = 0, 0, 0;
     if (watch) then
-        textCount, slotCount = #watch.texts, #watch.units;
+        textCount, groupedCount, slotCount = #watch.texts, #watch.grouped, #watch.units;
         for i = 1, textCount do
             texts[i] = watch.texts[i];
+        end
+        for i = 1, groupedCount do
+            grouped[i] = watch.grouped[i];
         end
         for i = 1, slotCount do
             local unit = watch.units[i];
             slots[i] = {
-                unit = unit.unit, suffix = unit.suffix, classify = unit.classify, words = unit.words,
+                unit = unit.unit, suffix = unit.suffix, classify = unit.classify, grouped = unit.grouped,
+                words = unit.words,
                 answers = {}, texts = {},
             };
         end
@@ -243,7 +270,7 @@ function BeatPull.Running()
     return running;
 end
 
---- How much a tick asks: the texts, and the units whose token moves.
+--- How much a tick asks: the texts, and the units asked beside them.
 function BeatPull.Counts()
-    return textCount, slotCount;
+    return textCount, slotCount + groupedCount;
 end
