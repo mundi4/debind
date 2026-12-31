@@ -265,6 +265,59 @@ RegisterTest("Storage: the (i) over a snapshot's Switches stands clear of the ta
     end,
 })
 
+--- Needs the game: the row lays its two buttons out itself, and the page is one the help window has to have.
+RegisterTest("Storage: the question mark beside the [+] opens the Storage page", {
+    description = "The question mark is shown right of the [+] without covering it; pressing it shows the storage page and lights it, and pressing it again closes the page",
+    run = function()
+        if not DebindPrivate.LoadStore() then
+            return Fail("DebindStorage did not load")
+        end
+        local Send, Drawn = OpenStorageTab()
+        if not Send then
+            return Fail("the Storage tab did not open")
+        end
+        local function HelpDrawn()
+            local store = DebindUIHelp.store
+            return Kit.WaitUntil(function()
+                return store.phase == nil and not store.undrawn and #store.queue == 0
+            end)
+        end
+        AddTeardown(function()
+            if DebindUIHelp then
+                DebindUIHelp.store:Dispatch({ type = "CloseHelp" })
+                HelpDrawn()
+            end
+        end)
+        if DebindUIHelp and DebindUIHelp:IsShown() then
+            DebindUIHelp.store:Dispatch({ type = "CloseHelp" })
+            HelpDrawn()
+        end
+
+        local row = DebindUIWindow.Storage.PortraitRow
+        local create, button = row.CreatePortrait, row.HelpPortrait
+        if not button:IsVisible() then
+            return Fail("the question mark is not shown")
+        end
+        if create:GetRight() > button:GetLeft() then
+            return Fail(format("the [+] ends %.1f past the question mark's left edge", create:GetRight() - button:GetLeft()))
+        end
+        button:Click()
+        if not Kit.WaitUntil(function() return DebindUIHelp and DebindUIHelp:IsShown() end) then
+            return Fail("the press did not show the help window")
+        end
+        if DebindUIHelp.topic ~= "storage" then
+            return Fail("the press showed " .. tostring(DebindUIHelp.topic))
+        end
+        button:Click()
+        Drawn()
+        HelpDrawn()
+        if DebindUIHelp:IsShown() then
+            return Fail("the second press did not close the page")
+        end
+        return Pass("clear of the [+]; opened its page and closed it again")
+    end,
+})
+
 RegisterTest("Storage: a share code asks which Switches to send along", {
     description = "The question stands only where a Switch would be left out, and the code holds the ticked one alone",
     run = function()

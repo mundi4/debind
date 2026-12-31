@@ -363,6 +363,7 @@ function DebindUIWindowMixin:Apply(view)
 	bindPortrait:SetSelectedState(view.bindMode == true);
 	self.Overview.PortraitRow.HelpPortrait:SetSelectedState(view.helpTopic == OVERVIEW_HELP_TOPIC);
 	self.Switches.PortraitRow.HelpPortrait:SetSelectedState(view.helpTopic == self.Switches.helpTopic);
+	self.Storage.PortraitRow.HelpPortrait:SetSelectedState(view.helpTopic == self.Storage.helpTopic);
 	self.helpUp = view.helpOpen == true;
 	self.dropAllowed = view.dropAllowed;
 	for i, panel in ipairs(DebindUI.Window.PANELS) do

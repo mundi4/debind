@@ -16,6 +16,7 @@ DebindPrivate.HELP_SECTIONS = {
             { name = "custom-target", title = "HELP_CUSTOM_TARGET_TITLE", body = "HELP_CUSTOM_TARGET_BODY" },
             { name = "switches", title = "HELP_SWITCHES_TITLE", body = "HELP_SWITCHES_BODY" },
             { name = "switch-on-or-off", title = "HELP_SWITCH_ON_OR_OFF_TITLE", body = "HELP_SWITCH_ON_OR_OFF_BODY" },
+            { name = "storage", title = "HELP_STORAGE_TITLE", body = "HELP_STORAGE_BODY" },
             { name = "missing-switch", title = "HELP_MISSING_SWITCH_TITLE", body = "HELP_MISSING_SWITCH_BODY" },
             { name = "custom-macro", title = "HELP_CUSTOM_MACRO_TITLE", body = "HELP_CUSTOM_MACRO_BODY" },
         },

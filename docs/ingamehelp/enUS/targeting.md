@@ -3,13 +3,11 @@
 
 **Written as what the reader did**, never as what the addon stores. Labels are named where the reader has to go: the Target menu, Units, Resolved Unit, Hover Cast and Cast Options. Renaming any of them moves this text with it.
 
-**Not decided: whether this page mentions the Resolved Unit box "Otherwise, cast on yourself"**
-(2026-10-12, owner). If it does, it is a sentence or two beside the *Resolved Unit* paragraph: with
-the box ticked, a press whose unit fails those conditions goes to you instead of to the next
-action, but only where you did not pick the unit, which is your current target or the unit you point
-at. A unit picked under *Target*, and the press a held Self Cast Key or Focus Cast Key sends to you
-or your focus, stay where they are (`deciding-what-a-press-runs.md` §1, §3-4). The box's own tooltip
-already says this, which is the case for leaving the page alone.
+**The *Resolved Unit* paragraph stands close under the list** (2026-12-31, owner), because it is what makes "the first that applies decides" false: a unit that does not meet the condition sends the same action on, to its usual target or to you. Which presses the box covers is `deciding-what-a-press-runs.md` §1 and §3-4, and `eval_spec` holds it.
+
+**Auto Self Cast comes before it** (review, 2026-12-31). A reader with a heal and no conditions is done there. As a list of the three settings that send an action to you, further down, the plain answer stood nine sentences after the order, and the other two items said again what step 2 and the box's own item say.
+
+**Step 2 leaves out an action with a *Resolved Unit* condition** (review, 2026-12-31): a missing focus does not meet it and the action is skipped, as `setting-keys-up.md`'s heal is. It is named as an exception and not as a way past, for the reason in the note on step 2 below.
 
 **The title does not open with `Where`.** It is also a link on the settings screen, which is global, and there "where is an action" reads as which tab it is in. Asking for the unit leaves one reading.
 
@@ -45,16 +43,21 @@ already says this, which is the case for leaving the page alone.
 Where an action goes is settled in this order, and the first that applies decides:
 
 1. **The unit you picked** under *Target*. Nothing you hold or point at moves it. While that unit is not there the press stops with this action, and no other action on the key is tried; to pass it on, add *When the unit exists* for that unit under *Units*.
-2. **The key you hold.** The Self Cast Key sends the action to you and the Focus Cast Key to your focus, unless the action's *Cast Options* say otherwise. With no focus set, a Focus Cast Key press stops with an action whose *Focus Cast Key* row is on *Cast on your focus*, where a new action starts, and no other action on the key is tried. A key turned off in Debind's settings counts as not held.
+2. **The key you hold.** The Self Cast Key sends the action to you and the Focus Cast Key to your focus, unless the action's *Cast Options* say otherwise. With no focus set, an action sent to your focus still uses up the press, and no other action on the key is tried, unless the action has a *Resolved Unit* condition. A key turned off in Debind's settings counts as not held.
 3. **The unit you point at**, for an action set to *Cast on the unit you point at* under *Hover Cast* in its *Cast Options*. A new action is not, and pointing at a unit does not move it. Which units count is the *Hover Cast* mode, in Debind's settings or on the action. The game's own Mouseover Cast does not apply to Debind keys.
-4. **None of these.** The game places the cast as it does on an action bar, ignoring Mouseover Cast.
+4. **None of these.** The action goes to its usual target, which is your current target. The game places the cast as it does on an action bar, ignoring Mouseover Cast.
+
+Auto Self Cast is a setting of the game's own, and it works for a Debind key as it does for an action bar button: a helpful spell is cast on you when your target does not suit it. While it is on, a heal with no conditions needs nothing more to land on you. The *Auto Self Cast* row under *Cast Options* sets it for one action.
+
+The *Resolved Unit* condition under *Units* asks about the unit this order arrives at. An action whose unit does not meet it is skipped, so Auto Self Cast does nothing for it, and the key runs the next action on it. With no unit picked under *Target*, two settings change that:
+
+- *Cast on the unit you point at*: if the unit you point at does not meet the condition, the action is tried on its usual target before it is skipped, unless *Normal Cast* is unticked.
+- *Otherwise, cast on yourself*, the last box under *Resolved Unit*: the action goes to you instead of being skipped. Tick it on a heal that has a condition and should still land on you. The box does nothing on a press where a held key sends the action to you or your focus.
+
+Debind does not check whether a spell suits a unit, so when it matters, put a condition on it.
 
 *Unit Frame* under *Target* is narrower than *Mouseover*: only the unit on a unit frame Debind works on, whether that frame belongs to the game or to a unit frame addon, and never a nameplate or a unit in the world. Which frames those are is set under *Unit Frame Support* in Debind's settings.
 
-Auto Self Cast is the game's own, and a Debind key goes out with it as an action bar button does. The *Auto Self Cast* row under *Cast Options* sets it for one action.
-
 In the game's own settings the unit under your cursor comes before the key you hold. In Debind the key comes first.
-
-The *Resolved Unit* condition under *Units* asks about the unit this order arrives at. Debind does not check whether a spell suits that unit, so when it matters, put a condition on it.
 
 What each action does on a held key or a pointed unit is set under *Cast Options* in its right-click menu, explained in [](cast-options.md).

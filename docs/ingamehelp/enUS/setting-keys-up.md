@@ -115,14 +115,10 @@ it.
 **No macro beside it** (2026-09-22, owner). Showing the same thing as one macro line reads as
 recommending a Custom Macro, and this page is for the people who do not need one.
 
-**Not decided: whether this page says anything about the Resolved Unit box "Otherwise, cast on
-yourself"** (2026-10-12, owner). If it does, what it would carry: one action that heals the unit
-you point at, else your target, else you, the thing `/cast [@mouseover,help,nodead][@player]` does.
-*Resolved Unit* under *Units* with *Friendly* (and alive) ticked, *Hover Cast* on *Cast on the unit
-you point at*, and the box ticked. Where it would go is open too: a short section of its own, or a
-paragraph under "One key for a friend and an enemy", which is about attack-or-heal and which the box
-does not replace. `falling-back-when-the-resolved-unit-fails.md` §7 also names the way through a
-macro action, which the "No macro beside it" note above weighs against.
+**The box "Otherwise, cast on yourself" is shown as a recipe** (2026-12-31, owner). It stands three
+menus deep, and nothing else tells a reader what it is good for. The rule behind it is
+`targeting.md`'s; here is only how to make one. A section of its own, and not a paragraph under "One
+key for a friend and an enemy": that one is attack or heal, which the box does not replace.
 -->
 
 # How do I set my keys up?
@@ -151,6 +147,12 @@ Give each action only the conditions it needs. Every condition you set under *Co
 
 Both actions go on the same key. Which one is reached first is in [](ordering.md). The harmful one goes above: under *Units* in its right-click menu, set *Resolved Unit* to *When the unit exists* and leave only *Enemy* ticked. The helpful one goes below it with no *Resolved Unit* condition at all. The press then attacks an enemy and heals a friend. With nothing targeted the game places the cast, which is how Auto Self Cast puts a helpful spell on you.
 
+# One heal for whoever you point at, your target, or you
+
+This takes one action. In its right-click menu, set *Hover Cast* under *Cast Options* to *Cast on the unit you point at*. Then, under *Units*, set *Resolved Unit* to *When the unit exists*, leave only *Friendly* ticked, set *Alive or Dead* to *Alive*, and tick *Otherwise, cast on yourself*. The heal goes to the living friend you point at. With none there it goes to your target, and to you if your target is not a living friend either.
+
+Unless you hold the Focus Cast Key, this action runs on every press, so an action below it on the key does not.
+
 # You may not need a Custom Macro
 
-Conditions and a few actions on one key cover most of what a macro would, and the one above is an example. Writing one for what they leave out is in [](custom-macro.md).
+Conditions and a few actions on one key cover most of what a macro would, and the two above are examples. Writing one for what they leave out is in [](custom-macro.md).

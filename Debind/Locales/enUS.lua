@@ -1510,7 +1510,10 @@ L["CASTING_SKIP_DESC"] = "The action sits this press out, and the next action on
 L["CASTING_HOVER_CAST_DESC"] = "What this action does while you point at a unit with no key held, and which units count as pointed at."
 -- **The key decides, so the row says so and stops.** Nothing stored here reaches a bare click, and a
 -- reader who came to change it is owed the reason rather than a row that does nothing.
-L["CASTING_HOVER_BARE_CLICK"] = "A left or right click with no modifier only runs on a unit frame, so this action always casts on the unit you click."
+--
+-- **Not "always the unit you click"**: a unit picked under Target wins on this click too (`TwinUnitFor`), and
+-- "aimed at" leaves room for the box inside Resolved Unit, which can send the press to the reader.
+L["CASTING_HOVER_BARE_CLICK"] = "A left or right click with no modifier only runs on a unit frame, so there is nothing to choose here. The action is aimed at the unit you click. If this action has a target of its own, it goes there instead."
 -- **It says where the answer comes from and then says what the answer is.** The mode lives in one
 -- place for the whole account, and a row that only pointed at it would send the reader off to read
 -- one word.
@@ -1585,8 +1588,8 @@ L["RESOLVED_TARGET"] = "Resolved Unit"
 -- **Formatted, not written out.** The second and third are the client's labels
 -- (`AUTO_SELF_CAST_KEY_TEXT`, `FOCUS_CAST_KEY_TEXT`, the two modifier dropdowns in its settings),
 -- the seventh is the Auto Self Cast row of Cast Options (`CastAutomaticLabel`), and the rest this
--- addon's own (`TARGET_UNIT`, `CASTING_AS_USUAL`, `POINTED_UNIT_CAST`, `CASTING_POINTED_CAST`), so a
--- rename on either side carries into the sentence (`ResolvedUnitTooltip`).
+-- addon's own (`TARGET_UNIT`, `CASTING_AS_USUAL`, `POINTED_UNIT_CAST`, `CASTING_POINTED_CAST`,
+-- `CASTING_NORMAL`), so a rename on either side carries into the sentence (`ResolvedUnitTooltip`).
 --
 -- **The pointed unit is reached by one Hover Cast value only** (2026-10-04, owner), so that value is
 -- named rather than Hover Cast being "on": it has no off any more.
@@ -1604,14 +1607,18 @@ L["RESOLVED_TARGET"] = "Resolved Unit"
 -- `CASTING_SKIP_DESC`'s, since it is the same outcome.
 --
 -- **Auto Self Cast is named** because it is what a reader expects to rescue a friendly spell on the
--- current target (2026-09-13, owner), and when the conditions fail it never gets the chance.
+-- current target (2026-09-13, owner), and when the conditions fail the action does not reach the game.
 --
--- **The last sentence is there because the paragraph before it is false on an action with the box
+-- **The pointed unit is the exception to the first sentence and stands right after it**: the same action is
+-- asked again on the current target, by its Normal Cast record, before the key moves on.
+--
+-- **The sentence on the last box is there because the paragraph before it is false on an action with the box
 -- ticked** (`falling-back-when-the-resolved-unit-fails.md` §7). The box is pointed at by place and
 -- not by its label: the label opens on "Otherwise," and reads broken inside another sentence. It
--- names the two units the box stands behind, which are the unit you point at and the current target
--- (`deciding-what-a-press-runs.md` §1); "Auto Self Cast does not get a turn" stays true with it.
-L["RESOLVED_TARGET_DESC"] = "The unit this action is used on once the key is pressed: the one picked under %1$s. With none picked, it is you while the %2$s is held, your focus while the %3$s is held, the unit you point at while this action's %5$s is set to %6$s and you point at one, and your current target on any other press or on one set to %4$s.|n|nWhen the conditions set here do not hold for that unit, this action sits the press out and the next action on the key takes it. On your current target, that also means %7$s does not get a turn. The last box in this menu sends such a press to you instead, where that unit is your current target or the unit you point at."
+-- names where the box does nothing, a picked unit and a held key's (`deciding-what-a-press-runs.md`
+-- §1), and not the units it stands behind: "where that unit is the one you point at" was read as
+-- leaving out the try on the current target (review, 2026-12-31).
+L["RESOLVED_TARGET_DESC"] = "The unit this action is used on once the key is pressed: the one picked under %1$s. With none picked, it is you while the %2$s is held, your focus while the %3$s is held, the unit you point at while this action's %5$s is set to %6$s and you point at one, and your current target on any other press or on one set to %4$s.|n|nWhen the conditions set here do not hold for that unit, this action sits the press out and the next action on the key takes it. If that unit is the one you point at, the action is tried on your current target first, unless %8$s is unticked. The last box in this menu sends the press to you instead of sitting it out, but not where the unit was picked under %1$s or by a held key. %7$s does nothing for an action that sits the press out."
 -- The box inside Resolved Unit (`fallbackToSelf`). **"Cast on yourself" is the window's own value**
 -- (`CASTING_SELF_CAST`'s words), and it promises what that one does: the press goes out at you, and
 -- whether the spell can be used on you is the game's (`falling-back-when-the-resolved-unit-fails.md`

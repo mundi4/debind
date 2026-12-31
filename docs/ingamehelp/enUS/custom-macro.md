@@ -1,7 +1,9 @@
 <!--
 **The page answers the edit box and nothing else** (2026-09-18, owner), which is the one thing its
 (i) stands next to (`DebindMacroFrameMixin:OnHelpClick`). The name, the icon and the character
-count are on that window too and are not body, so they stay out.
+count are on that window too and are not body, so they stay out. **The paragraph on *Save* is the one
+exception** (2026-12-31, owner): what it warns of losing is what the reader typed into that box, and in
+4.2 the same key press kept it.
 
 **Only the units a game macro lacks** (2026-09-17, owner: tank, healer, maintank, mainassist,
 custom1, custom2, unitframe and @@).
@@ -57,6 +59,8 @@ else tells a reader in the edit box that `[$name]` is a thing the body can hold.
 # Writing a Custom Macro
 
 Anything a macro in the game's own list holds, and two things it cannot: the units below, and your Switches.
+
+Only *Save* keeps what you write. Pressing Escape, closing the window, picking another action or going to another tab drops it without asking.
 
 Write a unit after @, where you would name any other unit.
 

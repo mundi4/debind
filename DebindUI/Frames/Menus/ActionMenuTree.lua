@@ -1134,7 +1134,7 @@ end
 local function ResolvedUnitTooltip()
 	return InstructionLines(format(L["RESOLVED_TARGET_DESC"], L["TARGET_UNIT"], AUTO_SELF_CAST_KEY_TEXT,
 		FOCUS_CAST_KEY_TEXT, L["CASTING_AS_USUAL"], L["POINTED_UNIT_CAST"], L["CASTING_POINTED_CAST"],
-		DebindUI.ActionText.CastAutomaticLabel("autoSelfCast")));
+		DebindUI.ActionText.CastAutomaticLabel("autoSelfCast"), L["CASTING_NORMAL"]));
 end
 
 local function UnitRow(unit)

@@ -26,6 +26,12 @@ An action on any other mouse button, or on a left or right click with a modifier
 
 With a unit picked under *Target*, an action goes to that unit on a frame click instead, whichever mouse button it is on.
 
+<!--
+**A left or right click with no modifier stands as Normal Cast unticked** (`deciding-what-a-press-runs.md` §5), so the second try on the usual target, which `targeting.md` tells of, is not made for it.
+-->
+
+If the clicked unit does not meet the action's *Resolved Unit* condition, what happens is what [](targeting.md) says for a unit you point at, except that an action on a left or right click with no modifier is not tried on your target.
+
 If the action that runs on a unit frame click is *Give Key Back*, the click goes to the frame. With *Nothing* or *WoW Binding*, nothing happens: *WoW Binding*'s command does not run and the frame gets no click. If no action runs, the click goes to the frame.
 
 The *Self Cast Key* and *Focus Cast Key* rows are not read on a unit frame click. Holding either key there makes an ordinary modified click, which runs whatever you bound to that combination, under that action's own *Cast Options*.

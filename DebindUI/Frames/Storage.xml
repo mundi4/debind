@@ -254,6 +254,12 @@
 							<KeyValue key="PortraitTexture" value="Interface\PaperDollInfoFrame\Character-Plus" type="string"/>
 						</KeyValues>
 					</Button>
+					<Button parentKey="HelpPortrait" inherits="DebindUIPortraitTemplate">
+						<KeyValues>
+							<KeyValue key="layoutIndex" value="2" type="number"/>
+							<KeyValue key="PortraitTexture" value="A:questlog-questtypeicon-quest" type="string"/>
+						</KeyValues>
+					</Button>
 				</Frames>
 			</Frame>
 			<Frame parentKey="List" inherits="DebindUIFixedColumnTemplate">
