@@ -106,7 +106,7 @@ end
 function DebindUIStorageSwitchRowMixin:ShowTooltip()
 	local answer, start, expr = DebindUI.ActionText.SwitchRowParts(self.mode, self.resetValue, self.expr);
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
-	GameTooltip_SetTitle(GameTooltip, self.label);
+	GameTooltip_SetTitle(GameTooltip, self.title);
 	GameTooltip_AddHighlightLine(GameTooltip, answer, true);
 	if (start) then
 		GameTooltip_AddHighlightLine(GameTooltip, format("%s: %s", DebindUI.Core.L["SWITCH_START_VALUE"], start), true);
@@ -137,6 +137,8 @@ function DebindUIStorageSwitchRowMixin:Apply(row)
 		self.label = label;
 		self.Name:SetText(label);
 	end
+	-- Outside the comparison above: two rows that differ in the realm alone have one label.
+	self.title = DebindUI.LayerNames.SourceLabel(row, true);
 	self.mode, self.resetValue, self.expr = row.mode, row.resetValue, row.expr;
 	-- A row that says no mode is the core's default, as ActionText.SwitchRowParts reads it.
 	local atlas = MODE_ATLASES[row.mode or DebindUI.Core.SWITCH_DEFAULT_MODE] or false;

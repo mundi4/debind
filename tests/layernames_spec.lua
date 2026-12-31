@@ -137,7 +137,11 @@ return function(DebindPrivate, _, ctx)
         check(Label(SourceRow({ scope = "general", class = nil, spec = 0 })) == LayerNames.CellLabel("general", nil, 0), "General");
         local mate = SourceRow({ scope = "character", class = "DRUID", spec = 1, ownerName = "Mate",
             ownerRealm = "Elsewhere", ownerKey = "k" });
-        check(Plain(Label(mate)) == Slash("Mate-Elsewhere", "Balance"), "a character's cell: " .. Plain(Label(mate)));
+        check(Plain(Label(mate)) == Slash("Mate", "Balance"), "a character's cell: " .. Plain(Label(mate)));
+        check(Plain(Label(mate, true)) == Slash("Mate-Elsewhere", "Balance"), "with the realm: " .. Plain(Label(mate, true)));
+        local nobody = SourceRow({ scope = "character", class = "DRUID", spec = 1, ownerRealm = "Elsewhere", ownerKey = "Player-1-ABC" });
+        local unnamed = Slash(format(L["STORAGE_ADD_CHARACTER_UNNAMED"], "Player-1-ABC"), "Balance");
+        check(Plain(Label(nobody)) == unnamed and Plain(Label(nobody, true)) == unnamed, "nobody named: " .. Plain(Label(nobody)));
         -- The shim's mage has three specializations.
         local number = SPECIALIZATION .. " 4";
         local fourth = Label(SourceRow({ spec = 4 }));
