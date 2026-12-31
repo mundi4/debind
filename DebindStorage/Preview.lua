@@ -1015,8 +1015,9 @@ function DebindStorage.PreviewRemove(source, revision, ticked)
     for _ in pairs(selection) do
         asked = asked + 1;
     end
-    if (entry ~= nil and luatype(entry.payload) == "table") then
-        DebindStorage.ForEachPayloadLayer(entry.payload, function(_, _, _, _, list)
+    local payload = entry ~= nil and DebindStorage.StoredPayload(entry);
+    if (payload) then
+        DebindStorage.ForEachPayloadLayer(payload, function(_, _, _, _, list)
             for i = 1, #list do
                 if (selection[list[i]]) then
                     held = held + 1;

@@ -1460,6 +1460,11 @@ return function(DebindPrivate, _, ctx)
             local ided = GroupOf(idCopy, L["CONDITION_KNOWN"]);
             check(KnownLabels(ided) == "774,Rejuvenation,Germination", "an id is not told from the name of the same spell: " .. KnownLabels(ided));
             check(ided.children[3].holds(idCopy) and not ided.children[4].holds(idCopy), "the id row does not hold alone");
+            local marked = Load({ Spell(774, "F4", 1, { conditions = { known = "|cffff0000x" } }) });
+            local markedCopy = CopyOf(marked[1]);
+            local text = GroupOf(markedCopy, L["CONDITION_KNOWN"]);
+            check(KnownLabels(text) == "||cffff0000x,Rejuvenation,Germination" and text.children[3].holds(markedCopy),
+                "a name out of a shared string is markup, or its row does not hold: " .. KnownLabels(text));
             local yes = GroupOf(asking, L["CONDITION_KNOWN"]);
             check(KnownLabels(yes) == L["CONDITION_KNOWN_YES"] .. ",Rejuvenation,Germination" and yes.children[3].holds(asking),
                 "the true is not told: " .. KnownLabels(yes));
@@ -1529,6 +1534,17 @@ return function(DebindPrivate, _, ctx)
             local heldGroup = GroupOf(held, L["SPELL_RANK"]);
             check(#heldGroup.children == 5 and heldGroup.children[5].holds(held) and heldGroup.children[5].label == tostring(99),
                 "the held rank is not a row");
+        end);
+    end);
+
+    -- The text comes with a share code or a Clique binding, so somebody else wrote it.
+    test("a rank held as text is drawn as text and held as it is stored", function()
+        local first = Load({ Spell(774, "F1", 1, { pinnedSpell = "|cffff0000Rank 9|r" }) });
+        WithRanks(function() return {}; end, function()
+            local held = CopyOf(first[1]);
+            local row = GroupOf(held, L["SPELL_RANK"]).children[3];
+            check(row.label == "||cffff0000Rank 9||r", "drawn as " .. tostring(row.label));
+            check(row.holds(held), "the row does not hold the stored text");
         end);
     end);
 

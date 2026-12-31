@@ -2743,6 +2743,8 @@ local ALLOWED_ABSENT = {
     -- retired `COMMAND` whose `BINDING_NAME_*` is missing, which is what a command from an older
     -- build or another locale looks like; the conversion has to fall back to the command itself.
     BINDING_NAME_ZZZUNKNOWNCOMMAND = true,
+    -- The same, of a command out of a shared string that holds markup.
+    ["BINDING_NAME_|cffff0000x|r"] = true,
 
     -- **The catalog's two probes for something the client does not have.** A binding whose category names
     -- no global is filed under the category itself (`catalogsources_spec`), and a pet command whose slash

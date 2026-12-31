@@ -255,6 +255,16 @@ return function(DebindPrivate, _, ctx)
         check(labels == 1, "the condition line names it " .. labels .. " times: " .. Text(Lines(OnKey("F1"))));
     end);
 
+    --- Both are any text in a shared string.
+    test("a key and the spell of a known condition are text in the tooltip", function()
+        local raw, plain = "|TInterface\\x:99|t", "||TInterface\\x:99||t";
+        Bind({ { type = Constants.SPELL, value = 585, key = raw, seq = 1, conditions = { known = raw } } });
+        local lines = Lines(OnKey(raw));
+        check(Count(lines, raw) == 0, "drawn as markup: " .. Text(lines));
+        check(Find(lines, format(L["CONDITION_KNOWN_VALUE"], plain)), "the condition does not name the spell: " .. Text(lines));
+        check(Count(lines, plain) == 2, "the key and the spell are not both said: " .. Text(lines));
+    end);
+
     --- Runs `fn` with DebindStorage switched off for this character, as `UI.StoreEnabled` asks it.
     local function WithoutStorageTab(fn)
         local shim = require("wow_shim");

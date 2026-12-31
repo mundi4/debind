@@ -58,7 +58,7 @@ for _, name in ipairs({ "GetUnitFullName", "CharacterSpecLayers", "GetLayerID", 
     "CountActionsAwaitingSwitch", "CountMergeOpposites", "CountRenameOpposites", "SwitchesCallingInExpression",
     "GetRenameRefusal", "GetMergeRefusal",
     "DeleteSwitch", "GetSwitchAnswerAt", "SameSwitchAnswer", "SetSwitchAnswer", "SetSwitchExpression", "RemoveSwitchOverride",
-    "GetUndefinedSwitchInExpr", "PlainText", "PlainSwitchName", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
+    "GetUndefinedSwitchInExpr", "PlainText", "PlainActionText", "PlainSwitchName", "LoadStore", "HoverCastMode", "HoverCastChoiceOf",
     "CastKeyChoiceOf", "NormalCastEnabled", "CastAutomaticsBlockedReason", "CastAutomaticOf",
     "NameAndIconForAction", "SpecNameForClass", "PlayableClassID", "IsKeyHandled", "MarkChangelogSeen",
     "PinnedSpellOf", "UndefinedSwitchNames", "GetOption", "SetOption", "DescribeOption", "ResetOptions",
@@ -238,7 +238,8 @@ end
 --- its payload and not an action, so the window reads a snapshot without being able to write one.
 local function RecordOfEntry(entry)
     local Store = DebindPrivate.Store;
-    local payload = entry.payload;
+    local stored = Store.StoredPayload(entry);
+    local payload = stored or {};
     local held = Store.DescribePayload(payload);
     local keys, actions = Store.CountEntry(entry);
     local fromClique = payload.fromAddon == Store.FROM_ADDON_CLIQUE;
@@ -263,9 +264,11 @@ local function RecordOfEntry(entry)
         -- Another addon's data, which no share code is made of (`ExportPayload`): any such addon, where `source`
         -- names Clique alone for its icon.
         foreign = Store.IsForeignPayload(payload),
-        name = type(payload.name) == "string" and payload.name or nil,
-        description = type(payload.description) == "string" and payload.description or nil,
-        created = type(payload.created) == "number" and payload.created or nil,
+        name = Store.MetaOf(payload, "name"),
+        description = Store.MetaOf(payload, "description"),
+        created = Store.MetaOf(payload, "created"),
+        -- Both are kept in the payload, so an entry without one has nowhere to write them (`SetEntryText`).
+        editable = stored ~= nil,
         class = ClassOfPayload(payload),
         general = held.general,
         anonymous = held.anonymous,

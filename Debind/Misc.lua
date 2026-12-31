@@ -4,8 +4,11 @@ local Constants               = DebindPrivate.Constants;
 
 --- What to write where a key goes; not for a nil key, which each place words itself. Here because
 --- DebindUI's model reads no client global (`tools/check-model.js`).
+---
+--- **The key is made plain and not the answer**: a string somebody else wrote holds any text as a key, and
+--- the client's own answer for a gamepad button is markup that has to draw.
 function DebindPrivate.GetKeyDisplayText(key)
-    return GetBindingText(key);
+    return GetBindingText(DebindPrivate.PlainActionText(key));
 end
 
 --- `UnitName`'s two returns, or nil where the unit has no name to give.
@@ -41,11 +44,14 @@ function DebindPrivate.GetVersionLabel()
     return DebindPrivate.DEV_STAMP or "dev";
 end
 
---- Somebody else's text made safe to draw: at most `maxChars` characters, and every `|` doubled.
+--- Somebody else's text made safe to draw: at most `maxChars` characters, and no `|` left standing alone.
 --- **A `|` is the client's markup** (`|c` colour, `|H` link, `|T` texture, `|n` line break), and
 --- text from a string somebody else wrote could recolour a row, fake a link or stretch the list.
 --- Doubled, it draws as itself. A pasted entry's name and description go through it, and so does
 --- what a broken action was (`NameAndIconForAction`).
+---
+--- **A `||` is kept as it is.** It is one `|` already made safe: an edit box hands a typed `|` back that way,
+--- and text that has been through here once comes out of a second time the same.
 ---
 --- One line unless `multiline`: a name sits on a row, and a description is typed in a box that
 --- takes line breaks. Every other control character is a space either way.
@@ -80,7 +86,28 @@ function DebindPrivate.PlainText(text, maxChars, multiline)
         text = strtrim(text:sub(1, cut - 1)) .. "...";
     end
 
-    return (text:gsub("|", "||"));
+    return (text:gsub("|+", function(run)
+        return #run % 2 == 1 and run .. "|" or run;
+    end));
+end
+
+--- The most letters of a name `PlainActionText` leaves. The window's own box takes 32, and what a turn into a
+--- macro names it by is a client's name or a sentence of ours around a switch's (`Convert`), which run longer.
+local ACTION_TEXT_MAX_CHARS = 100;
+
+--- A text an action holds, on one line and through `PlainText`, for wherever it is drawn: the name it came
+--- with, a value that names something the client did not find (`NameAndIconForAction`), the spell of a `known`
+--- condition, a key. **What is looked up by the text takes the stored one**, never this.
+---
+--- **A second time through changes nothing**, since a stored entry's names go through it on every read
+--- (`SanitizePayload`): the cut leaves room for its own three dots and for the second half of a `||` it
+--- fell inside, so what it made is never cut again.
+function DebindPrivate.PlainActionText(text)
+    local plain = DebindPrivate.PlainText(text, math.huge) or "";
+    if (DebindPrivate.PlainText(plain, ACTION_TEXT_MAX_CHARS) == plain or plain == "") then
+        return plain;
+    end
+    return DebindPrivate.PlainText(plain, ACTION_TEXT_MAX_CHARS - 4);
 end
 
 --- A switch's name as anything on screen or in chat says it, through `PlainText`. **An action out of a string

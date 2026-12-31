@@ -1542,7 +1542,7 @@ local function KnownRows(copy)
 	elseif (stored ~= nil) then
 		-- An id is shown as the number: it asks about the spell book as well, which the name row for the
 		-- same spell does not, and two rows with one word on them would be a choice nobody could read.
-		Add(stored, type(stored) == "string" and stored or tostring(stored));
+		Add(stored, Core.PlainActionText(tostring(stored)));
 	end
 
 	-- The spells that share a root with this one, root first: a talent that replaces a spell is what the
@@ -1654,7 +1654,8 @@ Groups.SpellRank = ForRows(function(actions)
 		end
 	end
 	if (held ~= nil) then
-		ranks[#ranks + 1] = { id = held, subtext = type(held) == "string" and held or C_Spell.GetSpellSubtext(held) };
+		ranks[#ranks + 1] = { id = held,
+			subtext = type(held) == "string" and Core.PlainActionText(held) or C_Spell.GetSpellSubtext(held) };
 	end
 	-- The client answers "" for a spell whose text it has not loaded, and a radio with no words on it
 	-- says nothing about which rank it pins.
