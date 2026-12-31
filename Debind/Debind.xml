@@ -34,6 +34,7 @@
     <Script file="SecureBindings.lua"/>
     <Script file="Events.lua"/>
     <Script file="UnitWatch.lua"/>
+    <Script file="BeatPull.lua"/>
     <Script file="FrameRegistry.lua"/>
     <Script file="BossFrameCovers.lua"/>
     <Script file="ClickCastTable.lua"/>
@@ -45,6 +46,7 @@
     <Script file="Rebuild/KeyRecords.lua"/>
     <Script file="Rebuild/CastChords.lua"/>
     <Script file="Rebuild/JudgeLoop.lua"/>
+    <Script file="Rebuild/WatchList.lua"/>
     <Script file="UpdateBindings.lua"/>
     <Script file="Switches.lua"/>
 

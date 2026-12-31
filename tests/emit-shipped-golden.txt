@@ -77,13 +77,13 @@ Execute <Frame#2>
   | 
 SetAttribute DebindClickButton *type-deb101 = "spell"
 SetAttribute DebindClickButton *spell-deb101 = "Regrowth(Restoration)"
-CreateFrame <Frame#21> SecureHandlerBaseTemplate
-CreateFrame <Frame#22>
-CreateFrame <Texture#23>
+CreateFrame <Frame#22> SecureHandlerBaseTemplate
+CreateFrame <Frame#23>
 CreateFrame <Texture#24>
 CreateFrame <Texture#25>
-CreateFrame <Button#26> SecureHandlerClickTemplate
-SetAttribute <Button#26> _onclick =
+CreateFrame <Texture#26>
+CreateFrame <Button#27> SecureHandlerClickTemplate
+SetAttribute <Button#27> _onclick =
   | 	local holder = self:GetFrameRef("holder")
   | 	if (not holder) then
   | 		return
@@ -118,30 +118,30 @@ SetAttribute <Button#26> _onclick =
   | 	-- 얽힐 이유가 없다.
   | 	holder:RegisterAutoHide(0.750000)
   | 
-SetFrameRef <Button#26> screen "<Frame#5>"
-CreateFrame <Button#27> SecureActionButtonTemplate
-SetAttribute <Button#27> type = "spell"
-SetAttribute <Button#27> useOnKeyDown = false
-CreateFrame <Texture#28>
+SetFrameRef <Button#27> screen "<Frame#5>"
+CreateFrame <Button#28> SecureActionButtonTemplate
+SetAttribute <Button#28> type = "spell"
+SetAttribute <Button#28> useOnKeyDown = false
 CreateFrame <Texture#29>
 CreateFrame <Texture#30>
 CreateFrame <Texture#31>
 CreateFrame <Texture#32>
-WrapScript <Button#27> OnClick = " return nil, \"close\" "
-WrapScriptPost <Button#27> OnClick = " owner:Hide() "
-SetAttribute <Button#27> spell = "Call Pet 1"
-CreateFrame <Button#33> SecureActionButtonTemplate
-SetAttribute <Button#33> type = "spell"
-SetAttribute <Button#33> useOnKeyDown = false
-CreateFrame <Texture#34>
+CreateFrame <Texture#33>
+WrapScript <Button#28> OnClick = " return nil, \"close\" "
+WrapScriptPost <Button#28> OnClick = " owner:Hide() "
+SetAttribute <Button#28> spell = "Call Pet 1"
+CreateFrame <Button#34> SecureActionButtonTemplate
+SetAttribute <Button#34> type = "spell"
+SetAttribute <Button#34> useOnKeyDown = false
 CreateFrame <Texture#35>
 CreateFrame <Texture#36>
 CreateFrame <Texture#37>
 CreateFrame <Texture#38>
-WrapScript <Button#33> OnClick = " return nil, \"close\" "
-WrapScriptPost <Button#33> OnClick = " owner:Hide() "
-SetAttribute <Button#33> spell = "Call Pet 2"
-SetFrameRef <Button#26> holder "<Frame#21>"
+CreateFrame <Texture#39>
+WrapScript <Button#34> OnClick = " return nil, \"close\" "
+WrapScriptPost <Button#34> OnClick = " owner:Hide() "
+SetAttribute <Button#34> spell = "Call Pet 2"
+SetFrameRef <Button#27> holder "<Frame#22>"
 CreateFrame DebindClickButton_player SecureActionButtonTemplate
 SetAttribute DebindClickButton_player unit = "player"
 SetAttribute DebindClickButton_player useparent* = true
@@ -156,7 +156,7 @@ Execute <Frame#2>
   | DelegateFrames[frame:GetName()] = frame
   | 
 SetAttribute DebindClickButton *type-deb102 = "click"
-SetAttribute DebindClickButton *clickbutton-deb102 = <frame <Button#26>>
+SetAttribute DebindClickButton *clickbutton-deb102 = <frame <Button#27>>
 CreateFrame DebindClickButton_focus SecureActionButtonTemplate
 SetAttribute DebindClickButton_focus unit = "focus"
 SetAttribute DebindClickButton_focus useparent* = true
@@ -3769,27 +3769,27 @@ Execute <Frame#2>
   | SwitchExpressions["$intent"]="[combat,nostealth]"
   | ComputedSwitches[1]="$echo"
   | ComputedSwitches[2]="$intent"
-CreateFrame <Button#45> SecureGroupHeaderTemplate
-SetAttribute <Button#45> alias = "healer"
-SetAttribute <Button#45> showParty = true
-SetAttribute <Button#45> showRaid = true
-SetAttribute <Button#45> showPlayer = true
-SetAttribute <Button#45> showSolo = true
-SetAttribute <Button#45> groupingOrder = "1,2,3,4,5,6,7,8"
-SetAttribute <Button#45> sortMethod = "NAME"
-SetAttribute <Button#45> maxColumns = 1
-SetAttribute <Button#45> unitsPerColumn = 2
-SetAttribute <Button#45> template = ""
-SetAttribute <Button#45> templateType = "Frame"
-SetAttribute <Button#45> roleFilter = "HEALER"
-SetAttribute <Button#45> showSolo = false
-CreateFrame <Button#46> SecureFrameTemplate
-SetAttribute <Button#45> child1 = <frame <Button#46>>
-SetFrameRef <Button#45> child1 "<Button#46>"
+CreateFrame <Button#46> SecureGroupHeaderTemplate
+SetAttribute <Button#46> alias = "healer"
+SetAttribute <Button#46> showParty = true
+SetAttribute <Button#46> showRaid = true
+SetAttribute <Button#46> showPlayer = true
+SetAttribute <Button#46> showSolo = true
+SetAttribute <Button#46> groupingOrder = "1,2,3,4,5,6,7,8"
+SetAttribute <Button#46> sortMethod = "NAME"
+SetAttribute <Button#46> maxColumns = 1
+SetAttribute <Button#46> unitsPerColumn = 2
+SetAttribute <Button#46> template = ""
+SetAttribute <Button#46> templateType = "Frame"
+SetAttribute <Button#46> roleFilter = "HEALER"
+SetAttribute <Button#46> showSolo = false
 CreateFrame <Button#47> SecureFrameTemplate
-SetAttribute <Button#45> child2 = <frame <Button#47>>
-SetFrameRef <Button#45> child2 "<Button#47>"
-SetFrameRef <Frame#10> unitwatch_header "<Button#45>"
+SetAttribute <Button#46> child1 = <frame <Button#47>>
+SetFrameRef <Button#46> child1 "<Button#47>"
+CreateFrame <Button#48> SecureFrameTemplate
+SetAttribute <Button#46> child2 = <frame <Button#48>>
+SetFrameRef <Button#46> child2 "<Button#48>"
+SetFrameRef <Frame#10> unitwatch_header "<Button#46>"
 Execute <Frame#10>
   |             local alias, from, to = "healer", 1, 2
   |             local header = self:GetFrameRef("unitwatch_header")
@@ -3799,8 +3799,8 @@ Execute <Frame#10>
   |                 ChildFrames[alias][i] = header:GetFrameRef("child"..i)
   |             end
   |         
-SetFrameRef <Frame#2> rolehdr_healer "<Button#45>"
-WrapScript <Button#47> OnAttributeChanged =
+SetFrameRef <Frame#2> rolehdr_healer "<Button#46>"
+WrapScript <Button#48> OnAttributeChanged =
   | if (name ~= "unit") then
   |     return
   | end
@@ -3845,27 +3845,27 @@ Execute <Frame#2>
   | self:RunAttribute("SetUnit", "mainassist", nil)
 Execute <Frame#2>
   | self:RunAttribute("SetUnit", "maintank", nil)
-CreateFrame <Button#48> SecureGroupHeaderTemplate
-SetAttribute <Button#48> alias = "tank"
-SetAttribute <Button#48> showParty = true
-SetAttribute <Button#48> showRaid = true
-SetAttribute <Button#48> showPlayer = true
-SetAttribute <Button#48> showSolo = true
-SetAttribute <Button#48> groupingOrder = "1,2,3,4,5,6,7,8"
-SetAttribute <Button#48> sortMethod = "NAME"
-SetAttribute <Button#48> maxColumns = 1
-SetAttribute <Button#48> unitsPerColumn = 2
-SetAttribute <Button#48> template = ""
-SetAttribute <Button#48> templateType = "Frame"
-SetAttribute <Button#48> roleFilter = "TANK"
-SetAttribute <Button#48> showSolo = false
-CreateFrame <Button#49> SecureFrameTemplate
-SetAttribute <Button#48> child1 = <frame <Button#49>>
-SetFrameRef <Button#48> child1 "<Button#49>"
+CreateFrame <Button#49> SecureGroupHeaderTemplate
+SetAttribute <Button#49> alias = "tank"
+SetAttribute <Button#49> showParty = true
+SetAttribute <Button#49> showRaid = true
+SetAttribute <Button#49> showPlayer = true
+SetAttribute <Button#49> showSolo = true
+SetAttribute <Button#49> groupingOrder = "1,2,3,4,5,6,7,8"
+SetAttribute <Button#49> sortMethod = "NAME"
+SetAttribute <Button#49> maxColumns = 1
+SetAttribute <Button#49> unitsPerColumn = 2
+SetAttribute <Button#49> template = ""
+SetAttribute <Button#49> templateType = "Frame"
+SetAttribute <Button#49> roleFilter = "TANK"
+SetAttribute <Button#49> showSolo = false
 CreateFrame <Button#50> SecureFrameTemplate
-SetAttribute <Button#48> child2 = <frame <Button#50>>
-SetFrameRef <Button#48> child2 "<Button#50>"
-SetFrameRef <Frame#10> unitwatch_header "<Button#48>"
+SetAttribute <Button#49> child1 = <frame <Button#50>>
+SetFrameRef <Button#49> child1 "<Button#50>"
+CreateFrame <Button#51> SecureFrameTemplate
+SetAttribute <Button#49> child2 = <frame <Button#51>>
+SetFrameRef <Button#49> child2 "<Button#51>"
+SetFrameRef <Frame#10> unitwatch_header "<Button#49>"
 Execute <Frame#10>
   |             local alias, from, to = "tank", 1, 2
   |             local header = self:GetFrameRef("unitwatch_header")
@@ -3875,8 +3875,8 @@ Execute <Frame#10>
   |                 ChildFrames[alias][i] = header:GetFrameRef("child"..i)
   |             end
   |         
-SetFrameRef <Frame#2> rolehdr_tank "<Button#48>"
-WrapScript <Button#50> OnAttributeChanged =
+SetFrameRef <Frame#2> rolehdr_tank "<Button#49>"
+WrapScript <Button#51> OnAttributeChanged =
   | if (name ~= "unit") then
   |     return
   | end
@@ -3925,6 +3925,7 @@ Execute <Frame#2>
   |                 unitframe.role = nil
   |             end
   |         
+RegisterEvent SecureStateDriverManager SPELL_DATA_LOAD_RESULT
 RegisterEvent SecureStateDriverManager UNIT_FACTION
 RegisterEvent SecureStateDriverManager UPDATE_OVERRIDE_ACTIONBAR
 RegisterEvent SecureStateDriverManager UPDATE_VEHICLE_ACTIONBAR
@@ -3947,5 +3948,5 @@ Execute <Frame#2>
   | self:RunAttribute("UpdateGivenBackKeys")
 Execute <Frame#2>
   | ClickCastOnMouseDown=false EmpowerTapControls=false
-SetAttribute <Button#48> showPlayer = true
-SetAttribute <Button#45> showPlayer = true
+SetAttribute <Button#49> showPlayer = true
+SetAttribute <Button#46> showPlayer = true
