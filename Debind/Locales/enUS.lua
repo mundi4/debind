@@ -865,9 +865,15 @@ L["MACRO_POPUP_TEXT"] = "Enter macro name (max %d characters):"
 -- **The client's own**, assigned here only: in the client, cancelling is leaving too.
 L["MACROFRAME_CANCEL"] = CANCEL
 -- The tooltip on that button. The label alone would be read as "undo my typing" and does not say that
--- the typing is gone; the second sentence is the one that has to be there, since nothing on screen
--- shows that cost. The same words hold for an edit and for a conversion.
+-- the typing is gone; the second sentence is the one that has to be there, since the balloon on [Save]
+-- (MACROFRAME_UNSAVED) says only that nothing is saved yet. The same words hold for an edit and for a
+-- conversion.
 L["MACROFRAME_CANCEL_DESC"] = "Closes this without saving. Anything typed here is lost."
+-- The balloon on [Save], up for as long as pressing it would write something. It says how things stand
+-- and not what closing costs: the client's own strings near this are all warnings asked on the way out,
+-- and nothing is asked here. "Changes" and not "text": it is up for a name, an icon, a new macro and a
+-- conversion nobody has typed in as well.
+L["MACROFRAME_UNSAVED"] = "Your changes are not saved yet."
 L["MOVE_TO"] = "Move to..."
 -- Tooltip on the greyed-out row for the layer the action is already in. One action and several get
 -- the same sentence, so it names no subject.

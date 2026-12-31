@@ -10,6 +10,7 @@
 	<Script file="Frames\StaticPopups.lua"/>
 	<Script file="Frames\Menus\ActionMenu.lua"/>
 	<Include file="Frames\Templates.xml"/>
+	<Include file="Frames\Balloon.xml"/>
 	<Include file="Frames\Overview\LayerRow.xml"/>
 	<Include file="Frames\Overview\KeyList.xml"/>
 	<Script file="Frames\Overview\LayerTabs.lua"/>
@@ -19,7 +20,6 @@
 	<Include file="Frames\Catalog.xml"/>
 	<Include file="Frames\Help.xml"/>
 	<Include file="Frames\HelpPlate.xml"/>
-	<Include file="Frames\SettingsTip.xml"/>
 	<Include file="Frames\Window.xml"/>
 	<Include file="Frames\Switches.xml"/>
 	<Include file="Frames\Storage.xml"/>

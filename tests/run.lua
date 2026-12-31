@@ -283,6 +283,7 @@ local specs = {
     { name = "bindmode", path = root .. "/bindmode_spec.lua" },
     { name = "cleanup", path = root .. "/cleanup_spec.lua" },
     { name = "editmacro", path = root .. "/editmacro_spec.lua" },
+    { name = "balloon", path = root .. "/balloon_spec.lua" },
     { name = "help", path = root .. "/help_spec.lua" },
     { name = "helpframe", path = root .. "/helpframe_spec.lua" },
     { name = "settings", path = root .. "/settings_spec.lua" },

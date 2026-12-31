@@ -34,8 +34,13 @@
 					<Anchor point="TOPRIGHT" relativeKey="$parent.CloseButton" relativePoint="TOPLEFT" x="-4" y="-4"/>
 				</Anchors>
 				<Frames>
-					<!-- Under its corner, the arrow pointing up at it (Window.SettingsTip). -->
-					<Frame parentKey="Tip" inherits="DebindUISettingsTipTemplate">
+					<!--
+						Nothing else on screen says the way to the settings screen is there: the gear is the client's small
+						icon in the title bar, the seat that says "minor options", and the help plate cannot point at it,
+						since its canvas leaves the title bar out (Frames/HelpPlate.lua). Whether it stands is the model's
+						(Window.SettingsTip).
+					-->
+					<Frame parentKey="Tip" inherits="DebindUIBalloonTemplate" frameStrata="DIALOG">
 						<Anchors>
 							<Anchor point="TOPRIGHT" relativePoint="BOTTOMRIGHT" x="27" y="-20"/>
 						</Anchors>

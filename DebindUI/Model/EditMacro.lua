@@ -133,8 +133,62 @@ function EditMacro.Escape(model)
 	end
 end
 
--- What the window draws: { shown = false } while it is closed. The body view has the draft; the nameIcon
--- view has its own edits of the name and icon.
+-- The draft as the one entry the core takes. No check on the body: the core limits a custom macro's body
+-- nowhere and any string passes the stored-shape check, so the write cannot raise on what was typed. The
+-- box's own limit (SetMaxLetters) is the only bound.
+local function EntryOf(node)
+	local name = node.draftName;
+	return {
+		type = DebindUI.Core.Constants.MACROTEXT,
+		value = node.body,
+		props = { name = name ~= "" and name or nil, icon = node.draftIcon },
+	};
+end
+
+-- What [Save] would write now, or nil for nothing: { entry, layer } for a macro to be made, { entry, copy } for
+-- one written over. [Save] and the balloon that says the changes are not saved (View's `unsaved`) both ask
+-- this, so neither can say what the other does not do.
+--
+-- A new macro and a conversion are written whole, with nothing typed as well: the macro is not made and the
+-- action not converted until then. An edit writes the fields the reader changed from what the window opened on
+-- and leaves the rest as the macro holds them now, so a window the reader never typed in does not put its old
+-- text over a newer one.
+local function PendingWrite(model)
+	local node = model.state.editMacro;
+	if (node.view ~= "body") then
+		return nil;
+	end
+	local entry = EntryOf(node);
+	if (node.newIn ~= nil) then
+		return { entry = entry, layer = node.newIn };
+	end
+	local target = EditMacro.Target(model);
+	if (not StandsOver(model, node.convert, target)) then
+		return nil;
+	end
+	if (node.convert == nil) then
+		local base = node.base;
+		local bodyChanged = entry.value ~= base.body;
+		local nameChanged = node.draftName ~= base.name;
+		local iconChanged = entry.props.icon ~= base.icon;
+		if (not (bodyChanged or nameChanged or iconChanged)) then
+			return nil;
+		end
+		if (not bodyChanged) then
+			entry.value = target.value or "";
+		end
+		if (not nameChanged) then
+			entry.props.name = target.name;
+		end
+		if (not iconChanged) then
+			entry.props.icon = target.icon;
+		end
+	end
+	return { entry = entry, copy = target };
+end
+
+-- What the window draws: { shown = false } while it is closed. The body view has the draft, and whether [Save]
+-- has something to write; the nameIcon view has its own edits of the name and icon.
 function EditMacro.View(model)
 	local node = model.state.editMacro;
 	if (node.view == nil) then
@@ -155,24 +209,12 @@ function EditMacro.View(model)
 	-- A name can be nil: Convert stores none for a name that did not resolve, and the written macro draws
 	-- the same blank (NameAndIconForAction answers the stored name of a macro text).
 	return { shown = true, view = "body", name = node.draftName, icon = node.draftIcon, body = node.body,
-		owner = node.owner };
+		owner = node.owner, unsaved = PendingWrite(model) ~= nil };
 end
 
 -- A `"` in a name would end the string the macro is written as.
 local function NameOf(text)
 	return (text:gsub('"', ""));
-end
-
--- The draft as the one entry the core takes. No check on the body: the core limits a custom macro's body
--- nowhere and any string passes the stored-shape check, so the write cannot raise on what was typed. The
--- box's own limit (SetMaxLetters) is the only bound.
-local function EntryOf(node)
-	local name = node.draftName;
-	return {
-		type = DebindUI.Core.Constants.MACROTEXT,
-		value = node.body,
-		props = { name = name ~= "" and name or nil, icon = node.draftIcon },
-	};
 end
 
 local function Open(model, body, name, icon, convert)
@@ -221,52 +263,28 @@ EditMacro.handlers = {
 	CancelEditMacro = DebindUI.Store.Intent(function(model)
 		EditMacro.Close(model);
 	end),
-	-- [Save]: the draft is written, in one write, while the pick is still what the window was opened on.
-	-- A macro that does not exist yet is made in the layer the window was opened for and becomes the pick,
-	-- its row shown, as an action added from the catalog does. A conversion writes the whole draft. An edit writes the fields the reader changed from what the
-	-- window opened on and leaves the rest as the macro holds them now, so a window the reader never
-	-- typed in does not put its old text over a newer one; with nothing changed it writes nothing.
+	-- [Save]: the draft is written, in one write (PendingWrite), and the window goes. A macro that did not exist
+	-- becomes the pick, its row shown, as an action added from the catalog does.
 	SaveEditMacro = DebindUI.Store.Intent(function(model)
 		local node = model.state.editMacro;
 		if (node.view ~= "body") then
 			return;
 		end
-		local convert, base, newIn = node.convert, node.base, node.newIn;
-		local entry = EntryOf(node);
-		local draftName = node.draftName;
-		if (newIn ~= nil) then
-			Clear(node);
-			local overview = model.state.overview;
-			local copy = DebindUI.Core.CreateAction(entry, newIn, nil);
-			if (newIn ~= overview.layer) then
-				DebindUI.Overview.SetLayer(overview, newIn);
-			end
-			DebindUI.Overview.PickActions(model, { copy }, "layerList");
-			return;
-		end
-		local target = EditMacro.Target(model);
+		local write = PendingWrite(model);
 		Clear(node);
-		if (not StandsOver(model, convert, target)) then
+		if (write == nil) then
 			return;
 		end
-		if (convert == nil) then
-			local bodyChanged = entry.value ~= base.body;
-			local nameChanged = draftName ~= base.name;
-			local iconChanged = entry.props.icon ~= base.icon;
-			if (not (bodyChanged or nameChanged or iconChanged)) then
-				return;
-			end
-			if (not bodyChanged) then
-				entry.value = target.value or "";
-			end
-			if (not nameChanged) then
-				entry.props.name = target.name;
-			end
-			if (not iconChanged) then
-				entry.props.icon = target.icon;
-			end
+		if (write.copy ~= nil) then
+			DebindUI.Core.ReplaceActions({ { copy = write.copy, entry = write.entry } });
+			return;
 		end
-		DebindUI.Core.ReplaceActions({ { copy = target, entry = entry } });
+		local overview = model.state.overview;
+		local copy = DebindUI.Core.CreateAction(write.entry, write.layer, nil);
+		if (write.layer ~= overview.layer) then
+			DebindUI.Overview.SetLayer(overview, write.layer);
+		end
+		DebindUI.Overview.PickActions(model, { copy }, "layerList");
 	end),
 	-- The text the box holds, as typed.
 	EditMacroBody = DebindUI.Store.Intent(function(model, command)
